@@ -1,0 +1,1390 @@
+{
+  "chapter": 3,
+  "part": 1,
+  "partTitle": "第一篇 生物分子结构与功能",
+  "title": "第三章 核酸的结构与功能",
+  "counts": {
+    "term": 12,
+    "a1": 40,
+    "a2": 4,
+    "b1": 20,
+    "mcq": 64,
+    "short": 6,
+    "total": 82,
+    "recovered": 0
+  },
+  "questions": [
+    {
+      "id": "ch03-term-001",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 1,
+      "stem": "DNA的一级结构(primary structure of DNA)",
+      "answer": "DNA的一级结构：指从DNA 5'-端到3'-端的核苷酸排列顺序，即核苷酸序列。通常以碱基序列表示，储存遗传信息。",
+      "explanation": "核心考点：一级结构即5'→3'方向的核苷酸（碱基）序列，相邻脱氧核苷酸通过3',5'-磷酸二酯键连接；碱基排列顺序决定并储存生物遗传信息，是决定DNA空间结构与功能的基础。"
+    },
+    {
+      "id": "ch03-term-002",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 2,
+      "stem": "DNA双螺旋结构(the double helix structure)",
+      "answer": "双螺旋结构：通常指美国科学家Watson和英国科学家Crick于1953年提出的DNA结构。DNA由两条反向平行的多聚核苷酸链以右手螺旋方式围绕同一轴心缠绕成为双螺旋结构。其中脱氧核糖和磷酸组成的骨架位于双螺旋的外侧，嘌呤和嘧啶则位于双螺旋的内侧，两条多聚核苷酸链的碱基之间形成了特定的碱基互补配对关系。RNA中也存在局部的双螺旋结构。",
+      "explanation": "核心考点：记忆四大结构要点——反向平行双链、右手螺旋（B型）、外侧亲水脱氧核糖-磷酸骨架、内侧互补碱基对（A=T、G≡C）及碱基堆积力共同维持双螺旋稳定。"
+    },
+    {
+      "id": "ch03-term-003",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 3,
+      "stem": "DNA变性(DNA denaturation)",
+      "answer": "DNA变性：在某些物理因素(温度、pH、离子强度等)或化学因素(尿素)的影响下，DNA双链互补碱基对之间的氢键断裂，一条DNA双链解离成为两条单链。",
+      "explanation": "核心考点：DNA变性仅破坏维系双链的非共价作用力（主要是氢键与碱基堆积力），不涉及磷酸二酯键等共价键的断裂，故一级结构不变，变性后伴随A<sub>260</sub>升高的增色效应。"
+    },
+    {
+      "id": "ch03-term-004",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 4,
+      "stem": "熔解温度(melting temperature, T<sub>m</sub>)",
+      "answer": "熔解温度：DNA热变性过程中，溶液的紫外吸光度A<sub>260</sub>的增加量达最大增量一半时的温度被定义为熔解温度(melting temperature, T<sub>m</sub>)，亦称解链温度。此时50%的DNA双链解开形成单链。T<sub>m</sub>值与DNA长度、GC含量和离子强度呈正相关。",
+      "explanation": "核心考点：T<sub>m</sub>对应50%双链解离点；因G≡C有3个氢键而A=T仅2个氢键，故GC含量越高、DNA链越长或溶液离子强度越大（屏蔽磷酸负电荷排斥），T<sub>m</sub>值越高。"
+    },
+    {
+      "id": "ch03-term-005",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 5,
+      "stem": "DNA复性(DNA renaturation)",
+      "answer": "DNA复性：除去变性因素，DNA解离的两条单链重新互补配对，恢复原来的双螺旋结构，这一现象称为DNA复性。",
+      "explanation": "核心考点：复性是DNA变性的可逆过程，伴随紫外吸光度A<sub>260</sub>下降（减色效应）；单链浓度、片段复杂度及温度控制直接影响复性速率与完全程度。"
+    },
+    {
+      "id": "ch03-term-006",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 6,
+      "stem": "退火(annealing)",
+      "answer": "退火：热变性的DNA经缓慢冷却后，两条单链DNA结合形成双链的过程。",
+      "explanation": "核心考点：注意与“急速冷却”区分——热变性DNA只有经缓慢降温（退火）才能使互补单链充分碰撞并恢复双螺旋；在PCR及核酸分子杂交实验中用于引物/探针与模板的结合。"
+    },
+    {
+      "id": "ch03-term-007",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 7,
+      "stem": "核酸分子杂交(hybridization)",
+      "answer": "核酸分子杂交：复性过程中，不同来源的DNA或RNA互补区可结合形成DNA-DNA、RNA-RNA或DNA-RNA杂化双链，这一过程称核酸分子杂交。",
+      "explanation": "核心考点：基于碱基互补配对与变性-复性原理，是Southern印迹、Northern印迹、原位杂交及基因芯片等分子生物学检测技术的核心基础。"
+    },
+    {
+      "id": "ch03-term-008",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 8,
+      "stem": "5'-帽子结构(5'-cap structure)",
+      "answer": "5'-帽子结构：真核生物mRNA 5'-端的特殊结构，是7-甲基鸟苷-5'-三磷酸通过5'-5'方式与mRNA的5'-端连接。具有保护mRNA、调控翻译起始等多种功能。",
+      "explanation": "核心考点：真核成熟mRNA的标志性修饰之一，关键连接方式为5'-5'三磷酸键（m<sup>7</sup>GpppN），生理意义在于防止5'→3'核酸外切酶降解、促进mRNA出核转运并被翻译起始因子识别。"
+    },
+    {
+      "id": "ch03-term-009",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 9,
+      "stem": "核小体(nucleosome)",
+      "answer": "核小体：是由一段双链DNA和4种碱性的组蛋白(histone，简写为H)共同构成的。八个组蛋白分子(H2A×2、H2B×2、H3×2和H4×2)共同形成了一个八聚体的核心组蛋白，长度约146 bp的DNA双链在核心组蛋白上盘绕1.75圈，形成核小体的核心颗粒。连接相邻核小体之间的一段DNA称为连接段DNA，其长度在0~50 bp不等，是非组蛋白结合的区域。组蛋白H1结合在盘绕在核心组蛋白上的DNA双链的进出口处，发挥稳定核小体结构的作用。核小体是染色质基本组成单位。",
+      "explanation": "核心考点：核小体是真核染色质基本结构单位（电镜下呈串珠状），注意区分核心组蛋白八聚体（H2A、H2B、H3、H4各2分子，缠绕约146 bp DNA）与连接组蛋白H1的位置和稳定作用。"
+    },
+    {
+      "id": "ch03-term-010",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 10,
+      "stem": "长非编码RNA(long non-coding RNA, lncRNA)",
+      "answer": "长非编码RNA：是一类长度为200~100000个核苷酸的RNA分子。lncRNA由RNA聚合酶Ⅱ转录生成，经剪切加工后，形成具有类似于mRNA的结构。lncRNA有poly(A)尾巴和启动子，但序列中不存在可读框，不编码任何蛋白质。lncRNA具有调控的多样性，可从染色质重塑、转录调控及转录后加工等多个层面上实现对基因表达进行调控。",
+      "explanation": "核心考点：记忆长度阈值（&gt;200 nt，常为200~100000 nt）及“似mRNA但无开放阅读框、不编码蛋白”的结构特征，在表观遗传、转录及转录后水平广泛调控基因表达，与多种疾病发生密切相关。"
+    },
+    {
+      "id": "ch03-term-011",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 11,
+      "stem": "微RNA(microRNA, miRNA)",
+      "answer": "微RNA：微RNA在真核生物中大量存在，长度为20~25 nt。微RNA是从初级转录本转变成为具有茎环结构的pre-miRNA，最后成为具有功能的miRNA。微RNA对基因表达的调控作用表现在转录后水平上，特异性地抑制基因表达。",
+      "explanation": "核心考点：关键词为“20~25 nt单链小RNA”、“茎环前体pre-miRNA”及“转录后水平负调控”，常通过与靶mRNA的3'-UTR不完全互补配对抑制翻译或促进mRNA降解。"
+    },
+    {
+      "id": "ch03-term-012",
+      "chapter": 3,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 12,
+      "stem": "核酶(ribozyme)",
+      "answer": "核酶：某些小RNA分子具有催化特定RNA降解的活性，这些具有催化作用的小RNA称为核酶，或催化性RNA。",
+      "explanation": "核心考点：核酶的化学本质是RNA而非蛋白质，打破了“所有酶都是蛋白质”的传统认知，分为剪接型和剪切型核酶，在RNA加工及生命起源研究中有重要意义。"
+    },
+    {
+      "id": "ch03-a1-001",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 1,
+      "stem": "组成核酸分子的碱基主要有",
+      "options": {
+        "A": "A、T、C、G",
+        "B": "A、U、C、G",
+        "C": "A、T、C、G、U",
+        "D": "A、U、C、G、ψ",
+        "E": "A、U、C、G、I"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "核酸包括DNA和RNA两类，其中DNA的主要碱基为A、G、C、T，RNA的主要碱基为A、G、C、U，因此组成核酸分子的主要碱基共有A、T、C、G、U五种；ψ（假尿嘧啶）和I（次黄嘌呤）属于tRNA等中的稀有碱基。"
+    },
+    {
+      "id": "ch03-a1-002",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 2,
+      "stem": "核酸中核苷酸之间的连接键是",
+      "options": {
+        "A": "5',3'-磷酸二酯键",
+        "B": "β-N-糖苷键",
+        "C": "氢键",
+        "D": "β-O-糖苷键",
+        "E": "3',5'-磷酸二酯键"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "核酸是由核苷酸通过3',5'-磷酸二酯键共价聚合而成的线性大分子，即前一个核苷酸戊糖的C-3'羟基与下一个核苷酸C-5'上的磷酸基团成酯，使多聚核苷酸链具有5'→3'方向性；β-N-糖苷键连接碱基与戊糖，氢键主要维系双链互补碱基配对。"
+    },
+    {
+      "id": "ch03-a1-003",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 3,
+      "stem": "核苷酸的碱基通过糖苷键连接到戊糖的",
+      "options": {
+        "A": "C-1'",
+        "B": "C-2'",
+        "C": "C-3'",
+        "D": "C-4'",
+        "E": "C-5'"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "在核苷酸结构中，核糖或2'-脱氧核糖的C-1'原子与嘌呤N-9或嘧啶N-1通过β-N-糖苷键共价连接形成核苷；C-5'羟基与磷酸结合形成酯键，C-3'羟基则用于延伸形成3',5'-磷酸二酯键。"
+    },
+    {
+      "id": "ch03-a1-004",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 4,
+      "stem": "关于DNA二级结构的描述，错误的是",
+      "options": {
+        "A": "水性环境和生理条件的溶液中B型双螺旋结构最稳定",
+        "B": "DNA三链结构在不破坏Watson-Crick氢键的前提下形成Hoogsteen氢键",
+        "C": "天然DNA分子中不存在左手螺旋结构",
+        "D": "A型DNA在比B型DNA更低相对湿度的环境中形成，仍保持右手螺旋结构",
+        "E": "DNA的端粒可形成G-四链结构"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "本题为否定题，C项错误。Z型DNA属于左手螺旋结构，在天然DNA分子中富含交替嘌呤-嘧啶（如GC重复）的局部区域，在生理条件或负超螺旋诱导下可转变为Z型左手双螺旋，并非不存在；A、B、D、E项关于B型与A型右手螺旋、三链Hoogsteen氢键及端粒G-四链的描述均正确。"
+    },
+    {
+      "id": "ch03-a1-005",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 5,
+      "stem": "核苷酸中参与糖苷键形成的嘌呤原子是",
+      "options": {
+        "A": "N-1",
+        "B": "N-3",
+        "C": "N-7",
+        "D": "N-9",
+        "E": "N-1和N-9"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "核苷酸中的碱基与戊糖C-1'形成β-N-糖苷键时，嘌呤碱基以其9号位氮原子（N-9）参与连接，而嘧啶碱基则以1号位氮原子（N-1）参与连接。"
+    },
+    {
+      "id": "ch03-a1-006",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 6,
+      "stem": "构成核酸链亲水性骨架的是",
+      "options": {
+        "A": "碱基与戊糖",
+        "B": "嘌呤与嘧啶",
+        "C": "碱基与磷酸",
+        "D": "戊糖与磷酸",
+        "E": "核糖与脱氧核糖"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "多聚核苷酸链中，戊糖和带负电荷的磷酸基团通过3',5'-磷酸二酯键交替相连，暴露于双螺旋外侧与水分子接触，构成亲水性骨架；而相对疏水的嘌呤与嘧啶碱基则包埋在螺旋内部并形成碱基堆积。"
+    },
+    {
+      "id": "ch03-a1-007",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 7,
+      "stem": "符合DNA碱基组成规律的浓度关系是",
+      "options": {
+        "A": "[A]=[T];[C]=[G]",
+        "B": "[A]+[T]=[C]+[G]",
+        "C": "[A]=[G]=[T]=[C]",
+        "D": "([A]+[T])/([C]+[G])=1",
+        "E": "[A]=[C];[T]=[G]"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "根据Chargaff规则及双链DNA互补配对原则，腺嘌呤（A）与胸腺嘧啶（T）配对、鸟嘌呤（G）与胞嘧啶（C）配对，因此在双链DNA中必然满足[A]=[T]且[C]=[G]；而([A]+[T])/([C]+[G])的比值具有物种特异性，通常不等于1。"
+    },
+    {
+      "id": "ch03-a1-008",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 8,
+      "stem": "关于核酸分子大小的叙述，错误的是",
+      "options": {
+        "A": "单链DNA分子可用核苷酸数目(nt)表示",
+        "B": "双链DNA用碱基对数目(bp)表示",
+        "C": "长链DNA也可用千碱基对(kb)表示",
+        "D": "RNA分子一般不用核苷酸数目(nt)表示",
+        "E": "长度小于或等于50 bp的DNA称寡脱氧核苷酸"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "本题为否定题，D项错误。RNA通常为单链分子，其大小一般正使用核苷酸数目（nt）或千核苷酸（kb）来表示；单链DNA同样以nt为单位，双链DNA则以碱基对（bp）或千碱基对（kb）表示。"
+    },
+    {
+      "id": "ch03-a1-009",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 9,
+      "stem": "关于DNA多链结构的描述，错误的是",
+      "options": {
+        "A": "形成Hoogsteen氢键",
+        "B": "可以形成三链结构C+GC",
+        "C": "可以形成三链结构T+AT",
+        "D": "可以形成G-四链结构",
+        "E": "端粒3'-端单链自身回折形成三链结构"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "本题为否定题，E项错误。真核生物端粒3'-端是一段富含GT的重复单链，具有较大柔韧度，自身回折后由4个鸟嘌呤通过Hoogsteen氢键形成G-平面并堆积成G-四链结构（G-quadruplex），而非三链结构；C+GC和T+AT则属于DNA三链结构。"
+    },
+    {
+      "id": "ch03-a1-010",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 10,
+      "stem": "关于DNA空间结构的描述，错误的是",
+      "options": {
+        "A": "DNA的超螺旋结构是在B型双螺旋结构基础上继续旋转形成的",
+        "B": "继续旋转的方向若顺着右手螺旋方向，则形成正超螺旋",
+        "C": "继续旋转的方向若逆着右手螺旋方向，则形成负超螺旋",
+        "D": "活体细胞内的DNA主要以B型DNA双螺旋结构存在",
+        "E": "DNA的负超螺旋状态有利于解链"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "本题为否定题，D项错误。活体细胞内的DNA并非仅以单纯的松弛B型双螺旋形式存在，而是进一步盘绕折叠形成超螺旋（如原核生物环状DNA多为负超螺旋）或与组蛋白组装成核小体与染色质等高级结构；负超螺旋储存的自由能有利于复制和转录时的双链解开。"
+    },
+    {
+      "id": "ch03-a1-011",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 11,
+      "stem": "组成原核生物核糖体大亚基的rRNA是",
+      "options": {
+        "A": "16S rRNA",
+        "B": "18S rRNA",
+        "C": "5S rRNA、5.8S rRNA和28S rRNA",
+        "D": "5S rRNA和23S rRNA",
+        "E": "5S rRNA、16S rRNA和23S rRNA"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "原核生物70S核糖体由50S大亚基和30S小亚基组成，其中50S大亚基含5S rRNA和23S rRNA，30S小亚基含16S rRNA；5S、5.8S和28S rRNA组成真核生物60S大亚基，18S rRNA组成真核生物40S小亚基。"
+    },
+    {
+      "id": "ch03-a1-012",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 12,
+      "stem": "有关RNA的叙述，错误的是",
+      "options": {
+        "A": "RNA一般是单链，局部可形成双链结构",
+        "B": "胞质中只有mRNA、tRNA和rRNA",
+        "C": "tRNA比mRNA、rRNA分子量小",
+        "D": "rRNA可与蛋白质构成核糖体",
+        "E": "主要有mRNA、tRNA和rRNA三类"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "本题为否定题，B项错误。细胞质中除含有mRNA、tRNA和rRNA三类主要RNA外，还广泛存在miRNA、siRNA、lncRNA、circRNA及SRP RNA等多种非编码RNA；RNA通常为单链且局部可折叠形成双链区，其中tRNA分子量最小。"
+    },
+    {
+      "id": "ch03-a1-013",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 13,
+      "stem": "只存在于细胞核的RNA是",
+      "options": {
+        "A": "tRNA",
+        "B": "rRNA",
+        "C": "mRNA",
+        "D": "miRNA",
+        "E": "hnRNA"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "核内不均一RNA（hnRNA）是真核生物mRNA的初级转录本，仅局限于细胞核内，在核内经5'-加帽、3'-加尾及内含子剪接等加工过程成熟为mRNA后才被转运至细胞质；tRNA、rRNA、mRNA和miRNA均会在细胞质中分布并发挥作用。"
+    },
+    {
+      "id": "ch03-a1-014",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 14,
+      "stem": "下列有关mRNA的叙述，错误的是",
+      "options": {
+        "A": "5'-端帽子结构与mRNA的稳定性无关",
+        "B": "3'-端有多聚腺苷酸尾结构",
+        "C": "为线状单链结构",
+        "D": "局部可形成双链结构",
+        "E": "可作为蛋白质合成的模板"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "本题为否定题，A项错误。真核生物成熟mRNA 5'-端的7-甲基鸟苷-5'-三磷酸（m<sup>7</sup>GpppN）帽子结构可与帽结合蛋白结合，有效抵抗5'→3'核酸外切酶的降解，因此与mRNA的稳定性密切相关，并参与调控mRNA出核转运与翻译起始。"
+    },
+    {
+      "id": "ch03-a1-015",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 15,
+      "stem": "组成核小体核心颗粒的蛋白质包括",
+      "options": {
+        "A": "H1、H2A、H3、H4各二分子",
+        "B": "H2A、H2B、H3、H4各二分子",
+        "C": "H1、H2、H3各二分子",
+        "D": "组蛋白和非组蛋白",
+        "E": "H2A、H3、H4各二分子"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "核小体核心颗粒由约146 bp的双链DNA盘绕在组蛋白八聚体上构成，该核心八聚体包括H2A、H2B、H3和H4四种组蛋白各2个分子；组蛋白H1结合在核心颗粒进出口的连接区DNA上，不属于核心八聚体组分。"
+    },
+    {
+      "id": "ch03-a1-016",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 16,
+      "stem": "稀有碱基常出现于",
+      "options": {
+        "A": "rRNA",
+        "B": "miRNA",
+        "C": "tRNA",
+        "D": "mRNA",
+        "E": "siRNA"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "tRNA富含多种经转录后修饰生成的稀有碱基（约占其总碱基的10%~20%），如双氢尿嘧啶（DHU）、假尿嘧啶（ψ）、次黄嘌呤（I）及各种甲基化嘌呤或嘧啶，它们对于维持tRNA特征性的茎-环与倒L型三维结构及反密码子配对至关重要。"
+    },
+    {
+      "id": "ch03-a1-017",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 17,
+      "stem": "关于染色体的叙述，错误的是",
+      "options": {
+        "A": "真核DNA在细胞分裂期形成高度致密的染色体，在分裂间期结构则较为松散",
+        "B": "高度致密有序",
+        "C": "核小体的核心颗粒DNA缠绕在组蛋白八聚体上",
+        "D": "基本单位核小体由核心颗粒和连接部组成",
+        "E": "核小体的核心颗粒连接部由DNA和组蛋白H4构成"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "本题为否定题，E项错误。核小体核心颗粒之间的连接部由约0~50 bp的连接段DNA和1分子组蛋白H1构成，而非组蛋白H4；组蛋白H4属于核心颗粒内部组蛋白八聚体的组成成分。"
+    },
+    {
+      "id": "ch03-a1-018",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 18,
+      "stem": "mRNA作为编码RNA，种类多达10<sup>5</sup>，但丰度小，仅占RNA总量的",
+      "options": {
+        "A": "1%以下",
+        "B": "2%~5%",
+        "C": "5%~10%",
+        "D": "10%~15%",
+        "E": "15%~30%"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "细胞内三类主要RNA中，rRNA含量最高（约占80%以上），tRNA约占10%~15%，而mRNA作为蛋白质合成的模板虽然种类高达10<sup>5</sup>种，但更新迅速、半衰期短，仅占细胞总RNA的2%~5%。"
+    },
+    {
+      "id": "ch03-a1-019",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 19,
+      "stem": "1944年，美国细菌学家O.Avery通过实验证实",
+      "options": {
+        "A": "DNA是遗传物质",
+        "B": "端粒酶有逆转录酶活性",
+        "C": "逆转录现象的存在",
+        "D": "溶液中的DNA主要呈双螺旋结构",
+        "E": "端粒有维持DNA稳定性和完整性的功能"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "1944年，O. Avery等人在经典的肺炎链球菌转化实验中，将S型菌的各组分分别加入R型菌培养基，发现唯有纯化的DNA能使无毒R型菌转化为有毒S型菌，且此转化能力可被DNA酶破坏，从而首次证实DNA是遗传物质。"
+    },
+    {
+      "id": "ch03-a1-020",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 20,
+      "stem": "下列关于管家非编码RNA的叙述，错误的是",
+      "options": {
+        "A": "因其组成性表达而得名",
+        "B": "不包括有催化活性的小RNA",
+        "C": "类似mRNA有3'-多聚A尾和非典型可读框，但不编码蛋白质",
+        "D": "tmRNA既可转运氨基酸，又可作为蛋白质合成的模板",
+        "E": "snoRNA主要参与rRNA的修饰加工"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "本题为否定题，B项错误。管家非编码RNA（又称组成性非编码RNA）在细胞中组成性表达以保障基本生命活动，包括催化小RNA（核酶）、snoRNA、snRNA、scRNA以及兼具tRNA和mRNA功能的tmRNA等，因此B项称“不包括有催化活性的小RNA”是错误的。"
+    },
+    {
+      "id": "ch03-a1-021",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 21,
+      "stem": "关于核糖体的描述，错误的是",
+      "options": {
+        "A": "可结合mRNA、tRNA和多种蛋白质因子",
+        "B": "是蛋白质合成的场所",
+        "C": "大肠埃希菌核糖体的沉降系数为70S",
+        "D": "rRNA与核糖体蛋白共同构成",
+        "E": "核糖体中蛋白质含量多于rRNA"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "本题为否定题，E项错误。核糖体由rRNA和核糖体蛋白共同组成，其中rRNA约占核糖体总质量的2/3，核糖体蛋白约占1/3，故rRNA含量多于蛋白质；大肠埃希菌核糖体为70S，是结合mRNA、tRNA及翻译因子进行蛋白质合成的场所。"
+    },
+    {
+      "id": "ch03-a1-022",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 22,
+      "stem": "属于DNA拓扑异构体的是",
+      "options": {
+        "A": "DNA分子与其被DNA酶降解后的残存片段",
+        "B": "核苷酸序列不同的两个DNA分子",
+        "C": "同一DNA分子被限制性核酸内切酶酶切后生成的两个DNA片段",
+        "D": "同一DNA分子的正超螺旋和负超螺旋两种构象",
+        "E": "碱基修饰前后的DNA分子两个状态"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "DNA拓扑异构体是指共价化学组成与核苷酸序列完全相同、仅三维空间拓扑状态（如连环数和超螺旋方向）不同的同一DNA分子，例如同一闭合环状DNA的正超螺旋与负超螺旋构象；A、C涉及共价键断裂，B序列不同，E存在碱基化学修饰，均非拓扑异构体。"
+    },
+    {
+      "id": "ch03-a1-023",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 23,
+      "stem": "关于tRNA结构的正确描述是",
+      "options": {
+        "A": "原核tRNA的3'-端无CCA",
+        "B": "氨基酸接纳茎是对5'-端7个核苷酸的称呼",
+        "C": "真核tRNA的3'-端无CCA",
+        "D": "氨基酸接纳茎是对3'-端包括CCA在内的数个核苷酸的称呼",
+        "E": "3'-端腺苷一磷酸的2'-羟基可连接氨基酸"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "所有原核和真核成熟tRNA的3'-端均含有CCA-OH序列，在氨基酸活化并转运时，氨基酸的α-羧基与末端腺苷酸核糖的C-3'或C-2'羟基缩合生成酯键（氨酰-tRNA）；氨基酸接纳茎由5'-端7个核苷酸与3'-端互补配对并延伸至CCA共同构成，故A~D均错误。"
+    },
+    {
+      "id": "ch03-a1-024",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 24,
+      "stem": "DNA变性时会发生",
+      "options": {
+        "A": "糖苷键断裂",
+        "B": "核苷酸水解",
+        "C": "磷酸二酯键断裂",
+        "D": "增色效应",
+        "E": "紫外吸收峰左移"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "DNA变性过程中，互补碱基对间的氢键断裂导致双链解离为单链，但不涉及糖苷键或磷酸二酯键等共价键的水解断裂。解链后内部碱基的共轭双键暴露，引起260 nm处紫外吸光度显著上升，即增色效应。"
+    },
+    {
+      "id": "ch03-a1-025",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 25,
+      "stem": "最常出现在反密码子的稀有碱基是",
+      "options": {
+        "A": "DHU",
+        "B": "I",
+        "C": "m<sup>5</sup>G",
+        "D": "m<sup>2</sup>G",
+        "E": "m<sup>1</sup>A"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "次黄嘌呤（I，肌苷酸）是最常出现在tRNA反密码子5'-端第一位（摇摆位）的稀有碱基，能与mRNA密码子3'-端的U、C或A形成配对，从而使一种tRNA可识别多个同义密码子；DHU主要存在于D环，甲基化碱基主要参与稳定tRNA构象。"
+    },
+    {
+      "id": "ch03-a1-026",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 26,
+      "stem": "调控性非编码RNA不包括",
+      "options": {
+        "A": "lncRNA",
+        "B": "snoRNA",
+        "C": "siRNA",
+        "D": "miRNA",
+        "E": "piRNA"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "本题为否定题。snoRNA（核仁小RNA）主要负责rRNA等RNA的化学修饰与加工，属于组成性（管家）非编码RNA；而lncRNA、siRNA、miRNA和piRNA均随细胞状态和环境变化表达，属于调控基因表达的调控性非编码RNA。"
+    },
+    {
+      "id": "ch03-a1-027",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 27,
+      "stem": "核酸的紫外线吸收峰在",
+      "options": {
+        "A": "300nm",
+        "B": "280nm",
+        "C": "260nm",
+        "D": "240nm",
+        "E": "220nm"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "组成核酸的嘌呤和嘧啶碱基环具有共轭双键结构，在中性溶液中对紫外光有强烈吸收，其最大吸收峰位于260 nm附近（蛋白质最大吸收峰则在280 nm附近），据此可用A<sub>260</sub>定量核酸并用A<sub>260</sub>/A<sub>280</sub>检测纯度。"
+    },
+    {
+      "id": "ch03-a1-028",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 28,
+      "stem": "关于核酸与蛋白质相互作用的叙述，错误的是",
+      "options": {
+        "A": "DNA双螺旋的大沟可容纳蛋白质的α-螺旋",
+        "B": "DNA碱基和戊糖可与蛋白质之间发生疏水作用",
+        "C": "DNA的磷酸基团可与蛋白质侧链的-NH<sub>3</sub><sup>+</sup>形成离子键",
+        "D": "DNA的碱基无法再与蛋白质形成氢键",
+        "E": "DNA与蛋白质的相互作用可调控基因表达"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "本题为否定题，D项错误。DNA双链内碱基之间虽已形成Watson-Crick氢键，但朝向大沟和小沟一侧仍保留游离的氢键供体与受体基团，可与蛋白质氨基酸侧链形成序列特异性氢键，结合静电作用与疏水作用共同实现转录调控等生物学功能。"
+    },
+    {
+      "id": "ch03-a1-029",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 29,
+      "stem": "两种分子之间很难发生核酸杂交的是",
+      "options": {
+        "A": "DNA和DNA",
+        "B": "DNA和hnRNA",
+        "C": "miRNA和mRNA",
+        "D": "siRNA和mRNA",
+        "E": "siRNA和miRNA"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "核酸分子杂交要求两条核酸链之间存在互补碱基序列。DNA与DNA、DNA与其转录前体hnRNA，以及miRNA/siRNA与其各自靶标mRNA之间均存在序列互补，能够发生杂交；而siRNA与miRNA是两种分别调控靶mRNA的小RNA，彼此之间通常无互补关系，极难杂交。"
+    },
+    {
+      "id": "ch03-a1-030",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 30,
+      "stem": "组成真核生物核糖体小亚基的rRNA是",
+      "options": {
+        "A": "5S rRNA",
+        "B": "5.8S rRNA",
+        "C": "16S rRNA",
+        "D": "18S rRNA",
+        "E": "23S rRNA"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "真核生物核糖体为80S，由60S大亚基和40S小亚基组成，其中40S小亚基仅含18S rRNA一种RNA分子，60S大亚基含5S、5.8S和28S rRNA。原核生物70S核糖体的小亚基含16S rRNA，大亚基含5S和23S rRNA。"
+    },
+    {
+      "id": "ch03-a1-031",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 31,
+      "stem": "不影响T<sub>m</sub>值的因素是",
+      "options": {
+        "A": "DNA的碱基对数",
+        "B": "DNA的碱基组成",
+        "C": "温度",
+        "D": "离子强度",
+        "E": "DNA链的长度"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "DNA的熔解温度（T<sub>m</sub>）是指50%的DNA双链解离成单链时的特征温度，取决于DNA分子本身的长度（碱基对数）、GC碱基对含量（碱基组成）以及溶液离子强度，三者均与T<sub>m</sub>呈正相关。环境温度是引起DNA热变性的外部条件，并不决定DNA分子自身的特征T<sub>m</sub>值。"
+    },
+    {
+      "id": "ch03-a1-032",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 32,
+      "stem": "关于DNA与有机小分子以沟槽结合方式相互作用的叙述，错误的是",
+      "options": {
+        "A": "是DNA与有机小分子相互作用方式之一",
+        "B": "有机小分子结合在DNA的大沟侧",
+        "C": "某些抗肿瘤药物分子以此方式与原癌基因结合",
+        "D": "有机小分子可与腺嘌呤N-3形成氢键",
+        "E": "有机小分子可与胸腺嘧啶C-2的羰基氧直接结合"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "B项错误，有机小分子以沟槽结合方式与DNA相互作用时，主要结合在B型DNA双螺旋较为窄深的<strong>小沟侧</strong>，而非大沟侧（大沟主要容纳蛋白质的α-螺旋等结构域）。小沟结合物可与腺嘌呤N-3及胸腺嘧啶C-2的羰基氧形成氢键，部分抗肿瘤药物即通过该方式靶向结合原癌基因调控序列而发挥作用。"
+    },
+    {
+      "id": "ch03-a1-033",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 33,
+      "stem": "可使热变性DNA解开的两条单链复性的条件是",
+      "options": {
+        "A": "急速冷却",
+        "B": "缓慢降温",
+        "C": "迅速升温",
+        "D": "加核酸酶",
+        "E": "加解链酶"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "热变性后的DNA单链需通过<strong>缓慢降温</strong>（即退火）获得充分时间与热力学机会相互碰撞并形成互补碱基对，从而恢复天然双螺旋结构。若急速冷却，单链分子来不及有序重排配对，会维持无规卷曲或形成错配结构而无法有效复性。"
+    },
+    {
+      "id": "ch03-a1-034",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 34,
+      "stem": "DNA变性时断裂的是",
+      "options": {
+        "A": "糖苷键",
+        "B": "磷酸二酯键",
+        "C": "碱基内C—C键",
+        "D": "戊糖内C—C键",
+        "E": "碱基间氢键"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "DNA变性是指双链解离为两条单链的过程，其本质是维持双链配对的<strong>碱基间氢键断裂</strong>（同时伴随碱基堆积力破坏）。糖苷键、磷酸二酯键以及碱基或戊糖内部的共价键均属于一级结构共价键，在变性过程中不会断裂。"
+    },
+    {
+      "id": "ch03-a1-035",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 35,
+      "stem": "不涉及核酸分子杂交的技术是",
+      "options": {
+        "A": "蛋白质印迹",
+        "B": "基因芯片",
+        "C": "DNA印迹",
+        "D": "PCR",
+        "E": "RNA印迹"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "A项正确（不涉及），蛋白质印迹（Western blot）是利用抗体与抗原的特异性免疫结合来检测特定蛋白质的技术，不涉及核酸碱基互补配对。DNA印迹（Southern blot）、RNA印迹（Northern blot）、基因芯片及PCR（引物与模板退火配对）均依赖核酸单链间的碱基互补杂交原理。"
+    },
+    {
+      "id": "ch03-a1-036",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 36,
+      "stem": "含量增加可使DNA具有较高T<sub>m</sub>值的碱基组合是",
+      "options": {
+        "A": "G和A",
+        "B": "C和G",
+        "C": "C和T",
+        "D": "A和T",
+        "E": "A和C"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "在DNA双螺旋中，G与C之间形成3对氢键，而A与T之间仅形成2对氢键，且GC碱基对的堆积作用更强。因此DNA中G和C含量越高，解开双链所需的能量越大，T<sub>m</sub>值也越高。"
+    },
+    {
+      "id": "ch03-a1-037",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 37,
+      "stem": "核酸具有紫外线吸收特性是因为含有",
+      "options": {
+        "A": "磷酸二酯键",
+        "B": "酯键",
+        "C": "氢键",
+        "D": "共轭双键",
+        "E": "糖苷键"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "核酸分子中的嘌呤环和嘧啶环均含有<strong>共轭双键</strong>体系，在紫外波段（尤其是260 nm附近）具有强烈的特征性光吸收。戊糖、磷酸基团及磷酸二酯键在该波段无明显紫外吸收。"
+    },
+    {
+      "id": "ch03-a1-038",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 38,
+      "stem": "最常见的DNA化学修饰是",
+      "options": {
+        "A": "脱氨基",
+        "B": "戊糖甲基化",
+        "C": "碱基甲基化",
+        "D": "嘧啶共价交联",
+        "E": "磷硫酰化"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "在真核生物和原核生物中，<strong>碱基甲基化</strong>（如真核生物CpG岛胞嘧啶C-5位甲基化生成5-甲基胞嘧啶）是最常见的DNA化学修饰形式，可在不改变核苷酸序列的情况下调控染色质构象与基因转录活性。"
+    },
+    {
+      "id": "ch03-a1-039",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 39,
+      "stem": "下列关于核酶的描述正确的是",
+      "options": {
+        "A": "即核酸酶",
+        "B": "本质是蛋白质",
+        "C": "本质是核酸",
+        "D": "最早发现的一种酶",
+        "E": "其辅酶是辅酶A"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "核酶（ribozyme）是一类具有生物催化活性的RNA分子，因此其化学本质是<strong>核酸</strong>而非蛋白质；核酶主要催化特定RNA的剪接或剪切反应，不同于专门水解核酸的蛋白质类酶（核酸酶）。"
+    },
+    {
+      "id": "ch03-a1-040",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 40,
+      "stem": "核酸分子中储存、传递遗传信息的关键部分是",
+      "options": {
+        "A": "磷酸戊糖",
+        "B": "脱氧核糖",
+        "C": "碱基顺序",
+        "D": "戊糖磷酸骨架",
+        "E": "磷酸二酯键"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "核酸由戊糖和磷酸交替连接构成均一的亲水性骨架，本身不携带特异性信息；不同核苷酸的差异在于碱基种类，因此5'→3'方向的<strong>碱基排列顺序</strong>（即核酸一级结构）才是储存与传递遗传信息的关键。"
+    },
+    {
+      "id": "ch03-a2-041",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A2",
+      "num": 41,
+      "stem": "在一次基因重组的操作过程中，分别对质粒和PCR产物双酶切后进行琼脂糖凝胶电泳，以获得5.3 kb的载体片段和324 bp的插入片段。质粒和PCR产物的双酶切片段分别用1%和2%的琼脂糖凝胶分离，两块凝胶放入同一电泳槽，凝胶的加样孔位于电泳槽负极侧。电泳后对照100 bp和1 kb DNA ladder从凝胶上切下插入片段和载体片段，提纯后通过A<sub>260</sub>对插入片段和载体片段DNA定量，再依次进行连接、转化、克隆扩增、质粒提纯，最后通过酶切和插入片段测序对重组质粒进行鉴定。上述过程提示关于DNA琼脂糖凝胶电泳的错误描述是",
+      "options": {
+        "A": "DNA 向正极泳动",
+        "B": "无法判断DNA的核苷酸组成",
+        "C": "DNA ladder是DNA分子量标准品",
+        "D": "可以对样品中DNA准确定量",
+        "E": "欲分离300bp左右的DNA片段，可选择2%的琼脂糖凝胶进行电泳"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "D项错误，琼脂糖凝胶电泳主要用于按分子大小分离DNA片段并对照DNA ladder估算片段长度（或仅作半定量亮度比较），无法对DNA进行准确定量；题干中对DNA的准确定量是在切胶纯化后通过测定A<sub>260</sub>完成的。由于DNA带负电荷，电泳时由负极向正极泳动，且2%琼脂糖凝胶适合分离约300 bp的小片段DNA。"
+    },
+    {
+      "id": "ch03-a2-042",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A2",
+      "num": 42,
+      "stem": "RNA印迹实验（Northern blot）可在RNA水平检测基因表达。Northern blot先通过电泳分离RNA样品，然后将凝胶上的RNA转移到膜上并固定，最后使用与待测RNA互补的单链探针与膜RNA杂交。与膜上RNA条带结合的探针信号强度与该基因的转录产物RNA水平呈正相关。在制备标记的DNA探针时，为避免复性，采用的方法是",
+      "options": {
+        "A": "急速冷却",
+        "B": "升高pH",
+        "C": "迅速升温",
+        "D": "加入螯合剂",
+        "E": "缓慢降温"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "Northern blot杂交要求标记探针维持单链状态以与膜上靶RNA互补结合；双链DNA探针经加热变性解链后，必须立即置于冰上<strong>急速冷却</strong>，阻止互补单链在缓慢降温过程中重新退火复性。"
+    },
+    {
+      "id": "ch03-a2-043",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A2",
+      "num": 43,
+      "stem": "青蒿素（artemisinin）是我国科学家于20世纪70年代从植物中成功提取的含过氧基团的倍半萜内酯药物，用于疟疾的治疗。近年发现青蒿素可能通过抑制内质网膜的钙离子主动转运蛋白SERCA引起胞质钙离子浓度升高，诱导肿瘤细胞凋亡。某研究生拟检测青蒿素对结肠癌细胞SERCA表达水平的影响，收集了青蒿素组和对照组细胞，采用Trizol法进行RNA提取。他在实验过程中，戴手套、帽子和口罩，使用DEPC处理的塑料制品、玻璃和金属物品，尽量迅速操作，用DEPC水溶解RNA并在进行浓度测定和准备逆转录反应时将RNA管暂时置于冰内。他这些做法是为了避免RNA",
+      "options": {
+        "A": "污染环境",
+        "B": "被紫外线照射",
+        "C": "被RNA酶降解",
+        "D": "污染实验者",
+        "E": "提取不充分"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "RNase（RNA酶）在环境中广泛存在（如皮肤表面、空气飞沫及器皿）且性质极其稳定，极易降解单链RNA。实验中戴手套和口罩、使用可灭活RNase的DEPC处理耗材及配水、迅速操作及冰浴保存，均为避免外源性及内源性RNA酶降解RNA。"
+    },
+    {
+      "id": "ch03-a2-044",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "A2",
+      "num": 44,
+      "stem": "人类免疫缺陷病毒（human immunodeficiency virus, HIV）是以人类T淋巴细胞为主要攻击对象的逆转录病毒，可破坏免疫功能，导致获得性免疫缺陷综合征（acquired immune deficiency syndrome, AIDS）。一位年轻外科医生在HIV阳性患者的阑尾切除术中，不小心用缝合针刺破了自己的手指，因此采血送检以确定是否感染HIV病毒。检验科应用PCR法对该血样的HIV病毒进行检测时，不太可能用到的技术是",
+      "options": {
+        "A": "DNA变性",
+        "B": "转印",
+        "C": "复性",
+        "D": "退火",
+        "E": "核酸杂交"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "B项正确（不太可能用到），PCR技术是在反应管内体外酶促扩增特定DNA片段的方法，循环过程涉及高温<strong>DNA变性</strong>、低温引物<strong>退火</strong>（引物与模板间发生<strong>核酸杂交</strong>及单链局部<strong>复性</strong>）和延伸，无需像Southern或Northern blot那样将凝胶上的核酸转印至固相膜上。"
+    },
+    {
+      "id": "ch03-b1-045",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 45,
+      "groupId": "ch03-b1-g1",
+      "groupPrompt": "（45～47题共用备选答案）",
+      "stem": "只存在于RNA却不存在于DNA的碱基是",
+      "options": {
+        "A": "U",
+        "B": "A",
+        "C": "C",
+        "D": "G",
+        "E": "T"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "构成DNA的四种主要碱基为A、G、C、T，而构成RNA的四种主要碱基为A、G、C、U；尿嘧啶（U）是RNA特有的主要碱基，在DNA中通常被胸腺嘧啶（T）替代。"
+    },
+    {
+      "id": "ch03-b1-046",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 46,
+      "groupId": "ch03-b1-g1",
+      "groupPrompt": "（45～47题共用备选答案）",
+      "stem": "真核生物成熟mRNA的3'-端核苷酸的碱基是",
+      "options": {
+        "A": "U",
+        "B": "A",
+        "C": "C",
+        "D": "G",
+        "E": "T"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "真核生物mRNA前体在转录后加工中，其3'-端会由多聚A聚合酶加上约80～250个腺苷酸（AMP）组成的多聚A尾（poly(A)尾），故3'-端核苷酸的碱基为腺嘌呤（A）。"
+    },
+    {
+      "id": "ch03-b1-047",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 47,
+      "groupId": "ch03-b1-g1",
+      "groupPrompt": "（45～47题共用备选答案）",
+      "stem": "真核生物成熟mRNA的5'-端核苷酸的碱基是",
+      "options": {
+        "A": "U",
+        "B": "A",
+        "C": "C",
+        "D": "G",
+        "E": "T"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "真核生物成熟mRNA的5'-端具有特殊的帽子结构，即7-甲基鸟苷三磷酸（m<sup>7</sup>GpppN…）通过5'-5'三磷酸键连接在起始核苷酸上，因此其5'-最末端核苷酸的碱基为修饰的鸟嘌呤（G）。"
+    },
+    {
+      "id": "ch03-b1-048",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 48,
+      "groupId": "ch03-b1-g2",
+      "groupPrompt": "（48～50题共用备选答案）",
+      "stem": "在核酸中比例相对稳定的元素是",
+      "options": {
+        "A": "氧",
+        "B": "氮",
+        "C": "氢",
+        "D": "氟",
+        "E": "磷"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "每个核苷酸分子中均含有一个磷原子（磷酸基团），而不同核酸的碱基组成差异主要影响碳、氢、氧、氮比例；因此磷元素在核酸中的质量分数相对恒定（约9%～10%），常用于核酸含量推算。"
+    },
+    {
+      "id": "ch03-b1-049",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 49,
+      "groupId": "ch03-b1-g2",
+      "groupPrompt": "（48～50题共用备选答案）",
+      "stem": "蛋白质中含量约16%的元素是",
+      "options": {
+        "A": "氧",
+        "B": "氮",
+        "C": "氢",
+        "D": "氟",
+        "E": "磷"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "各种蛋白质的含氮量非常接近，平均约为16%，这是凯氏定氮法测定生物样品中蛋白质含量的理论基础（蛋白质含量＝含氮量×6.25）。"
+    },
+    {
+      "id": "ch03-b1-050",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 50,
+      "groupId": "ch03-b1-g2",
+      "groupPrompt": "（48～50题共用备选答案）",
+      "stem": "最少参与形成氢键的原子是",
+      "options": {
+        "A": "氧",
+        "B": "氮",
+        "C": "氢",
+        "D": "氟",
+        "E": "磷"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "氢键通常由氢原子与电负性较大且原子半径较小的氮（N）、氧（O）、氟（F）原子之间形成；磷（P）电负性较小、原子半径较大，在生物大分子中极少直接参与形成氢键。"
+    },
+    {
+      "id": "ch03-b1-051",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 51,
+      "groupId": "ch03-b1-g3",
+      "groupPrompt": "（51～54题共用备选答案）",
+      "stem": "原核生物闭合环状DNA在双螺旋结构的基础上形成",
+      "options": {
+        "A": "倒 L 型结构",
+        "B": "三叶草结构",
+        "C": "双螺旋结构",
+        "D": "超螺旋结构",
+        "E": "核小体结构"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "原核生物染色体DNA及真核生物线粒体DNA多为闭合环状双螺旋分子，当双螺旋链进一步发生欠旋或过旋扭转时，即可在双螺旋基础上形成致密的负超螺旋或正超螺旋结构。"
+    },
+    {
+      "id": "ch03-b1-052",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 52,
+      "groupId": "ch03-b1-g3",
+      "groupPrompt": "（51～54题共用备选答案）",
+      "stem": "真核生物染色体的基本单位是",
+      "options": {
+        "A": "倒 L 型结构",
+        "B": "三叶草结构",
+        "C": "双螺旋结构",
+        "D": "超螺旋结构",
+        "E": "核小体结构"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "真核生物核DNA与组蛋白结合形成染色质，其中由组蛋白八聚体（H2A、H2B、H3、H4各两分子）、核心DNA以及连接DNA和组蛋白H1共同组成的<strong>核小体</strong>是染色质和染色体的基本结构单位。"
+    },
+    {
+      "id": "ch03-b1-053",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 53,
+      "groupId": "ch03-b1-g3",
+      "groupPrompt": "（51～54题共用备选答案）",
+      "stem": "tRNA的二级结构是",
+      "options": {
+        "A": "倒 L 型结构",
+        "B": "三叶草结构",
+        "C": "双螺旋结构",
+        "D": "超螺旋结构",
+        "E": "核小体结构"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "tRNA单链内部通过局部碱基互补配对形成4个茎和3个主要环（DHU环、反密码环、TψC环）以及可变环，在平面投影上呈特征性的<strong>三叶草形二级结构</strong>。"
+    },
+    {
+      "id": "ch03-b1-054",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 54,
+      "groupId": "ch03-b1-g3",
+      "groupPrompt": "（51～54题共用备选答案）",
+      "stem": "tRNA的三级结构是",
+      "options": {
+        "A": "倒 L 型结构",
+        "B": "三叶草结构",
+        "C": "双螺旋结构",
+        "D": "超螺旋结构",
+        "E": "核小体结构"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "在三叶草形二级结构基础上，tRNA通过D环与TψC环之间等长程氢键作用进一步折叠扭曲，形成空间上呈<strong>倒“L”形</strong>的三级结构，氨基酸接纳臂和反密码环分别位于倒“L”形的两端。"
+    },
+    {
+      "id": "ch03-b1-055",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 55,
+      "groupId": "ch03-b1-g4",
+      "groupPrompt": "（55～59题共用备选答案）",
+      "stem": "在形成核苷酸时，通过N9与戊糖连接的是",
+      "options": {
+        "A": "胸腺嘧啶",
+        "B": "假尿嘧啶",
+        "C": "胞嘧啶",
+        "D": "尿嘧啶",
+        "E": "腺嘌呤"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "嘌呤碱基（如腺嘌呤、鸟嘌呤）通过其咪唑环上的<strong>N-9</strong>原子与戊糖C-1'相连形成β-N-糖苷键，而嘧啶碱基则通过N-1与戊糖C-1'相连。"
+    },
+    {
+      "id": "ch03-b1-056",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 56,
+      "groupId": "ch03-b1-g4",
+      "groupPrompt": "（55～59题共用备选答案）",
+      "stem": "第5位碳原子上连有甲基的是",
+      "options": {
+        "A": "胸腺嘧啶",
+        "B": "假尿嘧啶",
+        "C": "胞嘧啶",
+        "D": "尿嘧啶",
+        "E": "腺嘌呤"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "胸腺嘧啶（T）的化学名称为5-甲基尿嘧啶，即在尿嘧啶嘧啶环的第5位碳原子（C-5）上连有一个甲基基团，这一修饰使DNA在化学稳定性和损伤识别上优于尿嘧啶。"
+    },
+    {
+      "id": "ch03-b1-057",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 57,
+      "groupId": "ch03-b1-g4",
+      "groupPrompt": "（55～59题共用备选答案）",
+      "stem": "在tRNA分子中较常见的一种稀有碱基是",
+      "options": {
+        "A": "胸腺嘧啶",
+        "B": "假尿嘧啶",
+        "C": "胞嘧啶",
+        "D": "尿嘧啶",
+        "E": "腺嘌呤"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "tRNA富含多种稀有碱基，其中<strong>假尿嘧啶（ψ）</strong>（尿嘧啶通过C-5而非N-1与核糖C-1'连接）是TψC环及多种tRNA中极常见且有助于稳定局部构象的稀有碱基。"
+    },
+    {
+      "id": "ch03-b1-058",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 58,
+      "groupId": "ch03-b1-g4",
+      "groupPrompt": "（55～59题共用备选答案）",
+      "stem": "通常不出现在DNA分子中的碱基是",
+      "options": {
+        "A": "胸腺嘧啶",
+        "B": "假尿嘧啶",
+        "C": "胞嘧啶",
+        "D": "尿嘧啶",
+        "E": "腺嘌呤"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "DNA主要含有A、G、C、T四种碱基；<strong>尿嘧啶（U）</strong>是RNA的特征碱基，通常不出现在DNA分子中（若胞嘧啶自发脱氨产生U，会被尿嘧啶DNA糖苷酶识别并切除修复）。"
+    },
+    {
+      "id": "ch03-b1-059",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 59,
+      "groupId": "ch03-b1-g4",
+      "groupPrompt": "（55～59题共用备选答案）",
+      "stem": "在核酸分子中能与鸟嘌呤配对的是",
+      "options": {
+        "A": "胸腺嘧啶",
+        "B": "假尿嘧啶",
+        "C": "胞嘧啶",
+        "D": "尿嘧啶",
+        "E": "腺嘌呤"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "根据Watson-Crick碱基互补配对原则，在DNA和RNA双链区中，鸟嘌呤（G）与<strong>胞嘧啶（C）</strong>特异性配对，二者之间通过3对氢键连接。"
+    },
+    {
+      "id": "ch03-b1-060",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 60,
+      "groupId": "ch03-b1-g5",
+      "groupPrompt": "（60～64题共用备选答案）",
+      "stem": "在相关酶的作用下，使核酸生成其组成成分是",
+      "options": {
+        "A": "核酸水解",
+        "B": "核酸解离",
+        "C": "DNA变性",
+        "D": "DNA复性",
+        "E": "分子杂交"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "核酸水解是指在核酸酶（如核糖核酸酶、脱氧核糖核酸酶）或酸、碱催化下，断裂连接核苷酸的3',5'-磷酸二酯键，使核酸大分子分解为寡核苷酸、单核苷酸等组成成分的化学过程。"
+    },
+    {
+      "id": "ch03-b1-061",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 61,
+      "groupId": "ch03-b1-g5",
+      "groupPrompt": "（60～64题共用备选答案）",
+      "stem": "在加热过程中，使DNA 解链成为两个单链的是",
+      "options": {
+        "A": "核酸水解",
+        "B": "核酸解离",
+        "C": "DNA变性",
+        "D": "DNA复性",
+        "E": "分子杂交"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "加热（或极端pH等理化因素）可破坏DNA双链互补碱基之间的氢键及碱基堆积力，使双螺旋解离为两条单链但不改变一级结构，这一过程称为<strong>DNA变性</strong>。"
+    },
+    {
+      "id": "ch03-b1-062",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 62,
+      "groupId": "ch03-b1-g5",
+      "groupPrompt": "（60～64题共用备选答案）",
+      "stem": "在某pH溶液中，使核酸分子带有负电荷的是",
+      "options": {
+        "A": "核酸水解",
+        "B": "核酸解离",
+        "C": "DNA变性",
+        "D": "DNA复性",
+        "E": "分子杂交"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "核酸属于两性电解质，在中性或碱性pH溶液中，磷酸二酯键上的磷酸基团解离出H<sup>+</sup>，使整个核酸分子带有大量负电荷，这是核酸呈酸性及电泳时向正极迁移的原因。"
+    },
+    {
+      "id": "ch03-b1-063",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 63,
+      "groupId": "ch03-b1-g5",
+      "groupPrompt": "（60～64题共用备选答案）",
+      "stem": "发生在序列完全或部分互补的核酸分子间形成的双链分子的是",
+      "options": {
+        "A": "核酸水解",
+        "B": "核酸解离",
+        "C": "DNA变性",
+        "D": "DNA复性",
+        "E": "分子杂交"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "不同来源的变性DNA单链或RNA单链之间，只要存在完全或部分互补的碱基序列，在适宜温度和离子强度下即可互补配对形成DNA-DNA、RNA-RNA或DNA-RNA杂化双链，称为<strong>核酸分子杂交</strong>。"
+    },
+    {
+      "id": "ch03-b1-064",
+      "chapter": 3,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 64,
+      "groupId": "ch03-b1-g5",
+      "groupPrompt": "（60～64题共用备选答案）",
+      "stem": "通过降温使两条互补的DNA链重新恢复双螺旋构象的是",
+      "options": {
+        "A": "核酸水解",
+        "B": "核酸解离",
+        "C": "DNA变性",
+        "D": "DNA复性",
+        "E": "分子杂交"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "去除变性因素（如将热变性的DNA缓慢降温）后，解离的两条互补DNA单链通过碱基互补配对重新结合并恢复天然双螺旋构象，这一可逆过程称为<strong>DNA复性</strong>（热变性缓慢冷却复性又称退火）。"
+    },
+    {
+      "id": "ch03-short-001",
+      "chapter": 3,
+      "type": "short",
+      "subType": "简答题",
+      "num": 1,
+      "stem": "简述核苷酸的化学组成。",
+      "answer": "核苷酸包括脱氧核糖核苷酸和核糖核苷酸，均由碱基、戊糖和磷酸基团组成。碱基是含氮的杂环化合物，分为嘌呤和嘧啶两类。戊糖可以是β-D-2'-脱氧核糖或β-D-核糖。戊糖的C-1'与嘌呤的N-9或嘧啶的N-1通过β-N-糖苷键连接形成核苷。核苷的C-5'通过酯键连接磷酸基团，构成核苷酸。",
+      "explanation": "答题要点为“三大基本组分＋两步连接方式”：先明确碱基（嘌呤/嘧啶）、戊糖（核糖/2'-脱氧核糖）和磷酸基团三大组分；再说明碱基与戊糖C-1'以β-N-糖苷键构成核苷，最后戊糖C-5'与磷酸以磷酸酯键连接成核苷酸。"
+    },
+    {
+      "id": "ch03-short-002",
+      "chapter": 3,
+      "type": "short",
+      "subType": "简答题",
+      "num": 2,
+      "stem": "什么是Chargaff规则?",
+      "answer": "<ol><li>不同生物个体的DNA，其碱基组成不同；</li><li>同一个体不同器官或不同组织的DNA具有相同的碱基组成；</li><li>对于一个特定组织的DNA，其碱基组分不随其年龄、营养状态和环境而变化；</li><li>腺嘌呤A与胸腺嘧啶T的摩尔数相等，鸟嘌呤G与胞嘧啶C的摩尔数相等。</li></ol>",
+      "explanation": "答题核心围绕Chargaff规则的四个层面：种属特异性、同种个体组织均一性、生理状态稳定性，以及最关键的碱基定量关系（A＝T、G＝C，即嘌呤总量等于嘧啶总量），该规则为Watson和Crick提出DNA双螺旋碱基互补配对模型提供了直接实验依据。"
+    },
+    {
+      "id": "ch03-short-003",
+      "chapter": 3,
+      "type": "short",
+      "subType": "简答题",
+      "num": 3,
+      "stem": "简述DNA的多链结构。",
+      "answer": "<ol><li>酸性溶液中，胞嘧啶N-3原子可以被质子化，这使得它可以在DNA双链的大沟一侧与已有的GC碱基对中的鸟嘌呤N-7原子形成了新的氢键，同时，胞嘧啶的C-4位氨基的氢原子也可以与鸟嘌呤的C-6位氧形成了新的氢键，称之为Hoogsteen氢键，即DNA的三链结构（triplex）。</li><li>真核生物染色体3'-端是一段高度重复的富含GT的单链，被称为端粒（telomere），其重复度可达数百乃至上千。作为单链结构的端粒，具有较大的柔韧度，可以自身回折形成一个称为G-四链（G-quadruplex）的特殊结构。这个G-四链结构的核心是由4个鸟嘌呤通过8对Hoogsteen氢键形成的G-平面（tetrad或quartet）。若干个G-平面的堆积使富含鸟嘌呤的重复序列形成了G-四链结构。</li></ol>",
+      "explanation": "答题需分清“三链DNA”和“G-四链体”两类非经典多链构象，并点明二者共同依赖<strong>Hoogsteen氢键</strong>：三链结构由第三条链结合于双链大沟侧（酸性下质子化C与GC对配对），G-四链体常见于富含G的端粒单链，由4个G形成G-平面并逐层堆积。"
+    },
+    {
+      "id": "ch03-short-004",
+      "chapter": 3,
+      "type": "short",
+      "subType": "简答题",
+      "num": 4,
+      "stem": "在电镜下观察，真核细胞核内的染色质串珠样结构被称为什么?该结构的构成如何?",
+      "answer": "真核细胞核内的染色质串珠样结构称为核小体。核小体的核心颗粒是由约200 bp的DNA区段和多个组蛋白组成的复合体，是染色质基本组成单位。其中146 bp的DNA区段与八聚体（H2A、H2B、H3和H4各两分子）的组蛋白组成核小体核心颗粒，核心颗粒之间通过一个组蛋白H1分子以及0～50 bp的DNA连接区彼此相连，构成真核染色质的一种重复的串珠状结构。",
+      "explanation": "答题要点包括：①明确命名为<strong>核小体</strong>（染色质基本单位）；②拆分核心颗粒（约146 bp双链DNA＋H2A/H2B/H3/H4各2分子组成的八聚体）与连接区（0～50 bp连接DNA＋进出口处结合的组蛋白H1），整个核小体重复单位约200 bp。"
+    },
+    {
+      "id": "ch03-short-005",
+      "chapter": 3,
+      "type": "short",
+      "subType": "简答题",
+      "num": 5,
+      "stem": "简述tRNA的结构特点。",
+      "answer": "<ol><li>含有多种稀有碱基，如DHU、m<sup>7</sup>G、m<sup>7</sup>A等；</li><li>TψC环、DHU环和反密码环使tRNA的二级结构形似三叶草，三级结构呈现相似的倒L形；</li><li>tRNA的5'-端的7个核苷酸与3'-端共同形成氨基酸接纳茎，3'-端的CCA是氨基酸连接位点；</li><li>tRNA的反密码子与mRNA密码子互补。</li></ol>",
+      "explanation": "答题可按“化学组成→二级/三级空间构象→功能结构域”四条主线展开：稀有碱基维持空间构象；三叶草二级结构折叠为倒L形三级结构；3'-端CCA接纳氨基酸；反密码环识别mRNA密码子。"
+    },
+    {
+      "id": "ch03-short-006",
+      "chapter": 3,
+      "type": "short",
+      "subType": "简答题",
+      "num": 6,
+      "stem": "真核生物成熟mRNA的结构有哪些特点?",
+      "answer": "真核成熟的mRNA有决定蛋白质氨基酸序列的编码区和两端的非编码区。5'-端以7-甲基鸟嘌呤-三磷酸核苷为起始，称为帽子结构。3'-端有多聚A尾。帽尾结构和蛋白质结合，与mRNA从核内向胞质的转位、mRNA的稳定性维持以及翻译起始的调控有关。",
+      "explanation": "答题核心为“三区划分＋两端修饰＋生物学功能”：结构上分5'-非编码区、编码区和3'-非编码区，两端分别具有5'-m<sup>7</sup>GpppN帽子结构和3'-多聚A（poly(A)）尾；功能上协同调控mRNA出核转运、维持mRNA稳定性及调控翻译起始。"
+    }
+  ]
+}

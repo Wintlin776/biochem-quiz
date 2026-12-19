@@ -1,0 +1,1328 @@
+{
+  "chapter": 10,
+  "part": 2,
+  "partTitle": "第二篇 代谢及其调节",
+  "title": "第十章 生物氧化",
+  "counts": {
+    "term": 10,
+    "a1": 39,
+    "a2": 6,
+    "b1": 9,
+    "mcq": 54,
+    "short": 22,
+    "total": 86,
+    "recovered": 9
+  },
+  "questions": [
+    {
+      "id": "ch10-term-001",
+      "chapter": 10,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 1,
+      "stem": "生物氧化(biological oxidation)",
+      "answer": "生物氧化：化学物质在体内进行的氧化称为生物氧化。该过程在酶的催化下进行。生物氧化可发生在线粒体、细胞质、微粒体等部位，线粒体内的生物氧化所产生的能量主要用于ATP的生成；微粒体、内质网等发生的氧化反应主要用于底物的氧化修饰、转化等，无ATP生成。",
+      "explanation": "核心考点：区分线粒体氧化（伴随ATP生成）与微粒体/内质网氧化（主要用于生物转化，不产生ATP），记忆关键词为“酶催化、条件温和、能量逐步释放”。"
+    },
+    {
+      "id": "ch10-term-002",
+      "chapter": 10,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 2,
+      "stem": "氧化呼吸链(oxidative respiratory chain)",
+      "answer": "氧化呼吸链：位于线粒体内膜上，由具有电子传递功能的4种酶蛋白复合体、泛醌(CoQ)与细胞色素c组成，它们按照一定顺序排列在线粒体内膜中，形成一个连续传递电子/氢的反应链，可将代谢物脱下的成对氢原子最终传递给O<sub>2</sub>生成H<sub>2</sub>O。故也称电子传递链。",
+      "explanation": "核心考点：定位在线粒体内膜，由4个复合体（Ⅰ、Ⅱ、Ⅲ、Ⅳ）和2个游离组分（CoQ、Cyt c）按氧化还原电位由低到高排列组成。"
+    },
+    {
+      "id": "ch10-term-003",
+      "chapter": 10,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 3,
+      "stem": "氧化磷酸化(oxidative phosphorylation)",
+      "answer": "氧化磷酸化：代谢物脱下的氢经线粒体氧化呼吸链氧化生成H<sub>2</sub>O并逐步释放能量的过程与ADP的磷酸化相偶联，从而产生ATP，是体内生成ATP的主要方式，在线粒体中进行。",
+      "explanation": "核心考点：人体约90%的ATP通过氧化磷酸化生成，偶联部位为复合体Ⅰ、Ⅲ、Ⅳ，记忆关键词为“呼吸链放能+ADP磷酸化偶联”。"
+    },
+    {
+      "id": "ch10-term-004",
+      "chapter": 10,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 4,
+      "stem": "底物水平磷酸化(substrate-level phosphorylation)",
+      "answer": "底物水平磷酸化：指直接将高能代谢物分子中的能量转移至ADP(或GDP)，生成ATP(或GTP)的过程，在胞质或线粒体内进行。",
+      "explanation": "核心考点：不依赖氧和电子传递链即可生成ATP，典型例子包括糖酵解中1,3-二磷酸甘油酸、磷酸烯醇式丙酮酸及三羧酸循环中琥珀酰CoA的高能键转移。"
+    },
+    {
+      "id": "ch10-term-005",
+      "chapter": 10,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 5,
+      "stem": "P/O比值(P/O ratio)",
+      "answer": "P/O比值：物质氧化时，每消耗1摩尔氧原子(或1/2 mol O<sub>2</sub>)所消耗的磷酸的摩尔数，即一对电子通过电子传递链传递给1摩尔氧原子时所生成ATP的摩尔数。",
+      "explanation": "核心考点：用于衡量氧化磷酸化的偶联效率及推断偶联部位，NADH氧化呼吸链P/O比值约为2.5，FADH<sub>2</sub>氧化呼吸链约为1.5。"
+    },
+    {
+      "id": "ch10-term-006",
+      "chapter": 10,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 6,
+      "stem": "化学渗透假说(chemiosmotic hypothesis)",
+      "answer": "化学渗透假说：由Peter Mitchell提出，用于解释氧化磷酸化偶联机制：电子经呼吸链传递时通过呼吸链复合体Ⅰ、Ⅲ、Ⅳ的质子泵作用，将质子从线粒体内膜基质侧泵至膜间腔侧；由于线粒体内膜对质子不通透，从而形成跨线粒体内膜的质子电化学梯度而储存电子传递释放的能量；当质子顺浓度梯度回流至基质时释放储存的势能，驱动ADP磷酸化生成ATP。",
+      "explanation": "核心考点：答题要点为“质子泵（复合体Ⅰ、Ⅲ、Ⅳ）+内膜质子不通透→质子电化学梯度→质子经ATP合酶顺梯度回流驱动ATP合成”。"
+    },
+    {
+      "id": "ch10-term-007",
+      "chapter": 10,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 7,
+      "stem": "解偶联剂(uncoupler)",
+      "answer": "解偶联剂：指能使电子传递和ADP磷酸化的偶联解除的物质，如二硝基苯酚。解偶联剂存在时，电子传递可正常进行，但电子传递释放的能量不能驱动ATP合成，而是以热能的形式散失。",
+      "explanation": "核心考点：解偶联剂（如2,4-二硝基苯酚、棕色脂肪中的解偶联蛋白UCP）通过消除质子梯度起作用，耗氧量增加但ATP合成减少、产热增多。"
+    },
+    {
+      "id": "ch10-term-008",
+      "chapter": 10,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 8,
+      "stem": "甘油-α-磷酸穿梭(α-phosphoglycerol shuttle)",
+      "answer": "甘油-α-磷酸穿梭：胞质中产生的还原当量NADH转运进线粒体进行氧化的方式。该方式存在于脑和骨骼肌，以α-磷酸甘油为载体，进入线粒体FADH<sub>2</sub>氧化呼吸链氧化，生成1.5分子ATP。",
+      "explanation": "核心考点：重点记忆组织分布（脑、骨骼肌）、载体（α-磷酸甘油）、线粒体内受氢体（FAD）及产能效率（1.5分子ATP）。"
+    },
+    {
+      "id": "ch10-term-009",
+      "chapter": 10,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 9,
+      "stem": "苹果酸-天冬氨酸穿梭(malate-aspartate shuttle)",
+      "answer": "苹果酸-天冬氨酸穿梭：在心肌和肝，胞质中产生的还原当量转运进入线粒体氧化的方式。以苹果酸为载体，进入线粒体NADH氧化呼吸链氧化，生成2.5分子ATP。",
+      "explanation": "核心考点：与甘油-α-磷酸穿梭对比记忆，主要存在于肝和心肌，线粒体内受氢体仍为NAD<sup>+</sup>，经NADH呼吸链可生成2.5分子ATP。"
+    },
+    {
+      "id": "ch10-term-010",
+      "chapter": 10,
+      "type": "term",
+      "subType": "名词解释",
+      "num": 10,
+      "stem": "ROS(reactive oxygen species)",
+      "answer": "ROS：为O<sub>2</sub>的不完全还原产物，包括超氧阴离子(·O<sub>2</sub><sup>-</sup>)、羟自由基(·OH)、过氧化氢(H<sub>2</sub>O<sub>2</sub>)等，氧化性强，总称反应活性氧类(reactive oxygen species, ROS)。线粒体电子传递链是细胞内ROS的主要来源。",
+      "explanation": "核心考点：生理状态下可参与杀菌和甲状腺素合成，过量则诱发氧化应激损伤脂质、蛋白质和DNA，由SOD、过氧化氢酶等抗氧化酶系清除。"
+    },
+    {
+      "id": "ch10-a1-001",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 1,
+      "stem": "关于生物氧化特点的描述，错误的是",
+      "options": {
+        "A": "反应条件温和",
+        "B": "需要酶的催化",
+        "C": "CO<sub>2</sub>通过代谢物脱羧产生",
+        "D": "耗氧量及释放的能量均比体外氧化多",
+        "E": "能量逐步释放"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "生物氧化与有机物在体外燃烧氧化的本质相同，反应前后始态与终态一致，因此两者的总耗氧量、终产物（CO<sub>2</sub>和H<sub>2</sub>O）及释放的总能量完全相同，D项错误。生物氧化的独有特点是在常温常压下由酶催化分步进行、能量逐步释放并主要储存在ATP中。"
+    },
+    {
+      "id": "ch10-a1-002",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 2,
+      "stem": "关于呼吸链的叙述，错误的是",
+      "options": {
+        "A": "呼吸链的电子传递是从电位低的组分向电位高的组分传递",
+        "B": "NADH氧化呼吸链是体内最普遍的呼吸链",
+        "C": "呼吸链的递氢体一定是递电子体",
+        "D": "氧化与磷酸化解偶联后，呼吸链的电子传递一定会中断",
+        "E": "呼吸链中复合体Ⅰ、Ⅲ、Ⅳ具有质子泵作用"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "解偶联剂（如2,4-二硝基苯酚）只破坏跨内膜的质子电化学梯度，使电子传递释放的能量无法用于ADP磷酸化而以热能散失，但呼吸链电子传递不但不会中断反而加快，故D项错误。其余选项关于电子传递方向、递氢体本质及质子泵复合体（Ⅰ、Ⅲ、Ⅳ）的描述均正确。"
+    },
+    {
+      "id": "ch10-a1-003",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 3,
+      "stem": "人体内能量生成和利用的中心分子是",
+      "options": {
+        "A": "肌酸",
+        "B": "GTP",
+        "C": "磷酸肌酸",
+        "D": "ATP",
+        "E": "乙酰CoA"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "ATP是体内能量捕获、储存、转运和利用的核心分子，物质氧化释放的能量主要转移至ATP的高能磷酸键中，供各种耗能生命活动直接利用。磷酸肌酸仅是肌和脑组织中的能量储存形式，需转化为ATP后才能被直接利用。"
+    },
+    {
+      "id": "ch10-a1-004",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 4,
+      "stem": "下列哪种代谢途径不发生在线粒体中",
+      "options": {
+        "A": "三羧酸循环",
+        "B": "氧化磷酸化",
+        "C": "丙酮酸的氧化脱羧",
+        "D": "呼吸链电子传递",
+        "E": "糖酵解"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "糖酵解的全部酶系均位于细胞质（胞液）中，是将葡萄糖分解为丙酮酸的胞质代谢途径。而丙酮酸进入线粒体后进行的氧化脱羧、三羧酸循环，以及内膜的呼吸链电子传递和氧化磷酸化均发生在线粒体内。"
+    },
+    {
+      "id": "ch10-a1-005",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 5,
+      "stem": "真核生物呼吸链存在于",
+      "options": {
+        "A": "细胞质",
+        "B": "细胞核",
+        "C": "线粒体",
+        "D": "过氧化物酶体",
+        "E": "内质网"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "真核细胞中氧化呼吸链的4种酶蛋白复合体、泛醌和细胞色素c均定位于线粒体内膜上，将电子逐步传递给O<sub>2</sub>并建立跨膜质子梯度。"
+    },
+    {
+      "id": "ch10-a1-006",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 6,
+      "stem": "体内生成ATP的主要方式是",
+      "options": {
+        "A": "三羧酸循环",
+        "B": "底物水平磷酸化",
+        "C": "氧化磷酸化",
+        "D": "糖酵解",
+        "E": "戊糖磷酸途径"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "体内生成ATP有底物水平磷酸化和氧化磷酸化两种方式，其中人体约90%的ATP是通过线粒体氧化呼吸链与ADP磷酸化偶联的氧化磷酸化生成的。"
+    },
+    {
+      "id": "ch10-a1-007",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 7,
+      "stem": "肌组织中能量贮存的主要形式是",
+      "options": {
+        "A": "ATP",
+        "B": "GTP",
+        "C": "1,3-二磷酸甘油酸",
+        "D": "肌酸",
+        "E": "磷酸肌酸"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "磷酸肌酸是肌组织和脑组织中能量的主要储存形式，当ATP充足时由肌酸激酶催化ATP将高能磷酸基团转移给肌酸生成磷酸肌酸；当肌肉剧烈收缩消耗ATP时，磷酸肌酸再迅速将高能磷酸基团转移给ADP生成ATP以维持供能。"
+    },
+    {
+      "id": "ch10-a1-008",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 8,
+      "stem": "下列不属于线粒体呼吸链组分的是",
+      "options": {
+        "A": "FAD",
+        "B": "FMN",
+        "C": "Cyt c<sub>1</sub>",
+        "D": "CoA",
+        "E": "CoQ"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "线粒体呼吸链的递氢和递电子组分包括NAD<sup>+</sup>、FMN、FAD、CoQ、铁硫蛋白（Fe-S）及细胞色素（Cyt b、c<sub>1</sub>、c、aa<sub>3</sub>）。CoA（辅酶A）主要功能是传递酰基，不属于呼吸链的电子传递组分。"
+    },
+    {
+      "id": "ch10-a1-009",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 9,
+      "stem": "关于呼吸链的叙述，正确的是",
+      "options": {
+        "A": "呼吸链各复合体均有质子泵作用",
+        "B": "呼吸链抑制剂阻断电子传递，但不抑制氧化磷酸化",
+        "C": "每对氢原子通过呼吸链氧化所生成的ATP是一致的",
+        "D": "抑制细胞色素aa<sub>3</sub>，呼吸链各组分都呈氧化态",
+        "E": "解偶联剂抑制氧化磷酸化，但不抑制电子传递"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "解偶联剂解除电子传递与ADP磷酸化的偶联，抑制ATP生成但不抑制电子传递，E项正确。复合体Ⅱ无质子泵作用（A错）；呼吸链抑制剂同时阻断电子传递与氧化磷酸化（B错）；NADH链生成2.5个ATP而FADH<sub>2</sub>链生成1.5个ATP（C错）；抑制Cyt aa<sub>3</sub>后，其上游组分因电子滞留而均呈还原态（D错）。"
+    },
+    {
+      "id": "ch10-a1-010",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 10,
+      "stem": "呼吸链中能将电子直接传递给氧的电子传递体是",
+      "options": {
+        "A": "细胞色素aa<sub>3</sub>",
+        "B": "细胞色素b",
+        "C": "细胞色素c",
+        "D": "细胞色素c<sub>1</sub>",
+        "E": "铁-硫蛋白"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "细胞色素aa<sub>3</sub>（即复合体Ⅳ，细胞色素c氧化酶）除含铁卟啉外还含有Cu<sub>A</sub>和Cu<sub>B</sub>，可通过铜离子与血红素铁协同把电子直接传递给分子氧（O<sub>2</sub>）并使其还原生成H<sub>2</sub>O。"
+    },
+    {
+      "id": "ch10-a1-011",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 11,
+      "stem": "电子在细胞色素间的传递顺序为",
+      "options": {
+        "A": "aa<sub>3</sub>→b→c<sub>1</sub>→c→O<sub>2</sub>",
+        "B": "b→c<sub>1</sub>→c→aa<sub>3</sub>→O<sub>2</sub>",
+        "C": "c→c<sub>1</sub>→b→aa<sub>3</sub>→O<sub>2</sub>",
+        "D": "c→b→c<sub>1</sub>→aa<sub>3</sub>→O<sub>2</sub>",
+        "E": "c<sub>1</sub>→c→b→aa<sub>3</sub>→O<sub>2</sub>"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "呼吸链中细胞色素按氧化还原电位由低到高的排列顺序为Cyt b → Cyt c<sub>1</sub>（复合体Ⅲ）→ Cyt c → Cyt aa<sub>3</sub>（复合体Ⅳ）→ O<sub>2</sub>，电子顺电位升高方向传递。"
+    },
+    {
+      "id": "ch10-a1-012",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 12,
+      "stem": "根据化学渗透假说，下列叙述错误的是",
+      "options": {
+        "A": "电子经呼吸链传递释放的能量可将质子从线粒体基质泵出到膜间隙",
+        "B": "线粒体膜间隙的H<sup>+</sup>浓度高于线粒体基质侧",
+        "C": "线粒体膜间隙的pH大于线粒体基质侧",
+        "D": "质子从膜间隙回流至基质时释放的能量可用于驱动ATP合成",
+        "E": "增加线粒体内膜外侧质子浓度可增加ATP的合成"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "质子泵将H<sup>+</sup>从线粒体基质泵入膜间隙后，膜间隙H<sup>+</sup>浓度升高、酸性增强，因此膜间隙侧的pH低于（而非大于）线粒体基质侧，C项叙述错误。"
+    },
+    {
+      "id": "ch10-a1-013",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 13,
+      "stem": "下列哪种抑制剂可抑制氧化磷酸化但不影响电子传递",
+      "options": {
+        "A": "鱼藤酮",
+        "B": "抗霉素A",
+        "C": "CO",
+        "D": "二硝基苯酚",
+        "E": "寡霉素"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "2,4-二硝基苯酚是经典的解偶联剂，可携带质子穿过线粒体内膜消除质子梯度，从而抑制ADP磷酸化生成ATP，但不阻断呼吸链电子传递。鱼藤酮、抗霉素A、CO为呼吸链抑制剂，寡霉素为ATP合酶抑制剂，均会阻断电子传递。"
+    },
+    {
+      "id": "ch10-a1-014",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 14,
+      "stem": "下列哪种物质不属于呼吸链中的递氢体",
+      "options": {
+        "A": "NAD<sup>+</sup>",
+        "B": "FAD",
+        "C": "FMN",
+        "D": "细胞色素",
+        "E": "CoQ"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "呼吸链中的NAD<sup>+</sup>、FMN、FAD和CoQ均能结合并传递氢原子和电子，属于递氢体；而铁硫蛋白（Fe-S）和细胞色素（Cyt）仅通过辅基中铁（或铜）离子的价态变化传递单电子，只属于递电子体，不属于递氢体。"
+    },
+    {
+      "id": "ch10-a1-015",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 15,
+      "stem": "关于细胞色素的叙述，正确的是",
+      "options": {
+        "A": "细胞色素只存在于线粒体内膜上",
+        "B": "细胞色素通过其辅基血红素中的Fe离子来传递电子",
+        "C": "所有细胞色素都可将电子直接传递给O<sub>2</sub>",
+        "D": "不同细胞色素中的血红素辅基的结构完全相同",
+        "E": "细胞色素既是递氢体又是递电子体"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "细胞色素是一类以铁卟啉（血红素）为辅基的结合蛋白质，主要通过血红素中Fe<sup>3+</sup>/Fe<sup>2+</sup>的可逆价态变化传递单电子，B项正确。细胞色素也存在于内质网（如Cyt P450、Cyt b<sub>5</sub>，A错）；仅Cyt aa<sub>3</sub>可将电子直接交给O<sub>2</sub>（C错）；不同细胞色素的血红素侧链结构及结合方式不同（D错）；细胞色素仅传递电子而不传递氢（E错）。"
+    },
+    {
+      "id": "ch10-a1-016",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 16,
+      "stem": "关于ATP合酶的叙述，正确的是",
+      "options": {
+        "A": "质子逆浓度梯度回流时可引起ATP合酶β亚基构象改变",
+        "B": "F<sub>1</sub>提供跨膜的质子通道",
+        "C": "F<sub>o</sub>具有ATP合酶活性",
+        "D": "含有3个构象相同的β-亚基",
+        "E": "β亚基只有在T态时才可催化ATP合成"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "ATP合酶的F<sub>1</sub>单位含3个处于不同构象（O开放态、L疏松态、T紧密态）的β亚基，其中仅T态对底物具有紧密结合并催化ADP和Pi合成ATP的活性，E项正确。质子是顺（而非逆）浓度梯度通过F<sub>o</sub>（而非F<sub>1</sub>）质子通道回流，F<sub>1</sub>具有ATP合酶催化活性（A、B、C、D均错）。"
+    },
+    {
+      "id": "ch10-a1-017",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 17,
+      "stem": "CO中毒可导致细胞呼吸停止，其作用机制是",
+      "options": {
+        "A": "阻断Cyt b与Cyt c<sub>1</sub>之间的电子传递",
+        "B": "使物质氧化所释放的能量大部分以热能形式消耗",
+        "C": "阻断质子回流",
+        "D": "使氧化过程与磷酸化过程解偶联",
+        "E": "阻断Cyt aa<sub>3</sub>与O<sub>2</sub>之间的电子传递"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "CO、氰化物（CN<sup>-</sup>）和叠氮化合物均是呼吸链复合体Ⅳ（细胞色素c氧化酶，Cyt aa<sub>3</sub>）的抑制剂，能与Cyt aa<sub>3</sub>的铁或铜结合，阻断电子从Cyt aa<sub>3</sub>向O<sub>2</sub>的传递，导致细胞呼吸停止。"
+    },
+    {
+      "id": "ch10-a1-018",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 18,
+      "stem": "下列抑制剂中可抑制质子回流的是",
+      "options": {
+        "A": "抗霉素A",
+        "B": "鱼藤酮",
+        "C": "异戊巴比妥",
+        "D": "寡霉素",
+        "E": "氰化物"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "寡霉素（和二环己基碳二亚胺）属于ATP合酶抑制剂，可特异性结合于ATP合酶的F<sub>o</sub>亚单位并阻塞质子通道，阻止质子从膜间隙回流至线粒体基质，从而抑制ATP合成并继发抑制电子传递。其余四项均为呼吸链电子传递抑制剂。"
+    },
+    {
+      "id": "ch10-a1-019",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 19,
+      "stem": "NADH氧化呼吸链不包括",
+      "options": {
+        "A": "CoQ",
+        "B": "复合体Ⅰ",
+        "C": "复合体Ⅱ",
+        "D": "复合体Ⅲ",
+        "E": "复合体Ⅳ"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "NADH氧化呼吸链的组成及传递顺序为：NADH → 复合体Ⅰ → CoQ → 复合体Ⅲ → Cyt c → 复合体Ⅳ → O<sub>2</sub>。复合体Ⅱ（琥珀酸-泛醌还原酶）仅参与FADH<sub>2</sub>（琥珀酸）氧化呼吸链，不参与NADH氧化呼吸链。"
+    },
+    {
+      "id": "ch10-a1-020",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 20,
+      "stem": "下列物质可进入FADH<sub>2</sub>氧化呼吸链氧化的是",
+      "options": {
+        "A": "苹果酸",
+        "B": "β-羟丁酸",
+        "C": "丙酮酸",
+        "D": "琥珀酸",
+        "E": "乳酸"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "琥珀酸脱氢酶以FAD为辅基，催化琥珀酸脱氢生成延胡索酸和FADH<sub>2</sub>，电子经复合体Ⅱ进入FADH<sub>2</sub>氧化呼吸链。苹果酸、β-羟丁酸、丙酮酸和乳酸的脱氢反应均以NAD<sup>+</sup>为辅酶，进入NADH氧化呼吸链。"
+    },
+    {
+      "id": "ch10-a1-021",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 21,
+      "stem": "氰化物中毒是由于",
+      "options": {
+        "A": "破坏线粒体结构",
+        "B": "抑制呼吸链电子传递",
+        "C": "使氧化与磷酸化解偶联",
+        "D": "抑制质子从膜间隙回流到线粒体",
+        "E": "干扰血红蛋白的运氧能力"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "氰化物（如KCN、HCN）中的CN<sup>-</sup>能与复合体Ⅳ（细胞色素c氧化酶）氧化型血红素中的Fe<sup>3+</sup>紧密结合，阻断电子从Cyt aa<sub>3</sub>传递给O<sub>2</sub>，从而彻底抑制呼吸链电子传递，使细胞无法利用氧而发生“细胞内窒息”。"
+    },
+    {
+      "id": "ch10-a1-022",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 22,
+      "stem": "调节氧化磷酸化最主要的因素是",
+      "options": {
+        "A": "O<sub>2</sub>浓度",
+        "B": "FADH<sub>2</sub>水平",
+        "C": "NADH水平",
+        "D": "CoQ的水平",
+        "E": "ADP/ATP比值"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "正常生理条件下，机体内氧供应和呼吸底物通常充足，细胞内ADP浓度及ADP/ATP比值是反映能量需求并调节氧化磷酸化速率的最主要因素（称为呼吸控制）：当ATP消耗增多使ADP/ATP比值升高时，氧化磷酸化加速。"
+    },
+    {
+      "id": "ch10-a1-023",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 23,
+      "stem": "下列关于微粒体单加氧酶的叙述，错误的是",
+      "options": {
+        "A": "可催化底物发生羟化",
+        "B": "可将O<sub>2</sub>中的一个氧原子还原成H<sub>2</sub>O",
+        "C": "需要NADPH提供还原当量",
+        "D": "需要Cyt b",
+        "E": "与药物、毒物的生物转化有关"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "微粒体单加氧酶系由细胞色素P450（而非呼吸链中的Cyt b）、NADPH和NADPH-细胞色素P450还原酶组成，利用NADPH提供的氢将O<sub>2</sub>分子中的一个氧原子引入底物使之羟化，另一个氧原子还原为H<sub>2</sub>O，广泛参与药物、毒物及激素的生物转化，故D项错误。"
+    },
+    {
+      "id": "ch10-a1-024",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 24,
+      "stem": "可将NADH从胞质转运至线粒体进行氧化的途径是",
+      "options": {
+        "A": "丙酮酸-柠檬酸循环",
+        "B": "苹果酸-天冬氨酸穿梭",
+        "C": "乳酸循环",
+        "D": "柠檬酸循环",
+        "E": "丙酮酸-苹果酸穿梭"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "线粒体内膜对NADH不通透，胞质产生的NADH须通过甘油-α-磷酸穿梭（脑和骨骼肌）或苹果酸-天冬氨酸穿梭（肝和心肌）将还原当量转运至线粒体内进行氧化。"
+    },
+    {
+      "id": "ch10-a1-025",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 25,
+      "stem": "来自丙酮酸的电子进入呼吸链的部位是",
+      "options": {
+        "A": "NADH-泛醌还原酶",
+        "B": "琥珀酸-泛醌还原酶",
+        "C": "CoQ",
+        "D": "泛醌-Cyt c还原酶",
+        "E": "Cyt c氧化酶"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "丙酮酸在线粒体内经丙酮酸脱氢酶复合体催化氧化脱羧生成乙酰CoA，同时将脱下的氢传递给NAD<sup>+</sup>生成NADH+H<sup>+</sup>，因此其电子经复合体Ⅰ（NADH-泛醌还原酶）进入氧化呼吸链。"
+    },
+    {
+      "id": "ch10-a1-026",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 26,
+      "stem": "关于细胞色素的叙述，错误的是",
+      "options": {
+        "A": "都是递电子体",
+        "B": "是一类含血红素样辅基的蛋白质",
+        "C": "细胞色素aa<sub>3</sub>可将电子传递给O<sub>2</sub>",
+        "D": "Cyt c是呼吸链中唯一的水溶性蛋白质",
+        "E": "都受CN<sup>-</sup>与CO的抑制"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "在呼吸链的细胞色素（Cyt b、c<sub>1</sub>、c、aa<sub>3</sub>）中，只有末端氧化酶Cyt aa<sub>3</sub>（复合体Ⅳ）直接与O<sub>2</sub>反应并受CN<sup>-</sup>、CO和N<sub>3</sub><sup>-</sup>的抑制，Cyt b、c<sub>1</sub>、c并不受CN<sup>-</sup>与CO的直接抑制，故E项错误。"
+    },
+    {
+      "id": "ch10-a1-027",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 27,
+      "stem": "1 mol苹果酸脱氢生成草酰乙酸，脱下的2H通过电子传递链传递给O<sub>2</sub>生成H<sub>2</sub>O。在KCN存在时生成",
+      "options": {
+        "A": "1.5 mol ATP",
+        "B": "2.5 mol ATP",
+        "C": "1.5 mol ATP和1 mol H<sub>2</sub>O",
+        "D": "2.5 mol ATP和1 mol H<sub>2</sub>O",
+        "E": "无ATP和H<sub>2</sub>O生成"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "苹果酸脱氢生成的NADH需经呼吸链全部复合体（Ⅰ→Ⅲ→Ⅳ）将电子传递给O<sub>2</sub>并建立质子梯度才能合成ATP；KCN作为复合体Ⅳ抑制剂彻底阻断电子向O<sub>2</sub>传递，使整个氧化呼吸链和氧化磷酸化受阻，故既无H<sub>2</sub>O生成也无ATP生成。"
+    },
+    {
+      "id": "ch10-a1-028",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 28,
+      "stem": "关于ATP合成机制的叙述，正确的是",
+      "options": {
+        "A": "F<sub>1</sub>单位具有ATP合酶活性",
+        "B": "β-亚基的构象保持不变",
+        "C": "膜外侧的H<sup>+</sup>可通过F<sub>1</sub>返回线粒体基质",
+        "D": "F<sub>o</sub>的作用仅是固定F<sub>1</sub>于线粒体内膜",
+        "E": "质子逆浓度梯度回流时驱动ATP合成"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "ATP合酶由疏水性的F<sub>o</sub>和亲水性的F<sub>1</sub>组成，其中F<sub>1</sub>单位突出于线粒体基质侧，具有催化ADP与Pi合成ATP的活性，A项正确。质子顺浓度梯度经F<sub>o</sub>质子通道回流，带动γ亚基旋转并引起β亚基构象周期性变化，故其余选项均错。"
+    },
+    {
+      "id": "ch10-a1-029",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 29,
+      "stem": "除含铁卟啉外，细胞色素c氧化酶还含有",
+      "options": {
+        "A": "Mg",
+        "B": "Zn",
+        "C": "Cu",
+        "D": "Mn",
+        "E": "Co"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "细胞色素c氧化酶（复合体Ⅳ，即Cyt aa<sub>3</sub>）的辅基除血红素a和a<sub>3</sub>（铁卟啉）外，还含有两个铜原子中心（Cu<sub>A</sub>和Cu<sub>B</sub>），通过Cu<sup>+</sup>与Cu<sup>2+</sup>的价态转换参与将电子传递给O<sub>2</sub>。"
+    },
+    {
+      "id": "ch10-a1-030",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 30,
+      "stem": "在离体线粒体实验体系中加入某底物、ADP和Pi，测得P/O比值为1.4，该底物脱下的氢进入呼吸链最可能的部位是",
+      "options": {
+        "A": "NAD<sup>+</sup>",
+        "B": "FMN",
+        "C": "CoQ",
+        "D": "Cyt c",
+        "E": "Cyt aa<sub>3</sub>"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "底物经NADH氧化呼吸链（从NAD<sup>+</sup>/FMN进入）氧化时P/O比值约为2.5；经FAD进入并在复合体Ⅱ将电子交给CoQ（绕过复合体Ⅰ偶联部位）时，仅经过复合体Ⅲ和Ⅳ两个偶联部位，P/O比值约为1.5，故测得1.4最可能由CoQ处进入。"
+    },
+    {
+      "id": "ch10-a1-031",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 31,
+      "stem": "可调节氧化磷酸化的激素是",
+      "options": {
+        "A": "甲状腺素",
+        "B": "肾上腺素",
+        "C": "糖皮质激素",
+        "D": "胰岛素",
+        "E": "胰高血糖素"
+      },
+      "answer": "A",
+      "answerRecovered": true,
+      "explanation": "甲状腺素可增强细胞膜上Na<sup>+</sup>-K<sup>+</sup>-ATP酶活性，加速ATP分解以提供更多ADP，同时促进解偶联蛋白表达和氧化磷酸化速率，使耗氧量与产热量显著增加。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+    },
+    {
+      "id": "ch10-a1-032",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 32,
+      "stem": "参与药物、毒物生物转化作用的细胞色素是",
+      "options": {
+        "A": "Cyt aa<sub>3</sub>",
+        "B": "Cyt c",
+        "C": "Cyt b<sub>562</sub>",
+        "D": "Cyt P450",
+        "E": "Cyt c<sub>1</sub>"
+      },
+      "answer": "D",
+      "answerRecovered": true,
+      "explanation": "细胞色素P450（Cyt P450）存在于肝细胞等微粒体单加氧酶系中，是体内主要的药物与毒物生物转化酶，能催化多种外源性药物、毒物及内源性活性物质发生羟化反应。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+    },
+    {
+      "id": "ch10-a1-033",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 33,
+      "stem": "以下关于化学渗透假说及ATP合成机制的陈述，错误的是",
+      "options": {
+        "A": "线粒体内膜对质子不通透，其他离子可自由透过",
+        "B": "通过呼吸链将质子泵出线粒体",
+        "C": "质子回流驱动ATP的生成",
+        "D": "增加线粒体内膜外侧酸性可促进ATP合成",
+        "E": "ATP生成涉及β-亚基的构象变化"
+      },
+      "answer": "A",
+      "answerRecovered": true,
+      "explanation": "线粒体内膜通透性极低，不仅对质子不通透，绝大多数离子和小分子（如ATP、ADP、Pi及代谢中间物等）也不能自由透过内膜，须依赖内膜上的专一性转运蛋白（如ATP/ADP转位酶、磷酸盐转运蛋白）进行选择性转运，故A项陈述错误。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+    },
+    {
+      "id": "ch10-a1-034",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 34,
+      "stem": "关于线粒体DNA(mtDNA)的叙述，错误的是",
+      "options": {
+        "A": "mtDNA是环状双螺旋结构",
+        "B": "人mtDNA只编码13条多肽链",
+        "C": "mtDNA缺乏蛋白质保护和损伤修复系统，易突变",
+        "D": "mtDNA突变可影响氧化磷酸化",
+        "E": "mtDNA突变为母系遗传"
+      },
+      "answer": "B",
+      "answerRecovered": true,
+      "explanation": "人线粒体DNA(mtDNA)共有37个基因，除编码13条参与呼吸链复合体及ATP合酶组成的多肽链外，还编码2种rRNA和22种tRNA，并非“只”编码13条多肽链，故B项错误。mtDNA呈裸露的环状双螺旋结构，缺乏组蛋白保护和损伤修复系统，易受ROS损伤而突变，从而损害氧化磷酸化功能，且mtDNA突变呈母系遗传。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+    },
+    {
+      "id": "ch10-a1-035",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 35,
+      "stem": "下列叙述不符合化学渗透学说的是",
+      "options": {
+        "A": "呼吸链各复合体均有质子泵作用，可将质子从线粒体基质泵出",
+        "B": "电子传递过程中释放的能量可使线粒体膜间隙质子浓度大于基质侧",
+        "C": "一对电子经NADH传递给O<sub>2</sub>可将10个H<sup>+</sup>从线粒体基质泵出",
+        "D": "线粒体内膜破坏会减少ATP的生成",
+        "E": "质子的电化学梯度储存了电子传递释放的能量"
+      },
+      "answer": "A",
+      "answerRecovered": true,
+      "explanation": "呼吸链中仅复合体Ⅰ、Ⅲ、Ⅳ具有质子泵作用（每传递1对电子分别泵出4、4、2个H<sup>+</sup>，共10个H<sup>+</sup>），而复合体Ⅱ（琥珀酸-泛醌还原酶）并无质子泵作用，故A项叙述错误。线粒体内膜完整且对质子不通透是维持跨膜质子电化学梯度并驱动ATP合酶合成ATP的前提。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+    },
+    {
+      "id": "ch10-a1-036",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 36,
+      "stem": "下列哪种物质不属于高能化合物",
+      "options": {
+        "A": "磷酸肌酸",
+        "B": "甘油酸-1,3-二磷酸",
+        "C": "磷酸烯醇式丙酮酸",
+        "D": "琥珀酰CoA",
+        "E": "葡萄糖-6-磷酸"
+      },
+      "answer": "E",
+      "answerRecovered": true,
+      "explanation": "高能化合物是指水解时释放自由能大于20.9 kJ/mol（5 kcal/mol）的化合物，如含高能磷酸键的磷酸肌酸、甘油酸-1,3-二磷酸、磷酸烯醇式丙酮酸及含高能硫酯键的琥珀酰CoA。葡萄糖-6-磷酸所含为普通磷酸酯键，水解标准自由能变化较小（约-13.8 kJ/mol），不属于高能化合物，故E项正确。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+    },
+    {
+      "id": "ch10-a1-037",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 37,
+      "stem": "关于CoQ的叙述，错误的是",
+      "options": {
+        "A": "可在线粒体内膜中自由移动",
+        "B": "可从复合体Ⅰ、Ⅱ募集还原当量和电子",
+        "C": "是递电子体，但不是递氢体",
+        "D": "是脂溶性醌类化合物",
+        "E": "可将电子传递给细胞色素"
+      },
+      "answer": "C",
+      "answerRecovered": true,
+      "explanation": "辅酶Q（CoQ，泛醌）是一种脂溶性醌类化合物，是呼吸链中唯一的非蛋白质电子载体，可在线粒体内膜中自由移动，既能接收来自复合体Ⅰ和复合体Ⅱ的氢和电子（还原为泛醇QH<sub>2</sub>），又能将电子传递给复合体Ⅲ的细胞色素，因此CoQ既是递氢体也是递电子体，C项错误。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+    },
+    {
+      "id": "ch10-a1-038",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 38,
+      "stem": "下列物质不能清除反应活性氧(ROS)的是",
+      "options": {
+        "A": "SOD",
+        "B": "过氧化氢酶",
+        "C": "谷胱甘肽",
+        "D": "过氧化物酶",
+        "E": "乙酰CoA"
+      },
+      "answer": "E",
+      "answerRecovered": true,
+      "explanation": "机体的抗氧化酶及还原剂体系包括超氧化物歧化酶（SOD，清除超氧阴离子）、过氧化氢酶（清除H<sub>2</sub>O<sub>2</sub>）、谷胱甘肽过氧化物酶等过氧化物酶以及小分子抗氧化剂谷胱甘肽（GSH）等。乙酰CoA是糖、脂、氨基酸分解代谢的枢纽物质，参与三羧酸循环及脂质合成等，不具备清除ROS的作用，故E项正确。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+    },
+    {
+      "id": "ch10-a1-039",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A1",
+      "num": 39,
+      "stem": "关于甘油-α-磷酸穿梭的叙述，错误的是",
+      "options": {
+        "A": "存在于脑和骨骼肌",
+        "B": "胞质产生的NADH可通过此穿梭进入呼吸链氧化",
+        "C": "胞质中的NADH经此穿梭产生1.5分子ATP",
+        "D": "胞质中的NADH经此穿梭被转运至线粒体基质",
+        "E": "胞质中的NADH将磷酸二羟丙酮还原成甘油-α-磷酸"
+      },
+      "answer": "D",
+      "answerRecovered": true,
+      "explanation": "线粒体内膜对NADH不通透，甘油-α-磷酸穿梭并不是将NADH本身转运进入线粒体基质，而是由胞质中的NADH+H<sup>+</sup>将磷酸二羟丙酮还原成甘油-α-磷酸，后者跨过线粒体外膜后，在线粒体内膜外侧被线粒体甘油-α-磷酸脱氢酶氧化并将氢交给FAD生成FADH<sub>2</sub>，再进入FADH<sub>2</sub>氧化呼吸链产生1.5分子ATP，故D项错误。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+    },
+    {
+      "id": "ch10-a2-040",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A2",
+      "num": 40,
+      "stem": "患者，女性，28岁。因心悸、怕热、多汗、食欲亢进、消瘦无力、体重减轻来院就诊。体格检查：体温37.2℃，脉率99/min，眼球突出，睑裂增宽，双侧甲状腺弥漫性对称性肿大。基础代谢率+57%(正常范围：-10%～+15%)。T<sub>3</sub>、T<sub>4</sub>水平升高，甲状腺摄<sup>131</sup>I率增高。结合其他检查诊断为甲状腺功能亢进症。关于该患者基础代谢率增加的原因，错误的是",
+      "options": {
+        "A": "甲状腺素使ATP分解加速",
+        "B": "甲状腺素可促进氧化磷酸化",
+        "C": "呼吸链电子传递加速",
+        "D": "ATP合成大于分解",
+        "E": "甲状腺素可诱导解偶联蛋白表达"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "甲状腺素可诱导细胞膜Na<sup>+</sup>,K<sup>+</sup>-ATP酶生成，加速ATP分解为ADP和P<sub>i</sub>，使ADP/ATP比值升高而促进呼吸链电子传递与氧化磷酸化；同时还可诱导解偶联蛋白（UCP）表达，使氧化释放的能量更多以热能形式散失。因此甲亢患者耗氧和产热均增加，ATP分解大于或推动合成，而非“ATP合成大于分解”，故D项错误。"
+    },
+    {
+      "id": "ch10-a2-041",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A2",
+      "num": 41,
+      "stem": "Luft病患者以骨骼肌无力为主要表现。肌组织活检电镜下可见线粒体异常增大，嵴结构异常，酶学检查可见线粒体ATP酶活性异常升高。一系列证据显示患者线粒体氧化和磷酸化脱偶联。关于该患者的描述正确的是",
+      "options": {
+        "A": "ATP不能从线粒体转运出来",
+        "B": "线粒体电子传递速率很低",
+        "C": "跨线粒体内膜的质子梯度加大",
+        "D": "患者表现高基础代谢率和体温升高",
+        "E": "线粒体氧化磷酸化水平增强"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "线粒体氧化与磷酸化脱偶联时，电子传递仍可快速进行甚至加速（因缺少ATP的反馈控制与质子梯度阻力），但跨线粒体内膜的质子梯度被破坏、无法有效驱动ATP合成，能量大量以热能形式散失。因此患者表现为高基础代谢率、多汗及体温升高，ATP生成减少而非氧化磷酸化增强，故D项正确。"
+    },
+    {
+      "id": "ch10-a2-042",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A2",
+      "num": 42,
+      "stem": "患者，男性，40岁。因自服苦杏仁250g 2小时后出现口舌麻木、恶心呕吐、腹痛、腹泻来院就诊。根据病史和临床症状考虑苦杏仁中毒。中医认为苦杏仁味苦、性温、有小毒，具有止咳平喘、润肺通便之功效；但大量服用会引起中毒。苦杏仁中含有苦杏仁苷(氰苷)，水解后可产生氢氰酸，故食入过量或生食可引起氢氰酸中毒，抑制细胞呼吸，导致组织缺氧。下列描述正确的是",
+      "options": {
+        "A": "氢氰酸可结合Cyt a<sub>3</sub>",
+        "B": "氢氰酸可结合Cyt c<sub>1</sub>",
+        "C": "呼吸链被阻断部位之前的组分均处于氧化态",
+        "D": "只抑制呼吸链电子传递，不影响ATP生成",
+        "E": "可通过吸氧治疗逆转中毒症状"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "氢氰酸（HCN）解离出的CN<sup>-</sup>是复合体Ⅳ（细胞色素c氧化酶）的强抑制剂，能与氧化型Cyt a<sub>3</sub>中的Fe<sup>3+</sup>紧密结合，阻断电子从Cyt a<sub>3</sub>向O<sub>2</sub>的传递。阻断部位之前的电子载体均积聚为还原态，氧化磷酸化完全受阻，ATP生成急剧下降，且因细胞无法利用O<sub>2</sub>，单纯吸氧难以逆转中毒，故A项正确。"
+    },
+    {
+      "id": "ch10-a2-043",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A2",
+      "num": 43,
+      "stem": "蚕豆病是一种遗传性葡萄糖-6-磷酸脱氢酶(G6PD)缺乏所导致的疾病，表现为食用新鲜蚕豆后可发生急性血管内溶血。该病患者发生溶血的原因不包括",
+      "options": {
+        "A": "新鲜蚕豆含有蚕豆嘧啶等强氧化剂",
+        "B": "还原型谷胱甘肽数量减少",
+        "C": "NADPH生成减少",
+        "D": "细胞色素P450单加氧酶活性下降",
+        "E": "红细胞内抗氧化系统功能障碍"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "成熟红细胞缺乏线粒体，主要依赖磷酸戊糖途径中的G6PD产生NADPH，以维持谷胱甘肽还原酶活性，从而保持还原型谷胱甘肽（GSH）的水平以清除ROS和过氧化物。G6PD缺乏患者食用含强氧化剂（蚕豆嘧啶等）的新鲜蚕豆后，因NADPH和GSH生成不足、抗氧化系统障碍而发生溶血；该机制与微粒体细胞色素P450单加氧酶活性下降无关，故D项符合题意。"
+    },
+    {
+      "id": "ch10-a2-044",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A2",
+      "num": 44,
+      "stem": "心肌梗死时，阻塞部位会发生缺血缺氧，抑制线粒体电子传递和氧化磷酸化，从而造成组织损伤。但治疗后的再灌注可产生ROS而进一步加重组织损害。应用抗氧化剂则可减少缺血再灌注损伤，保护机体。下列描述错误的是",
+      "options": {
+        "A": "ROS主要通过线粒体呼吸链产生",
+        "B": "代谢物脱下的2个电子同时传递给1个氧原子时可产生ROS",
+        "C": "ROS可引起脂质、蛋白质和核酸等生物分子的氧化损伤",
+        "D": "SOD可将超氧阴离子还原为H<sub>2</sub>O<sub>2</sub>而灭活",
+        "E": "谷胱甘肽过氧化物酶可将H<sub>2</sub>O<sub>2</sub>还原为H<sub>2</sub>O"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "反应活性氧（ROS）主要是O<sub>2</sub>经单电子不完全还原的产物（如超氧阴离子·O<sub>2</sub><sup>-</sup>、H<sub>2</sub>O<sub>2</sub>、·OH等），主要源自线粒体呼吸链电子漏出；若2个电子同时传递给1个氧原子（即半分子O<sub>2</sub>）并结合2H<sup>+</sup>，则会完全还原生成无害的H<sub>2</sub>O，而非ROS，故B项错误。SOD与谷胱甘肽过氧化物酶则依次协同清除·O<sub>2</sub><sup>-</sup>与H<sub>2</sub>O<sub>2</sub>。"
+    },
+    {
+      "id": "ch10-a2-045",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "A2",
+      "num": 45,
+      "stem": "患者，男性。因手背、腕、颈、踝等部位出现对称性皮炎，且有口角炎、腹泻等症状入院。经检查发现其血中的维生素PP含量极低，该患者体内的代谢途径不受影响的是",
+      "options": {
+        "A": "α-酮戊二酸→琥珀酰CoA",
+        "B": "β-羟丁酸→乙酰乙酸",
+        "C": "琥珀酸→延胡索酸",
+        "D": "苹果酸→草酰乙酸",
+        "E": "异柠檬酸→α-酮戊二酸"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "维生素PP（烟酸、烟酰胺）是辅酶NAD<sup>+</sup>和NADP<sup>+</sup>的组成成分，而α-酮戊二酸脱氢酶复合体、β-羟丁酸脱氢酶、苹果酸脱氢酶和异柠檬酸脱氢酶均以NAD<sup>+</sup>为辅酶。琥珀酸→延胡索酸由琥珀酸脱氢酶（复合体Ⅱ）催化，其辅基为FAD（含维生素B<sub>2</sub>）而非NAD<sup>+</sup>，因此不受维生素PP缺乏的直接影响，故C项正确。"
+    },
+    {
+      "id": "ch10-b1-046",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 46,
+      "groupId": "ch10-b1-g1",
+      "groupPrompt": "（46～47题共用备选答案）",
+      "stem": "调节氧化磷酸化速率的主要因素是",
+      "options": {
+        "A": "NAD<sup>+</sup>/NADH",
+        "B": "NADP<sup>+</sup>/NADPH",
+        "C": "P/O",
+        "D": "ADP/ATP",
+        "E": "反应系统的ΔG"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "正常生理条件下，细胞的能量状态即ADP浓度及ADP/ATP比值是调节氧化磷酸化速率的主要因素。当机体耗能增加时，ATP水解产生大量ADP，ADP/ATP比值升高，进入线粒体的ADP增多，促使氧化磷酸化加速以补充ATP。"
+    },
+    {
+      "id": "ch10-b1-047",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 47,
+      "groupId": "ch10-b1-g1",
+      "groupPrompt": "（46～47题共用备选答案）",
+      "stem": "可用于判断物质氧化时是否有ATP产生的是",
+      "options": {
+        "A": "NAD<sup>+</sup>/NADH",
+        "B": "NADP<sup>+</sup>/NADPH",
+        "C": "P/O",
+        "D": "ADP/ATP",
+        "E": "反应系统的ΔG"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "P/O比值是指物质氧化时每消耗1摩尔氧原子（即一对电子经呼吸链传递给1/2 mol O<sub>2</sub>）所消耗的无机磷（或生成ATP）的摩尔数。测定P/O比值可判断底物氧化是否与磷酸化偶联生成ATP以及推测偶联部位（如NADH的P/O比值约为2.5，FADH<sub>2</sub>约为1.5）。"
+    },
+    {
+      "id": "ch10-b1-048",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 48,
+      "groupId": "ch10-b1-g2",
+      "groupPrompt": "（48～51题共用备选答案）",
+      "stem": "与还原型细胞色素氧化酶结合，阻断呼吸链的是",
+      "options": {
+        "A": "甲状腺素",
+        "B": "鱼藤酮",
+        "C": "CO",
+        "D": "寡霉素",
+        "E": "2,4-二硝基苯酚"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "CO（一氧化碳）属于呼吸链复合体Ⅳ（细胞色素c氧化酶）的抑制剂，能与还原型细胞色素氧化酶（Cyt a<sub>3</sub>的Fe<sup>2+</sup>）结合，阻断电子从Cyt aa<sub>3</sub>向O<sub>2</sub>的传递，从而使整个呼吸链电子传递受阻。"
+    },
+    {
+      "id": "ch10-b1-049",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 49,
+      "groupId": "ch10-b1-g2",
+      "groupPrompt": "（48～51题共用备选答案）",
+      "stem": "促进ATP水解为ADP和P<sub>i</sub>的是",
+      "options": {
+        "A": "甲状腺素",
+        "B": "鱼藤酮",
+        "C": "CO",
+        "D": "寡霉素",
+        "E": "2,4-二硝基苯酚"
+      },
+      "answer": "A",
+      "answerRecovered": false,
+      "explanation": "甲状腺素能诱导细胞膜上Na<sup>+</sup>,K<sup>+</sup>-ATP酶的合成与活性增强，从而加速ATP水解为ADP和P<sub>i</sub>；升高的ADP浓度可进一步反馈促进线粒体氧化磷酸化，使机体耗氧量和产热量增加。"
+    },
+    {
+      "id": "ch10-b1-050",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 50,
+      "groupId": "ch10-b1-g2",
+      "groupPrompt": "（48～51题共用备选答案）",
+      "stem": "抑制ATP合酶活性的是",
+      "options": {
+        "A": "甲状腺素",
+        "B": "鱼藤酮",
+        "C": "CO",
+        "D": "寡霉素",
+        "E": "2,4-二硝基苯酚"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "寡霉素是经典的氧化磷酸化抑制剂（ATP合酶抑制剂），它特异性结合ATP合酶的F<sub>o</sub>质子通道亚基，阻止H<sup>+</sup>顺浓度梯度回流至线粒体基质，从而直接抑制ATP合成并继发抑制呼吸链电子传递。"
+    },
+    {
+      "id": "ch10-b1-051",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 51,
+      "groupId": "ch10-b1-g2",
+      "groupPrompt": "（48～51题共用备选答案）",
+      "stem": "抑制NADH氧化而不抑制FADH<sub>2</sub>氧化的是",
+      "options": {
+        "A": "甲状腺素",
+        "B": "鱼藤酮",
+        "C": "CO",
+        "D": "寡霉素",
+        "E": "2,4-二硝基苯酚"
+      },
+      "answer": "B",
+      "answerRecovered": false,
+      "explanation": "鱼藤酮是呼吸链复合体Ⅰ的特异性抑制剂，可阻断电子从复合体Ⅰ中的Fe-S中心向CoQ的传递，从而抑制NADH氧化呼吸链；而FADH<sub>2</sub>经由复合体Ⅱ将电子直接传递给CoQ，绕过复合体Ⅰ，故不受鱼藤酮抑制。"
+    },
+    {
+      "id": "ch10-b1-052",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 52,
+      "groupId": "ch10-b1-g3",
+      "groupPrompt": "（52～54题共用备选答案）",
+      "stem": "含硒的酶",
+      "options": {
+        "A": "黄素蛋白",
+        "B": "过氧化氢酶",
+        "C": "谷胱甘肽过氧化物酶",
+        "D": "微粒体单加氧酶体系",
+        "E": "超氧化物歧化酶"
+      },
+      "answer": "C",
+      "answerRecovered": false,
+      "explanation": "谷胱甘肽过氧化物酶（GPx）是一种含硒酶，其活性中心含有硒代半胱氨酸，可利用还原型谷胱甘肽（GSH）将细胞内有害的H<sub>2</sub>O<sub>2</sub>和有机过氧化物还原为H<sub>2</sub>O或相应醇类，保护细胞免受氧化损伤。"
+    },
+    {
+      "id": "ch10-b1-053",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 53,
+      "groupId": "ch10-b1-g3",
+      "groupPrompt": "（52～54题共用备选答案）",
+      "stem": "以铜和锌离子为辅酶",
+      "options": {
+        "A": "黄素蛋白",
+        "B": "过氧化氢酶",
+        "C": "谷胱甘肽过氧化物酶",
+        "D": "微粒体单加氧酶体系",
+        "E": "超氧化物歧化酶"
+      },
+      "answer": "E",
+      "answerRecovered": false,
+      "explanation": "超氧化物歧化酶（SOD）依据分布和辅助因子不同分为多种类型，其中分布于胞质中的Cu,Zn-SOD以Cu<sup>2+</sup>和Zn<sup>2+</sup>为辅助因子（线粒体中为Mn-SOD），能催化超氧阴离子歧化生成H<sub>2</sub>O<sub>2</sub>和O<sub>2</sub>，防御超氧阴离子损伤。"
+    },
+    {
+      "id": "ch10-b1-054",
+      "chapter": 10,
+      "type": "mcq",
+      "subType": "B1",
+      "num": 54,
+      "groupId": "ch10-b1-g3",
+      "groupPrompt": "（52～54题共用备选答案）",
+      "stem": "含NADPH-Cyt P450还原酶，使底物羟化",
+      "options": {
+        "A": "黄素蛋白",
+        "B": "过氧化氢酶",
+        "C": "谷胱甘肽过氧化物酶",
+        "D": "微粒体单加氧酶体系",
+        "E": "超氧化物歧化酶"
+      },
+      "answer": "D",
+      "answerRecovered": false,
+      "explanation": "微粒体单加氧酶体系（混合功能氧化酶或羟化酶）由细胞色素P450和NADPH-细胞色素P450还原酶（含FAD及铁硫蛋白）组成，消耗NADPH+H<sup>+</sup>，使O<sub>2</sub>的一个氧原子加到底物上使其羟化，另一个氧原子还原成H<sub>2</sub>O，参与类固醇激素、胆汁酸合成及药物毒物生物转化。"
+    },
+    {
+      "id": "ch10-short-001",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 1,
+      "stem": "简述呼吸链中各种酶蛋白复合体的功能以及含有的功能辅基。",
+      "answer": "复合体Ⅰ的功能：①将电子从NADH传递到CoQ；②质子泵作用，每传递1对电子可将4个H<sup>+</sup>从线粒体基质侧泵出到膜间隙侧。含有的功能辅基是FMN和Fe-S。<br>复合体Ⅱ的功能：将电子从琥珀酸传递给CoQ。含有的功能辅基是FAD和Fe-S。<br>复合体Ⅲ的功能：①将电子从CoQ传递给细胞色素c；②质子泵作用，每传递1对电子可将4个H<sup>+</sup>从线粒体基质侧泵出到膜间隙侧。含有的功能辅基是血红素、Fe-S。<br>复合体Ⅳ的功能：①将电子从细胞色素c传递给O<sub>2</sub>；②质子泵作用，每传递1对电子可将2个H<sup>+</sup>从线粒体基质侧泵出到膜间隙侧。含有的功能辅基是血红素、Cu<sub>A</sub>、Cu<sub>B</sub>。",
+      "explanation": "答题要点：按复合体Ⅰ～Ⅳ顺序分别作答，每项均需包含“电子传递方向+质子泵H<sup>+</sup>数量（4、0、4、2）+功能辅基”三要素，注意复合体Ⅱ无质子泵功能。"
+    },
+    {
+      "id": "ch10-short-002",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 2,
+      "stem": "电子在两条呼吸链中的传递顺序是怎样的?可通过哪些实验方法确定电子传递顺序?",
+      "answer": "电子在两条呼吸链中的传递顺序：<br>(1)NADH氧化呼吸链：复合体Ⅰ(NADH→FMN→Fe-S)→CoQ→复合体Ⅲ(b<sub>562</sub>、b<sub>566</sub>→Fe-S→Cyt c<sub>1</sub>)→Cyt c→复合体Ⅳ(Cu<sub>A</sub>→Cyt a→Cyt a<sub>3</sub>→Cu<sub>B</sub>)→1/2 O<sub>2</sub>。<br>(2)FADH<sub>2</sub>氧化呼吸链(琥珀酸氧化呼吸链)：复合体Ⅱ(琥珀酸→FAD→Fe-S)→CoQ→复合体Ⅲ(b<sub>562</sub>、b<sub>566</sub>→Fe-S→Cyt c<sub>1</sub>)→Cyt c→复合体Ⅳ(Cu<sub>A</sub>→Cyt a→Cyt a<sub>3</sub>→Cu<sub>B</sub>)→1/2 O<sub>2</sub>。<br>呼吸链各组分的排列顺序是由下列实验确定的：①根据呼吸链各组分的标准氧化还原电位进行排序，呼吸链中电子应从电位低的组分向电位高的组分进行传递；②利用呼吸链特异的抑制剂阻断某一组分的电子传递，根据各组分的氧化和还原状态吸收光谱的改变分析其排列次序；③利用呼吸链各组分特有的吸收光谱，以离体线粒体无氧时处于还原状态作为对照，缓慢给氧，观察各组分被氧化的顺序；④在体外将呼吸链拆开和重组，鉴定四种复合体的组成与排列。",
+      "explanation": "答题要点：第一部分完整写出NADH与FADH<sub>2</sub>两条呼吸链的组分及复合体内部辅基传递顺序；第二部分归纳4种测定方法（标准氧化还原电位、特异抑制剂+吸收光谱、无氧给氧氧化顺序、体外拆开重组）。"
+    },
+    {
+      "id": "ch10-short-003",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 3,
+      "stem": "呼吸链中氧化与磷酸化偶联的部位有哪些?可通过哪些实验方法确定?",
+      "answer": "呼吸链中氧化与磷酸化的偶联部位共有3个，即：电子从NADH→CoQ、CoQ→Cyt c<sub>1</sub>和Cyt aa<sub>3</sub>→O<sub>2</sub>的传递中（即复合体Ⅰ、Ⅲ、Ⅳ）发生与磷酸化的偶联。<br>实验方法：①将不同底物脱氢后从呼吸链的不同组分进入呼吸链，测定氧化磷酸化的P/O比值，根据测得的P/O比值及进入呼吸链的部位推测偶联部位；②计算电子传递过程中各组分之间的自由能变化进行推测。",
+      "explanation": "答题要点：先明确3个偶联部位（对应复合体Ⅰ、Ⅲ、Ⅳ），再答出2种经典确定方法：测不同底物的P/O比值、计算各氧化还原对之间的自由能变化（ΔG°'是否足以驱动1 mol ATP合成）。"
+    },
+    {
+      "id": "ch10-short-004",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 4,
+      "stem": "说明营养物质在生物体内如何被氧化生成CO<sub>2</sub>和H<sub>2</sub>O的?",
+      "answer": "生物体内，物质常可通过加氧、脱氢、失去电子的方式被氧化。营养物质经三羧酸循环或其他代谢途径进行脱氢反应，产生的成对氢原子(2个氢质子和2个电子)以还原当量NADH+H<sup>+</sup>或FADH<sub>2</sub>的形式存在，是生物氧化过程中产生的主要还原性电子载体。机体在进行有氧呼吸时，这些还原性电子载体通过一系列的酶催化和连续的氧化还原反应逐步失去电子(电子传递)，最终使氢质子与氧结合生成水，同时释放能量，驱动ADP磷酸化生成ATP，供机体各种生命活动的需要。<br>生物氧化中CO<sub>2</sub>是由糖类、脂类、蛋白质等有机物经代谢转变成含羧基的化合物，然后进行脱羧反应生成的。",
+      "explanation": "答题要点：分两条主线阐述：①H<sub>2</sub>O的生成（物质脱氢→NADH+H<sup>+</sup>/FADH<sub>2</sub>→经呼吸链逐步传递电子和H<sup>+</sup>给O<sub>2</sub>生成水，并偶联产生ATP）；②CO<sub>2</sub>的生成（代谢形成含羧基化合物后经脱羧基反应生成，并非碳直接与O<sub>2</sub>结合）。"
+    },
+    {
+      "id": "ch10-short-005",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 5,
+      "stem": "影响氧化磷酸化的因素有哪些?其作用机制是什么?",
+      "answer": "(1)体内能量状态对氧化磷酸化速率的调节：正常情况下，机体氧化磷酸化的速率主要受ADP的调节。机体利用ATP增多，ADP浓度增高，ADP进入线粒体后加快氧化磷酸化；反之，ADP浓度降低，氧化磷酸化速度减慢。<br>(2)抑制剂：①呼吸链抑制剂：能阻断呼吸链中某些部位的电子传递。如鱼藤酮、粉蝶霉素A和异戊巴比妥可与复合体Ⅰ中的铁硫蛋白结合，从而阻断电子传递；抗霉素A、二巯丙醇抑制复合体Ⅲ中Cyt b到Cyt c<sub>1</sub>间的电子传递；CO、CN<sup>-</sup>、N<sub>3</sub><sup>-</sup>抑制细胞色素c氧化酶，阻断电子到O<sub>2</sub>的传递。所以呼吸链抑制剂可使细胞呼吸停止，细胞生命活动停止，导致机体死亡。②解偶联剂：使氧化与磷酸化偶联过程脱离，解偶联剂可使呼吸链传递电子过程泵出的H<sup>+</sup>不经ATP合酶的F<sub>o</sub>质子通道回流，而通过线粒体膜中其他途径返回线粒体基质(如化学试剂2,4-二硝基苯酚和哺乳动物体内的解偶联蛋白)，从而破坏了内膜两侧的电化学梯度，使ATP的生成受到抑制，由电化学梯度储存的能量以热能形式释放。③氧化磷酸化抑制剂：对电子传递及ADP磷酸化均有抑制作用，如寡霉素可与ATP合酶F<sub>o</sub>部位结合，阻止质子回流，抑制ATP生成；同时因为ATP合成的抑制，造成线粒体内膜外侧的质子浓度增高而影响呼吸链质子泵的功能，继而抑制电子传递。<br>(3)甲状腺素：甲状腺素可诱导细胞膜上Na<sup>+</sup>,K<sup>+</sup>-ATP酶的生成，使ATP加速分解为ADP和P<sub>i</sub>，ADP增多，促进氧化磷酸化；同时，甲状腺素还可使解偶联蛋白基因表达增加，引起耗氧和产热均增加。<br>(4)线粒体DNA突变：线粒体DNA呈裸露的环状双螺旋结构，缺乏蛋白质的保护和损伤修复系统，容易受到本身氧化磷酸化过程中产生的氧自由基的损伤而发生突变，可影响氧化磷酸化的功能，使ATP生成减少而致病。",
+      "explanation": "答题要点：从4个维度展开：①能量状态（ADP/ATP）；②三类抑制剂（呼吸链抑制剂、解偶联剂、ATP合酶抑制剂，需写出代表药物与靶点）；③甲状腺素（Na<sup>+</sup>,K<sup>+</sup>-ATP酶+UCP）；④线粒体DNA突变。"
+    },
+    {
+      "id": "ch10-short-006",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 6,
+      "stem": "在离体肝线粒体悬浮液中加入底物β-羟丁酸、ADP和P<sub>i</sub>，供给O<sub>2</sub>，分别加入：①鱼藤酮；②抗霉素A；③氰化物。此时肝线粒体中NADH、NADH-泛醌还原酶、Cyt b、Cyt c、Cyt aa<sub>3</sub>的氧化还原状态怎样变化?如何测定?",
+      "answer": "底物存在时，当呼吸链特异的抑制剂阻断某一组分的电子传递时，在阻断部位以前的组分会处于还原状态，而后面的组分处于氧化状态。<br>(1)鱼藤酮可阻断电子由NADH向辅酶Q的传递。因此，NADH、NADH-泛醌还原酶处于还原态；Cyt b、Cyt c、Cyt aa<sub>3</sub>处于氧化态。<br>(2)抗霉素A抑制电子从细胞色素b到细胞色素c<sub>1</sub>的传递作用。因此，NADH、NADH-泛醌还原酶、Cyt b处于还原态，Cyt c、Cyt aa<sub>3</sub>处于氧化态。<br>(3)氰化物可结合氧化型Cyt a<sub>3</sub>，阻断电子从Cyt a到Cu<sub>B</sub>-Cyt a<sub>3</sub>间传递。因此，NADH、NADH-泛醌还原酶、Cyt b、Cyt c、Cyt a处于还原态，Cyt a<sub>3</sub>处于氧化态。<br>测定方法：根据各组分处于氧化和还原状态时吸收光谱的改变进行分析。利用分光光度技术，可以检测呼吸链各组分所特有的吸收光谱。以离体线粒体无氧时处于还原状态作为对照，观察有氧状态下加入不同阻断剂时各组分吸收光谱的变化，以检测其氧化还原状态。",
+      "explanation": "答题要点：核心规律是“阻断位点之前为还原态，之后为氧化态”；依次分析鱼藤酮（复合体Ⅰ）、抗霉素A（复合体Ⅲ）、氰化物（复合体Ⅳ中Cyt a<sub>3</sub>），最后说明利用特征吸收光谱的分光光度检测法。"
+    },
+    {
+      "id": "ch10-short-007",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 7,
+      "stem": "简述化学渗透假说的要点。",
+      "answer": "化学渗透假说是用于解释生物氧化过程与ATP的生成偶联机制的学说。其基本要点是电子经氧化呼吸链传递时释放的能量，通过复合体的质子泵功能，驱动H<sup>+</sup>从线粒体基质侧泵出至内膜的胞质侧。由于线粒体内膜对质子不通透，质子的泵出引起内膜两侧的质子浓度和电位的差别(胞质侧质子的浓度和正电性高于线粒体基质)，从而形成跨线粒体内膜的质子电化学梯度(H<sup>+</sup>浓度梯度和跨膜电位差)，储存电子传递释放的能量。当质子顺浓度梯度回流至基质时驱动ADP与P<sub>i</sub>生成ATP。该理论解释了氧化磷酸化中电子传递链蛋白、ATP合酶在基质内膜分布的意义及其如何利用质子作为能源。",
+      "explanation": "答题要点：紧扣“能量驱动泵出质子→内膜对质子不通透形成电化学梯度（ΔpH+ΔΨ）储存能量→质子经ATP合酶顺梯度回流驱动ATP合成”的因果链条作答。"
+    },
+    {
+      "id": "ch10-short-008",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 8,
+      "stem": "说明ATP在体内能量的生成、储存和利用中的作用。",
+      "answer": "ATP是最重要的高能磷酸化合物，营养物质分解代谢释放的能量通过氧化磷酸化和底物水平磷酸化转移至ATP分子中，ATP可通过水解和基团转移等反应为各种生命活动如肌收缩、腺体分泌、合成代谢、主动转运等代谢过程提供能量，是机体可以直接利用的最主要的能源形式。<br>磷酸肌酸是肌和脑组织中能量的储存形式。ATP可将其高能磷酸基团转移到肌酸分子上，生成磷酸肌酸而储存能量。磷酸肌酸中的高能磷酸键不能被直接利用，而必须先将其高能磷酸基团转移给ADP生成ATP，才能供生理活动之需。因此，ATP在体内能量的生成、利用、转移和储存中起核心作用。",
+      "explanation": "答题要点：突出ATP“直接利用的能源核心”地位，分别说明生成（氧化磷酸化与底物水平磷酸化）、利用（驱动做功与合成）、转移与储存（生成磷酸肌酸，且磷酸肌酸需转回ATP才能被利用）。"
+    },
+    {
+      "id": "ch10-short-009",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 9,
+      "stem": "体内产生ATP的方式包括哪些?其中最主要的方式是什么?",
+      "answer": "ATP是生物体内能量代谢的核心，真核细胞ATP的生成主要在线粒体中进行，生成方式包括底物水平磷酸化和氧化磷酸化。底物水平磷酸化是直接将代谢物分子中的能量转移至ADP(或GDP)，生成ATP(或GTP)的过程。氧化磷酸化是指代谢物脱下的氢经呼吸链传递逐步释放能量的氧化过程，与ADP磷酸化相偶联，从而生成ATP，是体内产生ATP的最主要方式。",
+      "explanation": "答题要点：先总述两种方式（底物水平磷酸化和氧化磷酸化），再分别简明定义，最后点明氧化磷酸化是最主要的方式（占人体ATP生成的约90%）。"
+    },
+    {
+      "id": "ch10-short-010",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 10,
+      "stem": "体内的磷酸肌酸是如何生成的?有何生理意义?",
+      "answer": "ATP充足时，在肌酸激酶的作用下将其末端高能磷酸基团转移给肌酸，生成磷酸肌酸，储存于需能较多的骨骼肌、心肌和脑组织中。当ATP被迅速消耗时，磷酸肌酸可再将磷酸基团转移给ADP，生成ATP。磷酸肌酸是高能键能量的储存形式，可迅速补充ATP的不足，为肌和脑等组织细胞快速提供能量。",
+      "explanation": "答题要点：说明生成条件与酶（ATP充足时由肌酸激酶催化可逆反应）、分布部位（骨骼肌、心肌、脑）及生理意义（储能库与快速缓冲补充ATP）。"
+    },
+    {
+      "id": "ch10-short-011",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 11,
+      "stem": "在有氧氧化过程中，糖酵解产生的还原当量如何进行彻底氧化从而为机体提供能量?",
+      "answer": "在糖酵解中，3-磷酸甘油醛脱氢酶催化脱氢反应，产生的还原当量转移至NAD<sup>+</sup>生成NADH。在有氧氧化过程中，这些还原当量通过穿梭系统进入线粒体呼吸链进行氧化，最终生成H<sub>2</sub>O，释放的能量用于驱动ATP的生成。<br>在哺乳动物的脑、骨骼肌中，NADH通过甘油-α-磷酸穿梭进入线粒体：在胞质中磷酸甘油脱氢酶的作用下，使磷酸二羟丙酮还原成磷酸甘油，后者通过线粒体外膜，在位于线粒体内膜近胞质侧的磷酸甘油脱氢酶的催化下，将氢交给FAD生成FADH<sub>2</sub>，然后进入FADH<sub>2</sub>氧化呼吸链，生成1.5分子ATP。<br>在肝和心肌中，NADH通过苹果酸-天冬氨酸穿梭进入线粒体：胞质中的NADH在苹果酸脱氢酶作用下，使草酰乙酸还原生成苹果酸，后者通过线粒体内膜上的载体进入线粒体，又在线粒体内苹果酸脱氢酶的作用下将氢转移生成NADH，然后进入NADH氧化呼吸链，生成2.5分子ATP。",
+      "explanation": "答题要点：先点明胞质NADH无法直接透过线粒体内膜，须通过两种穿梭机制进入；再分别对比甘油-α-磷酸穿梭（脑和骨骼肌、经FADH<sub>2</sub>链产1.5 ATP）与苹果酸-天冬氨酸穿梭（肝和心肌、经NADH链产2.5 ATP）。"
+    },
+    {
+      "id": "ch10-short-012",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 12,
+      "stem": "每分子的下列化合物在体内彻底氧化生成CO<sub>2</sub>和H<sub>2</sub>O，分别能够产生多少分子ATP?写出主要生化过程及产生ATP的机制。①乳酸；②丙氨酸；③软脂酸(16C)；④β-羟丁酸。",
+      "answer": "(1)乳酸：产生14或15 mol ATP。在胞质中：乳酸+NAD<sup>+</sup>→丙酮酸+NADH+H<sup>+</sup>，还原当量可通过甘油-α-磷酸穿梭系统进入线粒体FADH<sub>2</sub>氧化呼吸链，可生成1.5分子ATP；或通过苹果酸-天冬氨酸穿梭系统进入NADH氧化呼吸链，生成2.5分子ATP。在线粒体：丙酮酸+NAD<sup>+</sup>+CoASH→乙酰CoA+NADH+H<sup>+</sup>+CO<sub>2</sub>(进入NADH氧化呼吸链，生成2.5分子ATP)，乙酰CoA→三羧酸循环(生成10分子ATP)。<br>(2)丙氨酸：产生12.5 mol ATP。丙氨酸→丙酮酸；丙酮酸+NAD<sup>+</sup>+CoASH→乙酰CoA+NADH+H<sup>+</sup>+CO<sub>2</sub>(进入NADH氧化呼吸链，生成2.5分子ATP)；乙酰CoA→三羧酸循环(生成10分子ATP)。<br>(3)软脂酸(16C)：产生106 mol ATP。软脂酸+CoASH+ATP→软脂酰CoA+AMP+PP<sub>i</sub>(消耗ATP的2个高能磷酸键)；软脂酰CoA进入线粒体；软脂酰CoA进行β-氧化：经脱氢、加水、再脱氢、硫解四步连续反应，重复7次循环，生成8分子乙酰CoA(进入三羧酸循环，生成80分子ATP)、7分子FADH<sub>2</sub>(进入FADH<sub>2</sub>氧化呼吸链，生成10.5分子ATP)和7分子NADH+H<sup>+</sup>(进入NADH氧化呼吸链，生成17.5分子ATP)。<br>(4)β-羟丁酸：产生22.5 mol ATP。β-羟丁酸+NAD<sup>+</sup>→乙酰乙酸+NADH+H<sup>+</sup>(进入NADH氧化呼吸链，生成2.5分子ATP)；乙酰乙酸+琥珀酰CoA→乙酰乙酰CoA+琥珀酸；乙酰乙酰CoA→2乙酰CoA；2乙酰CoA→三羧酸循环(生成20分子ATP)。",
+      "explanation": "答题要点：按“1分子NADH=2.5 ATP、1分子FADH<sub>2</sub>=1.5 ATP、1分子乙酰CoA经TCA循环=10 ATP”统一核算。注意乳酸胞质脱氢涉及两种穿梭（14或15 ATP），软脂酸活化净消耗2个高能磷酸键（-2 ATP），β-羟丁酸按原书参考计22.5 ATP（部分教材扣除琥珀酰CoA活化等效1 ATP后计21.5 ATP）。"
+    },
+    {
+      "id": "ch10-short-013",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 13,
+      "stem": "什么是反应活性氧类?体内反应活性氧类是如何产生的?有何危害?机体如何保护自身免受其害?",
+      "answer": "机体代谢过程中可产生一些活性氧成分，包括超氧阴离子(·O<sub>2</sub><sup>-</sup>)、过氧化氢(H<sub>2</sub>O<sub>2</sub>)、羟自由基(·OH)等，这些未被完全还原的氧分子氧化性远大于O<sub>2</sub>，合称为反应活性氧类(ROS)。线粒体呼吸链是机体产生ROS的主要部位，胞质中的黄嘌呤氧化酶、微粒体中的细胞色素P450氧化还原酶等催化的反应也可产生ROS。此外组织缺氧、感染、药物等环境因素也可导致ROS的产生。<br>ROS化学性质活泼，氧化性强，可引起细胞膜脂质、DNA、蛋白质等各种生物分子的氧化损伤，甚至破坏细胞正常结构和功能。<br>超氧化物歧化酶、过氧化氢酶、谷胱甘肽过氧化物酶等各种抗氧化酶以及维生素C、维生素E、β-胡萝卜素等小分子自由基清除剂共同构成人体抗氧化体系，能够及时有效清除ROS，保护机体。",
+      "explanation": "答题要点：按题干四问逐一作答：①定义与种类（·O<sub>2</sub><sup>-</sup>、H<sub>2</sub>O<sub>2</sub>、·OH）；②主要来源（线粒体呼吸链为主，及酶促/环境因素）；③危害（氧化损伤脂质、DNA、蛋白质）；④防御体系（抗氧化酶系+小分子抗氧化剂）。"
+    },
+    {
+      "id": "ch10-short-014",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 14,
+      "stem": "白色脂肪和棕色脂肪各有何代谢特点?它们在能量代谢中的作用有何不同?它们的含量多少与体重指数、肥胖之间有何关系?",
+      "answer": "白色脂肪组织(WAT)含有的线粒体数量少，在代谢中的作用主要是储存脂肪、产能、保温、缓冲保护以及分泌脂肪细胞因子等。白色脂肪含量与体重指数、肥胖呈正相关。<br>棕色脂肪组织(BAT)含有的线粒体数量多，且含有较多的解偶联蛋白(UCP)，主要用于分解脂肪，脂肪在线粒体分解产生的还原当量通过UCP产生热量，而不产生ATP。因此，棕色脂肪是将能量转化为热量释放，在新生哺乳动物和冬眠动物的非战栗产热以及控制机体能量平衡方面发挥重要作用。棕色脂肪含量与体重指数、肥胖呈负相关。",
+      "explanation": "答题要点：从“线粒体数量与UCP含量—能量代谢功能（储能产ATP vs 解偶联产热）—与BMI及肥胖相关性（正相关 vs 负相关）”三个层面对比白色脂肪组织与棕色脂肪组织。"
+    },
+    {
+      "id": "ch10-short-015",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 15,
+      "stem": "试述线粒体DNA突变与疾病的关系。",
+      "answer": "(1)线粒体DNA(mtDNA)编码功能：线粒体是能量代谢最重要的场所，其功能蛋白质由核基因组和线粒体基因组共同编码。mtDNA表达产物直接参与呼吸链复合体的组成。<br>(2)mtDNA易突变原因及后果：线粒体是反应活性氧主要产生部位，活性氧的强氧化性极易对DNA造成损伤，而mtDNA缺乏蛋白的保护以及损伤修复系统易发生突变，导致氧化磷酸化功能损伤和能量代谢障碍，从而导致线粒体病发生。<br>(3)mtDNA突变与疾病发生：能量需求高的组织如骨骼肌、脑等更易受突变影响。mtDNA突变与神经、骨骼肌系统疾病、糖尿病、肿瘤及衰老相关的退行性疾病有关。",
+      "explanation": "答题要点：逻辑清晰地按“mtDNA编码呼吸链亚基→缺乏组蛋白保护及修复系统且邻近ROS产区故易突变→氧化磷酸化受损→高耗能组织（脑、骨骼肌）受累及与衰老退行性疾病相关”展开。"
+    },
+    {
+      "id": "ch10-short-016",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 16,
+      "stem": "ATP合酶有何结构特点?该酶催化ATP合成的机制是怎样的?",
+      "answer": "ATP合酶包含F<sub>1</sub>和F<sub>o</sub>两个功能结构域。F<sub>1</sub>主要由α<sub>3</sub>β<sub>3</sub>γδε亚基组成，为线粒体基质侧的蘑菇头样突起，功能是催化ATP的生成；F<sub>o</sub>由a<sub>1</sub>b<sub>2</sub>c<sub>9-12</sub>组成，存在于线粒体内膜上，形成质子通道，用于质子从膜间侧向基质侧的回流。ATP合酶的F<sub>o</sub>和F<sub>1</sub>组成可旋转的发动机样结构，ATP的合成机制为结合变构机制，ATP合酶的3个β亚基有三种不同构象：开放型(O)无活性，与ATP亲和力低；疏松型(L)无活性，与ADP及P<sub>i</sub>疏松结合；紧密型(T)有活性，可催化ATP生成。质子回流驱动c亚基发生旋转，使β亚基三种构象发生周期性循环改变，即L→T→O→L，变为T构型时催化ATP生成。",
+      "explanation": "答题要点：先阐述结构特点（F<sub>1</sub>催化部α<sub>3</sub>β<sub>3</sub>γδε与F<sub>o</sub>质子通道部a<sub>1</sub>b<sub>2</sub>c<sub>9-12</sub>组成的旋转分子马达），再阐述结合变构机制（3个β亚基在O、L、T三种构象间循环转变）。"
+    },
+    {
+      "id": "ch10-short-017",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 17,
+      "stem": "线粒体氧化体系与线粒体外氧化体系的主要区别是什么?",
+      "answer": "线粒体氧化体系是将营养物质氧化成CO<sub>2</sub>和H<sub>2</sub>O，需要消耗O<sub>2</sub>并伴随能量的产生，产生的能量主要用于ATP的生成。线粒体外的氧化主要是对底物进行氧化修饰、生物转化等，无ATP产生。",
+      "explanation": "答题要点：抓住本质区别——“是否彻底氧化生成CO<sub>2</sub>和H<sub>2</sub>O”以及“是否偶联磷酸化生成ATP”（线粒体内以产能为主，线粒体外如微粒体单加氧酶以生物转化和修饰为主、不产ATP）。"
+    },
+    {
+      "id": "ch10-short-018",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 18,
+      "stem": "比较营养物质在体内进行的生物氧化与在体外进行的氧化有何异同?",
+      "answer": "相同点：①氧化方式相同，均为脱氢、失电子或与O<sub>2</sub>结合；②体内外氧化的耗氧量、终产物及释放的能量是相同的。<br>不同点为：①生物氧化在酶的催化下进行，反应条件温和；②生物氧化中CO<sub>2</sub>是通过底物脱羧产生的，H<sub>2</sub>O的产生是底物脱氢产生的还原当量经呼吸链逐步脱氢、失电子，最终将H<sup>+</sup>和电子传递给氧而生成的；③生物氧化是分阶段、逐步完成的，释放的能量主要用于ATP的生成。",
+      "explanation": "答题要点：按“相同点（实质、耗氧、终产物、总能量相同）+不同点（酶促温和条件、CO<sub>2</sub>与H<sub>2</sub>O生成途径不同、分步释能并合成ATP）”对照作答。"
+    },
+    {
+      "id": "ch10-short-019",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 19,
+      "stem": "鱼藤酮与抗霉素A均为呼吸链抑制剂，两者毒性是否相同，为什么?",
+      "answer": "两者毒性不同，抗霉素A的毒性更大，因为抗霉素A是复合体Ⅲ的抑制剂，能够抑制NADH及FADH<sub>2</sub>两条呼吸链，鱼藤酮是复合体Ⅰ的抑制剂，只抑制NADH氧化呼吸链。",
+      "explanation": "答题要点：明确结论（抗霉素A毒性更大），再结合作用位点解释原因（复合体Ⅲ为两条呼吸链的共同通路，复合体Ⅰ仅属于NADH氧化呼吸链）。"
+    },
+    {
+      "id": "ch10-short-020",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 20,
+      "stem": "二硝基苯酚能否作为减肥药，为什么?",
+      "answer": "二硝基苯酚(DNP)是一种解偶联剂，它可在线粒体内膜中自由移动，到达质子浓度高的膜间隙时可与质子结合，进入基质时将结合的H<sup>+</sup>释放出来，因而破坏线粒体内膜两侧的质子梯度。由于DNP是将质子梯度储存的能量转变成了热能，而不是ATP，这样就失去了ATP对电子传递过程的反馈抑制，使得细胞中营养物质的氧化分解加速，并进一步促进机体分解储存的能源，如糖原和脂肪，因此从理论上来讲DNP具有减肥的功效。但是由于这种消耗失去了控制，同时消耗过程中过分产热，这势必会给机体带来强烈的副作用。因此，二硝基苯酚不能作为减肥药用于人体。",
+      "explanation": "答题要点：先说明DNP解偶联作用机制（作为质子载体破坏电化学梯度、能量转为热能、加速底物氧化消耗脂肪），再指出不能用于减肥的原因（能量消耗失控、ATP不足及严重高热等毒副作用）。"
+    },
+    {
+      "id": "ch10-short-021",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 21,
+      "stem": "在鱼藤酮存在时，1 mol α-酮戊二酸完全氧化将产生多少mol的ATP?",
+      "answer": "α-酮戊二酸完全氧化的过程：α-酮戊二酸→琥珀酰CoA(产生1分子NADH)→琥珀酸(底物水平磷酸化，产生1分子ATP)→延胡索酸(产生1分子FADH<sub>2</sub>)→苹果酸→草酰乙酸(产生1分子NADH)→PEP(消耗1分子ATP)→丙酮酸(底物水平磷酸化，产生1分子ATP)→乙酰CoA(产生1分子NADH)→三羧酸循环(产生3 NADH、1分子FADH<sub>2</sub>及1次底物水平磷酸化)。在鱼藤酮存在时，NADH氧化呼吸链被抑制，FADH<sub>2</sub>呼吸链不被抑制，因此，共产生5分子ATP。",
+      "explanation": "答题要点：鱼藤酮阻断复合体Ⅰ，使所有NADH无法氧化产能；仅统计两条保留途径的ATP：FADH<sub>2</sub>氧化（2×1.5=3 ATP）与净底物水平磷酸化（1-1+1+1=2 ATP），合计5 mol ATP。"
+    },
+    {
+      "id": "ch10-short-022",
+      "chapter": 10,
+      "type": "short",
+      "subType": "简答题",
+      "num": 22,
+      "stem": "分离的完整线粒体悬浮液中加入ADP、P<sub>i</sub>、O<sub>2</sub>、肉碱、脂酰CoA，那么：①脂肪酸的每个二碳单位被氧化成2分子CO<sub>2</sub>时，可产生多少分子ATP?②如果在该体系中加入萎锈灵对氧的消耗及ATP的产生有何影响?③如果加入2,4-二硝基苯酚则对氧的消耗及ATP的产生有何影响?",
+      "answer": "①脂肪酸的每个二碳单位被氧化成2分子CO<sub>2</sub>时，可产生14分子ATP(一轮β-氧化产生1分子FADH<sub>2</sub>、1分子NADH及1分子乙酰CoA，1分子乙酰CoA进入三羧酸循环彻底氧化成CO<sub>2</sub>产生3分子NADH、1分子FADH<sub>2</sub>及1次底物水平磷酸化，因此产生的ATP数为：2×1.5+4×2.5+1=14)。<br>②在该体系中加入萎锈灵时，复合体Ⅱ被抑制，即FADH<sub>2</sub>氧化呼吸链被抑制，因此，耗氧量和ATP的合成均受到抑制；此时ATP产生数为11分子(4×2.5+1=11)。<br>③在该体系中加入2,4-二硝基苯酚时，耗氧量增加，ATP合成数减少，为1分子(只有三羧酸循环的底物水平磷酸化产生的1分子ATP)。",
+      "explanation": "答题要点：①先计算1轮β-氧化+1分子乙酰CoA经TCA循环的总产能（4 NADH + 2 FADH<sub>2</sub> + 1 GTP = 14 ATP）；②萎锈灵抑制复合体Ⅱ（阻断FADH<sub>2</sub>通路，耗氧和ATP均减少，余11 ATP）；③DNP为解偶联剂（耗氧增加、氧化磷酸化停滞，仅剩底物水平磷酸化的1 ATP）。"
+    }
+  ]
+}

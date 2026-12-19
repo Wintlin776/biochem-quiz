@@ -1,0 +1,7 @@
+data/raw/
+data/draft/
+data/shard_in/
+data/shard_out/
+.DS_Store
+__pycache__/
+*.pyc
