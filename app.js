@@ -1113,6 +1113,7 @@
     if (!total) {
       $("emptyState").classList.remove("hidden");
       $("questionCard").classList.add("hidden");
+      $("navFooter").classList.add("hidden");
       $("btnPrev").disabled = true;
       $("btnNext").disabled = true;
       if (state.mode === "wrong") {
@@ -1133,6 +1134,7 @@
 
     $("emptyState").classList.add("hidden");
     $("questionCard").classList.remove("hidden");
+    $("navFooter").classList.remove("hidden");
 
     const q = state.list[state.index];
     const rec = getRec(q.id);
@@ -1444,7 +1446,7 @@
   }
   function closeLightbox() {
     $("lightbox").classList.add("hidden");
-    $("lightboxImg").src = "";
+    $("lightboxImg").removeAttribute("src");
   }
 
   // Data Backup Modal

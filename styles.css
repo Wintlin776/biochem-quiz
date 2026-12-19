@@ -559,7 +559,7 @@ html[data-theme="dark"] .badge-num { color: #0B1218; }
 /* Main Stage */
 .main-stage {
   overflow-y: auto;
-  padding: 20px 26px 40px;
+  padding: 20px 26px 18px;
   min-height: 0;
 }
 
@@ -1106,9 +1106,17 @@ html[data-theme="dark"] .btn-primary { color: #0B1218; }
 
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 
-/* Bottom Nav Footer */
+/* Bottom Nav Footer — sticky so Prev/Next stay reachable without scrolling */
 .nav-footer {
-  margin-top: 16px;
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1609,8 +1617,17 @@ kbd {
   .workspace.left-open .sidebar-left { transform: translateX(0); }
   .brand-text strong { display: none; }
   .pill-label { display: none; }
-  .main-stage { padding: 14px 12px 32px; }
-  .question-card { padding: 18px 16px; }
+  .main-stage { padding: 14px 12px 0; }
+  .question-card { padding: 18px 16px; margin-bottom: 12px; }
+  .nav-footer {
+    margin: 0 -12px;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .nav-step-btn { flex: 1; height: 42px; }
   .shortcut-hint { display: none; }
   .home-metrics, .exam-score-grid { grid-template-columns: repeat(2, 1fr); }
   .home-ch-row { grid-template-columns: minmax(0, 1fr) 64px; }
