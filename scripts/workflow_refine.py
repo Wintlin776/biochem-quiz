@@ -1,7 +1,7 @@
 import json
 import os
 
-BASE_DIR = "/Users/wintlin/.gemini/antigravity/scratch/biochem-quiz"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 MANIFEST_PATH = os.path.join(BASE_DIR, "data", "shard_in", "manifest.json")
 RAW_DIR = os.path.join(BASE_DIR, "data", "raw")
 

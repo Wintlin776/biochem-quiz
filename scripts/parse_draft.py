@@ -4,7 +4,7 @@ import re
 import json
 from collections import defaultdict
 
-BASE_DIR = "/Users/wintlin/.gemini/antigravity/scratch/biochem-quiz"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 RAW_DIR = os.path.join(BASE_DIR, "data", "raw")
 DRAFT_DIR = os.path.join(BASE_DIR, "data", "draft")
 os.makedirs(DRAFT_DIR, exist_ok=True)

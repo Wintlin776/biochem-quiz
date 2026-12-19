@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light" data-font="md">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>生化与分子生物学 · 记忆型答题库</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -29,7 +29,7 @@
       <div class="topbar-center">
         <div class="search-wrap">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="globalSearch" type="search" placeholder="搜索题干、选项、答案或解析（按 / 聚焦）" autocomplete="off" />
+          <input id="globalSearch" type="search" placeholder="搜索题干、选项、答案或解析" autocomplete="off" />
           <button id="btnClearSearch" class="search-clear hidden" title="清除搜索" aria-label="清除搜索">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
@@ -109,7 +109,8 @@
       </aside>
 
       <!-- Center Content Stage -->
-      <main id="mainStage" class="main-stage">
+      <main class="study-column">
+        <div id="mainStage" class="main-stage">
         <!-- Dashboard / Home View -->
         <section id="homeView" class="home-view hidden"></section>
 
@@ -208,7 +209,7 @@
               <div class="reveal-bar">
                 <button id="btnRevealAnswer" class="btn-primary">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
-                  <span>显示参考答案与解析（Space）</span>
+                  <span>显示参考答案与解析<span class="key-hint">（Space）</span></span>
                 </button>
               </div>
             </div>
@@ -248,22 +249,30 @@
               </div>
             </div>
           </article>
-
-          <!-- Bottom Navigation Bar -->
-          <div id="navFooter" class="nav-footer">
-            <button id="btnPrev" class="btn-secondary nav-step-btn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-              <span>上一题</span>
-            </button>
-            <div class="shortcut-hint" aria-hidden="true">
-              <kbd>A–E</kbd> / <kbd>1–5</kbd> 作答 · <kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · <kbd>F</kbd> 收藏
-            </div>
-            <button id="btnNext" class="btn-primary nav-step-btn">
-              <span>下一题</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-            </button>
-          </div>
         </section>
+        </div>
+
+        <!-- Bottom Navigation Bar -->
+        <nav id="navFooter" class="nav-footer hidden" aria-label="题目导航">
+          <button id="btnPrev" class="btn-secondary nav-step-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            <span>上一题</span>
+          </button>
+          <button id="navProgress" class="nav-progress" type="button" aria-controls="rightSidebar" title="打开答题卡">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+              <rect x="1" y="1" width="5.5" height="5.5" rx="1"/><rect x="9.5" y="1" width="5.5" height="5.5" rx="1"/>
+              <rect x="1" y="9.5" width="5.5" height="5.5" rx="1"/><rect x="9.5" y="9.5" width="5.5" height="5.5" rx="1"/>
+            </svg>
+            <span id="navCount"></span>
+          </button>
+          <div class="shortcut-hint" aria-hidden="true">
+            <kbd>A–E</kbd> / <kbd>1–5</kbd> 作答 · <kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · <kbd>F</kbd> 收藏
+          </div>
+          <button id="btnNext" class="btn-primary nav-step-btn">
+            <span>下一题</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        </nav>
       </main>
 
       <!-- Right Sidebar: Answer Sheet / Stats -->
@@ -315,7 +324,7 @@
       <div class="modal-body">
         <div class="sync-section">
           <h3 class="modal-subheading">多端云端同步（Cloudflare KV）</h3>
-          <p id="syncHint" class="modal-desc">设置一个专属同步口令，手机、平板与电脑输入同一口令后即可自动双向合并刷题记录、错题本、收藏与笔记。</p>
+          <p id="syncHint" class="modal-desc">在各设备输入同一口令。进度先保存在本机，页面打开时同步一次，使用期间每 30 秒自动合并一次。换设备前可点「立即同步」。</p>
           <div class="sync-input-row">
             <input id="syncKeyInput" type="password" class="sync-input" placeholder="输入 6 位以上同步口令" autocomplete="off" spellcheck="false" />
             <button id="btnToggleSyncVis" class="icon-btn sync-vis-btn" type="button" title="显示/隐藏口令" aria-label="显示/隐藏口令">

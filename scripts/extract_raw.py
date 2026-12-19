@@ -4,9 +4,9 @@ import re
 import json
 import subprocess
 
-PDF_PATH = "/Users/wintlin/.gemini/antigravity/brain/ab5f555d-0335-4847-bb0f-68a1c4e55193/.user_uploaded/media_1797674082121_23be2a67.pdf"
-BASE_DIR = "/Users/wintlin/.gemini/antigravity/scratch/biochem-quiz"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 RAW_DIR = os.path.join(BASE_DIR, "data", "raw")
+PDF_PATH = os.environ.get("BIOCHEM_PDF", os.path.join(RAW_DIR, "source.pdf"))
 os.makedirs(RAW_DIR, exist_ok=True)
 
 # (chapter_num, start_page, end_page, title_fallback)

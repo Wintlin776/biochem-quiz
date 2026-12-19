@@ -3,6 +3,7 @@
 
   const STORAGE_KEY = "biochem_quiz_memory_v1";
   const SYNC_CFG_KEY = "biochem_quiz_sync_cfg_v1";
+  const SYNC_INTERVAL_MS = 30 * 1000;
   const CLOUD_SUPPORTED = location.protocol === "http:" || location.protocol === "https:";
   const DAY_MS = 24 * 60 * 60 * 1000;
   const ALLOWED_TAGS = new Set([
@@ -145,6 +146,7 @@
       return {
         key: typeof p.key === "string" ? p.key : "",
         lastSyncedAt: Number(p.lastSyncedAt) || 0,
+        pending: p.pending ?? (memory.updatedAt > (Number(p.lastSyncedAt) || 0)),
       };
     } catch (e) {
       return { key: "", lastSyncedAt: 0 };
@@ -154,8 +156,11 @@
   let memory = loadMemory();
   let syncCfg = loadSyncConfig();
   let saveTimer = null;
-  let cloudPushTimer = null;
-  let syncInFlight = false;
+  let syncTimer = null;
+  let nextSyncAt = 0;
+  let activeSync = null;
+  let editVersion = 0;
+  let forceQueued = false;
   let syncUiState = "idle"; // idle | syncing | synced | error
   let syncStatusMessage = "";
 
@@ -165,25 +170,30 @@
 
   function saveMemory(immediate, opts) {
     const options = opts || {};
-    const syncMode = options.sync || "none"; // "none" | "debounce" | "force"
+    const syncMode = options.sync || "none"; // "none" | "scheduled" | "force"
     const now = Date.now();
     if (syncMode !== "none" || options.touch) {
       memory.updatedAt = now;
     }
     if (immediate) {
       clearTimeout(saveTimer);
+      saveTimer = null;
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(memory)); } catch (e) {}
     } else {
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => {
+        saveTimer = null;
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(memory)); } catch (e) {}
       }, 120);
     }
-    if (syncMode === "force") {
-      clearTimeout(cloudPushTimer);
-      pushCloudSync(true, true);
-    } else if (syncMode === "debounce") {
-      scheduleCloudPush();
+    if (syncMode !== "none" && CLOUD_SUPPORTED && syncCfg.key) {
+      editVersion++;
+      if (!syncCfg.pending) {
+        syncCfg.pending = true;
+        saveSyncConfig();
+        updateSyncUI();
+      }
+      if (syncMode === "force") syncCloud({ force: true });
     }
   }
 
@@ -307,11 +317,11 @@
       btn.setAttribute("data-state", "idle");
       btn.title = CLOUD_SUPPORTED ? "多端云同步（未开启）" : "多端云同步（仅在线上网址可用）";
     } else {
-      btn.setAttribute("data-state", syncUiState);
+      btn.setAttribute("data-state", syncUiState === "synced" && syncCfg.pending ? "pending" : syncUiState);
       const labelMap = {
         idle: "已开启云同步",
         syncing: "正在同步…",
-        synced: `已同步（${formatSyncTime(syncCfg.lastSyncedAt)}）`,
+        synced: syncCfg.pending ? "本机已保存，等待同步" : `已同步（${formatSyncTime(syncCfg.lastSyncedAt)}）`,
         error: "同步失败，点击查看",
       };
       btn.title = `多端云同步：${labelMap[syncUiState] || ""}`;
@@ -331,6 +341,9 @@
     } else if (syncUiState === "error") {
       statusEl.textContent = `同步异常：${syncStatusMessage || "请检查网络或口令"}（本地记录已安全保存）`;
       statusEl.classList.add("bad");
+    } else if (syncCfg.pending) {
+      statusEl.textContent = "本机已保存，等待下一次自动同步";
+      statusEl.classList.add("mid");
     } else {
       statusEl.textContent = `已开启云同步 · 上次同步 ${formatSyncTime(syncCfg.lastSyncedAt)}`;
       statusEl.classList.add("good");
@@ -339,11 +352,14 @@
     const nowBtn = $("btnSyncNow");
     const discBtn = $("btnDisconnectSync");
     const saveBtn = $("btnSaveSyncKey");
-    if (nowBtn) nowBtn.classList.toggle("hidden", !hasKey);
+    if (nowBtn) {
+      nowBtn.classList.toggle("hidden", !hasKey);
+      nowBtn.disabled = !!activeSync;
+    }
     if (discBtn) discBtn.classList.toggle("hidden", !hasKey);
     if (saveBtn) {
       saveBtn.textContent = hasKey ? "更换口令" : "开启并同步";
-      saveBtn.disabled = !CLOUD_SUPPORTED;
+      saveBtn.disabled = !CLOUD_SUPPORTED || !!activeSync;
     }
     const input = $("syncKeyInput");
     if (input) input.disabled = !CLOUD_SUPPORTED;
@@ -351,138 +367,104 @@
     if (genBtn) genBtn.disabled = !CLOUD_SUPPORTED;
   }
 
-  function applyCloudData(remoteData, rerender) {
-    if (!remoteData || typeof remoteData !== "object") return;
+  function applyCloudData(remoteData) {
+    const current = state.list[state.index];
+    const previous = current && getRec(current.id);
     memory = mergeMemories(memory, remoteData);
-    saveMemory(true, { sync: "none" });
+    saveMemory(true);
     applyPrefs();
-    if (rerender) {
-      const curQ = state.list[state.index];
+
+    // Keep the current question, revealed answer, draft and cursor during background sync.
+    if (state.view === "home") {
+      render();
+    } else if (state.view === "quiz" && !current) {
+      state.list = buildFilteredList();
+      state.index = 0;
+      render(false);
+    } else {
+      updateSidebarCounters();
+      renderChapterTree();
       if (state.view === "quiz") {
-        rebuildListAndRender(false, curQ ? curQ.id : undefined);
-      } else {
-        render();
+        const editing = document.activeElement?.matches("input, textarea, select");
+        if (current && !editing && recTs(previous) !== recTs(getRec(current.id))) {
+          renderQuizView(false);
+        }
+        renderRightSheet(state.list);
       }
-      if (!$("dataModal").classList.contains("hidden")) {
-        const st = computeGlobalStats();
-        $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
-      }
+    }
+    if (!$("dataModal").classList.contains("hidden")) {
+      const st = computeGlobalStats();
+      $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
     }
   }
 
-  function scheduleCloudPush() {
+  // Edits mark the local snapshot as pending without moving the 30-second deadline.
+  function scheduleSync() {
+    clearTimeout(syncTimer);
+    if (!CLOUD_SUPPORTED || !syncCfg.key || document.hidden) return;
+    syncTimer = setTimeout(() => syncCloud(), Math.max(0, nextSyncAt - Date.now()));
+  }
+
+  async function syncCloud({ force = false, silent = true } = {}) {
     if (!CLOUD_SUPPORTED || !syncCfg.key || syncCfg.key.length < 6) return;
-    clearTimeout(cloudPushTimer);
-    cloudPushTimer = setTimeout(() => {
-      pushCloudSync(false, true);
-    }, 1200);
-  }
-
-  async function pullCloudSync(silent) {
-    if (!CLOUD_SUPPORTED || !syncCfg.key || syncCfg.key.length < 6) return false;
-    if (syncInFlight) return false;
-    syncInFlight = true;
+    if (activeSync) {
+      if (force) forceQueued = true;
+      return;
+    }
+    clearTimeout(syncTimer);
+    nextSyncAt = Date.now() + SYNC_INTERVAL_MS;
+    const controller = new AbortController();
+    activeSync = controller;
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    const version = editVersion;
+    // PUT already returns the server's merged snapshot. Idle devices only need GET.
+    const upload = force || syncCfg.pending;
     syncUiState = "syncing";
     updateSyncUI();
     try {
-      const res = await fetch("/api/sync", {
-        method: "GET",
-        headers: { "X-Sync-Key": syncCfg.key },
+      const headers = { "X-Sync-Key": syncCfg.key };
+      if (upload) headers["Content-Type"] = "application/json";
+      const res = await fetch(force ? "/api/sync?force=1" : "/api/sync", {
+        method: upload ? "PUT" : "GET",
+        headers,
         cache: "no-store",
+        signal: controller.signal,
+        body: upload ? JSON.stringify({ data: memory }) : undefined,
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await res.json();
+      if (controller !== activeSync || forceQueued) return;
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      if (upload && !json.ok) throw new Error("云端未确认保存");
+      if (json.data && !force && (upload || json.updatedAt !== syncCfg.remoteUpdatedAt)) {
+        applyCloudData(json.data);
       }
-      if (json.exists && json.data) {
-        applyCloudData(json.data, true);
-        // If local had records/edits newer than cloud, push merged state back right away
-        const localRecCount = Object.keys(memory.records || {}).length;
-        const remoteUpdated = Number(json.updatedAt) || 0;
-        if (localRecCount > 0 && (memory.updatedAt || 0) > remoteUpdated) {
-          syncInFlight = false;
-          return await pushCloudSync(false, silent);
-        }
-        syncCfg.lastSyncedAt = Date.now();
-        saveSyncConfig();
-        syncUiState = "synced";
-        syncStatusMessage = "";
-        updateSyncUI();
-        if (!silent) showToast("已从云端同步最新进度");
-        return true;
-      } else {
-        // Cloud has no record yet; seed cloud if local has data
-        syncInFlight = false;
-        if (Object.keys(memory.records || {}).length > 0) {
-          return await pushCloudSync(false, silent);
-        }
-        syncCfg.lastSyncedAt = Date.now();
-        saveSyncConfig();
-        syncUiState = "synced";
-        syncStatusMessage = "";
-        updateSyncUI();
-        if (!silent) showToast("云端同步已连接（当前暂无历史记录）");
-        return true;
-      }
-    } catch (err) {
-      syncUiState = "error";
-      syncStatusMessage = err && err.message ? err.message : "网络错误";
-      updateSyncUI();
-      if (!silent) showToast("云同步失败：" + syncStatusMessage);
-      return false;
-    } finally {
-      syncInFlight = false;
-    }
-  }
-
-  async function pushCloudSync(force, silent) {
-    if (!CLOUD_SUPPORTED || !syncCfg.key || syncCfg.key.length < 6) return false;
-    if (syncInFlight) {
-      if (!force) scheduleCloudPush();
-      return false;
-    }
-    syncInFlight = true;
-    syncUiState = "syncing";
-    updateSyncUI();
-    try {
-      const endpoint = force ? "/api/sync?force=1" : "/api/sync";
-      const res = await fetch(endpoint, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Sync-Key": syncCfg.key,
-        },
-        body: JSON.stringify({ data: memory }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(json.error || `HTTP ${res.status}`);
-      }
-      if (!force && json.data) {
-        // Apply server-merged state silently (don't clobber active note focus while typing)
-        const activeId = document.activeElement ? document.activeElement.id : "";
-        memory = mergeMemories(memory, json.data);
-        saveMemory(true, { sync: "none" });
-        if (activeId !== "noteInput" && activeId !== "globalSearch") {
-          updateSidebarCounters();
-          renderChapterTree();
-        }
+      syncCfg.remoteUpdatedAt = json.updatedAt;
+      if (upload && version === editVersion) syncCfg.pending = false;
+      if (!upload && json.exists === false && Object.keys(memory.records).length) {
+        syncCfg.pending = true;
       }
       syncCfg.lastSyncedAt = Date.now();
       saveSyncConfig();
       syncUiState = "synced";
       syncStatusMessage = "";
-      updateSyncUI();
-      if (!silent) showToast(force ? "已覆盖同步到云端" : "已同步到云端");
-      return true;
+      if (!silent) showToast("云同步完成");
     } catch (err) {
+      if (controller !== activeSync) return;
       syncUiState = "error";
-      syncStatusMessage = err && err.message ? err.message : "网络错误";
-      updateSyncUI();
+      syncStatusMessage = controller.signal.aborted ? "请求超时" : err.message || "网络错误";
       if (!silent) showToast("云同步失败：" + syncStatusMessage);
-      return false;
     } finally {
-      syncInFlight = false;
+      clearTimeout(timeout);
+      if (controller === activeSync) {
+        activeSync = null;
+        updateSyncUI();
+        if (forceQueued) {
+          forceQueued = false;
+          syncCloud({ force: true });
+        } else {
+          scheduleSync();
+        }
+      }
     }
   }
 
@@ -738,6 +720,7 @@
   }
 
   function rebuildListAndRender(resetIndex, targetQuestionId) {
+    if (resetIndex) $("mainStage").scrollTop = 0;
     state.list = buildFilteredList();
     if (targetQuestionId) {
       const idx = state.list.findIndex(q => q.id === targetQuestionId);
@@ -767,11 +750,11 @@
     if (!changed) return;
     memory.lastSession = next;
     touchSession();
-    saveMemory(false, { sync: "debounce" });
+    saveMemory(false, { sync: "scheduled" });
   }
 
   // Main Render Router
-  function render() {
+  function render(persist = true) {
     updateSidebarCounters();
     renderChapterTree();
 
@@ -779,6 +762,7 @@
     $("examSetupView").classList.toggle("hidden", state.view !== "examSetup");
     $("examResultView").classList.toggle("hidden", state.view !== "examResult");
     $("quizView").classList.toggle("hidden", state.view !== "quiz");
+    $("navFooter").classList.toggle("hidden", state.view !== "quiz" || !state.list.length);
 
     if (state.view === "home") {
       renderHome();
@@ -790,7 +774,7 @@
       renderExamResult();
       renderRightSheet(state.exam.questions);
     } else {
-      renderQuizView();
+      renderQuizView(persist);
       renderRightSheet(state.list);
     }
   }
@@ -1032,7 +1016,7 @@
     state.lastExamSummary = summary;
     memory.examHistory.unshift(summary);
     memory.examHistory = memory.examHistory.slice(0, 20);
-    saveMemory(true, { sync: "debounce" });
+    saveMemory(true, { sync: "scheduled" });
     state.view = "examResult";
     render();
   }
@@ -1098,10 +1082,12 @@
   }
 
   // Render Quiz / Study View
-  function renderQuizView() {
+  function renderQuizView(persist = true) {
     $("stageTitle").textContent = getStageTitle();
     const total = state.list.length;
     $("stageMeta").textContent = total ? `${state.index + 1} / ${total}` : "0 / 0";
+    $("navCount").textContent = $("stageMeta").textContent;
+    $("navProgress").setAttribute("aria-label", `第 ${state.index + 1} 题，共 ${total} 题，打开答题卡`);
     $("stageProgressFill").style.width = total ? `${Math.round(((state.index + 1) / total) * 100)}%` : "0%";
 
     // Hide filters during active exam
@@ -1113,7 +1099,6 @@
     if (!total) {
       $("emptyState").classList.remove("hidden");
       $("questionCard").classList.add("hidden");
-      $("navFooter").classList.add("hidden");
       $("btnPrev").disabled = true;
       $("btnNext").disabled = true;
       if (state.mode === "wrong") {
@@ -1134,7 +1119,6 @@
 
     $("emptyState").classList.add("hidden");
     $("questionCard").classList.remove("hidden");
-    $("navFooter").classList.remove("hidden");
 
     const q = state.list[state.index];
     const rec = getRec(q.id);
@@ -1297,7 +1281,7 @@
     $("btnPrev").disabled = state.index <= 0;
     $("btnNext").disabled = state.index >= total - 1;
 
-    persistLastSession();
+    if (persist) persistLastSession();
   }
 
   function handleSelectOption(q, optKey) {
@@ -1326,7 +1310,7 @@
       scheduleNextReview(rec, "wrong");
     }
     touchRec(rec);
-    saveMemory(false, { sync: "debounce" });
+    saveMemory(false, { sync: "scheduled" });
     updateSidebarCounters();
     renderChapterTree();
     renderQuizView();
@@ -1342,7 +1326,7 @@
     if (grade === "unmastered") rec.wrongCount = (rec.wrongCount || 0) + 1;
     scheduleNextReview(rec, grade);
     touchRec(rec);
-    saveMemory(false, { sync: "debounce" });
+    saveMemory(false, { sync: "scheduled" });
     updateSidebarCounters();
     renderChapterTree();
     renderQuizView();
@@ -1406,10 +1390,13 @@
       });
     });
 
-    // Keep current cell scrolled into view
     const curCell = grid.querySelector(".grid-cell.current");
+    // Only scroll the grid. Scrolling its off-screen drawer can shift the whole page.
     if (curCell) {
-      curCell.scrollIntoView({ block: "nearest" });
+      const cell = curCell.getBoundingClientRect();
+      const box = grid.getBoundingClientRect();
+      if (cell.top < box.top) grid.scrollTop += cell.top - box.top;
+      else if (cell.bottom > box.bottom) grid.scrollTop += cell.bottom - box.bottom;
     }
   }
 
@@ -1510,6 +1497,7 @@
   function bindEvents() {
     $("btnToggleNav").addEventListener("click", toggleLeftNav);
     $("btnToggleSheet").addEventListener("click", toggleRightSheet);
+    $("navProgress").addEventListener("click", toggleRightSheet);
     $("drawerBackdrop").addEventListener("click", closeMobileDrawers);
 
     $("btnGoHome").addEventListener("click", () => {
@@ -1525,7 +1513,7 @@
       memory.prefs.fontSize = next;
       touchPrefs();
       applyPrefs();
-      saveMemory(false, { sync: "debounce" });
+      saveMemory(false, { sync: "scheduled" });
       showToast(next === "md" ? "字号：标准" : next === "lg" ? "字号：大号" : "字号：特大");
     });
 
@@ -1533,7 +1521,7 @@
       memory.prefs.theme = memory.prefs.theme === "dark" ? "light" : "dark";
       touchPrefs();
       applyPrefs();
-      saveMemory(false, { sync: "debounce" });
+      saveMemory(false, { sync: "scheduled" });
     });
 
     $("btnCloudSync").addEventListener("click", openDataModal);
@@ -1568,20 +1556,25 @@
       }
       syncCfg.key = key;
       syncCfg.lastSyncedAt = 0;
+      delete syncCfg.remoteUpdatedAt;
+      syncCfg.pending = !!(memory.updatedAt || Object.keys(memory.records).length);
       saveSyncConfig();
       syncStatusMessage = "";
       updateSyncUI();
-      await pullCloudSync(false);
+      await syncCloud({ silent: false });
     });
 
     $("btnSyncNow").addEventListener("click", async () => {
       if (!CLOUD_SUPPORTED || !syncCfg.key) return;
-      await pullCloudSync(false);
+      await syncCloud({ silent: false });
     });
 
     $("btnDisconnectSync").addEventListener("click", () => {
       if (!window.confirm("确定断开当前设备的云同步吗？（本地与云端已保存的进度都不会被删除）")) return;
-      clearTimeout(cloudPushTimer);
+      clearTimeout(syncTimer);
+      activeSync?.abort();
+      activeSync = null;
+      forceQueued = false;
       syncCfg = { key: "", lastSyncedAt: 0 };
       saveSyncConfig();
       syncUiState = "idle";
@@ -1662,7 +1655,7 @@
       const rec = ensureRec(q.id);
       rec.bookmarked = !rec.bookmarked;
       touchRec(rec);
-      saveMemory(false, { sync: "debounce" });
+      saveMemory(false, { sync: "scheduled" });
       updateSidebarCounters();
       renderQuizView();
       showToast(rec.bookmarked ? "已加入收藏夹" : "已取消收藏");
@@ -1674,7 +1667,7 @@
       const rec = ensureRec(q.id);
       rec.wrongResolved = true;
       touchRec(rec);
-      saveMemory(false, { sync: "debounce" });
+      saveMemory(false, { sync: "scheduled" });
       showToast("已移出错题本");
       if (state.mode === "wrong") rebuildListAndRender(false);
       else render();
@@ -1706,7 +1699,7 @@
       const rec = ensureRec(q.id);
       rec.note = e.target.value;
       touchRec(rec);
-      saveMemory(false, { sync: "debounce" });
+      saveMemory(false, { sync: "scheduled" });
       $("noteSavedTag").classList.remove("hidden");
       $("noteToggleLabel").textContent = rec.note.trim() ? "编辑个人笔记" : "添加个人笔记";
     });
@@ -1872,7 +1865,7 @@
     });
   }
 
-    // Initialize
+  // Initialize
   function init() {
     applyPrefs();
     bindEvents();
@@ -1886,23 +1879,17 @@
       state.view = "home";
       render();
     }
-    // Pull latest cloud progress if sync passphrase is configured
-    if (CLOUD_SUPPORTED && syncCfg.key && syncCfg.key.length >= 6) {
-      pullCloudSync(true);
-    }
-    // Auto-pull when returning to this tab after >15s
+    if (!document.hidden) syncCloud();
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && CLOUD_SUPPORTED && syncCfg.key && syncCfg.key.length >= 6) {
-        if (Date.now() - (syncCfg.lastSyncedAt || 0) > 15000) {
-          pullCloudSync(true);
-        }
+      if (document.hidden) {
+        clearTimeout(syncTimer);
+        if (saveTimer !== null) saveMemory(true);
+      } else {
+        scheduleSync();
       }
     });
-    // Best-effort flush when coming back online
     window.addEventListener("online", () => {
-      if (CLOUD_SUPPORTED && syncCfg.key && syncCfg.key.length >= 6) {
-        pullCloudSync(true);
-      }
+      if (!document.hidden && syncUiState === "error") syncCloud();
     });
   }
 

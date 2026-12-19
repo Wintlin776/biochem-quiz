@@ -4,7 +4,7 @@ import re
 import json
 from collections import Counter
 
-BASE_DIR = "/Users/wintlin/.gemini/antigravity/scratch/biochem-quiz"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 RAW_DIR = os.path.join(BASE_DIR, "data", "raw")
 SHARD_IN = os.path.join(BASE_DIR, "data", "shard_in")
 SHARD_OUT = os.path.join(BASE_DIR, "data", "shard_out")
