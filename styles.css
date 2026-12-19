@@ -1735,3 +1735,28 @@ kbd {
   .sidebar-left, .sidebar-right { overflow-y: auto; }
   .chapter-tree, .question-grid { min-height: 120px; }
 }
+
+.course-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--surface-2);
+  padding: 4px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+.course-switch > * {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  color: var(--ink-2);
+  font-size: clamp(.82rem, 3.8vw, .96rem);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 9px;
+}
+.course-switch a:hover { color: var(--accent); text-decoration: underline; }
+.course-switch [aria-current] {
+  background: var(--surface);
+  color: var(--accent-ink);
+  box-shadow: var(--shadow-sm);
+}

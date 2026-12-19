@@ -856,11 +856,12 @@
     });
 
     $("homeView").innerHTML = `
+      <nav class="course-switch" aria-label="切换题库"><span aria-current="page">生化与分子生物学</span><a href="${location.protocol === 'file:' ? '../histology-quiz/index.html' : './histology/'}">组织学与胚胎学</a></nav>
       <div class="home-header">
         <h1>${escapeHtml(DATA.meta.title)}</h1>
         <p class="home-sub">共 ${DATA.meta.totalChapters} 章、${DATA.meta.totalQuestions} 道习题（名词解释 ${DATA.meta.counts.term} · 选择题 ${DATA.meta.counts.mcq} · 简答题 ${DATA.meta.counts.short}），全部附考点解析与本地学习记忆。</p>
         <div class="home-cta-row">
-          <button id="homeContinueBtn" class="btn-primary">${lastQ ? `继续上次学习（${escapeHtml(lastCh ? lastCh.title.split(" ")[0] : "")} · ${lastQ.subType} 第${lastQ.num}题）` : "开始刷题"}</button>
+          <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续上次学习（${escapeHtml(lastCh ? lastCh.title.split(" ")[0] : "")} · ${lastQ.subType} 第${lastQ.num}题）` : "开始刷题"}</button>
           <button id="homeReviewBtn" class="btn-secondary">今日待复习（${st.due}）</button>
           <button id="homeWrongBtn" class="btn-secondary">进入错题本（${st.wrongBook}）</button>
           <button id="homeExamBtn" class="btn-secondary">模拟自测</button>
@@ -1797,7 +1798,7 @@
 
     // Backup actions
     $("btnExportJson").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(memory, null, 2)], { type: "application/json;charset=utf-8" });
+      const blob = new Blob([JSON.stringify({ ...memory, course: "biochem" }, null, 2)], { type: "application/json;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       const stamp = new Date().toISOString().slice(0, 10);
@@ -1819,6 +1820,9 @@
           const parsed = JSON.parse(String(reader.result));
           if (!parsed || typeof parsed.records !== "object") {
             throw new Error("格式无效");
+          }
+          if ((parsed.course || "biochem") !== "biochem") {
+            throw new Error("请选择本科目的进度备份");
           }
           const base = defaultMemory();
           const now = Date.now();
@@ -1906,7 +1910,7 @@
       } else if (e.key.toLowerCase() === "f") {
         e.preventDefault();
         $("btnBookmark").click();
-      } else if (e.key === " ") {
+      } else if (e.key === " " && e.target.tagName !== "BUTTON") {
         e.preventDefault();
         if (q.type !== "mcq" && !state.revealed) {
           revealSubjective();
