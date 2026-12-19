@@ -49,6 +49,10 @@
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
           <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
         </button>
+        <button id="btnCloudSync" class="icon-btn sync-btn" title="多端云同步（未开启）" aria-label="多端云同步">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+          <span id="syncDot" class="sync-dot" aria-hidden="true"></span>
+        </button>
         <button id="btnDataMenu" class="icon-btn" title="数据备份与设置" aria-label="数据备份与设置">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
         </button>
@@ -309,7 +313,28 @@
         </button>
       </div>
       <div class="modal-body">
-        <p class="modal-desc">所有做题记录、错题本、收藏、笔记与间隔复习计划均自动保存在当前浏览器本地（<code>localStorage</code>）。更换设备或清理缓存前建议导出备份。</p>
+        <div class="sync-section">
+          <h3 class="modal-subheading">多端云端同步（Cloudflare KV）</h3>
+          <p id="syncHint" class="modal-desc">设置一个专属同步口令，手机、平板与电脑输入同一口令后即可自动双向合并刷题记录、错题本、收藏与笔记。</p>
+          <div class="sync-input-row">
+            <input id="syncKeyInput" type="password" class="sync-input" placeholder="输入 6 位以上同步口令" autocomplete="off" spellcheck="false" />
+            <button id="btnToggleSyncVis" class="icon-btn sync-vis-btn" type="button" title="显示/隐藏口令" aria-label="显示/隐藏口令">
+              <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+            <button id="btnGenSyncKey" class="btn-secondary btn-sm-rect" type="button">随机生成</button>
+          </div>
+          <div class="sync-actions">
+            <button id="btnSaveSyncKey" class="btn-primary" type="button">开启并同步</button>
+            <button id="btnSyncNow" class="btn-secondary hidden" type="button">立即同步</button>
+            <button id="btnDisconnectSync" class="btn-danger-outline hidden" type="button">断开同步</button>
+          </div>
+          <div id="syncStatusText" class="sync-status-text">当前状态：未开启云同步（仅保存在本机浏览器）</div>
+        </div>
+
+        <div class="modal-divider"></div>
+
+        <h3 class="modal-subheading">本地备份与管理</h3>
+        <p class="modal-desc">进度也会实时保存在浏览器本地（<code>localStorage</code>），无网络时仍可正常刷题，也可随时导出 JSON 备份。</p>
         <div id="backupSummary" class="backup-summary"></div>
         <div class="modal-action-list">
           <button id="btnExportJson" class="btn-primary">导出进度备份（JSON）</button>

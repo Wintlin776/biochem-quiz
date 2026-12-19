@@ -248,6 +248,29 @@ sub { bottom: -0.22em; }
 }
 .icon-btn svg { width: 18px; height: 18px; }
 
+.sync-btn { position: relative; }
+.sync-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--border-strong);
+  border: 1.5px solid var(--surface);
+  transition: background 180ms var(--ease);
+}
+.sync-btn[data-state="synced"] .sync-dot { background: var(--good); }
+.sync-btn[data-state="syncing"] .sync-dot {
+  background: var(--mid);
+  animation: syncPulse 1s ease-in-out infinite;
+}
+.sync-btn[data-state="error"] .sync-dot { background: var(--bad); }
+@keyframes syncPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
 html[data-theme="light"] .icon-sun { display: none; }
 html[data-theme="dark"] .icon-moon { display: none; }
 
@@ -1401,7 +1424,68 @@ kbd {
   border-bottom: 1px solid var(--border);
 }
 .modal-header h2 { margin: 0; font-size: 1.05rem; }
-.modal-body { padding: 18px; }
+.modal-body { padding: 18px; max-height: 78vh; overflow-y: auto; }
+.modal-subheading {
+  margin: 0 0 6px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.modal-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 18px 0;
+}
+.sync-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.sync-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-family: var(--font-mono);
+}
+.sync-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+}
+.sync-vis-btn {
+  flex-shrink: 0;
+  border-color: var(--border);
+}
+.btn-sm-rect {
+  height: 36px;
+  padding: 0 11px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.sync-actions > button { height: 34px; padding: 0 13px; font-size: 0.84rem; }
+.sync-status-text {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.sync-status-text.good { color: var(--good); }
+.sync-status-text.bad { color: var(--bad); }
+.sync-status-text.mid { color: var(--mid); }
 .modal-desc { margin: 0 0 12px; font-size: 0.88rem; color: var(--ink-2); }
 .modal-desc code {
   font-family: var(--font-mono);
