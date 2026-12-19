@@ -3,7 +3,9 @@
 
   const STORAGE_KEY = "biochem_quiz_memory_v1";
   const SYNC_CFG_KEY = "biochem_quiz_sync_cfg_v1";
-  const SYNC_INTERVAL_MS = 30 * 1000;
+  const SAVE_DELAY_MS = 2000;
+  const MAX_SAVE_WAIT_MS = 10000;
+  const IDLE_PULL_MS = 60000;
   const CLOUD_SUPPORTED = location.protocol === "http:" || location.protocol === "https:";
   const DAY_MS = 24 * 60 * 60 * 1000;
   const ALLOWED_TAGS = new Set([
@@ -146,6 +148,8 @@
       return {
         key: typeof p.key === "string" ? p.key : "",
         lastSyncedAt: Number(p.lastSyncedAt) || 0,
+        replace: p.replace === true,
+        baseRev: Number(p.baseRev) || 0,
         pending: p.pending ?? (memory.updatedAt > (Number(p.lastSyncedAt) || 0)),
       };
     } catch (e) {
@@ -157,10 +161,16 @@
   let syncCfg = loadSyncConfig();
   let saveTimer = null;
   let syncTimer = null;
-  let nextSyncAt = 0;
+  let lastCheck = 0;
+  let retryAt = 0;
+  let failures = 0;
+  let firstEditAt = 0;
+  let lastEditAt = 0;
+  let revision = 0; // Reloading starts with a full exchange, including any offline edits.
+  const dirtyIds = new Map();
   let activeSync = null;
   let editVersion = 0;
-  let forceQueued = false;
+  let replaceVersion = 0;
   let syncUiState = "idle"; // idle | syncing | synced | error
   let syncStatusMessage = "";
 
@@ -188,12 +198,19 @@
     }
     if (syncMode !== "none" && CLOUD_SUPPORTED && syncCfg.key) {
       editVersion++;
-      if (!syncCfg.pending) {
+      lastEditAt = Date.now();
+      if (!firstEditAt) firstEditAt = lastEditAt;
+      if (syncMode === "force") {
+        replaceVersion = editVersion;
+        syncCfg.replace = true;
+      }
+      if (!syncCfg.pending || syncMode === "force") {
         syncCfg.pending = true;
         saveSyncConfig();
         updateSyncUI();
       }
-      if (syncMode === "force") syncCloud({ force: true });
+      if (syncMode === "force") syncCloud();
+      else scheduleSync();
     }
   }
 
@@ -224,7 +241,8 @@
     return memory.records[qid];
   }
 
-  function touchRec(rec) {
+  function touchRec(rec, id) {
+    if (syncCfg.key) dirtyIds.set(id, editVersion + 1);
     const now = Date.now();
     rec.updatedAt = now;
     memory.updatedAt = now;
@@ -286,8 +304,8 @@
     const examHistory = Array.from(examMap.values())
       .sort((x, y) => (Number(y.date) || 0) - (Number(x.date) || 0))
       .slice(0, 20);
-    const useRemPrefs = (Number(rem.prefsUpdatedAt) || Number(rem.updatedAt) || 0) > (Number(loc.prefsUpdatedAt) || Number(loc.updatedAt) || 0);
-    const useRemSession = (Number(rem.sessionUpdatedAt) || Number(rem.updatedAt) || 0) > (Number(loc.sessionUpdatedAt) || Number(loc.updatedAt) || 0);
+    const useRemPrefs = (Number(rem.prefsUpdatedAt) || 0) > (Number(loc.prefsUpdatedAt) || 0);
+    const useRemSession = (Number(rem.sessionUpdatedAt) || 0) > (Number(loc.sessionUpdatedAt) || 0);
     return {
       version: 1,
       updatedAt: Math.max(Number(loc.updatedAt) || 0, Number(rem.updatedAt) || 0),
@@ -367,9 +385,17 @@
     if (genBtn) genBtn.disabled = !CLOUD_SUPPORTED;
   }
 
-  function applyCloudData(remoteData) {
+  function applyCloudData(remoteData, reset, sentVersion, sentExams) {
     const current = state.list[state.index];
     const previous = current && getRec(current.id);
+    if (reset) {
+      // Only keep unsent edits made while the request was in flight. The
+      // server cursor, not the phone clock, determines whether a reset won.
+      memory.records = Object.fromEntries(Object.entries(memory.records)
+        .filter(([id]) => dirtyIds.get(id) > sentVersion));
+      memory.examHistory = memory.examHistory.filter(it => !sentExams.has(it.date));
+      state.sessionAnswers = {};
+    }
     memory = mergeMemories(memory, remoteData);
     saveMemory(true);
     applyPrefs();
@@ -386,7 +412,7 @@
       renderChapterTree();
       if (state.view === "quiz") {
         const editing = document.activeElement?.matches("input, textarea, select");
-        if (current && !editing && recTs(previous) !== recTs(getRec(current.id))) {
+        if (current && !editing && (reset || recTs(previous) !== recTs(getRec(current.id)))) {
           renderQuizView(false);
         }
         renderRightSheet(state.list);
@@ -398,58 +424,75 @@
     }
   }
 
-  // Edits mark the local snapshot as pending without moving the 30-second deadline.
   function scheduleSync() {
     clearTimeout(syncTimer);
-    if (!CLOUD_SUPPORTED || !syncCfg.key || document.hidden) return;
-    syncTimer = setTimeout(() => syncCloud(), Math.max(0, nextSyncAt - Date.now()));
+    if (!CLOUD_SUPPORTED || !syncCfg.key || document.hidden || activeSync) return;
+    const due = syncCfg.pending
+      ? Math.min(lastEditAt + SAVE_DELAY_MS, firstEditAt + MAX_SAVE_WAIT_MS)
+      : lastCheck + IDLE_PULL_MS;
+    syncTimer = setTimeout(() => syncCloud(), Math.max(0, (retryAt || due) - Date.now()));
   }
 
-  async function syncCloud({ force = false, silent = true } = {}) {
-    if (!CLOUD_SUPPORTED || !syncCfg.key || syncCfg.key.length < 6) return;
-    if (activeSync) {
-      if (force) forceQueued = true;
-      return;
-    }
+  async function syncCloud({ silent = true, leaving = false } = {}) {
+    if (!CLOUD_SUPPORTED || !syncCfg.key || syncCfg.key.length < 6 || activeSync) return;
     clearTimeout(syncTimer);
-    nextSyncAt = Date.now() + SYNC_INTERVAL_MS;
     const controller = new AbortController();
     activeSync = controller;
     const timeout = setTimeout(() => controller.abort(), 20000);
     const version = editVersion;
-    // PUT already returns the server's merged snapshot. Idle devices only need GET.
-    const upload = force || syncCfg.pending;
+    const sentExams = new Set(memory.examHistory.map(it => it.date));
+    const upload = syncCfg.pending;
+    const replace = !!syncCfg.replace;
+    const all = replace || !revision;
+    const records = all ? memory.records : Object.fromEntries(
+      [...dirtyIds.keys()].filter(id => memory.records[id]).map(id => [id, memory.records[id]])
+    );
+    const body = upload ? JSON.stringify({ data: { ...memory, records } }) : undefined;
+    const params = new URLSearchParams({ since: String(revision) });
+    if (replace) params.set("force", "1");
+    if (!revision && syncCfg.baseRev) params.set("base", String(syncCfg.baseRev));
     syncUiState = "syncing";
     updateSyncUI();
     try {
       const headers = { "X-Sync-Key": syncCfg.key };
       if (upload) headers["Content-Type"] = "application/json";
-      const res = await fetch(force ? "/api/sync?force=1" : "/api/sync", {
+      const res = await fetch("/api/sync?" + params, {
         method: upload ? "PUT" : "GET",
         headers,
         cache: "no-store",
         signal: controller.signal,
-        body: upload ? JSON.stringify({ data: memory }) : undefined,
+        keepalive: !!(leaving && body && new Blob([body]).size < 64000),
+        body,
       });
       const json = await res.json();
-      if (controller !== activeSync || forceQueued) return;
+      if (controller !== activeSync || replaceVersion > version) return;
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
-      if (upload && !json.ok) throw new Error("云端未确认保存");
-      if (json.data && !force && (upload || json.updatedAt !== syncCfg.remoteUpdatedAt)) {
-        applyCloudData(json.data);
+      if (!json.ok || json.backend !== "d1" || !Number.isSafeInteger(json.rev)) {
+        throw new Error("未收到 D1 同步确认");
       }
-      syncCfg.remoteUpdatedAt = json.updatedAt;
-      if (upload && version === editVersion) syncCfg.pending = false;
-      if (!upload && json.exists === false && Object.keys(memory.records).length) {
+      if (json.data && !replace) applyCloudData(json.data, json.reset, version, sentExams);
+      revision = syncCfg.baseRev = json.rev;
+      for (const [id, edited] of dirtyIds) {
+        if (edited <= version) dirtyIds.delete(id);
+      }
+      if (replace) syncCfg.replace = false;
+      if (upload && version === editVersion) {
+        syncCfg.pending = false;
+        firstEditAt = lastEditAt = 0;
+      }
+      if (!upload && !json.exists && Object.keys(memory.records).length) {
         syncCfg.pending = true;
+        firstEditAt = lastEditAt = Date.now();
       }
-      syncCfg.lastSyncedAt = Date.now();
+      failures = retryAt = 0;
+      lastCheck = syncCfg.lastSyncedAt = Date.now();
       saveSyncConfig();
       syncUiState = "synced";
       syncStatusMessage = "";
       if (!silent) showToast("云同步完成");
     } catch (err) {
       if (controller !== activeSync) return;
+      retryAt = Date.now() + Math.min(60000, 5000 * 2 ** Math.min(failures++, 4));
       syncUiState = "error";
       syncStatusMessage = controller.signal.aborted ? "请求超时" : err.message || "网络错误";
       if (!silent) showToast("云同步失败：" + syncStatusMessage);
@@ -458,14 +501,18 @@
       if (controller === activeSync) {
         activeSync = null;
         updateSyncUI();
-        if (forceQueued) {
-          forceQueued = false;
-          syncCloud({ force: true });
-        } else {
-          scheduleSync();
-        }
+        if (replaceVersion > version) syncCloud();
+        else scheduleSync();
       }
     }
+  }
+
+  function resetSyncSession() {
+    clearTimeout(syncTimer);
+    activeSync?.abort();
+    activeSync = null;
+    revision = lastCheck = retryAt = failures = firstEditAt = lastEditAt = replaceVersion = 0;
+    dirtyIds.clear();
   }
 
   function generateSyncKey() {
@@ -1000,7 +1047,7 @@
         rec.status = "wrong";
         scheduleNextReview(rec, "wrong");
       }
-      touchRec(rec);
+      touchRec(rec, q.id);
     });
     const total = state.exam.questions.length;
     const score = total ? Math.round((correct / total) * 100) : 0;
@@ -1309,7 +1356,7 @@
       rec.status = "wrong";
       scheduleNextReview(rec, "wrong");
     }
-    touchRec(rec);
+    touchRec(rec, q.id);
     saveMemory(false, { sync: "scheduled" });
     updateSidebarCounters();
     renderChapterTree();
@@ -1325,7 +1372,7 @@
     rec.status = grade;
     if (grade === "unmastered") rec.wrongCount = (rec.wrongCount || 0) + 1;
     scheduleNextReview(rec, grade);
-    touchRec(rec);
+    touchRec(rec, q.id);
     saveMemory(false, { sync: "scheduled" });
     updateSidebarCounters();
     renderChapterTree();
@@ -1554,9 +1601,8 @@
         updateSyncUI();
         return;
       }
-      syncCfg.key = key;
-      syncCfg.lastSyncedAt = 0;
-      delete syncCfg.remoteUpdatedAt;
+      resetSyncSession();
+      syncCfg = { key, lastSyncedAt: 0 };
       syncCfg.pending = !!(memory.updatedAt || Object.keys(memory.records).length);
       saveSyncConfig();
       syncStatusMessage = "";
@@ -1571,10 +1617,7 @@
 
     $("btnDisconnectSync").addEventListener("click", () => {
       if (!window.confirm("确定断开当前设备的云同步吗？（本地与云端已保存的进度都不会被删除）")) return;
-      clearTimeout(syncTimer);
-      activeSync?.abort();
-      activeSync = null;
-      forceQueued = false;
+      resetSyncSession();
       syncCfg = { key: "", lastSyncedAt: 0 };
       saveSyncConfig();
       syncUiState = "idle";
@@ -1654,7 +1697,7 @@
       if (!q) return;
       const rec = ensureRec(q.id);
       rec.bookmarked = !rec.bookmarked;
-      touchRec(rec);
+      touchRec(rec, q.id);
       saveMemory(false, { sync: "scheduled" });
       updateSidebarCounters();
       renderQuizView();
@@ -1666,7 +1709,7 @@
       if (!q) return;
       const rec = ensureRec(q.id);
       rec.wrongResolved = true;
-      touchRec(rec);
+      touchRec(rec, q.id);
       saveMemory(false, { sync: "scheduled" });
       showToast("已移出错题本");
       if (state.mode === "wrong") rebuildListAndRender(false);
@@ -1698,7 +1741,7 @@
       if (!q) return;
       const rec = ensureRec(q.id);
       rec.note = e.target.value;
-      touchRec(rec);
+      touchRec(rec, q.id);
       saveMemory(false, { sync: "scheduled" });
       $("noteSavedTag").classList.remove("hidden");
       $("noteToggleLabel").textContent = rec.note.trim() ? "编辑个人笔记" : "添加个人笔记";
@@ -1800,7 +1843,7 @@
       saveMemory(true, { sync: "force" });
       rebuildListAndRender(true);
       openDataModal();
-      showModalFeedback(syncCfg.key ? "已重置当前章节记录并同步到云端。" : "已重置当前章节记录。", false);
+      showModalFeedback(syncCfg.key ? "已重置本机章节记录，正在同步。" : "已重置当前章节记录。", false);
     });
 
     $("btnResetAll").addEventListener("click", () => {
@@ -1812,7 +1855,7 @@
       saveMemory(true, { sync: "force" });
       rebuildListAndRender(true);
       openDataModal();
-      showModalFeedback(syncCfg.key ? "已清空全部学习记录并同步到云端。" : "已清空全部学习记录。", false);
+      showModalFeedback(syncCfg.key ? "已清空本机学习记录，正在同步。" : "已清空全部学习记录。", false);
     });
 
     // Keyboard shortcuts
@@ -1884,12 +1927,15 @@
       if (document.hidden) {
         clearTimeout(syncTimer);
         if (saveTimer !== null) saveMemory(true);
+        if (syncCfg.pending && !retryAt) syncCloud({ leaving: true });
+      } else if (syncCfg.pending || Date.now() - lastCheck >= 5000) {
+        syncCloud();
       } else {
         scheduleSync();
       }
     });
     window.addEventListener("online", () => {
-      if (!document.hidden && syncUiState === "error") syncCloud();
+      if (!document.hidden && (syncCfg.pending || syncUiState === "error")) syncCloud();
     });
   }
 

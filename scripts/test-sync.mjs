@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { onRequestGet, onRequestPut } from "../functions/api/sync.js";
+
+// Exercise the production SQL and handlers without touching remote bindings.
+const sql = new DatabaseSync(":memory:");
+sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
+const db = {
+  prepare(text) {
+    const statement = sql.prepare(text);
+    return {
+      bind(...args) {
+        return {
+          first: async () => statement.get(...args),
+          all: async () => ({ results: statement.all(...args) }),
+          run: () => ({ meta: statement.run(...args) }),
+        };
+      },
+    };
+  },
+  async batch(queries) {
+    sql.exec("BEGIN");
+    try {
+      const results = queries.map(q => q.run());
+      sql.exec("COMMIT");
+      return results;
+    } catch (err) {
+      sql.exec("ROLLBACK");
+      throw err;
+    }
+  },
+};
+const kv = new Map();
+const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) } };
+
+async function api(key, url = "/api/sync", body) {
+  const request = new Request(new URL(url, "https://quiz.test"), {
+    headers: { "X-Sync-Key": key },
+    method: body ? "PUT" : "GET",
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const response = await (body ? onRequestPut : onRequestGet)({ env, request });
+  const result = await response.json();
+  assert(response.ok, JSON.stringify(result));
+  return result;
+}
+
+const key = "legacy-test";
+const hash = "sync:v1:" + createHash("sha256").update(key).digest("hex");
+const rec = n => ({ status: "correct", attempts: 1, updatedAt: n, note: "test" + n });
+const legacy = {
+  records: { q1: rec(1), q2: rec(2) },
+  prefs: { theme: "dark" }, prefsUpdatedAt: 1,
+  lastSession: { questionId: "q1" }, sessionUpdatedAt: 5,
+  examHistory: [{ date: 20 }], updatedAt: 5,
+};
+kv.set(hash, JSON.stringify(legacy));
+assert.equal((await api("other-test")).exists, false);
+const [a, b] = await Promise.all([api(key), api(key)]);
+assert.deepEqual(a, b);
+assert.equal(a.data.records.q1.note, "test1");
+assert.equal(a.data.lastSession.questionId, "q1");
+assert.equal(a.data.examHistory.length, 1);
+assert.equal((await api(key, "/?since=" + a.rev)).data, null);
+
+const result = await api(key, "/?since=" + a.rev, { data: { records: { q2: rec(22) } } });
+assert.deepEqual(Object.keys(result.data.records), ["q2"]);
+assert.equal(result.data.prefs.theme, "dark");
+await Promise.all([
+  api(key, "/?since=" + result.rev, { records: { q3: rec(3) } }),
+  api(key, "/?since=" + result.rev, { records: { q4: rec(4) } }),
+]);
+const all = await api(key);
+assert.equal(Object.keys(all.data.records).length, 4);
+assert.equal((await api(key, "/", { records: { q2: rec(12) } })).data.records.q2.note, "test22");
+assert.equal((await api(key, "/?since=" + result.rev)).data.records.q1, undefined);
+
+await api(key, "/?force=1", { records: {} });
+const stale = await api(key, "/?since=" + all.rev, { records: legacy.records });
+assert(stale.reset);
+assert.equal(Object.keys(stale.data.records).length, 0);
+assert.equal(kv.get(hash), JSON.stringify(legacy));
+assert.equal((await api(key)).data.examHistory.length, 0);
+assert.equal((await api("other-test")).exists, false);
+
+const records = Object.fromEntries(Array.from({ length: 2174 }, (_, i) => ["ch-" + i, rec(i)]));
+assert.equal(Object.keys((await api("bulk-test", "/", { records })).data.records).length, 2174);
+assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, 2);
+sql.close();
+console.log("OK: KV migration, isolation, concurrent updates, deltas, resets, full quiz");

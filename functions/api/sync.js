@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: /api/sync
-// Multi-device progress sync backed by Workers KV (binding: SYNC_KV)
+// Multi-device progress sync backed by SYNC_DB. SYNC_KV is read once per legacy account.
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 const MIN_KEY_LEN = 6;
@@ -101,7 +101,7 @@ function mergeMemories(existingRaw, incomingRaw) {
   const existing = normalizeMemory(existingRaw);
   const incoming = normalizeMemory(incomingRaw);
 
-  const mergedRecords = {};
+  const mergedRecords = Object.create(null);
   const allIds = new Set([...Object.keys(existing.records), ...Object.keys(incoming.records)]);
   for (const id of allIds) {
     mergedRecords[id] = mergeRecord(existing.records[id], incoming.records[id]);
@@ -118,8 +118,8 @@ function mergeMemories(existingRaw, incomingRaw) {
     .sort((x, y) => (Number(y.date) || 0) - (Number(x.date) || 0))
     .slice(0, 20);
 
-  const useIncomingPrefs = (incoming.prefsUpdatedAt || incoming.updatedAt) >= (existing.prefsUpdatedAt || existing.updatedAt);
-  const useIncomingSession = (incoming.sessionUpdatedAt || incoming.updatedAt) >= (existing.sessionUpdatedAt || existing.updatedAt);
+  const useIncomingPrefs = incoming.prefsUpdatedAt > existing.prefsUpdatedAt;
+  const useIncomingSession = incoming.sessionUpdatedAt > existing.sessionUpdatedAt;
 
   return {
     version: 1,
@@ -145,90 +145,129 @@ export async function onRequestOptions() {
   });
 }
 
-export async function onRequestGet({ request, env }) {
-  try {
-    if (!env || !env.SYNC_KV) {
-      return jsonResponse({ error: "云端同步存储（SYNC_KV）尚未绑定" }, 503);
-    }
-    const { kvKey, error } = await resolveStorageKey(request);
-    if (error) return jsonResponse({ error }, 400);
-
-    const raw = await env.SYNC_KV.get(kvKey, "text");
-    if (!raw) {
-      return jsonResponse({ exists: false, updatedAt: 0, data: null }, 200);
-    }
-    const parsed = JSON.parse(raw);
-    return jsonResponse({
-      exists: true,
-      updatedAt: Number(parsed.updatedAt) || 0,
-      data: parsed,
-    }, 200);
-  } catch (err) {
-    logError("sync_get_failed", err);
-    return jsonResponse({ error: "读取云端进度失败，请稍后重试" }, 500);
-  }
+// The profile revision is a server cursor. Device timestamps only resolve edits.
+async function profile(db, owner) {
+  return db.prepare("SELECT rev, epoch, meta FROM sync_users WHERE owner = ?").bind(owner).first();
 }
 
-export async function onRequestPut({ request, env }) {
-  try {
-    if (!env || !env.SYNC_KV) {
-      return jsonResponse({ error: "云端同步存储（SYNC_KV）尚未绑定" }, 503);
-    }
-    const { kvKey, error } = await resolveStorageKey(request);
-    if (error) return jsonResponse({ error }, 400);
+// All statements run in a single transaction. A concurrent winner changes the
+// revision, so the other batch cannot acquire its token or modify any records.
+async function commit(db, owner, head, data, replace) {
+  const { records, ...meta } = data;
+  const rev = Math.max(Date.now(), (head?.rev || 0) + 1);
+  const epoch = replace ? rev : head?.epoch || 0;
+  const token = crypto.randomUUID();
+  const body = JSON.stringify({ ...meta, updatedAt: rev });
+  const queries = [head
+    ? db.prepare("UPDATE sync_users SET rev=?, epoch=?, meta=?, token=? WHERE owner=? AND rev=?")
+        .bind(rev, epoch, body, token, owner, head.rev)
+    : db.prepare("INSERT OR IGNORE INTO sync_users(owner,rev,epoch,meta,token) VALUES(?,?,?,?,?)")
+        .bind(owner, rev, epoch, body, token)];
+  const guard = "EXISTS (SELECT 1 FROM sync_users WHERE owner=? AND token=?)";
+  if (replace && head) {
+    queries.push(db.prepare(`DELETE FROM sync_records WHERE owner=? AND ${guard}`).bind(owner, owner, token));
+  }
+  if (Object.keys(records).length) {
+    queries.push(db.prepare(`
+      INSERT INTO sync_records(owner,qid,rev,body)
+      SELECT ?, key, ?, value FROM json_each(?) WHERE ${guard}
+      ON CONFLICT(owner,qid) DO UPDATE SET rev=excluded.rev, body=excluded.body
+      WHERE sync_records.body <> excluded.body
+    `).bind(owner, rev, JSON.stringify(records), owner, token));
+  }
+  const [result] = await db.batch(queries);
+  return result.meta.changes === 1 ? { rev, epoch, meta: body } : null;
+}
 
-    const text = await request.text();
-    if (!text) {
-      return jsonResponse({ error: "请求体为空" }, 400);
-    }
-    const byteLen = new TextEncoder().encode(text).byteLength;
-    if (byteLen > MAX_BODY_BYTES) {
-      return jsonResponse({ error: "同步数据超出 2 MB 上限" }, 413);
-    }
+async function loadProfile(env, owner) {
+  const db = env.SYNC_DB;
+  const head = await profile(db, owner);
+  if (head || !env.SYNC_KV) return head;
+  // Never mutate the original KV snapshot, including on import/reset.
+  const old = await env.SYNC_KV.get(owner, "text");
+  if (!old) return null;
+  const legacy = JSON.parse(old);
+  if (!legacy?.records || typeof legacy.records !== "object" || Array.isArray(legacy.records)) {
+    throw new Error("Invalid legacy record");
+  }
+  return await commit(db, owner, null, normalizeMemory(legacy), false) || await profile(db, owner);
+}
 
-    let payload;
-    try {
-      payload = JSON.parse(text);
-    } catch {
-      return jsonResponse({ error: "JSON 格式无效" }, 400);
-    }
-
-    const incomingRaw = payload && payload.data && typeof payload.data === "object" ? payload.data : payload;
-    if (!incomingRaw || typeof incomingRaw !== "object" || typeof incomingRaw.records !== "object" || Array.isArray(incomingRaw.records)) {
-      return jsonResponse({ error: "缺少有效的 records 字段" }, 400);
-    }
-
-    const url = new URL(request.url);
-    const force = url.searchParams.get("force") === "1";
-
-    let finalData;
-    if (force) {
-      finalData = normalizeMemory(incomingRaw);
-      finalData.updatedAt = Date.now();
-    } else {
-      const existingRaw = await env.SYNC_KV.get(kvKey, "text");
-      if (existingRaw) {
-        try {
-          const existing = JSON.parse(existingRaw);
-          finalData = mergeMemories(existing, incomingRaw);
-        } catch {
-          finalData = normalizeMemory(incomingRaw);
-          finalData.updatedAt = Date.now();
-        }
-      } else {
-        finalData = normalizeMemory(incomingRaw);
-        finalData.updatedAt = Date.now();
+async function writeChanges(db, owner, head, input, replace, since) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    let data = input;
+    if (head && !replace) {
+      // A reset/import supersedes stale snapshots on other devices.
+      if (since < head.epoch) {
+        data = { ...input,
+          records: Object.fromEntries(Object.entries(input.records).filter(([, r]) => tsOf(r) > head.epoch)),
+          examHistory: input.examHistory.filter(item => item?.date > head.epoch),
+        };
       }
+      const ids = Object.keys(data.records);
+      const existing = JSON.parse(head.meta);
+      if (ids.length) {
+        const rows = await db.prepare(
+          "SELECT qid, body FROM sync_records WHERE owner=? AND qid IN (SELECT value FROM json_each(?))"
+        ).bind(owner, JSON.stringify(ids)).all();
+        existing.records = Object.fromEntries(rows.results.map(r => [r.qid, JSON.parse(r.body)]));
+      }
+      data = mergeMemories(existing, data);
     }
+    const result = await commit(db, owner, head, data, replace);
+    if (result) return result;
+    head = await profile(db, owner);
+  }
+  throw new Error("Concurrent updates, please retry");
+}
 
-    await env.SYNC_KV.put(kvKey, JSON.stringify(finalData));
-    return jsonResponse({
-      ok: true,
-      updatedAt: finalData.updatedAt,
-      data: finalData,
-    }, 200);
+async function sync({ request, env }) {
+  try {
+    if (!env?.SYNC_DB) return jsonResponse({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503);
+    const { kvKey: owner, error } = await resolveStorageKey(request);
+    if (error) return jsonResponse({ error }, 400);
+    const url = new URL(request.url);
+    const since = Number(url.searchParams.get("since") || 0);
+    if (!Number.isSafeInteger(since) || since < 0) return jsonResponse({ error: "同步版本无效" }, 400);
+    const base = since || Number(url.searchParams.get("base") || 0);
+    if (!Number.isSafeInteger(base) || base < 0) return jsonResponse({ error: "本机版本无效" }, 400);
+    let input;
+    if (request.method === "PUT") {
+      const text = await request.text();
+      if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
+        return jsonResponse({ error: "同步数据超出 2 MB 上限" }, 413);
+      }
+      let payload;
+      try { payload = JSON.parse(text); }
+      catch { return jsonResponse({ error: "JSON 格式无效" }, 400); }
+      const raw = payload?.data || payload;
+      if (!raw?.records || typeof raw.records !== "object" || Array.isArray(raw.records) ||
+          Object.entries(raw.records).some(([id, r]) => !/^[a-zA-Z0-9_-]{1,100}$/.test(id)
+            || Object.hasOwn(Object.prototype, id) || !r || typeof r !== "object" || Array.isArray(r))) {
+        return jsonResponse({ error: "题目记录无效" }, 400);
+      }
+      input = normalizeMemory(raw);
+    }
+    const db = env.SYNC_DB;
+    let head = await loadProfile(env, owner);
+    const replace = !!input && url.searchParams.get("force") === "1";
+    if (input) head = await writeChanges(db, owner, head, input, replace, base);
+    const rev = head?.rev || 0;
+    const reply = { backend: "d1", ok: true, exists: !!head, updatedAt: rev, rev };
+    if (!head || since === rev) return jsonResponse({ ...reply, data: null });
+
+    // Clients without a cursor (including older builds) receive a full snapshot.
+    const reset = base < head.epoch || base > rev;
+    const rows = await db.prepare(
+      "SELECT qid, body FROM sync_records WHERE owner=? AND rev>? AND rev<=?"
+    ).bind(owner, reset ? 0 : since, rev).all();
+    const records = Object.fromEntries(rows.results.map(r => [r.qid, JSON.parse(r.body)]));
+    return jsonResponse({ ...reply, reset, epoch: head.epoch, data: { ...JSON.parse(head.meta), records } });
   } catch (err) {
-    logError("sync_put_failed", err);
-    return jsonResponse({ error: "保存云端进度失败，请稍后重试" }, 500);
+    logError("d1_sync_failed", err);
+    return jsonResponse({ error: "同步暂未完成，请稍后重试" }, 503);
   }
 }
+
+export const onRequestGet = sync;
+export const onRequestPut = sync;
