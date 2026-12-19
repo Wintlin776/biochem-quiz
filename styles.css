@@ -930,6 +930,9 @@ html[data-theme="dark"] .option-btn.correct .opt-key { color: #08120B; }
 html[data-theme="dark"] .option-btn.wrong .opt-key { color: #190B0B; }
 
 /* Subjective Area */
+.q-stem[role="button"] { cursor: pointer; }
+.q-stem[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.answer-panel { scroll-margin-top: 12px; }
 .subjective-area { margin-top: 4px; }
 .field-label {
   display: block;
@@ -938,7 +941,7 @@ html[data-theme="dark"] .option-btn.wrong .opt-key { color: #190B0B; }
   color: var(--muted);
   margin-bottom: 6px;
 }
-.draft-input, .note-input {
+.note-input {
   width: 100%;
   padding: 10px 13px;
   border: 1px solid var(--border);
@@ -950,7 +953,7 @@ html[data-theme="dark"] .option-btn.wrong .opt-key { color: #190B0B; }
   resize: vertical;
   transition: border-color 140ms var(--ease), background 140ms var(--ease);
 }
-.draft-input:focus, .note-input:focus {
+.note-input:focus {
   outline: none;
   border-color: var(--accent);
   background: var(--surface);
@@ -1690,7 +1693,7 @@ kbd {
   .filter-bar { gap: 7px; }
   .filter-group { gap: 4px; }
   .compact-select { height: 34px; }
-  .draft-input, .note-input, .sync-input { font-size: 16px; }
+  .note-input, .sync-input { font-size: 16px; }
   .home-metrics, .exam-score-grid { grid-template-columns: repeat(2, 1fr); }
   .home-ch-row { grid-template-columns: minmax(0, 1fr) 64px; }
   .home-ch-row .ch-bar, .home-ch-row .home-ch-acc { display: none; }

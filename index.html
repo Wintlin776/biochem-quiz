@@ -204,18 +204,16 @@
 
             <!-- Subjective Recall Area (名词解释 / 简答题) -->
             <div id="subjectiveArea" class="subjective-area hidden">
-              <label for="recallDraft" class="field-label">主动回忆草稿（选填，不计入正式笔记）</label>
-              <textarea id="recallDraft" class="draft-input" rows="3" placeholder="先试着用自己的话写出关键词或要点，再展开参考答案核对……"></textarea>
               <div class="reveal-bar">
                 <button id="btnRevealAnswer" class="btn-primary">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
-                  <span>显示参考答案与解析<span class="key-hint">（Space）</span></span>
+                  <span>显示答案<span class="key-hint">（Space）</span></span>
                 </button>
               </div>
             </div>
 
             <!-- Feedback / Answer / Explanation Drawer -->
-            <div id="answerPanel" class="answer-panel hidden">
+            <div id="answerPanel" tabindex="-1" aria-labelledby="answerHeader" class="answer-panel hidden">
               <div id="answerHeader" class="answer-header"></div>
               <div id="refAnswerBlock" class="ref-answer-block hidden">
                 <div class="section-subtitle">参考答案</div>

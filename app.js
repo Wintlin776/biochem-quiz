@@ -400,7 +400,7 @@
     saveMemory(true);
     applyPrefs();
 
-    // Keep the current question, revealed answer, draft and cursor during background sync.
+    // Keep the current question, revealed answer and cursor during background sync.
     if (state.view === "home") {
       render();
     } else if (state.view === "quiz" && !current) {
@@ -587,7 +587,6 @@
     index: 0,
     revealed: false,
     sessionAnswers: {}, // for practice/review/wrong instant answers during current view
-    drafts: {}, // temporary subjective recall drafts
     noteOpen: false,
     // Exam state
     exam: {
@@ -1243,6 +1242,17 @@
     const isStudy = state.mode === "study";
     const showAnsPanel = isStudy || examReview || (!examActive && (state.revealed || (q.type === "mcq" && !!localChoice)));
 
+    const stem = $("qStem");
+    if (q.type !== "mcq" && !showAnsPanel) {
+      stem.setAttribute("role", "button");
+      stem.setAttribute("aria-controls", "answerPanel");
+      stem.tabIndex = 0;
+    } else {
+      stem.removeAttribute("role");
+      stem.removeAttribute("aria-controls");
+      stem.removeAttribute("tabindex");
+    }
+
     if (q.type === "mcq") {
       $("subjectiveArea").classList.add("hidden");
       $("mcqOptions").classList.remove("hidden");
@@ -1269,7 +1279,6 @@
       $("mcqOptions").classList.add("hidden");
       $("mcqOptions").innerHTML = "";
       $("subjectiveArea").classList.toggle("hidden", isStudy || showAnsPanel);
-      $("recallDraft").value = state.drafts[q.id] || "";
     }
 
     // Answer & Explanation Panel
@@ -1716,15 +1725,25 @@
       else render();
     });
 
-    $("recallDraft").addEventListener("input", e => {
+    function revealSubjective() {
       const q = state.list[state.index];
-      if (q) state.drafts[q.id] = e.target.value;
-    });
-
-    $("btnRevealAnswer").addEventListener("click", () => {
+      if (!q || q.type === "mcq" || $("subjectiveArea").classList.contains("hidden")) return;
       state.revealed = true;
       renderQuizView();
+      $("answerPanel").focus({ preventScroll: true });
+      const panel = $("answerPanel").getBoundingClientRect();
+      if (panel.top + 100 > $("navFooter").getBoundingClientRect().top) {
+        $("answerPanel").scrollIntoView({ block: "start" });
+      }
+    }
+    $("qStem").addEventListener("click", revealSubjective);
+    $("qStem").addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        revealSubjective();
+      }
     });
+    $("btnRevealAnswer").addEventListener("click", revealSubjective);
 
     $("selfGradeBar").querySelectorAll("[data-grade]").forEach(btn => {
       btn.addEventListener("click", () => handleSelfGrade(btn.dataset.grade));
@@ -1890,8 +1909,7 @@
       } else if (e.key === " ") {
         e.preventDefault();
         if (q.type !== "mcq" && !state.revealed) {
-          state.revealed = true;
-          renderQuizView();
+          revealSubjective();
         } else if (q.type === "mcq" && state.mode !== "exam") {
           state.revealed = !state.revealed;
           renderQuizView();
