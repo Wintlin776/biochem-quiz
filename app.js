@@ -1089,7 +1089,13 @@
     }
     state.mode = mode;
     state.view = "quiz";
-    if (chapterOverride !== undefined) state.chapter = chapterOverride;
+    if (chapterOverride !== undefined) {
+      state.chapter = chapterOverride;
+    } else if (mode === "wrong" || mode === "bookmark" || mode === "review") {
+      // Show all saved items across the book by default when entering collection modes
+      state.chapter = 0;
+      state.typeFilter = "all";
+    }
     state.statusFilter = "all";
     state.sessionAnswers = {};
     closeMobileDrawers();
@@ -1206,8 +1212,10 @@
         state.searchQuery = v;
         if (v.trim()) {
           state.view = "quiz";
-          if (state.mode === "exam") state.mode = "practice";
+          state.mode = "practice";
           state.chapter = 0;
+          state.typeFilter = "all";
+          state.statusFilter = "all";
         }
         rebuildListAndRender(true);
       }, 180);
@@ -1247,6 +1255,9 @@
       state.typeFilter = "all";
       state.statusFilter = "all";
       state.searchQuery = "";
+      if (state.mode === "wrong" || state.mode === "bookmark" || state.mode === "review") {
+        state.chapter = 0;
+      }
       $("globalSearch").value = "";
       $("btnClearSearch").classList.add("hidden");
       rebuildListAndRender(true);

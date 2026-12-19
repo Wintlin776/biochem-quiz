@@ -276,6 +276,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
   transition: border-color 150ms var(--ease), background 150ms var(--ease);
 }
 #globalSearch::placeholder { color: var(--muted); }
+#globalSearch::-webkit-search-cancel-button,
+#globalSearch::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
 #globalSearch:focus {
   outline: none;
   border-color: var(--accent);
@@ -1467,7 +1473,7 @@ kbd {
 
 .toast {
   position: fixed;
-  bottom: 22px;
+  top: calc(var(--topbar-h) + 14px);
   left: 50%;
   transform: translateX(-50%);
   padding: 9px 18px;
@@ -1525,4 +1531,26 @@ kbd {
   .home-metrics, .exam-score-grid { grid-template-columns: repeat(2, 1fr); }
   .home-ch-row { grid-template-columns: minmax(0, 1fr) 64px; }
   .home-ch-row .ch-bar, .home-ch-row .home-ch-acc { display: none; }
+}
+
+@media (max-width: 680px) {
+  .topbar {
+    height: auto;
+    min-height: var(--topbar-h);
+    flex-wrap: wrap;
+    padding: 8px 10px 9px;
+    gap: 8px;
+  }
+  .topbar-left { order: 1; }
+  .topbar-right { order: 2; gap: 3px; }
+  .topbar-center {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: none;
+  }
+  #globalSearch { height: 34px; font-size: 0.85rem; }
+  .drawer-backdrop,
+  .sidebar-left,
+  .sidebar-right { top: 96px; }
+  .toast { top: 108px; }
 }
