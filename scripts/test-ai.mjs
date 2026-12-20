@@ -189,6 +189,8 @@ try {
   assert.equal(upBody1.stream, true);
   assert.equal(upBody1.store, true);
   assert(upBody1.system_instruction.includes("绝不能直接说出正确选项字母"));
+  assert(upBody1.system_instruction.includes("Markdown") && upBody1.system_instruction.includes("LaTeX"));
+  assert(upBody1.system_instruction.includes("$$...$$"));
   assert(Array.isArray(upBody1.input));
   assert.equal(upBody1.input[0].type, "text");
   assert(!upBody1.input[0].text.includes("绝不能泄露的解析"));

@@ -959,6 +959,20 @@
     saveMemory(false, { sync: "scheduled" });
   }
 
+  function renderNotePreview(text) {
+    const preview = $("notePreview");
+    if (!preview) return;
+    const clean = String(text || "").trim();
+    if (clean && window.QuizAiTutor && typeof window.QuizAiTutor.renderMarkdown === "function") {
+      preview.classList.add("rich-content");
+      preview.innerHTML = window.QuizAiTutor.renderMarkdown(clean);
+      preview.classList.remove("hidden");
+    } else {
+      preview.innerHTML = "";
+      preview.classList.add("hidden");
+    }
+  }
+
   // Main Render Router
   function render(persist = true) {
     updateSidebarCounters();
@@ -1526,15 +1540,27 @@
           if (k === q.answer) cls.push("correct");
           else if (localChoice === k && k !== q.answer) cls.push("wrong");
         }
-        const disabledAttr = (showAnsPanel && !isStudy) ? "disabled" : "";
-        return `<button class="${cls.join(" ")}" data-opt="${escapeHtml(k)}" ${disabledAttr}>
+        const isDisabled = showAnsPanel && !isStudy;
+        if (isDisabled) cls.push("is-disabled");
+        return `<div class="${cls.join(" ")}" role="button" tabindex="${isDisabled ? "-1" : "0"}" data-opt="${escapeHtml(k)}"${isDisabled ? ' aria-disabled="true"' : ""}>
           <span class="opt-key">${escapeHtml(k)}</span>
           <span class="opt-text">${bilingual(q.options[k], q.optionsEn && q.optionsEn[k])}</span>
-        </button>`;
+        </div>`;
       }).join("");
 
       $("mcqOptions").querySelectorAll("[data-opt]").forEach(btn => {
-        btn.addEventListener("click", () => handleSelectOption(q, btn.dataset.opt));
+        btn.addEventListener("click", () => {
+          if (btn.classList.contains("is-disabled")) return;
+          if (window.getSelection && window.getSelection().toString().trim()) return;
+          handleSelectOption(q, btn.dataset.opt);
+        });
+        btn.addEventListener("keydown", e => {
+          if (btn.classList.contains("is-disabled")) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleSelectOption(q, btn.dataset.opt);
+          }
+        });
       });
     } else {
       $("mcqOptions").classList.add("hidden");
@@ -1586,10 +1612,11 @@
       panel.classList.add("hidden");
     }
 
-    // Personal Note (strictly escaped / textContent!)
+  // Personal Note (strictly escaped / Markdown + KaTeX preview)
     const hasNote = !!(rec.note && rec.note.trim());
     $("noteToggleLabel").textContent = hasNote ? "编辑个人笔记" : "添加个人笔记";
     $("noteInput").value = rec.note || "";
+    renderNotePreview(rec.note || "");
     const showNoteEditor = state.noteOpen || hasNote;
     $("noteEditorWrap").classList.toggle("hidden", !showNoteEditor);
     $("noteSavedTag").classList.add("hidden");
@@ -1988,7 +2015,10 @@
         $("answerPanel").scrollIntoView({ block: "start" });
       }
     }
-    $("qStem").addEventListener("click", revealSubjective);
+    $("qStem").addEventListener("click", () => {
+      if (window.getSelection && window.getSelection().toString().trim()) return;
+      revealSubjective();
+    });
     $("qStem").addEventListener("keydown", e => {
       if (e.key === "Enter") {
         e.preventDefault();
@@ -2016,6 +2046,7 @@
       saveMemory(false, { sync: "scheduled" });
       $("noteSavedTag").classList.remove("hidden");
       $("noteToggleLabel").textContent = rec.note.trim() ? "编辑个人笔记" : "添加个人笔记";
+      renderNotePreview(rec.note);
     });
 
     // Prev / Next
@@ -2227,6 +2258,12 @@
           $("noteEditorWrap").classList.remove("hidden");
           $("noteSavedTag").classList.remove("hidden");
           $("noteToggleLabel").textContent = "编辑个人笔记";
+          const preview = $("notePreview");
+          if (preview && window.QuizAiTutor?.renderMarkdown) {
+            preview.classList.add("rich-content");
+            preview.innerHTML = window.QuizAiTutor.renderMarkdown(rec.note);
+            preview.classList.remove("hidden");
+          }
           showToast("已写入本题个人笔记");
         },
       });

@@ -71,102 +71,269 @@
       .trim();
   }
 
-  function formatInlineMarkdown(escaped) {
-    return escaped
-      .replace(/`([^`\n]+)`/g, "<code>$1</code>")
-      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      .replace(/(^|[^\*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  function renderLatex(tex, displayMode) {
+    const clean = String(tex || "").trim();
+    if (!clean) return "";
+    const katexApi = typeof globalThis !== "undefined" ? globalThis.katex : undefined;
+    if (katexApi && typeof katexApi.renderToString === "function") {
+      try {
+        const rendered = katexApi.renderToString(clean, {
+          displayMode: !!displayMode,
+          throwOnError: false,
+          strict: "ignore",
+          trust: false,
+        });
+        return displayMode ? `<div class="katex-block">${rendered}</div>` : rendered;
+      } catch {}
+    }
+    return displayMode
+      ? `<div class="math-fallback-block"><code>${escapeHtml(clean)}</code></div>`
+      : `<span class="math-fallback"><code>${escapeHtml(clean)}</code></span>`;
   }
 
-  // Safe Markdown renderer: escapes ALL HTML first, then transforms safe Markdown constructs
+  function formatInlineMarkdown(raw) {
+    let s = escapeHtml(raw);
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) =>
+      `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`
+    );
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+    s = s.replace(/(^|[^\*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    return s;
+  }
+
+  // Safe Markdown + KaTeX LaTeX renderer:
+  // 1) Strips private-use sentinel chars from untrusted input
+  // 2) Extracts code blocks, inline code, display/inline LaTeX into tokens
+  // 3) Parses block & inline Markdown with HTML-escaping on all plain text
+  // 4) Restores protected tokens (KaTeX rendered with trust:false)
   function renderSafeMarkdown(rawText) {
-    const src = String(rawText || "").replace(/\r\n/g, "\n");
-    const lines = src.split("\n");
-    const out = [];
-    let i = 0;
+    const codeBlocks = [];
+    const inlineCodes = [];
+    const displayMaths = [];
+    const inlineMaths = [];
 
-    while (i < lines.length) {
-      const line = lines[i];
+    let src = String(rawText || "")
+      .replace(/\r\n/g, "\n")
+      .replace(/[\uE000\uE001]/g, "");
 
-      // Markdown table detection
-      if (
-        line.trim().startsWith("|") &&
-        i + 1 < lines.length &&
-        /^\|?\s*[:\-]+\s*(\|\s*[:\-]+\s*)+\|?$/.test(lines[i + 1].trim())
-      ) {
-        const parseRow = l => l.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
-        const head = parseRow(line);
-        i += 2;
-        const bodyRows = [];
-        while (i < lines.length && lines[i].trim().startsWith("|")) {
-          bodyRows.push(parseRow(lines[i]));
-          i++;
-        }
-        let tbl = '<div class="table-wrap"><table><thead><tr>';
-        tbl += head.map(c => `<th>${formatInlineMarkdown(escapeHtml(c))}</th>`).join("");
-        tbl += "</tr></thead><tbody>";
-        bodyRows.forEach(r => {
-          tbl += "<tr>" + r.map(c => `<td>${formatInlineMarkdown(escapeHtml(c))}</td>`).join("") + "</tr>";
-        });
-        tbl += "</tbody></table></div>";
-        out.push(tbl);
-        continue;
-      }
+    // Fenced code blocks
+    src = src.replace(/```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g, (_m, lang, code) => {
+      const idx = codeBlocks.push({ lang: String(lang || ""), code: code.replace(/\n$/, "") }) - 1;
+      return `\n\uE000CODEBLOCK_${idx}\uE001\n`;
+    });
 
-      // Headings
-      const hm = line.match(/^(#{1,4})\s+(.+)$/);
-      if (hm) {
-        const lvl = Math.min(4, Math.max(3, hm[1].length + 1));
-        out.push(`<h${lvl}>${formatInlineMarkdown(escapeHtml(hm[2]))}</h${lvl}>`);
+    // Inline code spans
+    src = src.replace(/`([^`\n]+)`/g, (_m, code) => {
+      const idx = inlineCodes.push(code) - 1;
+      return `\uE000INLINECODE_${idx}\uE001`;
+    });
+
+    // Display math: $$...$$ and \[...\]
+    src = src.replace(/\$\$([\s\S]+?)\$\$/g, (_m, tex) => {
+      const idx = displayMaths.push(tex) - 1;
+      return `\n\uE000DMATH_${idx}\uE001\n`;
+    });
+    src = src.replace(/\\\[([\s\S]+?)\\\]/g, (_m, tex) => {
+      const idx = displayMaths.push(tex) - 1;
+      return `\n\uE000DMATH_${idx}\uE001\n`;
+    });
+
+    // Escaped literal dollar signs
+    src = src.replace(/\\\$/g, "\uE000DOLLAR\uE001");
+
+    // Inline math: \(...\) and unescaped single-line $...$
+    src = src.replace(/\\\(([\s\S]+?)\\\)/g, (_m, tex) => {
+      const idx = inlineMaths.push(tex) - 1;
+      return `\uE000IMATH_${idx}\uE001`;
+    });
+    src = src.replace(/\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g, (_m, tex) => {
+      const idx = inlineMaths.push(tex) - 1;
+      return `\uE000IMATH_${idx}\uE001`;
+    });
+
+    function parseList(lines, startIdx, ordered) {
+      const markerRe = ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*•]\s+/;
+      const items = [];
+      let i = startIdx;
+      while (i < lines.length && markerRe.test(lines[i])) {
+        const baseIndent = (lines[i].match(/^(\s*)/) || ["", ""])[1].length;
+        const text = lines[i].replace(markerRe, "");
         i++;
-        continue;
-      }
-
-      // Unordered list
-      if (/^\s*[-*•]\s+/.test(line)) {
-        const items = [];
-        while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
-          items.push(formatInlineMarkdown(escapeHtml(lines[i].replace(/^\s*[-*•]\s+/, ""))));
-          i++;
+        const subLines = [];
+        while (i < lines.length) {
+          const line = lines[i];
+          if (!line.trim()) break;
+          const ind = (line.match(/^(\s*)/) || ["", ""])[1].length;
+          if (ind >= baseIndent + 2 && (/^\s*[-*•]\s+/.test(line) || /^\s*\d+[.)]\s+/.test(line))) {
+            subLines.push(line.slice(baseIndent + 2));
+            i++;
+          } else {
+            break;
+          }
         }
-        out.push("<ul>" + items.map(it => `<li>${it}</li>`).join("") + "</ul>");
-        continue;
+        const subHtml = subLines.length ? parseBlocks(subLines) : "";
+        items.push(`<li>${formatInlineMarkdown(text)}${subHtml}</li>`);
       }
-
-      // Ordered list
-      if (/^\s*\d+[.)]\s+/.test(line)) {
-        const items = [];
-        while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
-          items.push(formatInlineMarkdown(escapeHtml(lines[i].replace(/^\s*\d+[.)]\s+/, ""))));
-          i++;
-        }
-        out.push("<ol>" + items.map(it => `<li>${it}</li>`).join("") + "</ol>");
-        continue;
-      }
-
-      // Blank line
-      if (!line.trim()) {
-        i++;
-        continue;
-      }
-
-      // Paragraph (join consecutive plain lines)
-      const pLines = [];
-      while (
-        i < lines.length &&
-        lines[i].trim() &&
-        !/^(#{1,4})\s+/.test(lines[i]) &&
-        !/^\s*[-*•]\s+/.test(lines[i]) &&
-        !/^\s*\d+[.)]\s+/.test(lines[i]) &&
-        !lines[i].trim().startsWith("|")
-      ) {
-        pLines.push(formatInlineMarkdown(escapeHtml(lines[i])));
-        i++;
-      }
-      out.push(`<p>${pLines.join("<br>")}</p>`);
+      const tag = ordered ? "ol" : "ul";
+      return { html: `<${tag}>${items.join("")}</${tag}>`, nextIdx: i };
     }
 
-    return out.join("");
+    function parseBlocks(lines) {
+      const out = [];
+      let i = 0;
+
+      while (i < lines.length) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        // Fenced code block token
+        const cbMatch = trimmed.match(/^\uE000CODEBLOCK_(\d+)\uE001$/);
+        if (cbMatch) {
+          const cb = codeBlocks[Number(cbMatch[1])];
+          const cls = cb.lang ? ` class="language-${escapeHtml(cb.lang)}"` : "";
+          out.push(`<pre class="md-code-block"><code${cls}>${escapeHtml(cb.code)}</code></pre>`);
+          i++;
+          continue;
+        }
+
+        // Display math token
+        const dmMatch = trimmed.match(/^\uE000DMATH_(\d+)\uE001$/);
+        if (dmMatch) {
+          out.push(`\uE000DMATH_${dmMatch[1]}\uE001`);
+          i++;
+          continue;
+        }
+
+        // Horizontal rule
+        if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+          out.push('<hr class="md-hr" />');
+          i++;
+          continue;
+        }
+
+        // Blockquote (supports nested Markdown & LaTeX)
+        if (/^\s*>\s?/.test(line)) {
+          const bqLines = [];
+          while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+            bqLines.push(lines[i].replace(/^\s*>\s?/, ""));
+            i++;
+          }
+          out.push(`<blockquote>${parseBlocks(bqLines)}</blockquote>`);
+          continue;
+        }
+
+        // GFM table
+        if (
+          trimmed.startsWith("|") &&
+          i + 1 < lines.length &&
+          /^\|?\s*[:\-]+\s*(\|\s*[:\-]+\s*)+\|?$/.test(lines[i + 1].trim())
+        ) {
+          const parseRow = l => l.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+          const head = parseRow(line);
+          i += 2;
+          const bodyRows = [];
+          while (i < lines.length && lines[i].trim().startsWith("|")) {
+            bodyRows.push(parseRow(lines[i]));
+            i++;
+          }
+          let tbl = '<div class="table-wrap"><table><thead><tr>';
+          tbl += head.map(c => `<th>${formatInlineMarkdown(c)}</th>`).join("");
+          tbl += "</tr></thead><tbody>";
+          bodyRows.forEach(r => {
+            tbl += "<tr>" + r.map(c => `<td>${formatInlineMarkdown(c)}</td>`).join("") + "</tr>";
+          });
+          tbl += "</tbody></table></div>";
+          out.push(tbl);
+          continue;
+        }
+
+        // Headings
+        const hm = line.match(/^(#{1,4})\s+(.+)$/);
+        if (hm) {
+          const lvl = Math.min(5, Math.max(3, hm[1].length + 2));
+          out.push(`<h${lvl}>${formatInlineMarkdown(hm[2])}</h${lvl}>`);
+          i++;
+          continue;
+        }
+
+        // Unordered list
+        if (/^\s*[-*•]\s+/.test(line)) {
+          const res = parseList(lines, i, false);
+          out.push(res.html);
+          i = res.nextIdx;
+          continue;
+        }
+
+        // Ordered list
+        if (/^\s*\d+[.)]\s+/.test(line)) {
+          const res = parseList(lines, i, true);
+          out.push(res.html);
+          i = res.nextIdx;
+          continue;
+        }
+
+        // Blank line
+        if (!trimmed) {
+          i++;
+          continue;
+        }
+
+        // Paragraph
+        const pLines = [];
+        while (
+          i < lines.length &&
+          lines[i].trim() &&
+          !/^\uE000(?:CODEBLOCK|DMATH)_\d+\uE001$/.test(lines[i].trim()) &&
+          !/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(lines[i]) &&
+          !/^\s*>\s?/.test(lines[i]) &&
+          !/^(#{1,4})\s+/.test(lines[i]) &&
+          !/^\s*[-*•]\s+/.test(lines[i]) &&
+          !/^\s*\d+[.)]\s+/.test(lines[i]) &&
+          !lines[i].trim().startsWith("|")
+        ) {
+          pLines.push(formatInlineMarkdown(lines[i]));
+          i++;
+        }
+        out.push(`<p>${pLines.join("<br>")}</p>`);
+      }
+
+      return out.join("");
+    }
+
+    let html = parseBlocks(src.split("\n"));
+    html = html.replace(/\uE000DOLLAR\uE001/g, "$");
+    html = html.replace(/\uE000DMATH_(\d+)\uE001/g, (_m, idx) => renderLatex(displayMaths[Number(idx)], true));
+    html = html.replace(/\uE000IMATH_(\d+)\uE001/g, (_m, idx) => renderLatex(inlineMaths[Number(idx)], false));
+    html = html.replace(/\uE000INLINECODE_(\d+)\uE001/g, (_m, idx) => `<code>${escapeHtml(inlineCodes[Number(idx)])}</code>`);
+    return html;
+  }
+
+  async function copyTextToClipboard(text) {
+    const str = String(text || "");
+    if (!str) return false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(str);
+        return true;
+      } catch {}
+    }
+    const ta = document.createElement("textarea");
+    ta.value = str;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    ta.style.left = "-9999px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, str.length);
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {}
+    document.body.removeChild(ta);
+    return ok;
   }
 
   function resizeImageFile(file) {
@@ -517,6 +684,25 @@
       }
     }
 
+    function updateStreamingMessage(idx, msg) {
+      const wrap = container.querySelector("#aiMessages");
+      if (!wrap) return;
+      const bodyEl = wrap.querySelector(`.ai-msg[data-msg-idx="${idx}"] .ai-msg-body`);
+      if (!bodyEl) {
+        renderMessages();
+        return;
+      }
+      const nearBottom = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 90;
+      const bodyHtml = msg.text
+        ? renderSafeMarkdown(msg.text)
+        : (msg.streaming ? '<span class="ai-thinking">正在思考并解析当前题目…</span>' : "");
+      const errorHtml = msg.error ? `<div class="ai-msg-error">${escapeHtml(msg.error)}</div>` : "";
+      bodyEl.innerHTML = `${bodyHtml}${errorHtml}`;
+      if (nearBottom) {
+        wrap.scrollTop = wrap.scrollHeight;
+      }
+    }
+
     function renderMessages() {
       const wrap = container.querySelector("#aiMessages");
       if (!wrap || !currentCtx?.q) return;
@@ -528,7 +714,7 @@
       wrap.innerHTML = thread.messages.map((m, idx) => {
         if (m.role === "user") {
           const attTag = m.attachmentsCount ? `<span class="ai-att-badge">附 ${m.attachmentsCount} 张图</span>` : "";
-          return `<div class="ai-msg user"><div class="ai-msg-body">${attTag}${escapeHtml(m.text).replace(/\n/g, "<br>")}</div></div>`;
+          return `<div class="ai-msg user" data-msg-idx="${idx}" data-role="user"><div class="ai-msg-body">${attTag}${escapeHtml(m.text).replace(/\n/g, "<br>")}</div></div>`;
         }
         const modelTag = m.model ? `<span class="ai-msg-meta">${escapeHtml(m.model)}</span>` : "";
         const bodyHtml = m.text
@@ -542,19 +728,15 @@
                <button type="button" class="ai-act-btn" data-note-idx="${idx}">写入个人笔记</button>
              </div>`
           : (modelTag ? `<div class="ai-msg-actions">${modelTag}</div>` : "");
-        return `<div class="ai-msg assistant${m.streaming ? " streaming" : ""}"><div class="ai-msg-body rich-content">${bodyHtml}${errorHtml}</div>${actions}</div>`;
+        return `<div class="ai-msg assistant${m.streaming ? " streaming" : ""}" data-msg-idx="${idx}" data-role="assistant"><div class="ai-msg-body rich-content">${bodyHtml}${errorHtml}</div>${actions}</div>`;
       }).join("");
 
       wrap.querySelectorAll("[data-copy-idx]").forEach(btn => {
         btn.addEventListener("click", async () => {
           const m = thread.messages[Number(btn.dataset.copyIdx)];
           if (!m?.text) return;
-          try {
-            await navigator.clipboard.writeText(m.text);
-            config.showToast?.("已复制 AI 回答");
-          } catch {
-            config.showToast?.("复制失败，请手动选中复制");
-          }
+          const ok = await copyTextToClipboard(m.text);
+          config.showToast?.(ok ? "已复制 AI 回答" : "复制失败，请手动选中复制");
         });
       });
 
@@ -757,7 +939,7 @@
             if (parsed.model) assistantMsg.model = parsed.model;
           } else if (ev === "delta" && typeof parsed.text === "string") {
             assistantMsg.text += parsed.text;
-            renderMessages();
+            updateStreamingMessage(thread.messages.indexOf(assistantMsg), assistantMsg);
           } else if (ev === "done") {
             if (parsed.interactionId) thread.interactionId = parsed.interactionId;
           } else if (ev === "error") {
@@ -831,5 +1013,5 @@
     };
   }
 
-  window.QuizAiTutor = { mount, htmlToReadableText };
+  window.QuizAiTutor = { mount, htmlToReadableText, renderMarkdown: renderSafeMarkdown };
 })();
