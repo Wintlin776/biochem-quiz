@@ -1,0 +1,498 @@
+// Cloudflare Pages Function: /api/ai
+// Streams Gemini Interactions API (v1) responses contextualized with the active question,
+// tables, formulas, built-in page images (env.ASSETS), and user-attached images.
+// Protected by the existing Cloudflare D1 passphrase (X-Sync-Key).
+
+const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB
+const MAX_PROMPT_CHARS = 2000;
+const MAX_ASSET_IMAGES = 4;
+const MAX_ASSET_BYTES = 3 * 1024 * 1024;
+const MAX_ATTACHMENTS = 2;
+const MAX_ATTACHMENT_B64_LEN = 3_400_000; // ~2.5 MB binary
+
+const ALLOWED_MODELS = new Set([
+  "gemini-helium",
+  "gemini-4-hydrogen",
+  "gemini-3.5-flash-lite",
+  "gemini-4-neon",
+]);
+const DEFAULT_MODEL = "gemini-helium";
+const ALLOWED_MIME_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+const SAFE_ASSET_PATH_RE = /^(?:histology\/)?assets\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
+const SAFE_ID_RE = /^[a-zA-Z0-9._:-]{1,256}$/;
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, X-Sync-Key",
+};
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+function logError(event, err, extra) {
+  console.error(JSON.stringify({
+    level: "error",
+    event,
+    message: err && err.message ? String(err.message) : String(err),
+    ...(extra || {}),
+    ts: new Date().toISOString(),
+  }));
+}
+
+async function sha256Hex(str) {
+  const encoded = new TextEncoder().encode(str);
+  const digest = await crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(digest))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function authorizeRequest(request, env) {
+  const raw = request.headers.get("X-Sync-Key");
+  if (!raw || !raw.trim()) {
+    return { status: 401, error: "请先在首页设置云同步口令后再使用 AI 助教" };
+  }
+  const key = raw.trim();
+  if (key.length < 6 || key.length > 128) {
+    return { status: 401, error: "同步口令格式无效，请返回首页检查" };
+  }
+  if (!env?.SYNC_DB) {
+    return { status: 503, error: "尚未绑定 D1 数据库 SYNC_DB" };
+  }
+  const hex = await sha256Hex(key);
+  const row = await env.SYNC_DB.prepare(
+    "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?) LIMIT 1"
+  ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`).first();
+  if (row) return { ok: true, hex };
+
+  if (env.SYNC_KV) {
+    const legacy = await env.SYNC_KV.get(`sync:v1:${hex}`, "text");
+    if (legacy) return { ok: true, hex };
+  }
+  return { status: 403, error: "当前口令未授权，请使用首页已注册的同步口令" };
+}
+
+function bytesToBase64(bytes) {
+  const CHUNK = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    const slice = bytes.subarray(i, Math.min(i + CHUNK, bytes.length));
+    binary += String.fromCharCode.apply(null, slice);
+  }
+  return btoa(binary);
+}
+
+function inferMimeFromPath(path, contentType) {
+  const ct = String(contentType || "").split(";")[0].trim().toLowerCase();
+  if (ALLOWED_MIME_TYPES.has(ct)) return ct;
+  const low = path.toLowerCase();
+  if (low.endsWith(".jpg") || low.endsWith(".jpeg")) return "image/jpeg";
+  if (low.endsWith(".webp")) return "image/webp";
+  if (low.endsWith(".gif")) return "image/gif";
+  return "image/png";
+}
+
+async function resolveAssetImages(rawPaths, request, env) {
+  if (!Array.isArray(rawPaths) || !rawPaths.length || !env?.ASSETS?.fetch) return [];
+  const results = [];
+  const seen = new Set();
+  for (const raw of rawPaths) {
+    if (results.length >= MAX_ASSET_IMAGES) break;
+    if (typeof raw !== "string") continue;
+    const clean = raw.trim().replace(/^\/+/, "");
+    if (!clean || clean.includes("..") || !SAFE_ASSET_PATH_RE.test(clean) || seen.has(clean)) {
+      continue;
+    }
+    seen.add(clean);
+    try {
+      const assetUrl = new URL("/" + clean, request.url);
+      const res = await env.ASSETS.fetch(assetUrl);
+      if (!res || !res.ok) continue;
+      const buf = await res.arrayBuffer();
+      if (!buf.byteLength || buf.byteLength > MAX_ASSET_BYTES) continue;
+      const mimeType = inferMimeFromPath(clean, res.headers.get("Content-Type"));
+      results.push({
+        type: "image",
+        data: bytesToBase64(new Uint8Array(buf)),
+        mime_type: mimeType,
+      });
+    } catch (err) {
+      logError("ai_asset_fetch_failed", err, { path: clean });
+    }
+  }
+  return results;
+}
+
+function validateAttachments(rawAttachments) {
+  if (!Array.isArray(rawAttachments) || !rawAttachments.length) return [];
+  const out = [];
+  for (const item of rawAttachments.slice(0, MAX_ATTACHMENTS)) {
+    if (!item || typeof item !== "object") continue;
+    const mimeType = String(item.mimeType || item.mime_type || "").trim().toLowerCase();
+    const data = String(item.data || "").replace(/\s+/g, "");
+    if (!ALLOWED_MIME_TYPES.has(mimeType)) continue;
+    if (!data || data.length > MAX_ATTACHMENT_B64_LEN) continue;
+    if (!/^[A-Za-z0-9+/=]+$/.test(data)) continue;
+    out.push({ type: "image", data, mime_type: mimeType });
+  }
+  return out;
+}
+
+function clipText(val, max = 8000) {
+  if (typeof val !== "string") return "";
+  return val.length > max ? val.slice(0, max) + "\n...(内容已截断)" : val;
+}
+
+function buildSystemInstruction({ course, language, spoilerFree }) {
+  const courseName = course === "histology"
+    ? "《组织学与胚胎学》（人民卫生出版社教材口径）"
+    : "《生物化学与分子生物学》（人民卫生出版社教材口径）";
+  const langRule = language === "en"
+    ? "优先使用准确、自然的英文（English）作答；必要时在括号内补充关键中文术语。"
+    : language === "both"
+      ? "使用简体中文为主进行讲解，并在关键专业术语旁标注对应英文（中英对照）。"
+      : "使用简洁清晰的简体中文作答，关键英文缩写/术语可适当括号标注。";
+  const spoilerRule = spoilerFree
+    ? "【严格防剧透模式】用户尚未查看参考答案。除非用户在提问中明确要求直接揭晓答案，否则绝不能直接说出正确选项字母、最终结论或原答案文本；请通过概念拆解、排查思路、关键线索与反问来启发用户自己得出答案。"
+    : "【深度解析模式】用户已查看答案或处于背题/复盘模式。请结合参考答案与考点解析，讲清底层机制、干扰项为何错误、易混点对比与记忆技巧。";
+
+  return [
+    `你是专业的医学基础课助教，精通${courseName}，正在辅导学生理解当前页面上的习题。`,
+    langRule,
+    spoilerRule,
+    "当提供了题目配图、显微照片、曲线图、表格或用户粘贴的截图时，请认真结合图像与表格中的文字、箭头、坐标轴及结构特征进行针对性解析。",
+    "输出要求：结构清晰、要点精炼、医学概念严谨，可使用简短 Markdown（标题、列表、加粗、简单对比表格）；不要编造教材页码或不存在的数据。",
+  ].join("\n");
+}
+
+function formatQuestionContext(q, spoilerFree, imageCount) {
+  if (!q || typeof q !== "object") return "";
+  const lines = [];
+  const meta = [];
+  if (q.courseLabel) meta.push(clipText(q.courseLabel, 60));
+  if (q.chapterTitle) meta.push(clipText(q.chapterTitle, 120));
+  else if (q.chapter) meta.push(`第 ${q.chapter} 章`);
+  if (q.subType || q.type) meta.push(clipText(q.subType || q.type, 20));
+  if (q.num !== undefined && q.num !== null) meta.push(`第 ${q.num} 题`);
+  if (meta.length) lines.push(`【题目信息】${meta.join(" · ")}`);
+  if (q.groupPrompt) lines.push(`【共用备选说明】${clipText(q.groupPrompt, 200)}`);
+
+  if (q.stem) lines.push(`\n【题干（中文）】\n${clipText(q.stem, 6000)}`);
+  if (q.stemEn && q.stemEn !== q.stem) lines.push(`\n【题干（英文）】\n${clipText(q.stemEn, 6000)}`);
+
+  if (q.options && typeof q.options === "object") {
+    const optLines = [];
+    Object.keys(q.options).sort().forEach(k => {
+      const zh = clipText(String(q.options[k] || ""), 1000);
+      const en = q.optionsEn && q.optionsEn[k] ? clipText(String(q.optionsEn[k]), 1000) : "";
+      optLines.push(en ? `- ${k}. ${zh} / ${en}` : `- ${k}. ${zh}`);
+    });
+    if (optLines.length) lines.push(`\n【选项】\n${optLines.join("\n")}`);
+  }
+
+  if (q.userChoice) lines.push(`\n【用户当前作答】${clipText(String(q.userChoice), 40)}`);
+  if (q.note && q.note.trim()) lines.push(`\n【用户个人笔记】\n${clipText(q.note, 1500)}`);
+  if (imageCount > 0) lines.push(`\n【附带图像】共 ${imageCount} 张（含题目原图或用户上传/粘贴图片），请结合图像分析。`);
+
+  if (!spoilerFree) {
+    if (q.answer) lines.push(`\n【参考答案】\n${clipText(q.answer, 4000)}`);
+    if (q.answerEn) lines.push(`\n【参考答案（英文）】\n${clipText(q.answerEn, 4000)}`);
+    if (q.explanation) lines.push(`\n【原题考点解析】\n${clipText(q.explanation, 4000)}`);
+  }
+
+  return lines.join("\n");
+}
+
+function mapUpstreamError(status, bodyText) {
+  let upstreamMsg = "";
+  try {
+    const j = JSON.parse(bodyText);
+    upstreamMsg = j?.error?.message || j?.message || "";
+  } catch {}
+  if (status === 429) {
+    return "Gemini API 请求过于频繁或额度不足（429），请稍后再试或切换到 Flash-Lite 模型";
+  }
+  if (status === 401 || status === 403) {
+    return "Cloudflare 配置的 GEMINI_API_KEY 无效、已过期或无权访问该模型";
+  }
+  if (status === 404) {
+    return "所选模型在当前 API 版本或密钥下暂不可用，请切换模型重试";
+  }
+  if (status === 400) {
+    return upstreamMsg ? `请求参数被拒绝：${upstreamMsg.slice(0, 160)}` : "请求参数无效，请精简问题或图片后重试";
+  }
+  return upstreamMsg ? `Gemini 服务异常（HTTP ${status}）：${upstreamMsg.slice(0, 160)}` : `Gemini 服务暂时不可用（HTTP ${status}）`;
+}
+
+function formatSseEvent(event, data) {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+export async function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Cache-Control": "no-store",
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+export async function onRequestPost(context) {
+  const { request, env } = context;
+  try {
+    const auth = await authorizeRequest(request, env);
+    if (!auth.ok) {
+      return jsonResponse({ error: auth.error }, auth.status);
+    }
+
+    const apiKey = typeof env?.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
+    if (!apiKey) {
+      return jsonResponse({
+        error: "尚未在 Cloudflare Pages 配置 GEMINI_API_KEY 密钥，请前往 Cloudflare Dashboard 添加后重新部署",
+        code: "missing_api_key",
+      }, 503);
+    }
+
+    const contentLen = Number(request.headers.get("Content-Length") || 0);
+    if (contentLen > MAX_BODY_BYTES) {
+      return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413);
+    }
+
+    const rawText = await request.text();
+    if (new TextEncoder().encode(rawText).byteLength > MAX_BODY_BYTES) {
+      return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413);
+    }
+
+    let body;
+    try {
+      body = JSON.parse(rawText);
+    } catch {
+      return jsonResponse({ error: "JSON 请求格式无效" }, 400);
+    }
+
+    const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+    if (!prompt) return jsonResponse({ error: "请输入你想提问的内容" }, 400);
+    if (prompt.length > MAX_PROMPT_CHARS) {
+      return jsonResponse({ error: `单次提问请控制在 ${MAX_PROMPT_CHARS} 字以内` }, 400);
+    }
+
+    const envDefaultModel = typeof env?.GEMINI_MODEL === "string" && ALLOWED_MODELS.has(env.GEMINI_MODEL.trim())
+      ? env.GEMINI_MODEL.trim()
+      : DEFAULT_MODEL;
+    const requestedModel = typeof body?.model === "string" && body.model.trim()
+      ? body.model.trim()
+      : envDefaultModel;
+    if (!ALLOWED_MODELS.has(requestedModel)) {
+      return jsonResponse({ error: `不支持的模型：${requestedModel}` }, 400);
+    }
+
+    const prevIdRaw = typeof body?.previousInteractionId === "string" ? body.previousInteractionId.trim() : "";
+    const previousInteractionId = prevIdRaw && SAFE_ID_RE.test(prevIdRaw) ? prevIdRaw : "";
+
+    const course = body?.course === "histology" ? "histology" : "biochem";
+    const language = body?.language === "en" || body?.language === "both" ? body.language : "zh";
+    const spoilerFree = body?.spoilerFree === true;
+    const question = body?.question && typeof body.question === "object" ? body.question : null;
+
+    if (!previousInteractionId && !question) {
+      return jsonResponse({ error: "缺少当前题目上下文信息" }, 400);
+    }
+
+    const shouldLoadAssets = (!previousInteractionId || body?.includePageImages === true) && question;
+    const [assetImages, userAttachments] = await Promise.all([
+      shouldLoadAssets ? resolveAssetImages(question.assetImages, request, env) : Promise.resolve([]),
+      Promise.resolve(validateAttachments(body?.attachments)),
+    ]);
+    const allImages = [...assetImages, ...userAttachments];
+
+    let textInput = "";
+    if (!previousInteractionId || body?.includeQuestionContext === true) {
+      const ctxBlock = formatQuestionContext(question, spoilerFree, allImages.length);
+      textInput = ctxBlock ? `${ctxBlock}\n\n【学生提问】\n${prompt}` : prompt;
+    } else {
+      textInput = prompt;
+    }
+
+    const input = allImages.length
+      ? [{ type: "text", text: textInput }, ...allImages]
+      : textInput;
+
+    const thinkingLevel = requestedModel === "gemini-3.5-flash-lite"
+      ? "low"
+      : requestedModel === "gemini-4-neon"
+        ? "high"
+        : "medium";
+
+    const payload = {
+      model: requestedModel,
+      input,
+      system_instruction: buildSystemInstruction({ course, language, spoilerFree }),
+      generation_config: {
+        max_output_tokens: 2048,
+        thinking_level: thinkingLevel,
+      },
+      stream: true,
+      store: true,
+      ...(previousInteractionId ? { previous_interaction_id: previousInteractionId } : {}),
+    };
+
+    const apiBase = (typeof env?.GEMINI_API_BASE === "string" && env.GEMINI_API_BASE.trim())
+      ? env.GEMINI_API_BASE.trim().replace(/\/+$/, "")
+      : "https://generativelanguage.googleapis.com/v1";
+
+    const upstream = await fetch(`${apiBase}/interactions`, {
+      method: "POST",
+      headers: {
+        "x-goog-api-key": apiKey,
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!upstream.ok) {
+      const errText = await upstream.text().catch(() => "");
+      logError("gemini_upstream_error", errText.slice(0, 400), {
+        status: upstream.status,
+        model: requestedModel,
+      });
+      return jsonResponse({ error: mapUpstreamError(upstream.status, errText) }, upstream.status >= 500 ? 502 : upstream.status);
+    }
+
+    if (!upstream.body) {
+      return jsonResponse({ error: "Gemini 未返回有效的流式响应" }, 502);
+    }
+
+    const { readable, writable } = new TransformStream();
+    const writer = writable.getWriter();
+    const encoder = new TextEncoder();
+
+    const pump = (async () => {
+      const reader = upstream.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let currentEvent = "";
+      let interactionId = previousInteractionId || "";
+      let finalUsage = null;
+      let sentMeta = false;
+
+      const emit = async (event, data) => {
+        await writer.write(encoder.encode(formatSseEvent(event, data)));
+      };
+
+      const processBlock = async block => {
+        const lines = block.split(/\r?\n/);
+        let evName = "";
+        const dataLines = [];
+        for (const line of lines) {
+          if (line.startsWith("event:")) {
+            evName = line.slice(6).trim();
+          } else if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).trimStart());
+          }
+        }
+        const rawData = dataLines.join("\n").trim();
+        if (!rawData || rawData === "[DONE]") return;
+
+        let parsed;
+        try {
+          parsed = JSON.parse(rawData);
+        } catch {
+          return;
+        }
+
+        const eventType = parsed.event_type || evName || currentEvent;
+        if (eventType === "interaction.created") {
+          interactionId = parsed.interaction?.id || parsed.id || interactionId;
+          if (!sentMeta) {
+            sentMeta = true;
+            await emit("meta", {
+              interactionId,
+              model: requestedModel,
+              attachedImages: allImages.length,
+              assetImages: assetImages.length,
+              userImages: userAttachments.length,
+            });
+          }
+        } else if (eventType === "step.delta") {
+          const delta = parsed.delta;
+          if (delta && delta.type === "text" && typeof delta.text === "string" && delta.text) {
+            if (!sentMeta) {
+              sentMeta = true;
+              await emit("meta", {
+                interactionId,
+                model: requestedModel,
+                attachedImages: allImages.length,
+                assetImages: assetImages.length,
+                userImages: userAttachments.length,
+              });
+            }
+            await emit("delta", { text: delta.text });
+          }
+        } else if (eventType === "interaction.completed") {
+          interactionId = parsed.interaction?.id || interactionId;
+          finalUsage = parsed.interaction?.usage || parsed.usage || null;
+        } else if (eventType === "error") {
+          const msg = parsed.error?.message || "生成过程中断，请重试";
+          await emit("error", { error: msg });
+        }
+      };
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() || "";
+          for (const block of blocks) {
+            if (block.trim()) await processBlock(block);
+          }
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) await processBlock(buffer);
+        await emit("done", { interactionId, usage: finalUsage });
+      } catch (err) {
+        logError("gemini_stream_error", err, { model: requestedModel });
+        try {
+          await emit("error", { error: "流式传输中断，请稍后重试" });
+        } catch {}
+      } finally {
+        try { await writer.close(); } catch {}
+      }
+    })();
+
+    if (context && typeof context.waitUntil === "function") {
+      context.waitUntil(pump);
+    }
+
+    return new Response(readable, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-store, no-transform",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+        ...CORS_HEADERS,
+      },
+    });
+  } catch (err) {
+    logError("ai_handler_failed", err);
+    return jsonResponse({ error: "AI 助教服务暂不可用，请稍后重试" }, 500);
+  }
+}

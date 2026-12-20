@@ -1,0 +1,740 @@
+(function () {
+  "use strict";
+
+  const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
+  const MODEL_STORAGE_KEY = "medical_quiz_ai_model_v1";
+  const MAX_ATTACHMENTS = 2;
+  const MAX_IMAGE_DIM = 1400;
+
+  const MODELS = [
+    { id: "gemini-helium", label: "Gemini Helium（推荐）" },
+    { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
+    { id: "gemini-3.5-flash-lite", label: "Flash-Lite（最快）" },
+    { id: "gemini-4-neon", label: "Gemini 4 Neon（深度）" },
+  ];
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  // Convert rich quiz HTML (tables, fractions, sub/sup) into clean readable text/Markdown for Gemini
+  function htmlToReadableText(html) {
+    if (!html) return "";
+    const tpl = document.createElement("template");
+    tpl.innerHTML = String(html);
+
+    function walk(node) {
+      if (node.nodeType === 3) return node.nodeValue || "";
+      if (node.nodeType !== 1) return "";
+      const tag = node.tagName.toLowerCase();
+      if (tag === "br") return "\n";
+      if (tag === "span" && node.classList.contains("frac")) {
+        const num = node.querySelector(".num");
+        const den = node.querySelector(".den");
+        if (num && den) {
+          return `(${walk(num).trim()}) / (${walk(den).trim()})`;
+        }
+      }
+      if (tag === "sub") return `_${walk(node)}`;
+      if (tag === "sup") return `^${walk(node)}`;
+      if (tag === "table") {
+        const rows = Array.from(node.querySelectorAll("tr")).map(tr =>
+          Array.from(tr.querySelectorAll("th, td")).map(cell =>
+            walk(cell).replace(/\s*\n\s*/g, " ").trim()
+          )
+        ).filter(r => r.length > 0);
+        if (!rows.length) return "";
+        const maxCols = Math.max(...rows.map(r => r.length));
+        const pad = r => Array.from({ length: maxCols }, (_, i) => r[i] || "");
+        const lines = [];
+        lines.push("| " + pad(rows[0]).join(" | ") + " |");
+        lines.push("| " + Array(maxCols).fill("---").join(" | ") + " |");
+        rows.slice(1).forEach(r => lines.push("| " + pad(r).join(" | ") + " |"));
+        return "\n" + lines.join("\n") + "\n";
+      }
+      const inner = Array.from(node.childNodes).map(walk).join("");
+      if (tag === "p" || tag === "div" || tag === "li") {
+        return tag === "li" ? `- ${inner.trim()}\n` : `${inner}\n`;
+      }
+      return inner;
+    }
+
+    return walk(tpl.content)
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function formatInlineMarkdown(escaped) {
+    return escaped
+      .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^\*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  }
+
+  // Safe Markdown renderer: escapes ALL HTML first, then transforms safe Markdown constructs
+  function renderSafeMarkdown(rawText) {
+    const src = String(rawText || "").replace(/\r\n/g, "\n");
+    const lines = src.split("\n");
+    const out = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      // Markdown table detection
+      if (
+        line.trim().startsWith("|") &&
+        i + 1 < lines.length &&
+        /^\|?\s*[:\-]+\s*(\|\s*[:\-]+\s*)+\|?$/.test(lines[i + 1].trim())
+      ) {
+        const parseRow = l => l.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+        const head = parseRow(line);
+        i += 2;
+        const bodyRows = [];
+        while (i < lines.length && lines[i].trim().startsWith("|")) {
+          bodyRows.push(parseRow(lines[i]));
+          i++;
+        }
+        let tbl = '<div class="table-wrap"><table><thead><tr>';
+        tbl += head.map(c => `<th>${formatInlineMarkdown(escapeHtml(c))}</th>`).join("");
+        tbl += "</tr></thead><tbody>";
+        bodyRows.forEach(r => {
+          tbl += "<tr>" + r.map(c => `<td>${formatInlineMarkdown(escapeHtml(c))}</td>`).join("") + "</tr>";
+        });
+        tbl += "</tbody></table></div>";
+        out.push(tbl);
+        continue;
+      }
+
+      // Headings
+      const hm = line.match(/^(#{1,4})\s+(.+)$/);
+      if (hm) {
+        const lvl = Math.min(4, Math.max(3, hm[1].length + 1));
+        out.push(`<h${lvl}>${formatInlineMarkdown(escapeHtml(hm[2]))}</h${lvl}>`);
+        i++;
+        continue;
+      }
+
+      // Unordered list
+      if (/^\s*[-*•]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
+          items.push(formatInlineMarkdown(escapeHtml(lines[i].replace(/^\s*[-*•]\s+/, ""))));
+          i++;
+        }
+        out.push("<ul>" + items.map(it => `<li>${it}</li>`).join("") + "</ul>");
+        continue;
+      }
+
+      // Ordered list
+      if (/^\s*\d+[.)]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+          items.push(formatInlineMarkdown(escapeHtml(lines[i].replace(/^\s*\d+[.)]\s+/, ""))));
+          i++;
+        }
+        out.push("<ol>" + items.map(it => `<li>${it}</li>`).join("") + "</ol>");
+        continue;
+      }
+
+      // Blank line
+      if (!line.trim()) {
+        i++;
+        continue;
+      }
+
+      // Paragraph (join consecutive plain lines)
+      const pLines = [];
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        !/^(#{1,4})\s+/.test(lines[i]) &&
+        !/^\s*[-*•]\s+/.test(lines[i]) &&
+        !/^\s*\d+[.)]\s+/.test(lines[i]) &&
+        !lines[i].trim().startsWith("|")
+      ) {
+        pLines.push(formatInlineMarkdown(escapeHtml(lines[i])));
+        i++;
+      }
+      out.push(`<p>${pLines.join("<br>")}</p>`);
+    }
+
+    return out.join("");
+  }
+
+  function resizeImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("读取图片失败"));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("不支持的图片格式"));
+        img.onload = () => {
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (!w || !h) return reject(new Error("图片尺寸无效"));
+          if (w > MAX_IMAGE_DIM || h > MAX_IMAGE_DIM) {
+            const scale = MAX_IMAGE_DIM / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          const mimeType = file.type === "image/png" && file.size < 450 * 1024 ? "image/png" : "image/jpeg";
+          const dataUrl = canvas.toDataURL(mimeType, mimeType === "image/jpeg" ? 0.86 : undefined);
+          const comma = dataUrl.indexOf(",");
+          resolve({
+            mimeType,
+            data: dataUrl.slice(comma + 1),
+            previewUrl: dataUrl,
+            name: file.name || "图片",
+          });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function mount(config) {
+    const course = config.course === "histology" ? "histology" : "biochem";
+    const toggleBtn = document.getElementById(config.toggleBtnId || "btnToggleAi");
+    const container = document.getElementById(config.containerId || "aiTutorSection");
+    if (!toggleBtn || !container) return null;
+
+    const portalSyncHref = config.portalSyncHref || (course === "histology" ? "../index.html?sync=1" : "index.html?sync=1");
+    const cloudSupported = location.protocol === "http:" || location.protocol === "https:";
+    const threads = new Map(); // qid -> { interactionId, spoilerFreeAtStart, messages: [] }
+    let open = false;
+    let currentCtx = null;
+    let pendingAttachments = [];
+    let activeController = null;
+    let streaming = false;
+    let selectedModel = "gemini-helium";
+    try {
+      const saved = localStorage.getItem(MODEL_STORAGE_KEY);
+      if (MODELS.some(m => m.id === saved)) selectedModel = saved;
+    } catch {}
+
+    function getSharedKey() {
+      try {
+        return (localStorage.getItem(SHARED_SYNC_KEY) || "").trim();
+      } catch {
+        return "";
+      }
+    }
+
+    function getThread(qid) {
+      if (!threads.has(qid)) {
+        threads.set(qid, { interactionId: "", spoilerFreeAtStart: true, messages: [] });
+      }
+      return threads.get(qid);
+    }
+
+    function normalizeAssetPath(src) {
+      const clean = String(src || "").trim().replace(/^\.?\//, "");
+      if (!clean || /^https?:\/\//i.test(clean) || /^data:/i.test(clean)) return "";
+      if (course === "histology" && !clean.startsWith("histology/")) {
+        return `histology/${clean}`;
+      }
+      return clean;
+    }
+
+    function collectAssetImages(q) {
+      const set = new Set();
+      if (q && Array.isArray(q.images)) {
+        q.images.forEach(s => {
+          const n = normalizeAssetPath(s);
+          if (n) set.add(n);
+        });
+      }
+      const imgWrap = document.getElementById("qImages");
+      if (imgWrap) {
+        imgWrap.querySelectorAll("img").forEach(img => {
+          const attr = img.getAttribute("src") || "";
+          const n = normalizeAssetPath(attr);
+          if (n) set.add(n);
+        });
+      }
+      return Array.from(set).slice(0, 4);
+    }
+
+    function buildQuestionPayload(ctx) {
+      const q = ctx.q;
+      const spoilerFree = !ctx.showAnsPanel;
+      const assetImages = collectAssetImages(q);
+      const options = {};
+      const optionsEn = {};
+      if (q.options && typeof q.options === "object") {
+        Object.keys(q.options).sort().forEach(k => {
+          options[k] = htmlToReadableText(q.options[k]);
+          if (q.optionsEn && q.optionsEn[k]) optionsEn[k] = htmlToReadableText(q.optionsEn[k]);
+        });
+      }
+      const hasTable = /<table/i.test(q.stem || "") || /<table/i.test(q.answer || "");
+      return {
+        spoilerFree,
+        hasTable,
+        assetImages,
+        payload: {
+          courseLabel: course === "histology" ? "组织学与胚胎学" : "生物化学与分子生物学",
+          chapter: q.chapter,
+          chapterTitle: ctx.chapterTitle || "",
+          type: q.type,
+          subType: q.subType,
+          num: q.num,
+          groupPrompt: q.groupPrompt || "",
+          stem: htmlToReadableText(q.stem),
+          stemEn: q.stemEn ? htmlToReadableText(q.stemEn) : "",
+          options: q.type === "mcq" ? options : undefined,
+          optionsEn: q.type === "mcq" && Object.keys(optionsEn).length ? optionsEn : undefined,
+          userChoice: ctx.localChoice || "",
+          note: ctx.note || "",
+          assetImages,
+          answer: spoilerFree ? undefined : htmlToReadableText(q.answer),
+          answerEn: spoilerFree || !q.answerEn ? undefined : htmlToReadableText(q.answerEn),
+          explanation: spoilerFree ? undefined : htmlToReadableText(q.explanation),
+        },
+      };
+    }
+
+    function quickPromptsFor(info) {
+      const list = info.spoilerFree
+        ? [
+            { label: "思路提示（不剧透）", prompt: "请结合当前题目给我分步解题思路提示，但不要直接说出答案字母或最终结论。" },
+            { label: "解释关键术语", prompt: "请解释这道题题干和选项里的核心专业术语与概念区别。" },
+          ]
+        : [
+            { label: "为什么选这个", prompt: "请结合本题知识点，用通俗准确的逻辑讲解正确答案为什么成立。" },
+            { label: "逐项排错", prompt: "请逐一分析每个选项为什么正确或错误，指出干扰项陷阱。" },
+            { label: "记忆口诀", prompt: "请帮我把这道题的核心考点提炼成简短好记的口诀或对比表。" },
+            { label: "临床关联", prompt: "这道题的知识点在临床或考试中常与哪些疾病、机制或高频题一起考？" },
+          ];
+      if (info.assetImages.length > 0) {
+        list.unshift({
+          label: info.spoilerFree ? "解读当前配图" : "结合配图详解",
+          prompt: info.spoilerFree
+            ? "请仔细观察这道题附带的配图，指出图中关键结构或曲线特征作为提示，不要直接说出最终答案。"
+            : "请结合这道题附带的配图与参考答案，逐一对应图中标注/曲线特征进行详细讲解。",
+        });
+      }
+      return list;
+    }
+
+    function buildShell() {
+      container.innerHTML = `
+        <div class="ai-header">
+          <div class="ai-title-row">
+            <span class="ai-brand">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.7 1.9L21.5 19l-1.8.7L19 21.5l-.7-1.8L16.5 19l1.8-1.1L19 16z"/></svg>
+              <strong>Gemini AI 助教</strong>
+            </span>
+            <span id="aiContextChip" class="ai-context-chip"></span>
+          </div>
+          <div class="ai-header-actions">
+            <select id="aiModelSelect" class="compact-select ai-model-select" aria-label="选择 Gemini 模型">
+              ${MODELS.map(m => `<option value="${m.id}">${escapeHtml(m.label)}</option>`).join("")}
+            </select>
+            <button id="aiClearBtn" class="ai-mini-btn" type="button" title="清空本题对话">清空</button>
+            <button id="aiCloseBtn" class="ai-mini-btn" type="button" title="收起助教">收起</button>
+          </div>
+        </div>
+        <div id="aiNoticeBanner" class="ai-status-banner hidden"></div>
+        <div id="aiQuickPrompts" class="ai-quick-prompts"></div>
+        <div id="aiMessages" class="ai-messages"></div>
+        <div id="aiAttachmentPreview" class="ai-attachments hidden"></div>
+        <div class="ai-composer">
+          <input id="aiFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+          <button id="aiAttachBtn" class="icon-btn ai-attach-btn" type="button" title="上传或直接粘贴截图" aria-label="添加图片">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          </button>
+          <textarea id="aiPromptInput" class="ai-input" rows="2" placeholder="针对本题提问（支持 Ctrl/Cmd+V 粘贴截图，Enter 发送）"></textarea>
+          <button id="aiSendBtn" class="btn-primary ai-send-btn" type="button">发送</button>
+        </div>
+      `;
+
+      const modelSelect = container.querySelector("#aiModelSelect");
+      modelSelect.value = selectedModel;
+      modelSelect.addEventListener("change", () => {
+        selectedModel = modelSelect.value;
+        try { localStorage.setItem(MODEL_STORAGE_KEY, selectedModel); } catch {}
+      });
+
+      container.querySelector("#aiCloseBtn").addEventListener("click", () => {
+        open = false;
+        renderVisibility();
+      });
+
+      container.querySelector("#aiClearBtn").addEventListener("click", () => {
+        if (!currentCtx?.q) return;
+        stopStreaming();
+        threads.delete(currentCtx.q.id);
+        renderContent();
+      });
+
+      container.querySelector("#aiAttachBtn").addEventListener("click", () => {
+        container.querySelector("#aiFileInput").click();
+      });
+
+      container.querySelector("#aiFileInput").addEventListener("change", async e => {
+        const files = Array.from(e.target.files || []);
+        e.target.value = "";
+        await addImageFiles(files);
+      });
+
+      const input = container.querySelector("#aiPromptInput");
+      input.addEventListener("keydown", e => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          sendPrompt(input.value);
+        }
+      });
+      input.addEventListener("paste", async e => {
+        const items = Array.from(e.clipboardData?.items || []);
+        const imageFiles = items
+          .filter(it => it.type && it.type.startsWith("image/"))
+          .map(it => it.getAsFile())
+          .filter(Boolean);
+        if (imageFiles.length) {
+          e.preventDefault();
+          await addImageFiles(imageFiles);
+        }
+      });
+
+      container.querySelector("#aiSendBtn").addEventListener("click", () => {
+        if (streaming) {
+          stopStreaming();
+        } else {
+          sendPrompt(input.value);
+        }
+      });
+    }
+
+    async function addImageFiles(files) {
+      const remaining = MAX_ATTACHMENTS - pendingAttachments.length;
+      if (remaining <= 0) {
+        config.showToast?.(`每次提问最多附加 ${MAX_ATTACHMENTS} 张图片`);
+        return;
+      }
+      for (const f of files.slice(0, remaining)) {
+        try {
+          const img = await resizeImageFile(f);
+          pendingAttachments.push(img);
+        } catch (err) {
+          config.showToast?.(err?.message || "图片处理失败");
+        }
+      }
+      renderAttachments();
+    }
+
+    function renderAttachments() {
+      const wrap = container.querySelector("#aiAttachmentPreview");
+      if (!wrap) return;
+      if (!pendingAttachments.length) {
+        wrap.classList.add("hidden");
+        wrap.innerHTML = "";
+        return;
+      }
+      wrap.classList.remove("hidden");
+      wrap.innerHTML = pendingAttachments.map((a, idx) => `
+        <div class="ai-att-item">
+          <img src="${a.previewUrl}" alt="${escapeHtml(a.name)}" />
+          <button type="button" class="ai-att-remove" data-rm-att="${idx}" aria-label="移除图片">×</button>
+        </div>
+      `).join("");
+      wrap.querySelectorAll("[data-rm-att]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          pendingAttachments.splice(Number(btn.dataset.rmAtt), 1);
+          renderAttachments();
+        });
+      });
+    }
+
+    function stopStreaming() {
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
+      streaming = false;
+      updateSendButton();
+    }
+
+    function updateSendButton() {
+      const btn = container.querySelector("#aiSendBtn");
+      if (!btn) return;
+      btn.textContent = streaming ? "停止" : "发送";
+      btn.classList.toggle("is-stop", streaming);
+      const disabled = !streaming && (!cloudSupported || getSharedKey().length < 6);
+      btn.disabled = disabled;
+    }
+
+    function renderMessages() {
+      const wrap = container.querySelector("#aiMessages");
+      if (!wrap || !currentCtx?.q) return;
+      const thread = getThread(currentCtx.q.id);
+      if (!thread.messages.length) {
+        wrap.innerHTML = `<div class="ai-empty-hint">已准备就绪，点上方快捷按钮或直接输入关于本题的疑问即可开始对话。</div>`;
+        return;
+      }
+      wrap.innerHTML = thread.messages.map((m, idx) => {
+        if (m.role === "user") {
+          const attTag = m.attachmentsCount ? `<span class="ai-att-badge">附 ${m.attachmentsCount} 张图</span>` : "";
+          return `<div class="ai-msg user"><div class="ai-msg-body">${attTag}${escapeHtml(m.text).replace(/\n/g, "<br>")}</div></div>`;
+        }
+        const modelTag = m.model ? `<span class="ai-msg-meta">${escapeHtml(m.model)}</span>` : "";
+        const bodyHtml = m.text
+          ? renderSafeMarkdown(m.text)
+          : (m.streaming ? '<span class="ai-thinking">正在思考并解析当前题目…</span>' : "");
+        const errorHtml = m.error ? `<div class="ai-msg-error">${escapeHtml(m.error)}</div>` : "";
+        const actions = (!m.streaming && m.text)
+          ? `<div class="ai-msg-actions">
+               ${modelTag}
+               <button type="button" class="ai-act-btn" data-copy-idx="${idx}">复制</button>
+               <button type="button" class="ai-act-btn" data-note-idx="${idx}">写入个人笔记</button>
+             </div>`
+          : (modelTag ? `<div class="ai-msg-actions">${modelTag}</div>` : "");
+        return `<div class="ai-msg assistant${m.streaming ? " streaming" : ""}"><div class="ai-msg-body rich-content">${bodyHtml}${errorHtml}</div>${actions}</div>`;
+      }).join("");
+
+      wrap.querySelectorAll("[data-copy-idx]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const m = thread.messages[Number(btn.dataset.copyIdx)];
+          if (!m?.text) return;
+          try {
+            await navigator.clipboard.writeText(m.text);
+            config.showToast?.("已复制 AI 回答");
+          } catch {
+            config.showToast?.("复制失败，请手动选中复制");
+          }
+        });
+      });
+
+      wrap.querySelectorAll("[data-note-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const m = thread.messages[Number(btn.dataset.noteIdx)];
+          if (!m?.text) return;
+          config.onAppendNote?.(m.text);
+        });
+      });
+
+      wrap.scrollTop = wrap.scrollHeight;
+    }
+
+    function renderContent() {
+      if (!currentCtx?.q) return;
+      const info = buildQuestionPayload(currentCtx);
+      const chipParts = ["已载入当前题"];
+      if (info.assetImages.length) chipParts.push(`含 ${info.assetImages.length} 张配图`);
+      if (info.hasTable) chipParts.push("含表格");
+      chipParts.push(info.spoilerFree ? "防剧透提示" : "已含答案解析");
+      const chip = container.querySelector("#aiContextChip");
+      if (chip) chip.textContent = chipParts.join(" · ");
+
+      const notice = container.querySelector("#aiNoticeBanner");
+      const key = getSharedKey();
+      if (!cloudSupported) {
+        notice.classList.remove("hidden");
+        notice.innerHTML = "当前为本地离线文件（<code>file://</code>），Gemini AI 助教仅在线上 Cloudflare 站点可用。";
+      } else if (key.length < 6) {
+        notice.classList.remove("hidden");
+        notice.innerHTML = `请先在首页设置已注册的同步口令以启用 AI 助教。<a href="${escapeHtml(portalSyncHref)}">前往首页设置</a>`;
+      } else {
+        notice.classList.add("hidden");
+        notice.innerHTML = "";
+      }
+
+      const qp = container.querySelector("#aiQuickPrompts");
+      if (qp) {
+        const prompts = quickPromptsFor(info);
+        qp.innerHTML = prompts.map((p, i) =>
+          `<button type="button" class="chip ai-qp-chip" data-qp-idx="${i}">${escapeHtml(p.label)}</button>`
+        ).join("");
+        qp.querySelectorAll("[data-qp-idx]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const p = prompts[Number(btn.dataset.qpIdx)];
+            if (p) sendPrompt(p.prompt);
+          });
+        });
+      }
+
+      renderAttachments();
+      renderMessages();
+      updateSendButton();
+    }
+
+    function renderVisibility() {
+      const hiddenByExam = !!(currentCtx && currentCtx.isExamActive);
+      toggleBtn.classList.toggle("hidden", hiddenByExam);
+      const showPanel = open && !hiddenByExam && !!(currentCtx && currentCtx.q);
+      container.classList.toggle("hidden", !showPanel);
+      toggleBtn.classList.toggle("active", showPanel);
+      toggleBtn.setAttribute("aria-expanded", showPanel ? "true" : "false");
+      if (showPanel) {
+        renderContent();
+      }
+    }
+
+    async function sendPrompt(rawPrompt) {
+      if (streaming || !currentCtx?.q) return;
+      const prompt = String(rawPrompt || "").trim();
+      if (!prompt) {
+        config.showToast?.("请输入你想提问的问题");
+        return;
+      }
+      if (!cloudSupported) {
+        config.showToast?.("AI 助教仅在线上 Cloudflare 站点可用");
+        return;
+      }
+      const key = getSharedKey();
+      if (key.length < 6) {
+        config.showToast?.("请先前往首页设置云同步口令");
+        return;
+      }
+
+      const q = currentCtx.q;
+      const info = buildQuestionPayload(currentCtx);
+      const thread = getThread(q.id);
+      const includeQuestionContext = !thread.interactionId || thread.spoilerFreeAtStart !== info.spoilerFree;
+      if (includeQuestionContext) {
+        thread.spoilerFreeAtStart = info.spoilerFree;
+      }
+
+      const sentAttachments = pendingAttachments.map(a => ({ mimeType: a.mimeType, data: a.data }));
+      pendingAttachments = [];
+      renderAttachments();
+      const inputEl = container.querySelector("#aiPromptInput");
+      if (inputEl) inputEl.value = "";
+
+      thread.messages.push({ role: "user", text: prompt, attachmentsCount: sentAttachments.length });
+      const assistantMsg = { role: "assistant", text: "", model: selectedModel, streaming: true, error: "" };
+      thread.messages.push(assistantMsg);
+      streaming = true;
+      updateSendButton();
+      renderMessages();
+
+      const controller = new AbortController();
+      activeController = controller;
+
+      try {
+        const res = await fetch("/api/ai", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Sync-Key": key,
+          },
+          body: JSON.stringify({
+            course,
+            language: currentCtx.language || "zh",
+            model: selectedModel,
+            spoilerFree: info.spoilerFree,
+            prompt,
+            previousInteractionId: thread.interactionId || undefined,
+            includeQuestionContext,
+            includePageImages: !thread.interactionId,
+            question: info.payload,
+            attachments: sentAttachments,
+          }),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson.error || `请求失败（HTTP ${res.status}）`);
+        }
+
+        if (!res.body) {
+          throw new Error("未收到流式响应");
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        const handleBlock = block => {
+          const lines = block.split(/\r?\n/);
+          let ev = "";
+          const dataLines = [];
+          for (const l of lines) {
+            if (l.startsWith("event:")) ev = l.slice(6).trim();
+            else if (l.startsWith("data:")) dataLines.push(l.slice(5).trimStart());
+          }
+          if (!dataLines.length) return;
+          let parsed;
+          try { parsed = JSON.parse(dataLines.join("\n")); } catch { return; }
+          if (ev === "meta") {
+            if (parsed.interactionId) thread.interactionId = parsed.interactionId;
+            if (parsed.model) assistantMsg.model = parsed.model;
+          } else if (ev === "delta" && typeof parsed.text === "string") {
+            assistantMsg.text += parsed.text;
+            renderMessages();
+          } else if (ev === "done") {
+            if (parsed.interactionId) thread.interactionId = parsed.interactionId;
+          } else if (ev === "error") {
+            assistantMsg.error = parsed.error || "生成中断";
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() || "";
+          blocks.forEach(b => { if (b.trim()) handleBlock(b); });
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) handleBlock(buffer);
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          assistantMsg.error = assistantMsg.text ? "已停止生成" : "已取消生成";
+        } else {
+          assistantMsg.error = err?.message || "网络异常，请稍后重试";
+        }
+      } finally {
+        assistantMsg.streaming = false;
+        if (activeController === controller) {
+          activeController = null;
+          streaming = false;
+        }
+        renderMessages();
+        updateSendButton();
+      }
+    }
+
+    buildShell();
+
+    return {
+      toggle() {
+        open = !open;
+        renderVisibility();
+        if (open) {
+          setTimeout(() => {
+            container.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            container.querySelector("#aiPromptInput")?.focus({ preventScroll: true });
+          }, 40);
+        }
+      },
+      syncContext() {
+        const nextCtx = config.getContext ? config.getContext() : null;
+        const prevId = currentCtx?.q?.id;
+        const nextId = nextCtx?.q?.id;
+        if (prevId && nextId && prevId !== nextId && streaming) {
+          stopStreaming();
+        }
+        currentCtx = nextCtx;
+        renderVisibility();
+      },
+    };
+  }
+
+  window.QuizAiTutor = { mount };
+})();

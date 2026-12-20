@@ -249,6 +249,7 @@
   let syncCfg = loadSyncConfig();
   let saveTimer = null;
   let syncTimer = null;
+  let aiTutor = null;
   let lastCheck = 0;
   let retryAt = 0;
   let failures = 0;
@@ -1591,6 +1592,7 @@
     const showNoteEditor = state.noteOpen || hasNote;
     $("noteEditorWrap").classList.toggle("hidden", !showNoteEditor);
     $("noteSavedTag").classList.add("hidden");
+    if (aiTutor) aiTutor.syncContext();
 
     // Prev / Next buttons
     $("btnPrev").disabled = state.index <= 0;
@@ -1931,6 +1933,11 @@
     });
 
     // Question actions
+    if ($("btnToggleAi")) {
+      $("btnToggleAi").addEventListener("click", () => {
+        if (aiTutor) aiTutor.toggle();
+      });
+    }
     $("btnTagOutOfScope").addEventListener("click", () => toggleQuestionTag(state.list[state.index], "outOfScope"));
     $("btnTagPoop").addEventListener("click", () => toggleQuestionTag(state.list[state.index], "poop"));
     $("btnBookmark").addEventListener("click", () => {
@@ -2168,6 +2175,48 @@
   // Initialize
   function init() {
     applyPrefs();
+    if (window.QuizAiTutor) {
+      aiTutor = window.QuizAiTutor.mount({
+        course: "biochem",
+        portalSyncHref: "index.html?sync=1",
+        showToast,
+        getContext: () => {
+          const q = state.list[state.index];
+          if (!q) return null;
+          const ch = CHAPTER_MAP.get(q.chapter);
+          const rec = getRec(q.id);
+          const examActive = state.mode === "exam" && state.exam.active;
+          const examReview = state.mode === "exam" && state.exam.submitted;
+          const localChoice = state.mode === "exam" ? state.exam.answers[q.id] : state.sessionAnswers[q.id];
+          const isStudy = state.mode === "study";
+          const showAnsPanel = isStudy || examReview || (!examActive && (state.revealed || (q.type === "mcq" && !!localChoice)));
+          return {
+            q,
+            chapterTitle: ch ? ch.title : "",
+            language,
+            localChoice: localChoice || "",
+            note: rec.note || "",
+            showAnsPanel,
+            isExamActive: examActive,
+          };
+        },
+        onAppendNote: text => {
+          const q = state.list[state.index];
+          if (!q) return;
+          const rec = ensureRec(q.id);
+          const clean = String(text || "").trim();
+          rec.note = rec.note && rec.note.trim() ? `${rec.note.trim()}\n\n[AI 助教]\n${clean}` : `[AI 助教]\n${clean}`;
+          touchRec(rec, q.id);
+          saveMemory(false, { sync: "scheduled" });
+          state.noteOpen = true;
+          $("noteInput").value = rec.note;
+          $("noteEditorWrap").classList.remove("hidden");
+          $("noteSavedTag").classList.remove("hidden");
+          $("noteToggleLabel").textContent = "编辑个人笔记";
+          showToast("已写入本题个人笔记");
+        },
+      });
+    }
     bindEvents();
     updateSyncUI();
     // Restore previous session automatically (resume where user left off!)

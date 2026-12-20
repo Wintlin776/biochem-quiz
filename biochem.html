@@ -205,6 +205,10 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
                   <span>移出错题</span>
                 </button>
+                <button id="btnToggleAi" class="tool-btn ai-btn" type="button" title="打开 Gemini AI 助教（针对当前题目提问）" aria-expanded="false" aria-controls="aiTutorSection">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+                  <span>AI 助教</span>
+                </button>
                 <button id="btnTagOutOfScope" class="tool-btn tag-oos" type="button" title="标为超纲（刷题与组卷将跳过）" aria-pressed="false">
                   <span>超纲</span>
                 </button>
@@ -259,6 +263,9 @@
               </div>
               <div id="reviewScheduleHint" class="review-schedule-hint hidden"></div>
             </div>
+
+            <!-- Gemini AI Tutor -->
+            <section id="aiTutorSection" class="ai-tutor-section hidden" aria-label="Gemini AI 助教"></section>
 
             <!-- Personal Note -->
             <div class="note-section">
@@ -388,6 +395,7 @@
 
   <!-- Load compiled dataset directly via script tag (works on file:// with zero CORS!) -->
   <script src="data/questions.js"></script>
+  <script src="ai-tutor.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
