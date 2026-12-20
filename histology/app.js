@@ -3,6 +3,9 @@
 
   const STORAGE_KEY = "histology_quiz_memory_v1";
   const SYNC_CFG_KEY = "histology_quiz_sync_cfg_v1";
+  const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
+  const BIOCHEM_SYNC_CFG_KEY = "biochem_quiz_sync_cfg_v1";
+  const HISTO_SYNC_CFG_KEY = "histology_quiz_sync_cfg_v1";
   const SAVE_DELAY_MS = 2000;
   const MAX_SAVE_WAIT_MS = 10000;
   const IDLE_PULL_MS = 60000;
@@ -170,21 +173,73 @@
     }
   }
 
+  function readLegacySyncKey(cfgKey) {
+    try {
+      const raw = localStorage.getItem(cfgKey);
+      if (!raw) return "";
+      const p = JSON.parse(raw);
+      const k = typeof p.key === "string" ? p.key.trim() : "";
+      return k.length >= 6 ? k : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function resolveSharedSyncKey() {
+    try {
+      const raw = localStorage.getItem(SHARED_SYNC_KEY);
+      if (raw !== null) return raw.trim();
+      const found = readLegacySyncKey(BIOCHEM_SYNC_CFG_KEY) || readLegacySyncKey(HISTO_SYNC_CFG_KEY);
+      if (found) {
+        localStorage.setItem(SHARED_SYNC_KEY, found);
+        return found;
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  function clearCourseSyncKey(cfgKey) {
+    try {
+      const raw = localStorage.getItem(cfgKey);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (p && typeof p === "object" && p.key) {
+        localStorage.setItem(cfgKey, JSON.stringify({ key: "", lastSyncedAt: 0 }));
+      }
+    } catch (e) {}
+  }
+
   function loadSyncConfig() {
+    let p = {};
     try {
       const raw = localStorage.getItem(SYNC_CFG_KEY);
-      if (!raw) return { key: "", lastSyncedAt: 0 };
-      const p = JSON.parse(raw);
-      return {
-        key: typeof p.key === "string" ? p.key : "",
-        lastSyncedAt: Number(p.lastSyncedAt) || 0,
-        replace: p.replace === true,
-        baseRev: Number(p.baseRev) || 0,
-        pending: p.pending ?? (memory.updatedAt > (Number(p.lastSyncedAt) || 0)),
-      };
-    } catch (e) {
+      if (raw) p = JSON.parse(raw) || {};
+    } catch (e) {}
+    const sharedKey = resolveSharedSyncKey();
+    if (!sharedKey) {
+      if (p.key) {
+        try { localStorage.setItem(SYNC_CFG_KEY, JSON.stringify({ key: "", lastSyncedAt: 0 })); } catch (e) {}
+      }
       return { key: "", lastSyncedAt: 0 };
     }
+    if (sharedKey !== (p.key || "")) {
+      const adopted = {
+        key: sharedKey,
+        lastSyncedAt: 0,
+        replace: false,
+        baseRev: 0,
+        pending: !!(memory.updatedAt || Object.keys(memory.records).length),
+      };
+      try { localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(adopted)); } catch (e) {}
+      return adopted;
+    }
+    return {
+      key: sharedKey,
+      lastSyncedAt: Number(p.lastSyncedAt) || 0,
+      replace: p.replace === true,
+      baseRev: Number(p.baseRev) || 0,
+      pending: p.pending ?? (memory.updatedAt > (Number(p.lastSyncedAt) || 0)),
+    };
   }
 
   let memory = loadMemory();
@@ -1645,6 +1700,7 @@
         return;
       }
       resetSyncSession();
+      try { localStorage.setItem(SHARED_SYNC_KEY, key); } catch (e) {}
       syncCfg = { key, lastSyncedAt: 0 };
       syncCfg.pending = !!(memory.updatedAt || Object.keys(memory.records).length);
       saveSyncConfig();
@@ -1659,15 +1715,18 @@
     });
 
     $("btnDisconnectSync").addEventListener("click", () => {
-      if (!window.confirm("确定断开当前设备的云同步吗？（本地与云端已保存的进度都不会被删除）")) return;
+      if (!window.confirm("确定断开当前设备的云同步吗？（生化与组胚共用同一口令，断开后两科在本机均停止同步，本地与云端已保存的进度都不会被删除）")) return;
       resetSyncSession();
+      try { localStorage.setItem(SHARED_SYNC_KEY, ""); } catch (e) {}
+      clearCourseSyncKey(BIOCHEM_SYNC_CFG_KEY);
+      clearCourseSyncKey(HISTO_SYNC_CFG_KEY);
       syncCfg = { key: "", lastSyncedAt: 0 };
       saveSyncConfig();
       syncUiState = "idle";
       syncStatusMessage = "";
       $("syncKeyInput").value = "";
       updateSyncUI();
-      showToast("已断开云同步");
+      showToast("已断开两科云同步");
     });
 
     $("btnCloseLightbox").addEventListener("click", closeLightbox);
@@ -2002,6 +2061,30 @@
     });
     window.addEventListener("online", () => {
       if (!document.hidden && (syncCfg.pending || syncUiState === "error")) syncCloud();
+    });
+    window.addEventListener("storage", e => {
+      if (e.key !== SHARED_SYNC_KEY) return;
+      const nextKey = (e.newValue || "").trim();
+      if (nextKey === (syncCfg.key || "")) return;
+      resetSyncSession();
+      if (!nextKey) {
+        syncCfg = { key: "", lastSyncedAt: 0 };
+        syncUiState = "idle";
+        syncStatusMessage = "";
+        if ($("syncKeyInput")) $("syncKeyInput").value = "";
+        saveSyncConfig();
+        updateSyncUI();
+      } else {
+        syncCfg = {
+          key: nextKey,
+          lastSyncedAt: 0,
+          pending: !!(memory.updatedAt || Object.keys(memory.records).length),
+        };
+        saveSyncConfig();
+        if ($("syncKeyInput")) $("syncKeyInput").value = nextKey;
+        updateSyncUI();
+        if (CLOUD_SUPPORTED) syncCloud({ silent: true });
+      }
     });
   }
 
