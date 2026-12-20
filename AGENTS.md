@@ -24,6 +24,7 @@ Agents do not share live chat transcripts, so coordinate strictly through GitHub
 - **Histology (Module C · Warm Coral-Orange)**: `histology/index.html`, `histology/app.js`, `histology/styles.css`, `histology/data/questions.js`
 - **Shared AI Tutor & Vendored KaTeX**: `ai-tutor.js`, `vendor/katex/` (self-hosted KaTeX + `mhchem` with `woff2` fonts — **keep self-hosted/offline, do not swap to a CDN**)
 - **Cloudflare Pages Functions**:
+  - `functions/_middleware.js` (returns `404` on the public site for internal repo docs, `scripts/`, `data/raw/`, `functions/`, and dotfiles except `/.well-known/`)
   - `functions/_lib/accounts.js` (passphrase accounts, quota, activity helpers)
   - `functions/api/sync.js` & `functions/histology/api/sync.js` (D1 incremental sync)
   - `functions/api/ai.js` (Gemini Interactions API SSE streaming proxy + rate limiting)
