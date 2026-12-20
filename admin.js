@@ -1,0 +1,455 @@
+(function () {
+  "use strict";
+
+  const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
+  const THEME_KEY = "portal_theme";
+  let adminKey = "";
+  let latestAccounts = [];
+  let toastTimer = null;
+
+  const $ = id => document.getElementById(id);
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function showToast(msg, isErr) {
+    const el = $("adminToast");
+    if (!el) return;
+    el.textContent = msg;
+    el.className = "admin-toast" + (isErr ? " is-err" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+  }
+
+  function applyTheme(theme) {
+    const t = theme === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+    try { localStorage.setItem(THEME_KEY, t); } catch {}
+  }
+
+  function formatRelTime(ts) {
+    const n = Number(ts || 0);
+    if (!n) return "—";
+    const diffSec = Math.max(0, Math.floor((Date.now() - n) / 1000));
+    if (diffSec < 60) return "刚刚";
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`;
+    const d = new Date(n);
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+
+  function formatExactTime(ts) {
+    const n = Number(ts || 0);
+    if (!n) return "";
+    const d = new Date(n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+  }
+
+  function formatTokens(n) {
+    const num = Number(n || 0);
+    if (num >= 10000) return `${(num / 10000).toFixed(1)}w`;
+    if (num >= 1000) return `${(num / 1000).toFixed(1)}k`;
+    return String(num);
+  }
+
+  async function apiFetch(method, path, body) {
+    const res = await fetch(path, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": adminKey,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || `请求失败（HTTP ${res.status}）`);
+      err.status = res.status;
+      err.code = data.code;
+      throw err;
+    }
+    return data;
+  }
+
+  function showAuthGate(errMsg) {
+    $("adminAuthGate").classList.remove("hidden");
+    $("adminDashboard").classList.add("hidden");
+    $("btnAdminRefresh").classList.add("hidden");
+    const errEl = $("adminAuthError");
+    if (errMsg) {
+      errEl.textContent = errMsg;
+      errEl.classList.remove("hidden");
+    } else {
+      errEl.classList.add("hidden");
+    }
+  }
+
+  function openCreatedModal(items) {
+    const lines = items.map(it => `${it.label}：${it.passphrase}（同步：${it.syncEnabled ? "开" : "关"}，Gemini：${it.aiEnabled ? "开" : "关"}）`);
+    $("createdKeysOutput").value = lines.join("\n");
+    $("createdModal").classList.remove("hidden");
+  }
+
+  function renderPending(accounts) {
+    const pending = accounts.filter(a => a.status === "pending");
+    const section = $("pendingSection");
+    const list = $("pendingList");
+    $("pendingBadge").textContent = String(pending.length);
+    if (!pending.length) {
+      section.classList.add("hidden");
+      list.innerHTML = "";
+      return;
+    }
+    section.classList.remove("hidden");
+    list.innerHTML = pending.map(a => `
+      <div class="admin-pending-item" data-key-hash="${escapeHtml(a.keyHash)}">
+        <div class="admin-pending-info">
+          <strong>${escapeHtml(a.label)}</strong>
+          <span class="admin-muted">掩码 ${escapeHtml(a.keyHint)} · 申请于 ${escapeHtml(formatExactTime(a.createdAt))}</span>
+        </div>
+        <div class="admin-pending-actions">
+          <button type="button" class="sync-pill-btn" data-approve-sync="${escapeHtml(a.keyHash)}">批准（仅同步）</button>
+          <button type="button" class="sync-pill-btn admin-action-btn" data-approve-all="${escapeHtml(a.keyHash)}">批准 + 开 Gemini</button>
+          <button type="button" class="btn-danger-outline admin-btn-sm" data-reject="${escapeHtml(a.keyHash)}">拒绝删除</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function renderAccounts(accounts) {
+    latestAccounts = accounts;
+    const tbody = $("accountsTbody");
+    tbody.innerHTML = accounts.map(a => {
+      const statusBadge = a.isAdmin
+        ? `<span class="admin-badge accent">管理员</span>`
+        : a.status === "active"
+          ? `<span class="admin-badge good">已启用</span>`
+          : a.status === "pending"
+            ? `<span class="admin-badge warn">待审核</span>`
+            : `<span class="admin-badge bad">已停用</span>`;
+      const syncChecked = a.syncEnabled ? "checked" : "";
+      const aiChecked = a.aiEnabled ? "checked" : "";
+      const disableSync = a.isAdmin ? "disabled" : "";
+      const aiLimitVal = a.aiDailyLimit === null ? "" : String(a.aiDailyLimit);
+      const ops = a.isAdmin
+        ? `<span class="admin-muted">主口令受保护</span>`
+        : `<div class="admin-row-ops">
+             <button type="button" class="admin-mini-btn" data-toggle-status="${escapeHtml(a.keyHash)}" data-next-status="${a.status === "active" ? "disabled" : "active"}">${a.status === "active" ? "停用" : "启用"}</button>
+             <button type="button" class="admin-mini-btn danger" data-delete="${escapeHtml(a.keyHash)}">删除</button>
+           </div>`;
+
+      return `
+        <tr data-key-hash="${escapeHtml(a.keyHash)}">
+          <td>
+            <div class="admin-name-cell">
+              <button type="button" class="admin-rename-btn" data-rename="${escapeHtml(a.keyHash)}" title="点击修改备注名">${escapeHtml(a.label)}</button>
+              ${statusBadge}
+            </div>
+          </td>
+          <td><code class="admin-code">${escapeHtml(a.keyHint || "****")}</code></td>
+          <td>
+            <label class="admin-switch" title="开关云同步">
+              <input type="checkbox" data-toggle-sync="${escapeHtml(a.keyHash)}" ${syncChecked} ${disableSync} />
+              <span class="admin-slider"></span>
+            </label>
+          </td>
+          <td>
+            <label class="admin-switch" title="开关 Gemini AI 助教">
+              <input type="checkbox" data-toggle-ai="${escapeHtml(a.keyHash)}" ${aiChecked} />
+              <span class="admin-slider"></span>
+            </label>
+          </td>
+          <td class="admin-num-cell">
+            <span>生化 <b>${a.biochemDone}</b></span>
+            <span class="admin-sep">·</span>
+            <span>组胚 <b>${a.histologyDone}</b></span>
+          </td>
+          <td class="admin-num-cell">
+            <b>${a.todayAiCount}</b> / ${a.aiRequestsTotal}
+            <div class="admin-sub-num">${formatTokens(a.aiTokensTotal)} tok</div>
+          </td>
+          <td>
+            <input type="number" min="1" max="5000" class="admin-limit-input" data-limit-input="${escapeHtml(a.keyHash)}" value="${escapeHtml(aiLimitVal)}" placeholder="默认" title="留空使用全局默认每日上限，修改后失焦保存" />
+          </td>
+          <td title="${escapeHtml(formatExactTime(a.lastSeenAt))}">
+            ${escapeHtml(formatRelTime(a.lastSeenAt))}
+            ${a.lastAiAt ? `<div class="admin-sub-num">AI ${escapeHtml(formatRelTime(a.lastAiAt))}</div>` : ""}
+          </td>
+          <td>${ops}</td>
+        </tr>
+      `;
+    }).join("");
+
+    // Keep member filter dropdown in sync
+    const sel = $("filterMemberSelect");
+    const prevVal = sel.value;
+    sel.innerHTML = `<option value="">全部成员</option>` + accounts.map(a =>
+      `<option value="${escapeHtml(a.keyHash)}">${escapeHtml(a.label)}</option>`
+    ).join("");
+    if (accounts.some(a => a.keyHash === prevVal)) sel.value = prevVal;
+  }
+
+  function renderActivities(activities) {
+    const wrap = $("activityList");
+    if (!activities.length) {
+      wrap.innerHTML = `<div class="admin-empty">暂无符合筛选条件的活动记录。</div>`;
+      return;
+    }
+    const labels = {
+      ai_ask: { text: "AI 提问", cls: "accent" },
+      ai_denied: { text: "AI 被拒", cls: "bad" },
+      sync_push: { text: "云同步", cls: "good" },
+      apply: { text: "口令申请", cls: "warn" },
+    };
+    wrap.innerHTML = activities.map(act => {
+      const meta = labels[act.action] || { text: act.action, cls: "" };
+      const courseName = act.course === "histology" ? "组胚" : (act.course === "biochem" ? "生化" : "");
+      const d = act.detail || {};
+      let desc = "";
+      if (act.action === "ai_ask") {
+        const qInfo = d.chapter ? `${courseName} 第${d.chapter}章 第${d.num ?? "?"}题` : courseName;
+        const tok = d.tokens ? ` · ${formatTokens(d.tokens)} tok` : "";
+        desc = `${qInfo ? `${qInfo} · ` : ""}${d.model || ""}${tok}${d.prompt ? ` — “${d.prompt}”` : ""}`;
+      } else if (act.action === "sync_push") {
+        desc = `${courseName} ${d.replace ? "覆盖上传" : "增量同步"} ${d.changed || 0} 道题目记录`;
+      } else if (act.action === "ai_denied") {
+        desc = "尝试调用 Gemini AI 但当前未开启权限，已拦截";
+      } else if (act.action === "apply") {
+        desc = `提交新口令申请（掩码 ${d.keyHint || "****"}）`;
+      }
+      return `
+        <div class="admin-act-row">
+          <span class="admin-badge ${meta.cls}">${escapeHtml(meta.text)}</span>
+          <strong class="admin-act-user">${escapeHtml(act.label)}</strong>
+          <span class="admin-act-desc">${escapeHtml(desc)}</span>
+          <span class="admin-act-time" title="${escapeHtml(formatExactTime(act.createdAt))}">${escapeHtml(formatRelTime(act.createdAt))}</span>
+        </div>
+      `;
+    }).join("");
+  }
+
+  async function loadDashboard() {
+    if (!adminKey) {
+      showAuthGate("");
+      return;
+    }
+    const qs = new URLSearchParams();
+    const mk = $("filterMemberSelect").value;
+    const ma = $("filterActionSelect").value;
+    if (mk) qs.set("keyHash", mk);
+    if (ma) qs.set("action", ma);
+    try {
+      const data = await apiFetch("GET", `/api/admin${qs.toString() ? "?" + qs.toString() : ""}`);
+      $("adminAuthGate").classList.add("hidden");
+      $("adminDashboard").classList.remove("hidden");
+      $("btnAdminRefresh").classList.remove("hidden");
+
+      const s = data.summary || {};
+      $("admQuota").textContent = `${s.memberCount || 0} / ${s.memberLimit || 10}`;
+      $("admPending").textContent = String(s.pendingCount || 0);
+      $("admAiEnabled").textContent = String(s.aiEnabledCount || 0);
+      $("admAiUsage").textContent = String(s.totalAiRequests || 0);
+      $("admAiTokens").textContent = `累计 AI 调用 · ${formatTokens(s.totalAiTokens || 0)} tokens`;
+      $("remainingSlotsText").textContent = `当前剩余 ${s.remainingSlots ?? 0} 个名额`;
+      const batchInput = $("batchCountInput");
+      if (s.remainingSlots > 0 && Number(batchInput.value) > s.remainingSlots) {
+        batchInput.value = String(s.remainingSlots);
+      }
+
+      renderPending(data.accounts || []);
+      renderAccounts(data.accounts || []);
+      renderActivities(data.activities || []);
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        showAuthGate(err.message);
+      } else {
+        showToast(err.message || "加载失败", true);
+      }
+    }
+  }
+
+  async function patchAccount(keyHash, patch, successMsg) {
+    try {
+      await apiFetch("PATCH", "/api/admin", { keyHash, ...patch });
+      if (successMsg) showToast(successMsg);
+      await loadDashboard();
+    } catch (err) {
+      showToast(err.message || "更新失败", true);
+      await loadDashboard();
+    }
+  }
+
+  async function deleteAccount(keyHash, label) {
+    if (!window.confirm(`确定删除成员「${label}」的口令吗？删除后对方将立即无法同步或使用 Gemini（名额会立即释放）。`)) return;
+    try {
+      await apiFetch("DELETE", "/api/admin", { keyHash });
+      showToast("已删除口令并释放名额");
+      await loadDashboard();
+    } catch (err) {
+      showToast(err.message || "删除失败", true);
+    }
+  }
+
+  function bindEvents() {
+    $("btnPortalTheme").addEventListener("click", () => {
+      applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    });
+
+    $("btnAdminRefresh").addEventListener("click", () => loadDashboard());
+
+    $("btnAdminLogin").addEventListener("click", async () => {
+      const k = ($("adminKeyInput").value || "").trim();
+      if (k.length < 6) {
+        showAuthGate("请输入 6 位以上管理员主口令");
+        return;
+      }
+      adminKey = k;
+      try {
+        await apiFetch("GET", "/api/admin?ping=1");
+        try { localStorage.setItem(SHARED_SYNC_KEY, k); } catch {}
+        await loadDashboard();
+      } catch (err) {
+        adminKey = "";
+        showAuthGate(err.message || "登录校验失败");
+      }
+    });
+    $("adminKeyInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") $("btnAdminLogin").click();
+    });
+
+    $("btnCreateOne").addEventListener("click", async () => {
+      const btn = $("btnCreateOne");
+      btn.disabled = true;
+      try {
+        const res = await apiFetch("POST", "/api/admin", {
+          action: "create",
+          label: $("newLabelInput").value.trim(),
+          passphrase: $("newPassInput").value.trim(),
+          syncEnabled: $("newSyncChk").checked,
+          aiEnabled: $("newAiChk").checked,
+        });
+        $("newLabelInput").value = "";
+        $("newPassInput").value = "";
+        openCreatedModal(res.created || []);
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message || "创建失败", true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("btnBatchCreate").addEventListener("click", async () => {
+      const btn = $("btnBatchCreate");
+      btn.disabled = true;
+      try {
+        const res = await apiFetch("POST", "/api/admin", {
+          action: "batch_create",
+          prefix: $("batchPrefixInput").value.trim() || "同学",
+          count: Number($("batchCountInput").value || 0),
+          syncEnabled: $("batchSyncChk").checked,
+          aiEnabled: $("batchAiChk").checked,
+        });
+        openCreatedModal(res.created || []);
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message || "批量生成失败", true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("pendingList").addEventListener("click", e => {
+      const approveSync = e.target.closest("[data-approve-sync]");
+      if (approveSync) {
+        patchAccount(approveSync.dataset.approveSync, { status: "active", syncEnabled: true, aiEnabled: false }, "已批准（仅开启云同步）");
+        return;
+      }
+      const approveAll = e.target.closest("[data-approve-all]");
+      if (approveAll) {
+        patchAccount(approveAll.dataset.approveAll, { status: "active", syncEnabled: true, aiEnabled: true }, "已批准并开启 Gemini 权限");
+        return;
+      }
+      const rejectBtn = e.target.closest("[data-reject]");
+      if (rejectBtn) {
+        const kh = rejectBtn.dataset.reject;
+        const acct = latestAccounts.find(a => a.keyHash === kh);
+        deleteAccount(kh, acct ? acct.label : "该申请");
+      }
+    });
+
+    $("accountsTbody").addEventListener("change", e => {
+      const syncChk = e.target.closest("[data-toggle-sync]");
+      if (syncChk) {
+        patchAccount(syncChk.dataset.toggleSync, { syncEnabled: syncChk.checked }, syncChk.checked ? "已开启云同步" : "已关闭云同步");
+        return;
+      }
+      const aiChk = e.target.closest("[data-toggle-ai]");
+      if (aiChk) {
+        patchAccount(aiChk.dataset.toggleAi, { aiEnabled: aiChk.checked }, aiChk.checked ? "已授权使用 Gemini AI" : "已关闭 Gemini AI 权限");
+        return;
+      }
+      const limInput = e.target.closest("[data-limit-input]");
+      if (limInput) {
+        const val = limInput.value.trim();
+        patchAccount(limInput.dataset.limitInput, { aiDailyLimit: val === "" ? null : Number(val) }, val === "" ? "已恢复默认每日上限" : `已设每日上限 ${val} 次`);
+      }
+    });
+
+    $("accountsTbody").addEventListener("click", e => {
+      const renameBtn = e.target.closest("[data-rename]");
+      if (renameBtn) {
+        const kh = renameBtn.dataset.rename;
+        const acct = latestAccounts.find(a => a.keyHash === kh);
+        const next = window.prompt("修改备注名：", acct ? acct.label : "");
+        if (next && next.trim() && next.trim() !== (acct && acct.label)) {
+          patchAccount(kh, { label: next.trim() }, "备注名已更新");
+        }
+        return;
+      }
+      const statusBtn = e.target.closest("[data-toggle-status]");
+      if (statusBtn) {
+        const nextStatus = statusBtn.dataset.nextStatus;
+        patchAccount(statusBtn.dataset.toggleStatus, { status: nextStatus }, nextStatus === "active" ? "已重新启用口令" : "已停用该口令");
+        return;
+      }
+      const delBtn = e.target.closest("[data-delete]");
+      if (delBtn) {
+        const kh = delBtn.dataset.delete;
+        const acct = latestAccounts.find(a => a.keyHash === kh);
+        deleteAccount(kh, acct ? acct.label : "该成员");
+      }
+    });
+
+    $("filterMemberSelect").addEventListener("change", loadDashboard);
+    $("filterActionSelect").addEventListener("change", loadDashboard);
+
+    const closeModal = () => $("createdModal").classList.add("hidden");
+    $("btnCloseCreatedModal").addEventListener("click", closeModal);
+    $("btnDoneCreatedModal").addEventListener("click", closeModal);
+    $("btnCopyCreatedKeys").addEventListener("click", async () => {
+      const text = $("createdKeysOutput").value;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("已复制全部新口令");
+      } catch {
+        $("createdKeysOutput").select();
+        try { document.execCommand("copy"); showToast("已复制全部新口令"); } catch { showToast("请手动全选复制", true); }
+      }
+    });
+  }
+
+  // Init
+  const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
+  applyTheme(savedTheme || "light");
+  adminKey = (() => { try { return (localStorage.getItem(SHARED_SYNC_KEY) || "").trim(); } catch { return ""; } })();
+  bindEvents();
+  loadDashboard();
+})();

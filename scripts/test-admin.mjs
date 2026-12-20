@@ -1,0 +1,245 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import * as adminFn from "../functions/api/admin.js";
+import * as applyFn from "../functions/api/passphrase-apply.js";
+import * as aiFn from "../functions/api/ai.js";
+import * as syncFn from "../functions/api/sync.js";
+
+const sql = new DatabaseSync(":memory:");
+sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
+
+const db = {
+  prepare(text) {
+    const stmt = sql.prepare(text);
+    const makeRunner = args => ({
+      first: async () => stmt.get(...args),
+      all: async () => ({ results: stmt.all(...args) }),
+      run: async () => ({ meta: stmt.run(...args) }),
+    });
+    return {
+      first: async () => stmt.get(),
+      all: async () => ({ results: stmt.all() }),
+      run: async () => ({ meta: stmt.run() }),
+      bind: (...args) => makeRunner(args),
+      _raw: stmt,
+    };
+  },
+  async batch(items) {
+    sql.exec("BEGIN");
+    try {
+      const out = [];
+      for (const it of items) out.push(await it.run());
+      sql.exec("COMMIT");
+      return out;
+    } catch (err) {
+      sql.exec("ROLLBACK");
+      throw err;
+    }
+  },
+};
+
+const sha256 = s => createHash("sha256").update(s).digest("hex");
+const adminKey = "owner-admin-pass-999";
+const adminHash = sha256(adminKey);
+const now = Date.now();
+sql.prepare(
+  `INSERT INTO passphrase_accounts (
+    key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+    ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+    last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+  ) VALUES (?, '管理员', '主口令', 'active', 1, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+).run(adminHash, now, now);
+
+const env = {
+  SYNC_DB: db,
+  GEMINI_API_KEY: "mock-gemini-key",
+  DISABLE_NEW_SYNC_KEYS: "1",
+  MAX_MEMBER_KEYS: "10",
+  APPLY_IP_HOUR_LIMIT: "20",
+};
+
+const origFetch = globalThis.fetch;
+globalThis.fetch = async () => {
+  const enc = new TextEncoder();
+  const events = [
+    `event: interaction.created\ndata: ${JSON.stringify({ interaction: { id: "inter_adm_1", status: "in_progress" }, event_type: "interaction.created" })}\n\n`,
+    `event: step.delta\ndata: ${JSON.stringify({ delta: { type: "text", text: "你好" }, event_type: "step.delta" })}\n\n`,
+    `event: interaction.completed\ndata: ${JSON.stringify({ interaction: { id: "inter_adm_1", status: "completed", usage: { total_tokens: 321 } }, event_type: "interaction.completed" })}\n\n`,
+  ];
+  return new Response(new ReadableStream({
+    start(ctrl) { for (const e of events) ctrl.enqueue(enc.encode(e)); ctrl.close(); },
+  }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+};
+
+const waitUntilPromises = [];
+const ctxFor = (path, method, { key, body, ip = "198.51.100.1" } = {}) => {
+  const headers = { "Content-Type": "application/json", "CF-Connecting-IP": ip };
+  if (key) headers["X-Sync-Key"] = key;
+  return {
+    request: new Request(`https://biochem-quiz-alo.pages.dev${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
+    env,
+    waitUntil: p => waitUntilPromises.push(p),
+  };
+};
+
+async function flush() {
+  while (waitUntilPromises.length) {
+    const p = waitUntilPromises.shift();
+    await p;
+  }
+}
+
+try {
+  // 1. Non-admin cannot access /api/admin
+  assert.equal((await adminFn.onRequestGet(ctxFor("/api/admin", "GET"))).status, 401);
+  assert.equal((await adminFn.onRequestGet(ctxFor("/api/admin", "GET", { key: "some-random-key" }))).status, 403);
+
+  // 2. Public self-application creates pending account
+  const memberKey = "xiaoming-pass-2026";
+  const memberHash = sha256(memberKey);
+  const applyRes = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "小明", passphrase: memberKey },
+    ip: "198.51.100.2",
+  }));
+  assert.equal(applyRes.status, 201);
+  await flush();
+
+  // Duplicate rejected
+  assert.equal((await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "小明2", passphrase: memberKey },
+    ip: "198.51.100.2",
+  }))).status, 409);
+
+  // Pending account blocked on BOTH /api/sync and /api/ai
+  const syncPending = await syncFn.onRequestGet(ctxFor("/api/sync", "GET", { key: memberKey }));
+  assert.equal(syncPending.status, 403);
+  assert.equal((await syncPending.json()).code, "passphrase_pending");
+
+  const aiPending = await aiFn.onRequestPost(ctxFor("/api/ai", "POST", {
+    key: memberKey,
+    body: { prompt: "hi", question: { stem: "s" } },
+  }));
+  assert.equal(aiPending.status, 403);
+  assert.equal((await aiPending.json()).code, "passphrase_pending");
+
+  // 3. Admin approves with syncEnabled=true, aiEnabled=false
+  const approveRes = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+    key: adminKey,
+    body: { keyHash: memberHash, status: "active", syncEnabled: true, aiEnabled: false },
+  }));
+  assert.equal(approveRes.status, 200);
+
+  // Sync works (even with DISABLE_NEW_SYNC_KEYS=1!), pushes a record
+  const syncPut = await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
+    key: memberKey,
+    body: { data: { records: { "ch01-a1-001": { status: "correct", updatedAt: Date.now() } }, prefs: {}, lastSession: {}, examHistory: [] } },
+  }));
+  assert.equal(syncPut.status, 200);
+  await flush();
+
+  // AI denied + logged as ai_denied
+  const aiDenied = await aiFn.onRequestPost(ctxFor("/api/ai", "POST", {
+    key: memberKey,
+    body: { prompt: "帮我看看", question: { stem: "s" } },
+  }));
+  assert.equal(aiDenied.status, 403);
+  assert.equal((await aiDenied.json()).code, "ai_disabled");
+  await flush();
+
+  // 4. Admin enables Gemini AI for member -> immediately works & logs ai_ask + tokens
+  assert.equal((await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+    key: adminKey,
+    body: { keyHash: memberHash, aiEnabled: true, aiDailyLimit: 5 },
+  }))).status, 200);
+
+  const aiOk = await aiFn.onRequestPost(ctxFor("/api/ai", "POST", {
+    key: memberKey,
+    body: { course: "biochem", prompt: "解释一下维生素PP", question: { chapter: 10, num: 45, stem: "维生素PP" } },
+  }));
+  assert.equal(aiOk.status, 200);
+  await aiOk.text();
+  await flush();
+
+  // 5. Admin revokes Gemini AI -> immediately blocked again
+  assert.equal((await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+    key: adminKey,
+    body: { keyHash: memberHash, aiEnabled: false },
+  }))).status, 200);
+  const aiRevoked = await aiFn.onRequestPost(ctxFor("/api/ai", "POST", {
+    key: memberKey,
+    body: { prompt: "再问一次", question: { stem: "s" } },
+  }));
+  assert.equal(aiRevoked.status, 403);
+  assert.equal((await aiRevoked.json()).code, "ai_disabled");
+  await flush();
+
+  // 6. Batch create 9 more members (total 10), 11th rejected (quota_full)
+  const batchRes = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
+    key: adminKey,
+    body: { action: "batch_create", prefix: "同学", count: 9, syncEnabled: true, aiEnabled: false },
+  }));
+  assert.equal(batchRes.status, 201);
+  const batchData = await batchRes.json();
+  assert.equal(batchData.created.length, 9);
+  assert.equal(batchData.remainingSlots, 0);
+
+  const overAdmin = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
+    key: adminKey,
+    body: { action: "create", label: "第11人" },
+  }));
+  assert.equal(overAdmin.status, 403);
+  assert.equal((await overAdmin.json()).code, "quota_full");
+
+  const overApply = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "第11人", passphrase: "eleventh-person-key" },
+    ip: "198.51.100.9",
+  }));
+  assert.equal(overApply.status, 403);
+  assert.equal((await overApply.json()).code, "quota_full");
+
+  // 7. Admin cannot delete self; deleting 1 member frees a slot
+  assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
+    key: adminKey,
+    body: { keyHash: adminHash },
+  }))).status, 400);
+
+  const delTarget = batchData.created[0].keyHash;
+  assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
+    key: adminKey,
+    body: { keyHash: delTarget },
+  }))).status, 200);
+
+  const refill = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
+    key: adminKey,
+    body: { action: "create", label: "补位同学" },
+  }));
+  assert.equal(refill.status, 201);
+
+  // 8. Admin GET dashboard shows enriched progress, tokens & activities
+  const dashRes = await adminFn.onRequestGet(ctxFor("/api/admin", "GET", { key: adminKey }));
+  assert.equal(dashRes.status, 200);
+  const dash = await dashRes.json();
+  assert.equal(dash.summary.memberCount, 10);
+  assert.equal(dash.summary.memberLimit, 10);
+  const xm = dash.accounts.find(a => a.keyHash === memberHash);
+  assert.equal(xm.biochemDone, 1);
+  assert.equal(xm.todayAiCount, 1);
+  assert.equal(xm.aiRequestsTotal, 1);
+  assert.equal(xm.aiTokensTotal, 321);
+  assert.equal(xm.aiDailyLimit, 5);
+  assert(dash.activities.some(a => a.action === "ai_ask" && a.detail.tokens === 321));
+  assert(dash.activities.some(a => a.action === "ai_denied"));
+  assert(dash.activities.some(a => a.action === "sync_push"));
+  assert(dash.activities.some(a => a.action === "apply"));
+
+  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard");
+} finally {
+  globalThis.fetch = origFetch;
+  sql.close();
+}

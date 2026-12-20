@@ -19,3 +19,33 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS rate_limits_expires ON rate_limits(expires_at);
+CREATE TABLE IF NOT EXISTS passphrase_accounts (
+  key_hash TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  key_hint TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  sync_enabled INTEGER NOT NULL DEFAULT 0,
+  ai_enabled INTEGER NOT NULL DEFAULT 0,
+  ai_daily_limit INTEGER,
+  ai_requests_total INTEGER NOT NULL DEFAULT 0,
+  ai_tokens_total INTEGER NOT NULL DEFAULT 0,
+  sync_pushes_total INTEGER NOT NULL DEFAULT 0,
+  last_seen_at INTEGER NOT NULL DEFAULT 0,
+  last_ai_at INTEGER NOT NULL DEFAULT 0,
+  last_sync_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS passphrase_accounts_status ON passphrase_accounts(status, created_at);
+CREATE TABLE IF NOT EXISTS activity_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key_hash TEXT NOT NULL,
+  action TEXT NOT NULL,
+  course TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '{}',
+  ip_hash TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS activity_logs_time ON activity_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS activity_logs_key ON activity_logs(key_hash, created_at DESC);

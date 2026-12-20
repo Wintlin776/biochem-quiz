@@ -1,6 +1,8 @@
 // Cloudflare Pages Function: /api/sync
 // Multi-device progress sync backed by SYNC_DB. SYNC_KV is read once per legacy account.
 
+import { getClientIpHash, getPassphraseAccount, recordActivity } from "../_lib/accounts.js";
+
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 const MIN_KEY_LEN = 6;
 const MAX_KEY_LEN = 128;
@@ -238,7 +240,8 @@ async function writeChanges(db, owner, head, input, replace, since) {
   throw new Error("Concurrent updates, please retry");
 }
 
-async function sync({ request, env }) {
+async function sync(context) {
+  const { request, env } = context;
   try {
     if (!env?.SYNC_DB) return jsonResponse({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503);
     const { kvKey: owner, hex, error } = await resolveStorageKey(request);
@@ -266,12 +269,42 @@ async function sync({ request, env }) {
       input = normalizeMemory(raw);
     }
     const db = env.SYNC_DB;
+    const account = await getPassphraseAccount(db, hex);
+    if (account) {
+      if (account.status === "pending") {
+        return jsonResponse({ error: "该口令正在等待管理员审核批准，批准后即可开启云同步", code: "passphrase_pending" }, 403);
+      }
+      if (account.status !== "active" || !Number(account.sync_enabled)) {
+        return jsonResponse({ error: "该口令的云同步权限已被管理员停用", code: "sync_disabled" }, 403);
+      }
+    }
     let head = await loadProfile(env, owner);
-    if (!head && isRegistrationPaused(env) && !(await hasRegisteredPassphrase(env, hex))) {
+    if (!account && !head && isRegistrationPaused(env) && !(await hasRegisteredPassphrase(env, hex))) {
       return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步", code: "registration_paused" }, 403);
     }
     const replace = !!input && url.searchParams.get("force") === "1";
+    const writtenCount = input ? Object.keys(input.records).length : 0;
     if (input) head = await writeChanges(db, owner, head, input, replace, base);
+    const ipHash = await getClientIpHash(request);
+    if (input && (writtenCount > 0 || replace)) {
+      await recordActivity(db, context, {
+        keyHash: hex,
+        action: "sync_push",
+        course: "biochem",
+        detail: { changed: writtenCount, replace },
+        ipHash,
+        touchField: "last_sync_at",
+        addSyncPush: 1,
+      });
+    } else {
+      await recordActivity(db, context, {
+        keyHash: hex,
+        action: "",
+        course: "biochem",
+        ipHash,
+        touchField: "last_sync_at",
+      });
+    }
     const rev = head?.rev || 0;
     const reply = { backend: "d1", ok: true, exists: !!head, updatedAt: rev, rev };
     if (!head || since === rev) return jsonResponse({ ...reply, data: null });

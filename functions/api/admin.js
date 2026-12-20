@@ -1,0 +1,473 @@
+// Cloudflare Pages Function: /api/admin
+// Admin console API for managing up to 10 member passphrases, per-member Gemini AI toggles,
+// daily quota overrides, study progress stats, and activity logs.
+// Protected by the admin passphrase (is_admin=1 in passphrase_accounts, or ADMIN_PASSPHRASE_HASH).
+
+import {
+  DEFAULT_MAX_MEMBER_KEYS,
+  buildSecurityHeaders,
+  consumeRateLimit,
+  generateReadablePassphrase,
+  getClientIpHash,
+  getPassphraseAccount,
+  getUtcDateKey,
+  isAdminAccount,
+  isAllowedOrigin,
+  isValidKeyHash,
+  jsonWithSecurity,
+  maskPassphrase,
+  parsePositiveInt,
+  peekRateLimit,
+  serializeAccount,
+  sha256Hex,
+} from "../_lib/accounts.js";
+
+const METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
+const ADMIN_IP_RPM = 60;
+const ADMIN_AUTH_FAIL_LIMIT = 15;
+const MINUTE_MS = 60_000;
+const AUTH_FAIL_WINDOW_MS = 600_000;
+
+async function authorizeAdmin(context) {
+  const { request, env } = context;
+  const origin = request.headers.get("Origin");
+  if (origin && !isAllowedOrigin(origin, request.url)) {
+    return { errorResponse: jsonWithSecurity({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request, METHODS) };
+  }
+  if (!env?.SYNC_DB) {
+    return { errorResponse: jsonWithSecurity({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503, request, METHODS) };
+  }
+
+  const db = env.SYNC_DB;
+  const nowMs = Date.now();
+  const ipHash = await getClientIpHash(request);
+
+  const ipRate = await consumeRateLimit(db, `admin:ip:${ipHash}`, ADMIN_IP_RPM, nowMs + MINUTE_MS, nowMs);
+  if (!ipRate.allowed) {
+    return {
+      errorResponse: jsonWithSecurity({
+        error: `请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
+        code: "rate_limited",
+      }, 429, request, METHODS, { "Retry-After": String(ipRate.retryAfterSec) }),
+    };
+  }
+
+  const failLock = await peekRateLimit(db, `admin:authfail:${ipHash}`, ADMIN_AUTH_FAIL_LIMIT, nowMs);
+  if (!failLock.allowed) {
+    return {
+      errorResponse: jsonWithSecurity({
+        error: `管理员口令校验失败次数过多，请 ${failLock.retryAfterSec} 秒后再试`,
+        code: "rate_limited",
+      }, 429, request, METHODS, { "Retry-After": String(failLock.retryAfterSec) }),
+    };
+  }
+
+  const rawKey = request.headers.get("X-Sync-Key");
+  if (!rawKey || rawKey.trim().length < 6 || rawKey.trim().length > 128) {
+    await consumeRateLimit(db, `admin:authfail:${ipHash}`, ADMIN_AUTH_FAIL_LIMIT, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
+    return { errorResponse: jsonWithSecurity({ error: "请先输入管理员口令" }, 401, request, METHODS) };
+  }
+
+  const keyHash = await sha256Hex(rawKey.trim());
+  const account = await getPassphraseAccount(db, keyHash);
+  if (!isAdminAccount(env, account, keyHash)) {
+    const failRate = await consumeRateLimit(db, `admin:authfail:${ipHash}`, ADMIN_AUTH_FAIL_LIMIT, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
+    if (!failRate.allowed) {
+      return {
+        errorResponse: jsonWithSecurity({
+          error: `管理员口令校验失败次数过多，请 ${failRate.retryAfterSec} 秒后再试`,
+          code: "rate_limited",
+        }, 429, request, METHODS, { "Retry-After": String(failRate.retryAfterSec) }),
+      };
+    }
+    return { errorResponse: jsonWithSecurity({ error: "仅管理员口令可访问管理后台", code: "forbidden_admin" }, 403, request, METHODS) };
+  }
+
+  return { db, keyHash, account, nowMs };
+}
+
+async function getMemberCount(db) {
+  const row = await db.prepare("SELECT COUNT(*) AS cnt FROM passphrase_accounts WHERE is_admin = 0").first();
+  return Number(row?.cnt || 0);
+}
+
+async function insertMemberAccount(db, { label, passphrase, syncEnabled, aiEnabled, aiDailyLimit, nowMs }) {
+  const keyHash = await sha256Hex(passphrase);
+  const exists = await db.prepare("SELECT 1 AS ok FROM passphrase_accounts WHERE key_hash = ? LIMIT 1").bind(keyHash).first();
+  if (exists) {
+    throw Object.assign(new Error("该口令已存在，请更换"), { status: 409 });
+  }
+  const keyHint = maskPassphrase(passphrase);
+  const dailyVal = (Number.isFinite(Number(aiDailyLimit)) && Number(aiDailyLimit) > 0)
+    ? Math.floor(Number(aiDailyLimit))
+    : null;
+  await db.prepare(
+    `INSERT INTO passphrase_accounts (
+      key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+      ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+      last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+    ) VALUES (?, ?, ?, 'active', 0, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?, ?)`
+  ).bind(keyHash, label, keyHint, syncEnabled ? 1 : 0, aiEnabled ? 1 : 0, dailyVal, nowMs, nowMs).run();
+
+  return {
+    keyHash,
+    label,
+    keyHint,
+    passphrase,
+    status: "active",
+    syncEnabled: !!syncEnabled,
+    aiEnabled: !!aiEnabled,
+    aiDailyLimit: dailyVal,
+  };
+}
+
+export async function onRequestOptions(context) {
+  return new Response(null, {
+    status: 204,
+    headers: buildSecurityHeaders(context?.request, METHODS),
+  });
+}
+
+export async function onRequestGet(context) {
+  try {
+    const auth = await authorizeAdmin(context);
+    if (auth.errorResponse) return auth.errorResponse;
+    const { request, env } = context;
+    const { db, nowMs } = auth;
+    const url = new URL(request.url);
+
+    if (url.searchParams.get("ping") === "1") {
+      return jsonWithSecurity({ ok: true, isAdmin: true }, 200, request, METHODS);
+    }
+
+    const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
+    const todayKey = getUtcDateKey(nowMs);
+
+    const [acctRes, recordRes, rateRes] = await Promise.all([
+      db.prepare(
+        `SELECT key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+                ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+                last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+         FROM passphrase_accounts
+         ORDER BY is_admin DESC,
+                  CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
+                  created_at DESC`
+      ).all(),
+      db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all(),
+      db.prepare(
+        "SELECT bucket, count FROM rate_limits WHERE bucket LIKE ? AND expires_at > ?"
+      ).bind(`ai:day:%:${todayKey}`, nowMs).all().catch(() => ({ results: [] })),
+    ]);
+
+    const recordCounts = new Map();
+    for (const r of (recordRes.results || [])) {
+      recordCounts.set(r.owner, Number(r.cnt || 0));
+    }
+
+    const todayAiCounts = new Map();
+    const prefix = "ai:day:";
+    const suffix = `:${todayKey}`;
+    for (const r of (rateRes.results || [])) {
+      const b = String(r.bucket || "");
+      if (b.startsWith(prefix) && b.endsWith(suffix)) {
+        const hash = b.slice(prefix.length, b.length - suffix.length);
+        todayAiCounts.set(hash, Number(r.count || 0));
+      }
+    }
+
+    const accounts = (acctRes.results || []).map(row => serializeAccount(row, {
+      biochemDone: recordCounts.get(`sync:v1:${row.key_hash}`) || 0,
+      histologyDone: recordCounts.get(`histology:v1:${row.key_hash}`) || 0,
+      todayAiCount: todayAiCounts.get(row.key_hash) || 0,
+    }));
+
+    const labelMap = new Map(accounts.map(a => [a.keyHash, a.label]));
+    const filterKey = (url.searchParams.get("keyHash") || "").trim();
+    const filterAction = (url.searchParams.get("action") || "").trim();
+    const limit = Math.min(200, Math.max(1, parsePositiveInt(url.searchParams.get("limit"), 80)));
+
+    const where = [];
+    const params = [];
+    if (filterKey && isValidKeyHash(filterKey)) {
+      where.push("key_hash = ?");
+      params.push(filterKey);
+    }
+    if (filterAction && ["ai_ask", "ai_denied", "sync_push", "apply"].includes(filterAction)) {
+      where.push("action = ?");
+      params.push(filterAction);
+    }
+    const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const actRes = await db.prepare(
+      `SELECT id, key_hash, action, course, detail, ip_hash, created_at
+       FROM activity_logs ${whereSql}
+       ORDER BY created_at DESC
+       LIMIT ?`
+    ).bind(...params, limit).all();
+
+    const activities = (actRes.results || []).map(row => {
+      let detail = {};
+      try { detail = JSON.parse(row.detail || "{}"); } catch {}
+      return {
+        id: row.id,
+        keyHash: row.key_hash,
+        label: labelMap.get(row.key_hash) || detail.label || "未知成员",
+        action: row.action,
+        course: row.course || "",
+        detail,
+        ipHash: row.ip_hash ? row.ip_hash.slice(0, 8) : "",
+        createdAt: Number(row.created_at || 0),
+      };
+    });
+
+    const members = accounts.filter(a => !a.isAdmin);
+    const summary = {
+      memberCount: members.length,
+      memberLimit,
+      remainingSlots: Math.max(0, memberLimit - members.length),
+      activeCount: members.filter(a => a.status === "active").length,
+      pendingCount: members.filter(a => a.status === "pending").length,
+      disabledCount: members.filter(a => a.status === "disabled").length,
+      aiEnabledCount: members.filter(a => a.status === "active" && a.aiEnabled).length,
+      totalAiRequests: accounts.reduce((s, a) => s + a.aiRequestsTotal, 0),
+      totalAiTokens: accounts.reduce((s, a) => s + a.aiTokensTotal, 0),
+    };
+
+    return jsonWithSecurity({ ok: true, summary, accounts, activities }, 200, request, METHODS);
+  } catch (err) {
+    console.error(JSON.stringify({
+      level: "error",
+      event: "admin_get_failed",
+      message: String(err?.message || err),
+      ts: new Date().toISOString(),
+    }));
+    return jsonWithSecurity({ error: "加载管理数据失败，请稍后重试" }, 500, context.request, METHODS);
+  }
+}
+
+export async function onRequestPost(context) {
+  try {
+    const auth = await authorizeAdmin(context);
+    if (auth.errorResponse) return auth.errorResponse;
+    const { request, env } = context;
+    const { db, nowMs } = auth;
+
+    let body;
+    try {
+      body = JSON.parse(await request.text());
+    } catch {
+      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    }
+
+    const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
+    const currentCount = await getMemberCount(db);
+    const remaining = Math.max(0, memberLimit - currentCount);
+
+    const action = body?.action === "batch_create" ? "batch_create" : "create";
+    const syncEnabled = body?.syncEnabled !== false;
+    const aiEnabled = body?.aiEnabled === true;
+    const aiDailyLimit = body?.aiDailyLimit;
+
+    if (action === "batch_create") {
+      const count = Math.floor(Number(body?.count || 0));
+      if (!Number.isFinite(count) || count < 1 || count > memberLimit) {
+        return jsonWithSecurity({ error: `批量数量需在 1～${memberLimit} 之间` }, 400, request, METHODS);
+      }
+      if (count > remaining) {
+        return jsonWithSecurity({
+          error: `当前仅剩 ${remaining} 个可用名额（上限 ${memberLimit} 个）`,
+          code: "quota_full",
+        }, 403, request, METHODS);
+      }
+      const prefix = (typeof body?.prefix === "string" && body.prefix.trim() ? body.prefix.trim() : "成员").slice(0, 20);
+      const created = [];
+      for (let i = 1; i <= count; i++) {
+        const passphrase = generateReadablePassphrase();
+        const label = `${prefix} ${currentCount + i}`;
+        created.push(await insertMemberAccount(db, {
+          label,
+          passphrase,
+          syncEnabled,
+          aiEnabled,
+          aiDailyLimit,
+          nowMs,
+        }));
+      }
+      return jsonWithSecurity({
+        ok: true,
+        created,
+        remainingSlots: Math.max(0, remaining - created.length),
+      }, 201, request, METHODS);
+    }
+
+    if (remaining <= 0) {
+      return jsonWithSecurity({
+        error: `成员口令名额已满（上限 ${memberLimit} 个），请先删除旧口令`,
+        code: "quota_full",
+      }, 403, request, METHODS);
+    }
+
+    const label = typeof body?.label === "string" && body.label.trim()
+      ? body.label.trim().slice(0, 30)
+      : `成员 ${currentCount + 1}`;
+    const customPass = typeof body?.passphrase === "string" ? body.passphrase.trim() : "";
+    if (customPass && (customPass.length < 6 || customPass.length > 128)) {
+      return jsonWithSecurity({ error: "自定义口令长度需在 6～128 个字符之间" }, 400, request, METHODS);
+    }
+    const passphrase = customPass || generateReadablePassphrase();
+    const item = await insertMemberAccount(db, {
+      label,
+      passphrase,
+      syncEnabled,
+      aiEnabled,
+      aiDailyLimit,
+      nowMs,
+    });
+    return jsonWithSecurity({
+      ok: true,
+      created: [item],
+      remainingSlots: Math.max(0, remaining - 1),
+    }, 201, request, METHODS);
+  } catch (err) {
+    const status = err?.status === 409 ? 409 : 500;
+    return jsonWithSecurity({
+      error: status === 409 ? err.message : "创建口令失败，请稍后重试",
+    }, status, context.request, METHODS);
+  }
+}
+
+export async function onRequestPatch(context) {
+  try {
+    const auth = await authorizeAdmin(context);
+    if (auth.errorResponse) return auth.errorResponse;
+    const { request } = context;
+    const { db, nowMs } = auth;
+
+    let body;
+    try {
+      body = JSON.parse(await request.text());
+    } catch {
+      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    }
+
+    const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
+    if (!isValidKeyHash(keyHash)) {
+      return jsonWithSecurity({ error: "无效的口令 ID" }, 400, request, METHODS);
+    }
+
+    const target = await getPassphraseAccount(db, keyHash);
+    if (!target) {
+      return jsonWithSecurity({ error: "未找到该口令记录" }, 404, request, METHODS);
+    }
+
+    const updates = ["updated_at = ?"];
+    const binds = [nowMs];
+    const isTargetAdmin = Number(target.is_admin) === 1;
+
+    if (body.status !== undefined) {
+      const nextStatus = String(body.status);
+      if (!["pending", "active", "disabled"].includes(nextStatus)) {
+        return jsonWithSecurity({ error: "无效的状态值" }, 400, request, METHODS);
+      }
+      if (isTargetAdmin && nextStatus !== "active") {
+        return jsonWithSecurity({ error: "不能停用管理员主口令" }, 400, request, METHODS);
+      }
+      updates.push("status = ?");
+      binds.push(nextStatus);
+    }
+
+    if (body.syncEnabled !== undefined) {
+      if (isTargetAdmin && !body.syncEnabled) {
+        return jsonWithSecurity({ error: "不能关闭管理员主口令的同步权限" }, 400, request, METHODS);
+      }
+      updates.push("sync_enabled = ?");
+      binds.push(body.syncEnabled ? 1 : 0);
+    }
+
+    if (body.aiEnabled !== undefined) {
+      updates.push("ai_enabled = ?");
+      binds.push(body.aiEnabled ? 1 : 0);
+    }
+
+    if (body.label !== undefined) {
+      const label = String(body.label || "").trim().slice(0, 30);
+      if (!label) return jsonWithSecurity({ error: "备注名不能为空" }, 400, request, METHODS);
+      updates.push("label = ?");
+      binds.push(label);
+    }
+
+    if (body.aiDailyLimit !== undefined) {
+      if (body.aiDailyLimit === null || body.aiDailyLimit === "") {
+        updates.push("ai_daily_limit = NULL");
+      } else {
+        const lim = Math.floor(Number(body.aiDailyLimit));
+        if (!Number.isFinite(lim) || lim < 1 || lim > 5000) {
+          return jsonWithSecurity({ error: "每日 AI 上限需在 1～5000 之间，或留空使用默认值" }, 400, request, METHODS);
+        }
+        updates.push("ai_daily_limit = ?");
+        binds.push(lim);
+      }
+    }
+
+    binds.push(keyHash);
+    await db.prepare(
+      `UPDATE passphrase_accounts SET ${updates.join(", ")} WHERE key_hash = ?`
+    ).bind(...binds).run();
+
+    const updated = await getPassphraseAccount(db, keyHash);
+    return jsonWithSecurity({ ok: true, account: serializeAccount(updated) }, 200, request, METHODS);
+  } catch (err) {
+    console.error(JSON.stringify({
+      level: "error",
+      event: "admin_patch_failed",
+      message: String(err?.message || err),
+      ts: new Date().toISOString(),
+    }));
+    return jsonWithSecurity({ error: "更新口令权限失败" }, 500, context.request, METHODS);
+  }
+}
+
+export async function onRequestDelete(context) {
+  try {
+    const auth = await authorizeAdmin(context);
+    if (auth.errorResponse) return auth.errorResponse;
+    const { request } = context;
+    const { db } = auth;
+
+    let body;
+    try {
+      body = JSON.parse(await request.text());
+    } catch {
+      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    }
+
+    const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
+    if (!isValidKeyHash(keyHash)) {
+      return jsonWithSecurity({ error: "无效的口令 ID" }, 400, request, METHODS);
+    }
+
+    const target = await getPassphraseAccount(db, keyHash);
+    if (!target) {
+      return jsonWithSecurity({ error: "未找到该口令记录" }, 404, request, METHODS);
+    }
+    if (Number(target.is_admin) === 1) {
+      return jsonWithSecurity({ error: "不能删除管理员主口令" }, 400, request, METHODS);
+    }
+
+    await db.prepare("DELETE FROM passphrase_accounts WHERE key_hash = ?").bind(keyHash).run();
+    if (body?.deleteSyncData === true) {
+      await db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`).run();
+      await db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`).run();
+      await db.prepare("DELETE FROM activity_logs WHERE key_hash = ?").bind(keyHash).run();
+    }
+
+    return jsonWithSecurity({ ok: true }, 200, request, METHODS);
+  } catch (err) {
+    console.error(JSON.stringify({
+      level: "error",
+      event: "admin_delete_failed",
+      message: String(err?.message || err),
+      ts: new Date().toISOString(),
+    }));
+    return jsonWithSecurity({ error: "删除口令失败" }, 500, context.request, METHODS);
+  }
+}

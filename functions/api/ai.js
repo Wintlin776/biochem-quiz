@@ -1,7 +1,9 @@
 // Cloudflare Pages Function: /api/ai
 // Streams Gemini Interactions API (v1) responses contextualized with the active question,
 // tables, formulas, built-in page images (env.ASSETS), and user-attached images.
-// Protected by the existing Cloudflare D1 passphrase (X-Sync-Key).
+// Protected by the existing Cloudflare D1 passphrase (X-Sync-Key) and per-account ai_enabled flag.
+
+import { getPassphraseAccount, recordActivity } from "../_lib/accounts.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB
 const MAX_PROMPT_CHARS = 2000;
@@ -225,14 +227,28 @@ async function authorizeRequest(request, env) {
     return { status: 503, error: "尚未绑定 D1 数据库 SYNC_DB" };
   }
   const hex = await sha256Hex(key);
+  const account = await getPassphraseAccount(env.SYNC_DB, hex);
+  if (account) {
+    if (account.status === "pending") {
+      return { status: 403, code: "passphrase_pending", error: "该口令正在等待管理员审核批准", hex, deniedAi: true };
+    }
+    if (account.status !== "active") {
+      return { status: 403, code: "passphrase_disabled", error: "该口令已被管理员停用", hex, deniedAi: true };
+    }
+    if (!Number(account.ai_enabled)) {
+      return { status: 403, code: "ai_disabled", error: "当前口令暂未开启 Gemini AI 助教权限，请联系管理员授权", hex, deniedAi: true };
+    }
+    return { ok: true, hex, account };
+  }
+
   const row = await env.SYNC_DB.prepare(
     "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?) LIMIT 1"
   ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`).first();
-  if (row) return { ok: true, hex };
+  if (row) return { ok: true, hex, account: null };
 
   if (env.SYNC_KV) {
     const legacy = await env.SYNC_KV.get(`sync:v1:${hex}`, "text");
-    if (legacy) return { ok: true, hex };
+    if (legacy) return { ok: true, hex, account: null };
   }
   return { status: 403, error: "当前口令未授权，请使用首页已注册的同步口令" };
 }
@@ -423,7 +439,7 @@ export async function onRequestPost(context) {
     const ipRpmLimit = parsePositiveInt(env?.AI_IP_RPM_LIMIT, DEFAULT_IP_RPM_LIMIT);
     const authFailLimit = parsePositiveInt(env?.AI_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
     const userRpmLimit = parsePositiveInt(env?.AI_RPM_LIMIT, DEFAULT_USER_RPM_LIMIT);
-    const userDailyLimit = parsePositiveInt(env?.AI_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT);
+    const defaultUserDailyLimit = parsePositiveInt(env?.AI_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT);
     const ipHash = await getClientIpHash(request);
 
     maybeCleanupRateLimits(db, context, nowMs);
@@ -454,7 +470,15 @@ export async function onRequestPost(context) {
 
     const auth = await authorizeRequest(request, env);
     if (!auth.ok) {
-      if (auth.status === 401 || auth.status === 403) {
+      if (auth.deniedAi && auth.code === "ai_disabled") {
+        await recordActivity(db, context, {
+          keyHash: auth.hex,
+          action: "ai_denied",
+          course: "",
+          detail: { code: auth.code },
+          ipHash,
+        });
+      } else if (auth.status === 401 || auth.status === 403) {
         const failRate = await consumeRateLimit(
           db,
           `ai:authfail:${ipHash}`,
@@ -470,8 +494,12 @@ export async function onRequestPost(context) {
           }, 429, request, { "Retry-After": String(failRate.retryAfterSec) });
         }
       }
-      return jsonResponse({ error: auth.error }, auth.status, request);
+      return jsonResponse({ error: auth.error, ...(auth.code ? { code: auth.code } : {}) }, auth.status, request);
     }
+
+    const userDailyLimit = (auth.account && Number(auth.account.ai_daily_limit) > 0)
+      ? Math.floor(Number(auth.account.ai_daily_limit))
+      : defaultUserDailyLimit;
 
     apiKey = typeof env?.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
     if (!apiKey) {
@@ -750,6 +778,23 @@ export async function onRequestPost(context) {
           usage: finalUsage,
           status: resolvedStatus,
           truncated: resolvedStatus === "incomplete",
+        });
+        await recordActivity(db, context, {
+          keyHash: auth.hex,
+          action: "ai_ask",
+          course,
+          detail: {
+            model: requestedModel,
+            chapter: question?.chapter ?? null,
+            num: question?.num ?? null,
+            prompt: prompt.slice(0, 80),
+            tokens: Number(finalUsage?.total_tokens || 0),
+            status: resolvedStatus,
+          },
+          ipHash,
+          touchField: "last_ai_at",
+          addAiReq: 1,
+          addAiTokens: Number(finalUsage?.total_tokens || 0),
         });
       } catch (err) {
         logError("gemini_stream_error", err, { model: requestedModel }, apiKey);

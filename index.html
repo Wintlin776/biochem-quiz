@@ -21,6 +21,10 @@
       </a>
       <div class="portal-header-right">
         <span id="headerTotalPill" class="total-pill">共 55 章 · 3,186 题</span>
+        <a id="btnPortalAdmin" class="sync-pill-btn hidden" href="admin.html" title="管理成员口令与 Gemini 权限">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>管理后台</span>
+        </a>
         <button id="btnPortalSync" class="sync-pill-btn" type="button" title="统一云同步口令（未开启）" aria-label="统一云同步口令">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
           <span id="portalSyncDot" class="sync-dot" aria-hidden="true"></span>
@@ -202,6 +206,18 @@
           <button id="btnPortalSyncDisconnect" class="btn-danger-outline hidden" type="button">断开同步</button>
         </div>
         <div id="portalSyncStatus" class="sync-status-text">当前状态：未开启云同步（仅保存在本机浏览器）</div>
+        <details id="applyPassphraseDetails" class="apply-box">
+          <summary>没有口令？提交新口令申请（需管理员批准，上限 10 个）</summary>
+          <div class="apply-form">
+            <input id="applyLabelInput" type="text" maxlength="30" class="sync-input" placeholder="你的昵称或备注（如：张三）" autocomplete="off" />
+            <div class="sync-input-row">
+              <input id="applyKeyInput" type="text" maxlength="128" class="sync-input" placeholder="自定义 6 位以上口令或点随机生成" autocomplete="off" spellcheck="false" />
+              <button id="btnApplyGen" class="btn-secondary btn-sm-rect" type="button">随机生成</button>
+            </div>
+            <button id="btnApplySubmit" class="btn-primary" type="button">提交申请</button>
+            <div id="applyStatusText" class="sync-status-text hidden"></div>
+          </div>
+        </details>
       </div>
     </div>
   </div>
@@ -471,6 +487,7 @@
           applySharedKeyToCourseCfgs(key);
           refreshSyncIndicators(key);
           setSyncStatus("校验通过，已开启全部科目同步（" + checks.join(" · ") + "）。进入题库后自动合并。", "good");
+          checkAdminBadge(key);
         } catch (err) {
           setSyncStatus("未保存口令：" + (err && err.message ? err.message : "网络异常，请稍后重试"), "bad");
         } finally {
@@ -485,7 +502,79 @@
         applySharedKeyToCourseCfgs("");
         keyInput.value = "";
         refreshSyncIndicators("");
+        document.getElementById("btnPortalAdmin").classList.add("hidden");
         setSyncStatus("已断开两科云同步（本地与云端记录均已保留）。", "");
+      });
+
+      async function checkAdminBadge(key) {
+        const badge = document.getElementById("btnPortalAdmin");
+        if (!badge) return;
+        if (!CLOUD_SUPPORTED || !key || key.length < 6) {
+          badge.classList.add("hidden");
+          return;
+        }
+        try {
+          const res = await fetch("/api/admin?ping=1", {
+            method: "GET",
+            headers: { "X-Sync-Key": key },
+            cache: "no-store"
+          });
+          if (res.ok) badge.classList.remove("hidden");
+          else badge.classList.add("hidden");
+        } catch {
+          badge.classList.add("hidden");
+        }
+      }
+      if (activeSharedKey) checkAdminBadge(activeSharedKey);
+
+      document.getElementById("btnApplyGen").addEventListener("click", () => {
+        const input = document.getElementById("applyKeyInput");
+        input.value = generateSyncKey();
+        input.focus();
+        input.select();
+      });
+
+      document.getElementById("btnApplySubmit").addEventListener("click", async () => {
+        const btn = document.getElementById("btnApplySubmit");
+        const statusEl = document.getElementById("applyStatusText");
+        const showApplyMsg = (msg, cls) => {
+          statusEl.textContent = msg;
+          statusEl.className = "sync-status-text" + (cls ? " " + cls : "");
+          statusEl.classList.remove("hidden");
+        };
+        if (!CLOUD_SUPPORTED) {
+          showApplyMsg("仅在线上 Cloudflare 站点支持提交口令申请。", "bad");
+          return;
+        }
+        const label = (document.getElementById("applyLabelInput").value || "").trim();
+        const passphrase = (document.getElementById("applyKeyInput").value || "").trim();
+        if (!label) {
+          showApplyMsg("请填写你的昵称或备注。", "bad");
+          return;
+        }
+        if (passphrase.length < 6) {
+          showApplyMsg("口令长度需在 6～128 个字符之间。", "bad");
+          return;
+        }
+        btn.disabled = true;
+        showApplyMsg("正在提交申请…", "mid");
+        try {
+          const res = await fetch("/api/passphrase-apply", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ label, passphrase }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            showApplyMsg(data.error || ("申请失败（HTTP " + res.status + "）"), "bad");
+            return;
+          }
+          showApplyMsg((data.message || "申请已提交") + "（请记好你填写的口令，批准后在上方输入即可开启同步）", "good");
+        } catch {
+          showApplyMsg("网络异常，请稍后重试。", "bad");
+        } finally {
+          btn.disabled = false;
+        }
       });
 
       window.addEventListener("storage", e => {

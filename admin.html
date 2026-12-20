@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>口令与 Gemini 权限管理后台 · 医学基础题库</title>
+  <link rel="stylesheet" href="portal.css" />
+</head>
+<body>
+  <header class="portal-header">
+    <div class="portal-header-inner">
+      <div class="admin-head-left">
+        <a href="index.html" class="sync-pill-btn admin-back-link" title="返回题库首页">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          <span>返回首页</span>
+        </a>
+        <strong class="admin-title">口令与 Gemini 权限管理后台</strong>
+      </div>
+      <div class="portal-header-right">
+        <button id="btnAdminRefresh" class="sync-pill-btn hidden" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span>刷新数据</span>
+        </button>
+        <button id="btnPortalTheme" class="icon-btn" type="button" title="切换深浅色主题" aria-label="切换主题">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="portal-main admin-main">
+    <!-- Auth Gate -->
+    <section id="adminAuthGate" class="admin-panel admin-auth-gate">
+      <h1>验证管理员主口令</h1>
+      <p>直接使用你在首页设置的管理员主口令登录。成员口令无法访问此页面。</p>
+      <div class="sync-input-row">
+        <input id="adminKeyInput" type="password" class="sync-input" placeholder="输入管理员主口令" autocomplete="off" spellcheck="false" />
+        <button id="btnAdminLogin" class="btn-enter admin-btn-primary" type="button">登录后台</button>
+      </div>
+      <div id="adminAuthError" class="sync-status-text bad hidden"></div>
+    </section>
+
+    <!-- Main Dashboard -->
+    <div id="adminDashboard" class="hidden">
+      <section class="portal-stats admin-stats" aria-label="授权统计">
+        <div class="stat-card accent">
+          <strong id="admQuota">0 / 10</strong>
+          <span>已用成员名额</span>
+        </div>
+        <div class="stat-card warn">
+          <strong id="admPending">0</strong>
+          <span>待审核申请</span>
+        </div>
+        <div class="stat-card">
+          <strong id="admAiEnabled">0</strong>
+          <span>已授权 Gemini 成员</span>
+        </div>
+        <div class="stat-card">
+          <strong id="admAiUsage">0</strong>
+          <span id="admAiTokens">累计 AI 调用 · 0 tokens</span>
+        </div>
+      </section>
+
+      <!-- Pending Applications -->
+      <section id="pendingSection" class="admin-panel admin-pending-panel hidden">
+        <div class="admin-panel-head">
+          <h2>待审核口令申请</h2>
+          <span id="pendingBadge" class="admin-badge warn">0</span>
+        </div>
+        <div id="pendingList" class="admin-pending-list"></div>
+      </section>
+
+      <!-- Create / Batch Create -->
+      <section class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>发放新成员口令</h2>
+          <span id="remainingSlotsText" class="admin-muted">当前剩余 10 个名额</span>
+        </div>
+        <div class="admin-create-grid">
+          <div class="admin-create-card">
+            <h3>新建单个口令</h3>
+            <div class="admin-form-row">
+              <input id="newLabelInput" type="text" maxlength="30" class="sync-input" placeholder="备注名（如：小明）" />
+              <input id="newPassInput" type="text" maxlength="128" class="sync-input" placeholder="留空自动生成随机口令" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="admin-check-row">
+              <label class="admin-check"><input id="newSyncChk" type="checkbox" checked /> 允许云同步</label>
+              <label class="admin-check"><input id="newAiChk" type="checkbox" /> 允许使用 Gemini</label>
+              <button id="btnCreateOne" class="sync-pill-btn admin-action-btn" type="button">立即创建</button>
+            </div>
+          </div>
+
+          <div class="admin-create-card">
+            <h3>批量生成口令</h3>
+            <div class="admin-form-row">
+              <input id="batchPrefixInput" type="text" maxlength="20" class="sync-input" value="同学" placeholder="备注前缀" />
+              <input id="batchCountInput" type="number" min="1" max="10" value="10" class="sync-input admin-num-input" aria-label="生成数量" />
+            </div>
+            <div class="admin-check-row">
+              <label class="admin-check"><input id="batchSyncChk" type="checkbox" checked /> 允许云同步</label>
+              <label class="admin-check"><input id="batchAiChk" type="checkbox" /> 允许使用 Gemini</label>
+              <button id="btnBatchCreate" class="sync-pill-btn admin-action-btn" type="button">一键批量生成</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Members Table -->
+      <section class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>成员口令与权限控制</h2>
+          <span class="admin-muted">开关即时生效；管理员主口令受保护不可删除</span>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>备注 / 状态</th>
+                <th>口令掩码</th>
+                <th>云同步</th>
+                <th>Gemini AI</th>
+                <th>刷题进度</th>
+                <th>AI 用量（今日/累计）</th>
+                <th>每日 AI 上限</th>
+                <th>最近活跃</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="accountsTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Activity Logs -->
+      <section class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>成员活动日志</h2>
+          <div class="admin-filter-row">
+            <select id="filterMemberSelect" class="admin-select" aria-label="按成员筛选">
+              <option value="">全部成员</option>
+            </select>
+            <select id="filterActionSelect" class="admin-select" aria-label="按活动类型筛选">
+              <option value="">全部类型</option>
+              <option value="ai_ask">AI 提问</option>
+              <option value="ai_denied">AI 权限被拒</option>
+              <option value="sync_push">云同步上传</option>
+              <option value="apply">口令申请</option>
+            </select>
+          </div>
+        </div>
+        <div id="activityList" class="admin-activity-list"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- One-time Created Passphrases Modal -->
+  <div id="createdModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="createdModalTitle">
+    <div class="modal-card admin-modal-wide">
+      <div class="modal-header">
+        <h2 id="createdModalTitle">新生成的成员口令（仅显示这一次）</h2>
+        <button id="btnCloseCreatedModal" class="icon-btn" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">服务端仅保存口令的 SHA-256 摘要，关闭弹窗后无法再次查看明文。请先复制发给对应成员。</p>
+        <textarea id="createdKeysOutput" class="admin-keys-textarea" readonly rows="8"></textarea>
+        <div class="sync-actions">
+          <button id="btnCopyCreatedKeys" class="sync-pill-btn admin-action-btn" type="button">一键全部复制</button>
+          <button id="btnDoneCreatedModal" class="sync-pill-btn" type="button">我已保存并关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="adminToast" class="admin-toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="admin.js"></script>
+</body>
+</html>
