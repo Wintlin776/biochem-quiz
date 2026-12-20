@@ -100,6 +100,11 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/></svg>
             <span>模拟自测</span>
           </button>
+          <button class="mode-btn mode-btn-wide" data-mode="excluded">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+            <span>超纲 / 💩</span>
+            <span id="navExcludedCount" class="nav-count">0</span>
+          </button>
         </nav>
 
         <div class="sidebar-divider"></div>
@@ -131,6 +136,10 @@
               <h1 id="stageTitle" class="stage-title">第一章 组织学绪论</h1>
               <span id="stageMeta" class="stage-meta"></span>
             </div>
+            <div id="chapterTagBar" class="chapter-tag-bar hidden" role="group" aria-label="本章标签">
+              <button id="btnChOutOfScope" class="ch-tag-btn tag-oos" type="button" aria-pressed="false" title="将整章标为超纲（刷题与组卷时自动跳过）">整章超纲</button>
+              <button id="btnChPoop" class="ch-tag-btn tag-poop" type="button" aria-pressed="false" title="将整章标为 💩（刷题与组卷时自动跳过）">整章 💩</button>
+            </div>
             <div id="examTimerWrap" class="exam-timer hidden">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></svg>
               <span id="examTimer">00:00</span>
@@ -139,6 +148,11 @@
           </div>
 
           <div id="filterBar" class="filter-bar">
+            <div class="filter-group hidden" id="excludedTagFilters" role="group" aria-label="标签筛选">
+              <button class="chip active" data-ex-tag="all">全部已排除</button>
+              <button class="chip" data-ex-tag="outOfScope">仅看超纲</button>
+              <button class="chip" data-ex-tag="poop">仅看 💩</button>
+            </div>
             <div class="filter-group" id="typeFilters" role="group" aria-label="题型筛选">
               <button class="chip active" data-type="all">全部</button>
               <button class="chip" data-type="mcq">选择题</button>
@@ -184,12 +198,19 @@
                 <span id="qChapterBadge" class="q-badge subtle">第 1 章</span>
                 <span id="qNumberBadge" class="q-num">第 1 题</span>
                 <span id="qStatusPill" class="q-status hidden"></span>
+                <span id="qChapterTagBadge" class="q-badge tag-badge hidden"></span>
                 <span id="qRecoveredBadge" class="q-badge recovered hidden" title="扫描页缺少印刷答案，此题为推断补答，供复习参考">原页缺印 · 补答</span>
               </div>
               <div class="q-actions">
                 <button id="btnWrongResolve" class="tool-btn hidden" title="将此题移出错题本">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
                   <span>移出错题</span>
+                </button>
+                <button id="btnTagOutOfScope" class="tool-btn tag-oos" type="button" title="标为超纲（刷题与组卷将跳过）" aria-pressed="false">
+                  <span>超纲</span>
+                </button>
+                <button id="btnTagPoop" class="tool-btn tag-poop" type="button" title="标为 💩（刷题与组卷将跳过）" aria-pressed="false">
+                  <span>💩</span>
                 </button>
                 <button id="btnBookmark" class="tool-btn" title="收藏题目（F）" aria-pressed="false">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>

@@ -148,5 +148,22 @@ const kvOnlyBio = await rawApiWith(onRequestGet, onRequestPut, pausedEnv, kvOnly
 assert.equal(kvOnlyBio.status, 200);
 assert.equal(kvOnlyBio.body.data.records.q1.note, "test1");
 
+// Out-of-scope / poop question tags and chapterTags prefs sync accurately across both endpoints
+const tagPayload = {
+  records: { "ch01-a1-009": { status: "unseen", outOfScope: true, poop: false, updatedAt: 500 } },
+  prefs: { theme: "dark", chapterTags: { "27": { outOfScope: true, poop: true } } },
+  prefsUpdatedAt: 500,
+};
+for (const [getFn, putFn, path, k] of [
+  [onRequestGet, onRequestPut, "/api/sync", "tag-bio-key"],
+  [histoGet, histoPut, "/histology/api/sync", "tag-histo-key"],
+]) {
+  await apiWith(getFn, putFn, k, path, tagPayload);
+  const fetched = await apiWith(getFn, putFn, k, path);
+  assert.equal(fetched.data.records["ch01-a1-009"].outOfScope, true);
+  assert.equal(fetched.data.records["ch01-a1-009"].poop, false);
+  assert.deepEqual(fetched.data.prefs.chapterTags["27"], { outOfScope: true, poop: true });
+}
+
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, concurrent updates, deltas, resets, full quiz");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz");

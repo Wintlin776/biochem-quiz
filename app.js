@@ -147,6 +147,7 @@
         theme: "light",
         fontSize: "md",
         collapsedParts: {},
+        chapterTags: {},
         leftCollapsed: false,
         rightCollapsed: false,
       },
@@ -173,7 +174,11 @@
         prefsUpdatedAt: Number(parsed.prefsUpdatedAt) || 0,
         sessionUpdatedAt: Number(parsed.sessionUpdatedAt) || 0,
         records: parsed.records && typeof parsed.records === "object" ? parsed.records : {},
-        prefs: Object.assign(base.prefs, parsed.prefs || {}),
+        prefs: Object.assign(base.prefs, parsed.prefs || {}, {
+          chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
+            ? parsed.prefs.chapterTags
+            : {},
+        }),
         lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
         examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory.slice(0, 20) : [],
       };
@@ -312,6 +317,8 @@
         bookmarked: false,
         note: "",
         wrongResolved: false,
+        outOfScope: false,
+        poop: false,
       };
     }
     return memory.records[qid];
@@ -389,13 +396,17 @@
       .slice(0, 20);
     const useRemPrefs = (Number(rem.prefsUpdatedAt) || 0) > (Number(loc.prefsUpdatedAt) || 0);
     const useRemSession = (Number(rem.sessionUpdatedAt) || 0) > (Number(loc.sessionUpdatedAt) || 0);
+    const mergedPrefs = Object.assign({}, base.prefs, useRemPrefs ? rem.prefs : loc.prefs);
+    mergedPrefs.chapterTags = mergedPrefs.chapterTags && typeof mergedPrefs.chapterTags === "object" && !Array.isArray(mergedPrefs.chapterTags)
+      ? mergedPrefs.chapterTags
+      : {};
     return {
       version: 1,
       updatedAt: Math.max(Number(loc.updatedAt) || 0, Number(rem.updatedAt) || 0),
       prefsUpdatedAt: Math.max(Number(loc.prefsUpdatedAt) || 0, Number(rem.prefsUpdatedAt) || 0),
       sessionUpdatedAt: Math.max(Number(loc.sessionUpdatedAt) || 0, Number(rem.sessionUpdatedAt) || 0),
       records: mergedRecords,
-      prefs: Object.assign({}, base.prefs, useRemPrefs ? rem.prefs : loc.prefs),
+      prefs: mergedPrefs,
       lastSession: Object.assign({}, base.lastSession, useRemSession ? rem.lastSession : loc.lastSession),
       examHistory,
     };
@@ -592,6 +603,62 @@
     dirtyIds.clear();
   }
 
+  function getChapterTag(chNum) {
+    const map = memory.prefs && memory.prefs.chapterTags;
+    const t = map && typeof map === "object" ? map[String(chNum)] : null;
+    return { outOfScope: !!(t && t.outOfScope), poop: !!(t && t.poop) };
+  }
+  function isChapterExcluded(chNum) {
+    const t = getChapterTag(chNum);
+    return t.outOfScope || t.poop;
+  }
+  function hasEffectiveTag(q, tag) {
+    return !!getRec(q.id)[tag] || !!getChapterTag(q.chapter)[tag];
+  }
+  function isExcluded(q) {
+    return hasEffectiveTag(q, "outOfScope") || hasEffectiveTag(q, "poop");
+  }
+  function chapterTagLabel(chNum) {
+    const t = getChapterTag(chNum);
+    if (t.outOfScope && t.poop) return "超纲·💩";
+    if (t.outOfScope) return "超纲";
+    if (t.poop) return "💩";
+    return "";
+  }
+  function toggleQuestionTag(q, tag) {
+    if (!q) return;
+    const rec = ensureRec(q.id);
+    rec[tag] = !rec[tag];
+    touchRec(rec, q.id);
+    saveMemory(false, { sync: "scheduled" });
+    const name = tag === "outOfScope" ? "超纲" : "💩";
+    if (rec[tag]) {
+      showToast(`已标为${name}（刷题与组卷将跳过，可在「超纲 / 💩」单独查看）`);
+    } else if (getChapterTag(q.chapter)[tag]) {
+      showToast(`已取消单题${name}标记（整章仍标为${name}）`);
+    } else {
+      showToast(`已取消${name}标记`);
+    }
+    rebuildListAndRender(false);
+  }
+  function toggleChapterTag(chNum, tag) {
+    if (!memory.prefs.chapterTags || typeof memory.prefs.chapterTags !== "object") {
+      memory.prefs.chapterTags = {};
+    }
+    const key = String(chNum);
+    const cur = getChapterTag(chNum);
+    const next = { outOfScope: cur.outOfScope, poop: cur.poop };
+    next[tag] = !next[tag];
+    if (next.outOfScope || next.poop) memory.prefs.chapterTags[key] = next;
+    else delete memory.prefs.chapterTags[key];
+    memory.prefsUpdatedAt = Date.now();
+    saveMemory(false, { sync: "scheduled" });
+    const name = tag === "outOfScope" ? "超纲" : "💩";
+    showToast(next[tag] ? `已将整章标为${name}（刷题与组卷自动跳过）` : `已取消整章${name}标记`);
+    if (state.view === "home") render();
+    else rebuildListAndRender(true);
+  }
+
   function isMastered(rec) {
     return rec.status === "correct" || rec.status === "mastered";
   }
@@ -648,6 +715,7 @@
     chapter: memory.lastSession.chapter || 1, // 0 = all chapters
     typeFilter: memory.lastSession.typeFilter || "all", // all | mcq | A1 | A2 | B1 | term | short
     statusFilter: memory.lastSession.statusFilter || "all", // all | unseen | wrong | fuzzy | mastered | due
+    excludedFilter: "all", // all | outOfScope | poop
     searchQuery: "",
     list: [],
     index: 0,
@@ -696,8 +764,18 @@
   // Compute global counts
   function computeGlobalStats() {
     const now = Date.now();
-    let done = 0, good = 0, bad = 0, fuzzy = 0, wrongBook = 0, bookmarks = 0, due = 0, notes = 0;
+    let activeTotal = 0, done = 0, good = 0, bad = 0, fuzzy = 0, wrongBook = 0, bookmarks = 0, due = 0, notes = 0;
+    let excluded = 0, outOfScope = 0, poop = 0;
     QUESTIONS.forEach(q => {
+      const oos = hasEffectiveTag(q, "outOfScope");
+      const pp = hasEffectiveTag(q, "poop");
+      if (oos) outOfScope++;
+      if (pp) poop++;
+      if (oos || pp) {
+        excluded++;
+        return;
+      }
+      activeTotal++;
       const r = getRec(q.id);
       if (isDone(r)) done++;
       if (isMastered(r)) good++;
@@ -708,21 +786,25 @@
       if (isDueForReview(r, now)) due++;
       if (r.note && r.note.trim()) notes++;
     });
-    return { total: QUESTIONS.length, done, good, bad, fuzzy, wrongBook, bookmarks, due, notes };
+    return { total: activeTotal, rawTotal: QUESTIONS.length, done, good, bad, fuzzy, wrongBook, bookmarks, due, notes, excluded, outOfScope, poop };
   }
 
   function computeChapterStats(chNum) {
-    let total = 0, done = 0, good = 0, bad = 0;
+    let total = 0, done = 0, good = 0, bad = 0, excluded = 0;
     for (let i = 0; i < QUESTIONS.length; i++) {
       const q = QUESTIONS[i];
       if (q.chapter !== chNum) continue;
+      if (isExcluded(q)) {
+        excluded++;
+        continue;
+      }
       total++;
       const r = getRec(q.id);
       if (isDone(r)) done++;
       if (isMastered(r)) good++;
       if (isBad(r)) bad++;
     }
-    return { total, done, good, bad };
+    return { total, done, good, bad, excluded };
   }
 
   function updateSidebarCounters() {
@@ -731,6 +813,7 @@
     $("navDueCount").textContent = st.due;
     $("navWrongCount").textContent = st.wrongBook;
     $("navBookmarkCount").textContent = st.bookmarks;
+    if ($("navExcludedCount")) $("navExcludedCount").textContent = st.excluded;
     document.querySelectorAll(".mode-btn").forEach(btn => {
       btn.classList.toggle("active", state.view !== "home" && btn.dataset.mode === state.mode);
     });
@@ -756,11 +839,14 @@
       html += `</button><div class="part-items">`;
       group.items.forEach(c => {
         const cs = computeChapterStats(c.chapter);
+        const ct = getChapterTag(c.chapter);
+        const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
         const active = state.view === "quiz" && state.chapter === c.chapter && state.mode !== "exam";
         const shortTitle = c.title.replace(/^第([一二三四五六七八九十百]+)章\s*/, `${c.chapter}. `);
-        html += `<button class="ch-item${active ? " active" : ""}" data-chapter="${c.chapter}">`;
-        html += `<div class="ch-item-top"><span class="ch-title" title="${escapeHtml(c.title)}">${escapeHtml(shortTitle)}</span><span class="ch-ratio">${cs.done}/${cs.total}</span></div>`;
+        const badges = (ct.outOfScope ? `<span class="ch-mini-tag oos">超纲</span>` : "") + (ct.poop ? `<span class="ch-mini-tag poop">💩</span>` : "");
+        html += `<button class="ch-item${active ? " active" : ""}${chEx ? " ch-excluded" : ""}" data-chapter="${c.chapter}">`;
+        html += `<div class="ch-item-top"><span class="ch-title" title="${escapeHtml(c.title)}">${escapeHtml(shortTitle)}</span>${badges ? `<span class="ch-mini-tags">${badges}</span>` : `<span class="ch-ratio">${cs.done}/${cs.total}</span>`}</div>`;
         html += `<div class="ch-bar"><div class="ch-bar-fill" style="width:${pct}%"></div></div>`;
         html += `</button>`;
       });
@@ -806,9 +892,16 @@
       }
 
       const r = getRec(q.id);
-      if (state.mode === "wrong" && !isActiveWrong(r)) return false;
-      if (state.mode === "bookmark" && !r.bookmarked) return false;
-      if (state.mode === "review" && !isDueForReview(r, now)) return false;
+      if (state.mode === "excluded") {
+        if (!isExcluded(q)) return false;
+        if (state.excludedFilter === "outOfScope" && !hasEffectiveTag(q, "outOfScope")) return false;
+        if (state.excludedFilter === "poop" && !hasEffectiveTag(q, "poop")) return false;
+      } else {
+        if (isExcluded(q)) return false;
+        if (state.mode === "wrong" && !isActiveWrong(r)) return false;
+        if (state.mode === "bookmark" && !r.bookmarked) return false;
+        if (state.mode === "review" && !isDueForReview(r, now)) return false;
+      }
 
       // Type filter
       if (state.typeFilter !== "all") {
@@ -909,14 +1002,22 @@
       partsHtml += `<div class="home-part-panel"><h3>${escapeHtml(g.title)}</h3><div class="home-ch-table">`;
       g.items.forEach(c => {
         const cs = computeChapterStats(c.chapter);
+        const ct = getChapterTag(c.chapter);
+        const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
         const cAcc = (cs.good + cs.bad) > 0 ? Math.round((cs.good / (cs.good + cs.bad)) * 100) + "%" : "—";
-        partsHtml += `<button class="home-ch-row" data-home-ch="${c.chapter}">
-          <span class="home-ch-name">${escapeHtml(c.title)}</span>
-          <div class="ch-bar"><div class="ch-bar-fill" style="width:${pct}%"></div></div>
-          <span class="home-ch-num">${cs.done}/${cs.total}</span>
-          <span class="home-ch-num home-ch-acc">${cAcc}</span>
-        </button>`;
+        partsHtml += `<div class="home-ch-item${chEx ? " ch-excluded" : ""}">
+          <button class="home-ch-row" data-home-ch="${c.chapter}">
+            <span class="home-ch-name">${escapeHtml(c.title)}</span>
+            <div class="ch-bar"><div class="ch-bar-fill" style="width:${pct}%"></div></div>
+            <span class="home-ch-num">${chEx ? "已排除" : `${cs.done}/${cs.total}`}</span>
+            <span class="home-ch-num home-ch-acc">${chEx ? "—" : cAcc}</span>
+          </button>
+          <div class="home-ch-tags">
+            <button type="button" class="ch-tag-btn tag-oos${ct.outOfScope ? " active" : ""}" data-ch-tag-oos="${c.chapter}" aria-pressed="${ct.outOfScope}">超纲</button>
+            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-pressed="${ct.poop}">💩</button>
+          </div>
+        </div>`;
       });
       partsHtml += `</div></div>`;
     });
@@ -925,13 +1026,14 @@
       <nav class="course-switch" aria-label="切换题库"><span aria-current="page">生化与分子生物学</span><a href="${location.protocol === 'file:' ? './histology/index.html' : './histology/'}">组织学与胚胎学</a></nav>
       <div class="home-header">
         <h1>${escapeHtml(DATA.meta.title)}</h1>
-        <p class="home-sub">共 ${DATA.meta.totalChapters} 章、${DATA.meta.totalQuestions} 道习题（名词解释 ${DATA.meta.counts.term} · 选择题 ${DATA.meta.counts.mcq} · 简答题 ${DATA.meta.counts.short}），支持中英双语切换、全题精析与云端同步。</p>
+        <p class="home-sub">共 ${DATA.meta.totalChapters} 章、${DATA.meta.totalQuestions} 道习题（名词解释 ${DATA.meta.counts.term} · 选择题 ${DATA.meta.counts.mcq} · 简答题 ${DATA.meta.counts.short}），支持中英双语切换、全题精析与云端同步。${st.excluded > 0 ? `已排除 ${st.excluded} 道超纲 / 💩 题。` : ""}</p>
         <div class="lang-switch" id="homeLanguage" role="group" aria-label="题目语言"></div>
         <div class="home-cta-row">
           <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续上次学习（${escapeHtml(lastCh ? lastCh.title.split(" ")[0] : "")} · ${lastQ.subType} 第${lastQ.num}题）` : "开始刷题"}</button>
           <button id="homeReviewBtn" class="btn-secondary">今日待复习（${st.due}）</button>
           <button id="homeWrongBtn" class="btn-secondary">进入错题本（${st.wrongBook}）</button>
           <button id="homeExamBtn" class="btn-secondary">模拟自测</button>
+          <button id="homeExcludedBtn" class="btn-secondary">超纲 / 💩（${st.excluded}）</button>
         </div>
       </div>
 
@@ -959,6 +1061,7 @@
     $("homeReviewBtn").addEventListener("click", () => switchMode("review", 0));
     $("homeWrongBtn").addEventListener("click", () => switchMode("wrong", 0));
     $("homeExamBtn").addEventListener("click", () => openExamSetup());
+    $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
     $("homeView").querySelectorAll("[data-home-ch]").forEach(btn => {
       btn.addEventListener("click", () => {
         state.mode = "practice";
@@ -969,6 +1072,12 @@
         syncFilterUI();
         rebuildListAndRender(true);
       });
+    });
+    $("homeView").querySelectorAll("[data-ch-tag-oos]").forEach(btn => {
+      btn.addEventListener("click", () => toggleChapterTag(parseInt(btn.dataset.chTagOos, 10), "outOfScope"));
+    });
+    $("homeView").querySelectorAll("[data-ch-tag-poop]").forEach(btn => {
+      btn.addEventListener("click", () => toggleChapterTag(parseInt(btn.dataset.chTagPoop, 10), "poop"));
     });
   }
 
@@ -981,20 +1090,37 @@
   }
 
   function renderExamSetup() {
+    const mcqs = QUESTIONS.filter(q => q.type === "mcq");
+    const activeMcqs = mcqs.filter(q => !isExcluded(q));
+    const excludedMcq = mcqs.length - activeMcqs.length;
+    const oosMcq = mcqs.filter(q => hasEffectiveTag(q, "outOfScope")).length;
+    const poopMcq = mcqs.filter(q => hasEffectiveTag(q, "poop")).length;
+    const wrongMcq = activeMcqs.filter(q => isActiveWrong(getRec(q.id))).length;
+    const chActiveCounts = new Map();
+    activeMcqs.forEach(q => chActiveCounts.set(q.chapter, (chActiveCounts.get(q.chapter) || 0) + 1));
+
     const scopeOpts = [
-      `<option value="all">全书范围（${DATA.meta.counts.mcq} 道选择题）</option>`,
+      `<option value="all">全书范围（${activeMcqs.length} 道选择题）</option>`,
       `<option value="part1">第一篇 生物分子结构与功能</option>`,
       `<option value="part2">第二篇 代谢及其调节</option>`,
       `<option value="part3">第三篇 分子生物学</option>`,
       `<option value="part4">第四篇 医学专题</option>`,
-      `<option value="wrong">错题本专项重测（选择题）</option>`,
-      ...CHAPTERS.map(c => `<option value="ch:${c.chapter}">${escapeHtml(c.title)}（${c.counts.mcq} 题）</option>`),
+      `<option value="wrong">错题本专项重测（${wrongMcq} 题）</option>`,
+      ...(excludedMcq > 0 ? [`<option value="excluded">专项自测：仅抽「超纲 / 💩」选择题（${excludedMcq} 题）</option>`] : []),
+      ...(oosMcq > 0 ? [`<option value="outOfScope">专项自测：仅抽「超纲」选择题（${oosMcq} 题）</option>`] : []),
+      ...(poopMcq > 0 ? [`<option value="poop">专项自测：仅抽「💩」选择题（${poopMcq} 题）</option>`] : []),
+      ...CHAPTERS.map(c => {
+        const lbl = chapterTagLabel(c.chapter);
+        const cnt = chActiveCounts.get(c.chapter) || 0;
+        return `<option value="ch:${c.chapter}">${escapeHtml(c.title)}（${lbl ? `已标${lbl} · ` : ""}${cnt} 题）</option>`;
+      }),
     ].join("");
 
     $("examSetupView").innerHTML = `
       <div class="panel-card">
         <h1>模拟自测</h1>
         <p class="panel-desc">随机抽取选择题组成试卷，交卷后统一评分并展示逐题解析；错题将自动收录进错题本。</p>
+        ${excludedMcq > 0 ? `<p class="excluded-note">当前已自动排除 ${excludedMcq} 道「超纲 / 💩」选择题；如需专项练习，可在下方抽题范围中单独选择。</p>` : ""}
 
         <div class="form-row">
           <label for="examScopeSelect">抽题范围</label>
@@ -1028,15 +1154,24 @@
   function startExam() {
     const scope = state.exam.scope;
     let pool = QUESTIONS.filter(q => q.type === "mcq");
-    if (scope.startsWith("part")) {
-      const pNum = parseInt(scope.replace("part", ""), 10);
-      const chSet = new Set(CHAPTERS.filter(c => c.part === pNum).map(c => c.chapter));
-      pool = pool.filter(q => chSet.has(q.chapter));
-    } else if (scope.startsWith("ch:")) {
-      const ch = parseInt(scope.replace("ch:", ""), 10);
-      pool = pool.filter(q => q.chapter === ch);
-    } else if (scope === "wrong") {
-      pool = pool.filter(q => isActiveWrong(getRec(q.id)));
+    if (scope === "excluded") {
+      pool = pool.filter(q => isExcluded(q));
+    } else if (scope === "outOfScope") {
+      pool = pool.filter(q => hasEffectiveTag(q, "outOfScope"));
+    } else if (scope === "poop") {
+      pool = pool.filter(q => hasEffectiveTag(q, "poop"));
+    } else {
+      pool = pool.filter(q => !isExcluded(q));
+      if (scope.startsWith("part")) {
+        const pNum = parseInt(scope.replace("part", ""), 10);
+        const chSet = new Set(CHAPTERS.filter(c => c.part === pNum).map(c => c.chapter));
+        pool = pool.filter(q => chSet.has(q.chapter));
+      } else if (scope.startsWith("ch:")) {
+        const ch = parseInt(scope.replace("ch:", ""), 10);
+        pool = pool.filter(q => q.chapter === ch);
+      } else if (scope === "wrong") {
+        pool = pool.filter(q => isActiveWrong(getRec(q.id)));
+      }
     }
     if (!pool.length) {
       showToast("当前范围暂无可用选择题");
@@ -1178,6 +1313,7 @@
       review: "记忆复习 · ",
       wrong: "错题本 · ",
       bookmark: "收藏夹 · ",
+      excluded: "超纲 / 💩 · ",
     }[state.mode] || "";
     if (state.searchQuery.trim()) {
       return `${modeLabel}搜索：“${state.searchQuery.trim()}”`;
@@ -1193,6 +1329,13 @@
     document.querySelectorAll("#typeFilters .chip").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.type === state.typeFilter);
     });
+    const exGroup = $("excludedTagFilters");
+    if (exGroup) {
+      exGroup.classList.toggle("hidden", state.mode !== "excluded");
+      exGroup.querySelectorAll(".chip").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.exTag === state.excludedFilter);
+      });
+    }
     $("statusSelect").value = state.statusFilter;
   }
 
@@ -1209,6 +1352,19 @@
     $("filterBar").classList.toggle("hidden", state.mode === "exam");
     $("examTimerWrap").classList.toggle("hidden", state.mode !== "exam" || !state.exam.active);
 
+    const chTagBar = $("chapterTagBar");
+    if (chTagBar) {
+      const showChBar = state.chapter > 0 && state.mode !== "exam";
+      chTagBar.classList.toggle("hidden", !showChBar);
+      if (showChBar) {
+        const ct = getChapterTag(state.chapter);
+        $("btnChOutOfScope").classList.toggle("active", ct.outOfScope);
+        $("btnChOutOfScope").setAttribute("aria-pressed", ct.outOfScope ? "true" : "false");
+        $("btnChPoop").classList.toggle("active", ct.poop);
+        $("btnChPoop").setAttribute("aria-pressed", ct.poop ? "true" : "false");
+      }
+    }
+
     syncFilterUI();
 
     if (!total) {
@@ -1216,7 +1372,18 @@
       $("questionCard").classList.add("hidden");
       $("btnPrev").disabled = true;
       $("btnNext").disabled = true;
-      if (state.mode === "wrong") {
+      const resetBtn = $("btnEmptyReset");
+      resetBtn.classList.remove("hidden");
+      resetBtn.textContent = "重置筛选条件";
+      if (state.mode === "excluded") {
+        $("emptyTitle").textContent = "暂无「超纲 / 💩」题目";
+        $("emptyDesc").textContent = "刷题时点击题目右上角「超纲」或「💩」，或在章节栏标记整章，被排除的题目都会集中收录在这里。";
+        resetBtn.classList.add("hidden");
+      } else if (state.chapter > 0 && isChapterExcluded(state.chapter)) {
+        $("emptyTitle").textContent = `本章已标为「${chapterTagLabel(state.chapter)}」并隐藏`;
+        $("emptyDesc").textContent = "刷题与模拟自测时将自动跳过本章，点击下方按钮可单独查看，或在上方取消整章标记。";
+        resetBtn.textContent = "在「超纲 / 💩」中单独查看本章";
+      } else if (state.mode === "wrong") {
         $("emptyTitle").textContent = "错题本当前为空";
         $("emptyDesc").textContent = "继续保持！答错或标为“模糊/不会”的题目会自动收录到这里。";
       } else if (state.mode === "review") {
@@ -1275,6 +1442,23 @@
 
     const wrBtn = $("btnWrongResolve");
     wrBtn.classList.toggle("hidden", !(isActiveWrong(rec) && state.mode !== "exam"));
+
+    const chTagBadge = $("qChapterTagBadge");
+    if (chTagBadge) {
+      const chLbl = chapterTagLabel(q.chapter);
+      chTagBadge.classList.toggle("hidden", !chLbl);
+      if (chLbl) chTagBadge.textContent = `整章${chLbl}`;
+    }
+    const oosBtn = $("btnTagOutOfScope");
+    if (oosBtn) {
+      oosBtn.classList.toggle("active", !!rec.outOfScope);
+      oosBtn.setAttribute("aria-pressed", rec.outOfScope ? "true" : "false");
+    }
+    const poopBtn = $("btnTagPoop");
+    if (poopBtn) {
+      poopBtn.classList.toggle("active", !!rec.poop);
+      poopBtn.setAttribute("aria-pressed", rec.poop ? "true" : "false");
+    }
 
     // B1 shared options prompt
     const grp = $("groupPromptBanner");
@@ -1546,10 +1730,11 @@
     state.view = "quiz";
     if (chapterOverride !== undefined) {
       state.chapter = chapterOverride;
-    } else if (mode === "wrong" || mode === "bookmark" || mode === "review") {
+    } else if (mode === "wrong" || mode === "bookmark" || mode === "review" || mode === "excluded") {
       // Show all saved items across the book by default when entering collection modes
       state.chapter = 0;
       state.typeFilter = "all";
+      if (mode === "excluded") state.excludedFilter = "all";
     }
     state.statusFilter = "all";
     state.sessionAnswers = {};
@@ -1678,7 +1863,7 @@
         state.searchQuery = v;
         if (v.trim()) {
           state.view = "quiz";
-          state.mode = "practice";
+          if (state.mode !== "excluded") state.mode = "practice";
           state.chapter = 0;
           state.typeFilter = "all";
           state.statusFilter = "all";
@@ -1717,11 +1902,27 @@
       state.statusFilter = e.target.value;
       rebuildListAndRender(true);
     });
+    document.querySelectorAll("#excludedTagFilters .chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.excludedFilter = btn.dataset.exTag;
+        rebuildListAndRender(true);
+      });
+    });
+    $("btnChOutOfScope").addEventListener("click", () => {
+      if (state.chapter > 0) toggleChapterTag(state.chapter, "outOfScope");
+    });
+    $("btnChPoop").addEventListener("click", () => {
+      if (state.chapter > 0) toggleChapterTag(state.chapter, "poop");
+    });
     $("btnEmptyReset").addEventListener("click", () => {
+      if (state.mode !== "excluded" && state.chapter > 0 && isChapterExcluded(state.chapter)) {
+        switchMode("excluded", state.chapter);
+        return;
+      }
       state.typeFilter = "all";
       state.statusFilter = "all";
       state.searchQuery = "";
-      if (state.mode === "wrong" || state.mode === "bookmark" || state.mode === "review") {
+      if (state.mode === "wrong" || state.mode === "bookmark" || state.mode === "review" || state.mode === "excluded") {
         state.chapter = 0;
       }
       $("globalSearch").value = "";
@@ -1730,6 +1931,8 @@
     });
 
     // Question actions
+    $("btnTagOutOfScope").addEventListener("click", () => toggleQuestionTag(state.list[state.index], "outOfScope"));
+    $("btnTagPoop").addEventListener("click", () => toggleQuestionTag(state.list[state.index], "poop"));
     $("btnBookmark").addEventListener("click", () => {
       const q = state.list[state.index];
       if (!q) return;
@@ -1860,7 +2063,11 @@
             prefsUpdatedAt: now,
             sessionUpdatedAt: now,
             records: parsed.records,
-            prefs: Object.assign(base.prefs, parsed.prefs || {}),
+            prefs: Object.assign(base.prefs, parsed.prefs || {}, {
+          chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
+            ? parsed.prefs.chapterTags
+            : {},
+        }),
             lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
             examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
           };

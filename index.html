@@ -230,6 +230,9 @@
         let done = 0, good = 0, bad = 0, due = 0, wrongBook = 0, latestTs = 0;
         Object.values(recs).forEach(r => {
           if (!r || typeof r !== "object") return;
+          const ts = Number(r.updatedAt || r.lastReviewedAt || 0) || 0;
+          if (ts > latestTs) latestTs = ts;
+          if (r.outOfScope || r.poop) return;
           if (r.status && r.status !== "unseen") {
             done++;
             if (r.nextReviewAt > 0 && r.nextReviewAt <= now) due++;
@@ -237,8 +240,6 @@
           if (r.status === "correct" || r.status === "mastered") good++;
           if (r.status === "wrong" || r.status === "unmastered") bad++;
           if ((r.status === "wrong" || r.status === "unmastered" || r.status === "fuzzy") && !r.wrongResolved) wrongBook++;
-          const ts = Number(r.updatedAt || r.lastReviewedAt || 0) || 0;
-          if (ts > latestTs) latestTs = ts;
         });
         const memTs = Math.max(latestTs, Number(mem && mem.sessionUpdatedAt) || 0, Number(mem && mem.updatedAt) || 0);
         return { done, good, bad, due, wrongBook, latestTs: memTs };
