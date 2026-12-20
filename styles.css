@@ -421,6 +421,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   border-right: 1px solid var(--border);
   min-height: 0;
   overflow: hidden;
+  contain: layout style;
 }
 .workspace.left-collapsed .sidebar-left { border-right: 0; }
 
@@ -1211,6 +1212,7 @@ kbd {
   padding: 14px 12px;
   min-height: 0;
   overflow: hidden;
+  contain: layout style;
 }
 .workspace.right-collapsed .sidebar-right { border-left: 0; padding: 0; }
 
@@ -1280,6 +1282,7 @@ kbd {
   gap: 6px;
   align-content: start;
   padding-bottom: 16px;
+  contain: layout style;
 }
 .grid-cell {
   height: 35px;
@@ -1975,6 +1978,7 @@ html[data-theme="dark"] .excluded-note {
   background: var(--surface);
   border-left: 1px solid var(--border);
   overflow: hidden;
+  contain: layout style;
 }
 .sidebar-ai.hidden { display: none; }
 .ai-header {

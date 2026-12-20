@@ -68,14 +68,34 @@
     };
   }
 
-  // Plain-text index for fast global search
-  const SEARCH_INDEX = new Map();
-  QUESTIONS.forEach(q => {
-    const optsText = q.options ? Object.values(q.options).join(" ") : "";
-    const optsEnText = q.optionsEn ? Object.values(q.optionsEn).join(" ") : "";
-    const raw = [q.stem, q.stemEn || "", optsText, optsEnText, q.answer, q.answerEn || "", q.explanation, q.groupPrompt || ""].join(" ");
-    SEARCH_INDEX.set(q.id, stripHtml(raw).toLowerCase());
-  });
+  // Lazy plain-text search index (built on first search instead of blocking startup)
+  let searchIndexCache = null;
+  function getSearchIndex() {
+    if (searchIndexCache) return searchIndexCache;
+    searchIndexCache = new Map();
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      const q = QUESTIONS[i];
+      const optsText = q.options ? Object.values(q.options).join(" ") : "";
+      const optsEnText = q.optionsEn ? Object.values(q.optionsEn).join(" ") : "";
+      const raw = [q.stem, q.stemEn || "", optsText, optsEnText, q.answer, q.answerEn || "", q.explanation, q.groupPrompt || ""].join(" ");
+      searchIndexCache.set(q.id, stripHtml(raw).toLowerCase());
+    }
+    return searchIndexCache;
+  }
+
+  // Pre-grouped questions by chapter (turns O(C*N) chapter stats into O(N))
+  const CHAPTER_QUESTIONS = new Map();
+  CHAPTERS.forEach(c => CHAPTER_QUESTIONS.set(c.chapter, []));
+  for (let i = 0; i < QUESTIONS.length; i++) {
+    const bucket = CHAPTER_QUESTIONS.get(QUESTIONS[i].chapter);
+    if (bucket) bucket.push(QUESTIONS[i]);
+  }
+
+  let notePreviewTimer = null;
+  let rightSheetDirty = false;
+  let renderedSheetList = null;
+  let renderedSheetKey = "";
+  let renderedSheetCurrentIdx = -1;
 
   function stripHtml(html) {
     return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -791,10 +811,10 @@
   }
 
   function computeChapterStats(chNum) {
+    const list = CHAPTER_QUESTIONS.get(chNum) || [];
     let total = 0, done = 0, good = 0, bad = 0, excluded = 0;
-    for (let i = 0; i < QUESTIONS.length; i++) {
-      const q = QUESTIONS[i];
-      if (q.chapter !== chNum) continue;
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
       if (isExcluded(q)) {
         excluded++;
         continue;
@@ -854,26 +874,6 @@
       html += `</div></div>`;
     });
     container.innerHTML = html;
-
-    container.querySelectorAll("[data-part-toggle]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const p = btn.dataset.partToggle;
-        memory.prefs.collapsedParts[p] = !memory.prefs.collapsedParts[p];
-        btn.closest(".part-group").classList.toggle("collapsed");
-        saveMemory();
-      });
-    });
-
-    container.querySelectorAll("[data-chapter]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const ch = parseInt(btn.dataset.chapter, 10);
-        state.chapter = ch;
-        if (state.mode === "exam") state.mode = "practice";
-        state.view = "quiz";
-        closeMobileDrawers();
-        rebuildListAndRender(true);
-      });
-    });
   }
 
   // Filtering logic
@@ -888,7 +888,7 @@
       if (state.chapter > 0 && q.chapter !== state.chapter) return false;
 
       if (qLower) {
-        const hay = SEARCH_INDEX.get(q.id) || "";
+        const hay = getSearchIndex().get(q.id) || "";
         if (!hay.includes(qLower)) return false;
       }
 
@@ -960,6 +960,10 @@
   }
 
   function renderNotePreview(text) {
+    if (notePreviewTimer) {
+      clearTimeout(notePreviewTimer);
+      notePreviewTimer = null;
+    }
     const preview = $("notePreview");
     if (!preview) return;
     const clean = String(text || "").trim();
@@ -1659,7 +1663,7 @@
     updateSidebarCounters();
     renderChapterTree();
     renderQuizView();
-    renderRightSheet(state.list);
+    renderRightSheet(state.list, { updatedIndex: state.index });
   }
 
   function handleSelfGrade(grade) {
@@ -1675,19 +1679,36 @@
     updateSidebarCounters();
     renderChapterTree();
     renderQuizView();
-    renderRightSheet(state.list);
+    renderRightSheet(state.list, { updatedIndex: state.index });
     const label = grade === "mastered" ? "已标记为掌握" : grade === "fuzzy" ? "已标记为模糊（1 天后复习）" : "已加入错题本并安排立即复习";
     showToast(label);
   }
 
-  // Render Right Answer Sheet
-  function renderRightSheet(list) {
-    const total = list.length;
-    $("sheetCount").textContent = `${total} 题`;
+  function isRightSheetVisible() {
+    const ws = document.querySelector(".workspace");
+    if (!ws || ws.classList.contains("ai-open")) return false;
+    if (window.innerWidth <= 1120) return ws.classList.contains("right-open");
+    return !ws.classList.contains("right-collapsed");
+  }
 
+  function computeSheetCellClass(q, idx, examActive) {
+    const cls = ["grid-cell"];
+    if (examActive) {
+      if (state.exam.answers[q.id]) cls.push("selected");
+    } else {
+      const r = getRec(q.id);
+      if (isMastered(r)) cls.push("good");
+      else if (isBad(r)) cls.push("bad");
+      else if (isFuzzy(r)) cls.push("mid");
+    }
+    if (state.view === "quiz" && idx === state.index) cls.push("current");
+    return cls.join(" ");
+  }
+
+  function updateRightSheetStats(list, examActive) {
     let done = 0, good = 0, bad = 0;
-    const examActive = state.mode === "exam" && state.exam.active;
-    list.forEach(q => {
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
       if (examActive) {
         if (state.exam.answers[q.id]) done++;
       } else {
@@ -1696,53 +1717,100 @@
         if (isMastered(r)) good++;
         if (isBad(r) || isFuzzy(r)) bad++;
       }
-    });
+    }
     $("statDone").textContent = done;
     $("statGood").textContent = examActive ? "—" : good;
     $("statBad").textContent = examActive ? "—" : bad;
     $("statAcc").textContent = (!examActive && (good + bad) > 0) ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+  }
 
+  function flushRightSheetIfDirty() {
+    if (!rightSheetDirty) return;
+    const list = state.view === "examResult"
+      ? state.exam.questions
+      : (state.view === "quiz" ? state.list : []);
+    renderRightSheet(list);
+  }
+
+  function scrollGridCellIntoView(grid, curCell) {
+    if (!grid || !curCell) return;
+    const cell = curCell.getBoundingClientRect();
+    const box = grid.getBoundingClientRect();
+    if (cell.top < box.top) grid.scrollTop += cell.top - box.top;
+    else if (cell.bottom > box.bottom) grid.scrollTop += cell.bottom - box.bottom;
+  }
+
+  // Render Right Answer Sheet (lazy when hidden, O(1) incremental updates)
+  function renderRightSheet(list, opts) {
+    if (!isRightSheetVisible()) {
+      rightSheetDirty = true;
+      return;
+    }
+    const options = opts || {};
+    const total = list.length;
+    const examActive = state.mode === "exam" && state.exam.active;
+    const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${state.mode}:${state.view}`;
     const grid = $("questionGrid");
-    if (!total) {
-      grid.innerHTML = "";
+
+    if (
+      options.onlyCurrent === true &&
+      !rightSheetDirty &&
+      renderedSheetList === list &&
+      renderedSheetKey === listKey &&
+      grid.children.length === total
+    ) {
+      if (renderedSheetCurrentIdx >= 0 && renderedSheetCurrentIdx < total) {
+        grid.children[renderedSheetCurrentIdx].classList.remove("current");
+      }
+      const nextIdx = state.view === "quiz" ? state.index : -1;
+      if (nextIdx >= 0 && nextIdx < total) {
+        grid.children[nextIdx].classList.add("current");
+        scrollGridCellIntoView(grid, grid.children[nextIdx]);
+      }
+      renderedSheetCurrentIdx = nextIdx;
       return;
     }
 
-    const html = list.map((q, idx) => {
-      const cls = ["grid-cell"];
-      if (examActive) {
-        if (state.exam.answers[q.id]) cls.push("selected");
-      } else {
-        const r = getRec(q.id);
-        if (isMastered(r)) cls.push("good");
-        else if (isBad(r)) cls.push("bad");
-        else if (isFuzzy(r)) cls.push("mid");
-      }
-      if (state.view === "quiz" && idx === state.index) cls.push("current");
-      return `<button class="${cls.join(" ")}" data-goto="${idx}" title="${escapeHtml(q.subType)} 第${q.num}题">${state.mode === "exam" ? idx + 1 : q.num}</button>`;
-    }).join("");
+    if (
+      options.updatedIndex !== undefined &&
+      !rightSheetDirty &&
+      renderedSheetList === list &&
+      renderedSheetKey === listKey &&
+      grid.children.length === total &&
+      options.updatedIndex >= 0 &&
+      options.updatedIndex < total
+    ) {
+      updateRightSheetStats(list, examActive);
+      grid.children[options.updatedIndex].className = computeSheetCellClass(list[options.updatedIndex], options.updatedIndex, examActive);
+      renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
+      return;
+    }
+
+    $("sheetCount").textContent = `${total} 题`;
+    updateRightSheetStats(list, examActive);
+
+    if (!total) {
+      grid.innerHTML = "";
+      renderedSheetList = list;
+      renderedSheetKey = listKey;
+      renderedSheetCurrentIdx = -1;
+      rightSheetDirty = false;
+      return;
+    }
+
+    const html = list.map((q, idx) =>
+      `<button class="${computeSheetCellClass(q, idx, examActive)}" data-goto="${idx}" title="${escapeHtml(q.subType)} 第${q.num}题">${state.mode === "exam" ? idx + 1 : q.num}</button>`
+    ).join("");
     grid.innerHTML = html;
 
-    grid.querySelectorAll("[data-goto]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.index = parseInt(btn.dataset.goto, 10);
-        state.revealed = false;
-        state.noteOpen = false;
-        if (state.view === "examResult") state.view = "quiz";
-        closeMobileDrawers();
-        render();
-        $("mainStage").scrollTop = 0;
-      });
-    });
+    renderedSheetList = list;
+    renderedSheetKey = listKey;
+    renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
+    rightSheetDirty = false;
 
-    const curCell = grid.querySelector(".grid-cell.current");
+    const curCell = renderedSheetCurrentIdx >= 0 ? grid.children[renderedSheetCurrentIdx] : null;
     // Only scroll the grid. Scrolling its off-screen drawer can shift the whole page.
-    if (curCell) {
-      const cell = curCell.getBoundingClientRect();
-      const box = grid.getBoundingClientRect();
-      if (cell.top < box.top) grid.scrollTop += cell.top - box.top;
-      else if (cell.bottom > box.bottom) grid.scrollTop += cell.bottom - box.bottom;
-    }
+    scrollGridCellIntoView(grid, curCell);
   }
 
   // Mode switching
@@ -1832,6 +1900,7 @@
       if (window.innerWidth > 1120) {
         memory.prefs.rightCollapsed = false;
         ws.classList.remove("right-collapsed");
+        flushRightSheetIfDirty();
         saveMemory();
         return;
       }
@@ -1842,10 +1911,12 @@
       if (opening) {
         ws.classList.add("right-open");
         $("drawerBackdrop").classList.remove("hidden");
+        flushRightSheetIfDirty();
       }
     } else {
       memory.prefs.rightCollapsed = !memory.prefs.rightCollapsed;
       ws.classList.toggle("right-collapsed", memory.prefs.rightCollapsed);
+      if (!memory.prefs.rightCollapsed) flushRightSheetIfDirty();
       saveMemory();
     }
   }
@@ -1856,6 +1927,39 @@
     $("btnToggleSheet").addEventListener("click", toggleRightSheet);
     $("navProgress").addEventListener("click", toggleRightSheet);
     $("drawerBackdrop").addEventListener("click", closeMobileDrawers);
+
+    // Delegated listeners for chapter tree and answer sheet grid (zero re-binding per render)
+    $("chapterTree").addEventListener("click", e => {
+      const partBtn = e.target.closest("[data-part-toggle]");
+      if (partBtn) {
+        const p = partBtn.dataset.partToggle;
+        memory.prefs.collapsedParts[p] = !memory.prefs.collapsedParts[p];
+        partBtn.closest(".part-group").classList.toggle("collapsed");
+        saveMemory();
+        return;
+      }
+      const chBtn = e.target.closest("[data-chapter]");
+      if (chBtn) {
+        const ch = parseInt(chBtn.dataset.chapter, 10);
+        state.chapter = ch;
+        if (state.mode === "exam") state.mode = "practice";
+        state.view = "quiz";
+        closeMobileDrawers();
+        rebuildListAndRender(true);
+      }
+    });
+
+    $("questionGrid").addEventListener("click", e => {
+      const cell = e.target.closest("[data-goto]");
+      if (!cell) return;
+      state.index = parseInt(cell.dataset.goto, 10);
+      state.revealed = false;
+      state.noteOpen = false;
+      if (state.view === "examResult") state.view = "quiz";
+      closeMobileDrawers();
+      render();
+      $("mainStage").scrollTop = 0;
+    });
 
     $("btnGoHome").addEventListener("click", () => {
       state.view = "home";
@@ -2046,7 +2150,12 @@
       saveMemory(false, { sync: "scheduled" });
       $("noteSavedTag").classList.remove("hidden");
       $("noteToggleLabel").textContent = rec.note.trim() ? "编辑个人笔记" : "添加个人笔记";
-      renderNotePreview(rec.note);
+      clearTimeout(notePreviewTimer);
+      const nextNote = rec.note;
+      notePreviewTimer = setTimeout(() => {
+        notePreviewTimer = null;
+        renderNotePreview(nextNote);
+      }, 140);
     });
 
     // Prev / Next
@@ -2056,7 +2165,7 @@
         state.revealed = false;
         state.noteOpen = false;
         renderQuizView();
-        renderRightSheet(state.list);
+        renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
       }
     });
@@ -2066,7 +2175,7 @@
         state.revealed = false;
         state.noteOpen = false;
         renderQuizView();
-        renderRightSheet(state.list);
+        renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
       }
     });
@@ -2224,6 +2333,9 @@
         course: "biochem",
         portalSyncHref: "index.html?sync=1",
         showToast,
+        onVisibilityChange: showPanel => {
+          if (!showPanel) flushRightSheetIfDirty();
+        },
         getContext: () => {
           if (state.view !== "quiz") return null;
           const q = state.list[state.index];

@@ -71,10 +71,18 @@
       .trim();
   }
 
+  const KATEX_CACHE = new Map();
+  const MAX_KATEX_CACHE = 500;
+
   function renderLatex(tex, displayMode) {
     const clean = String(tex || "").trim();
     if (!clean) return "";
+    const cacheKey = (displayMode ? "D:" : "I:") + clean;
+    if (KATEX_CACHE.has(cacheKey)) {
+      return KATEX_CACHE.get(cacheKey);
+    }
     const katexApi = typeof globalThis !== "undefined" ? globalThis.katex : undefined;
+    let out = "";
     if (katexApi && typeof katexApi.renderToString === "function") {
       try {
         const rendered = katexApi.renderToString(clean, {
@@ -83,12 +91,20 @@
           strict: "ignore",
           trust: false,
         });
-        return displayMode ? `<div class="katex-block">${rendered}</div>` : rendered;
+        out = displayMode ? `<div class="katex-block">${rendered}</div>` : rendered;
       } catch {}
     }
-    return displayMode
-      ? `<div class="math-fallback-block"><code>${escapeHtml(clean)}</code></div>`
-      : `<span class="math-fallback"><code>${escapeHtml(clean)}</code></span>`;
+    if (!out) {
+      out = displayMode
+        ? `<div class="math-fallback-block"><code>${escapeHtml(clean)}</code></div>`
+        : `<span class="math-fallback"><code>${escapeHtml(clean)}</code></span>`;
+    }
+    if (KATEX_CACHE.size >= MAX_KATEX_CACHE) {
+      const oldestKey = KATEX_CACHE.keys().next().value;
+      if (oldestKey !== undefined) KATEX_CACHE.delete(oldestKey);
+    }
+    KATEX_CACHE.set(cacheKey, out);
+    return out;
   }
 
   function formatInlineMarkdown(raw) {
@@ -152,11 +168,25 @@
       return `\uE000IMATH_${idx}\uE001`;
     });
 
+    const TABLE_SEP_RE = /^\|?\s*[:\-]+\s*(\|\s*[:\-]+\s*)+\|?$/;
+    const HEADING_RE = /^(#{1,4})\s+\S/;
+
+    function isTableAt(lines, idx) {
+      return idx + 1 < lines.length
+        && lines[idx].trim().startsWith("|")
+        && TABLE_SEP_RE.test(lines[idx + 1].trim());
+    }
+
+    function isHeadingAt(line) {
+      return HEADING_RE.test(line);
+    }
+
     function parseList(lines, startIdx, ordered) {
       const markerRe = ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*•]\s+/;
       const items = [];
       let i = startIdx;
       while (i < lines.length && markerRe.test(lines[i])) {
+        const prevI = i;
         const baseIndent = (lines[i].match(/^(\s*)/) || ["", ""])[1].length;
         const text = lines[i].replace(markerRe, "");
         i++;
@@ -174,6 +204,7 @@
         }
         const subHtml = subLines.length ? parseBlocks(subLines) : "";
         items.push(`<li>${formatInlineMarkdown(text)}${subHtml}</li>`);
+        if (i === prevI) i++;
       }
       const tag = ordered ? "ol" : "ul";
       return { html: `<${tag}>${items.join("")}</${tag}>`, nextIdx: i };
@@ -184,6 +215,7 @@
       let i = 0;
 
       while (i < lines.length) {
+        const prevI = i;
         const line = lines[i];
         const trimmed = line.trim();
 
@@ -224,11 +256,7 @@
         }
 
         // GFM table
-        if (
-          trimmed.startsWith("|") &&
-          i + 1 < lines.length &&
-          /^\|?\s*[:\-]+\s*(\|\s*[:\-]+\s*)+\|?$/.test(lines[i + 1].trim())
-        ) {
+        if (isTableAt(lines, i)) {
           const parseRow = l => l.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
           const head = parseRow(line);
           i += 2;
@@ -248,13 +276,15 @@
           continue;
         }
 
-        // Headings
-        const hm = line.match(/^(#{1,4})\s+(.+)$/);
-        if (hm) {
-          const lvl = Math.min(5, Math.max(3, hm[1].length + 2));
-          out.push(`<h${lvl}>${formatInlineMarkdown(hm[2])}</h${lvl}>`);
-          i++;
-          continue;
+        // Headings (must have non-whitespace text so streaming "### " never stalls)
+        if (isHeadingAt(line)) {
+          const hm = line.match(/^(#{1,4})\s+(.+)$/);
+          if (hm) {
+            const lvl = Math.min(5, Math.max(3, hm[1].length + 2));
+            out.push(`<h${lvl}>${formatInlineMarkdown(hm[2])}</h${lvl}>`);
+            i++;
+            continue;
+          }
         }
 
         // Unordered list
@@ -279,23 +309,28 @@
           continue;
         }
 
-        // Paragraph
+        // Paragraph (always consumes at least the current line — impossible to stall)
         const pLines = [];
-        while (
+        do {
+          pLines.push(formatInlineMarkdown(lines[i]));
+          i++;
+        } while (
           i < lines.length &&
           lines[i].trim() &&
           !/^\uE000(?:CODEBLOCK|DMATH)_\d+\uE001$/.test(lines[i].trim()) &&
           !/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(lines[i]) &&
           !/^\s*>\s?/.test(lines[i]) &&
-          !/^(#{1,4})\s+/.test(lines[i]) &&
+          !isHeadingAt(lines[i]) &&
           !/^\s*[-*•]\s+/.test(lines[i]) &&
           !/^\s*\d+[.)]\s+/.test(lines[i]) &&
-          !lines[i].trim().startsWith("|")
-        ) {
-          pLines.push(formatInlineMarkdown(lines[i]));
+          !isTableAt(lines, i)
+        );
+        out.push(`<p>${pLines.join("<br>")}</p>`);
+
+        if (i === prevI) {
+          out.push(`<p>${formatInlineMarkdown(lines[i])}</p>`);
           i++;
         }
-        out.push(`<p>${pLines.join("<br>")}</p>`);
       }
 
       return out.join("");
@@ -387,6 +422,10 @@
     let pendingAttachments = [];
     let activeController = null;
     let streaming = false;
+    let streamRafId = null;
+    let streamDelayTimer = null;
+    let lastStreamRenderAt = 0;
+    let pendingStreamUpdate = null;
     let cooldownUntil = 0;
     let cooldownTimer = null;
     let selectedModel = "gemini-helium";
@@ -633,7 +672,20 @@
       });
     }
 
+    function clearPendingStreamRender() {
+      if (streamRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(streamRafId);
+        streamRafId = null;
+      }
+      if (streamDelayTimer !== null) {
+        clearTimeout(streamDelayTimer);
+        streamDelayTimer = null;
+      }
+      pendingStreamUpdate = null;
+    }
+
     function stopStreaming() {
+      clearPendingStreamRender();
       if (activeController) {
         activeController.abort();
         activeController = null;
@@ -698,8 +750,37 @@
         : (msg.streaming ? '<span class="ai-thinking">正在思考并解析当前题目…</span>' : "");
       const errorHtml = msg.error ? `<div class="ai-msg-error">${escapeHtml(msg.error)}</div>` : "";
       bodyEl.innerHTML = `${bodyHtml}${errorHtml}`;
+      lastStreamRenderAt = Date.now();
       if (nearBottom) {
         wrap.scrollTop = wrap.scrollHeight;
+      }
+    }
+
+    function scheduleStreamingUpdate(idx, msg) {
+      pendingStreamUpdate = { idx, msg };
+      if (streamRafId !== null || streamDelayTimer !== null) return;
+      const runFlush = () => {
+        streamRafId = null;
+        streamDelayTimer = null;
+        const job = pendingStreamUpdate;
+        pendingStreamUpdate = null;
+        if (job) updateStreamingMessage(job.idx, job.msg);
+      };
+      const elapsed = Date.now() - lastStreamRenderAt;
+      const waitMs = elapsed >= 60 ? 0 : (60 - elapsed);
+      if (waitMs > 0) {
+        streamDelayTimer = setTimeout(() => {
+          streamDelayTimer = null;
+          if (typeof requestAnimationFrame === "function") {
+            streamRafId = requestAnimationFrame(runFlush);
+          } else {
+            runFlush();
+          }
+        }, waitMs);
+      } else if (typeof requestAnimationFrame === "function") {
+        streamRafId = requestAnimationFrame(runFlush);
+      } else {
+        streamDelayTimer = setTimeout(runFlush, 0);
       }
     }
 
@@ -830,6 +911,7 @@
       if (showPanel) {
         renderContent();
       }
+      config.onVisibilityChange?.(showPanel);
     }
 
     async function sendPrompt(rawPrompt) {
@@ -939,10 +1021,11 @@
             if (parsed.model) assistantMsg.model = parsed.model;
           } else if (ev === "delta" && typeof parsed.text === "string") {
             assistantMsg.text += parsed.text;
-            updateStreamingMessage(thread.messages.indexOf(assistantMsg), assistantMsg);
+            scheduleStreamingUpdate(thread.messages.indexOf(assistantMsg), assistantMsg);
           } else if (ev === "done") {
             if (parsed.interactionId) thread.interactionId = parsed.interactionId;
           } else if (ev === "error") {
+            clearPendingStreamRender();
             assistantMsg.error = parsed.error || "生成中断";
           }
         };
@@ -964,6 +1047,7 @@
           assistantMsg.error = err?.message || "网络异常，请稍后重试";
         }
       } finally {
+        clearPendingStreamRender();
         assistantMsg.streaming = false;
         if (activeController === controller) {
           activeController = null;
