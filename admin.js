@@ -147,42 +147,48 @@
 
       return `
         <tr data-key-hash="${escapeHtml(a.keyHash)}">
-          <td>
+          <td class="col-name">
             <div class="admin-name-cell">
               <button type="button" class="admin-rename-btn" data-rename="${escapeHtml(a.keyHash)}" title="点击修改备注名">${escapeHtml(a.label)}</button>
               ${statusBadge}
             </div>
           </td>
-          <td><code class="admin-code">${escapeHtml(a.keyHint || "****")}</code></td>
-          <td>
+          <td class="col-mask" data-label="口令掩码"><code class="admin-code">${escapeHtml(a.keyHint || "****")}</code></td>
+          <td class="col-sync" data-label="云同步">
             <label class="admin-switch" title="开关云同步">
               <input type="checkbox" data-toggle-sync="${escapeHtml(a.keyHash)}" ${syncChecked} ${disableSync} />
               <span class="admin-slider"></span>
             </label>
           </td>
-          <td>
+          <td class="col-ai" data-label="Gemini AI">
             <label class="admin-switch" title="开关 Gemini AI 助教">
               <input type="checkbox" data-toggle-ai="${escapeHtml(a.keyHash)}" ${aiChecked} />
               <span class="admin-slider"></span>
             </label>
           </td>
-          <td class="admin-num-cell">
-            <span>生化 <b>${a.biochemDone}</b></span>
-            <span class="admin-sep">·</span>
-            <span>组胚 <b>${a.histologyDone}</b></span>
+          <td class="admin-num-cell col-progress" data-label="刷题进度">
+            <div class="admin-metric-val">
+              <span>生化 <b>${a.biochemDone}</b></span>
+              <span class="admin-sep">·</span>
+              <span>组胚 <b>${a.histologyDone}</b></span>
+            </div>
           </td>
-          <td class="admin-num-cell">
-            <b>${a.todayAiCount}</b> / ${a.aiRequestsTotal}
-            <div class="admin-sub-num">${formatTokens(a.aiTokensTotal)} tok</div>
+          <td class="admin-num-cell col-usage" data-label="AI 用量">
+            <div class="admin-metric-val">
+              <b>${a.todayAiCount}</b> / ${a.aiRequestsTotal}
+              <div class="admin-sub-num">${formatTokens(a.aiTokensTotal)} tok</div>
+            </div>
           </td>
-          <td>
-            <input type="number" min="1" max="5000" class="admin-limit-input" data-limit-input="${escapeHtml(a.keyHash)}" value="${escapeHtml(aiLimitVal)}" placeholder="默认" title="留空使用全局默认每日上限，修改后失焦保存" />
+          <td class="col-limit" data-label="每日上限">
+            <input type="number" inputmode="numeric" min="1" max="5000" class="admin-limit-input" data-limit-input="${escapeHtml(a.keyHash)}" value="${escapeHtml(aiLimitVal)}" placeholder="默认" title="留空使用全局默认每日上限，修改后失焦保存" />
           </td>
-          <td title="${escapeHtml(formatExactTime(a.lastSeenAt))}">
-            ${escapeHtml(formatRelTime(a.lastSeenAt))}
-            ${a.lastAiAt ? `<div class="admin-sub-num">AI ${escapeHtml(formatRelTime(a.lastAiAt))}</div>` : ""}
+          <td class="col-seen" data-label="最近活跃" title="${escapeHtml(formatExactTime(a.lastSeenAt))}">
+            <div class="admin-metric-val">
+              ${escapeHtml(formatRelTime(a.lastSeenAt))}
+              ${a.lastAiAt ? `<div class="admin-sub-num">AI ${escapeHtml(formatRelTime(a.lastAiAt))}</div>` : ""}
+            </div>
           </td>
-          <td>${ops}</td>
+          <td class="col-ops">${ops}</td>
         </tr>
       `;
     }).join("");
