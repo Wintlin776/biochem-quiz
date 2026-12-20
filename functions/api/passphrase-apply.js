@@ -20,6 +20,7 @@ const APPLY_IP_LIMIT = 5;
 const APPLY_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 const MIN_KEY_LEN = 6;
 const MAX_KEY_LEN = 128;
+const DEFAULT_MAX_PENDING = 3;
 
 export async function onRequestOptions(context) {
   return new Response(null, {
@@ -74,8 +75,11 @@ export async function onRequestPost(context) {
     }
 
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
+    const pendingLimit = parsePositiveInt(env?.MAX_PENDING_APPLICATIONS, DEFAULT_MAX_PENDING);
     const countRow = await db.prepare(
-      "SELECT COUNT(*) AS cnt FROM passphrase_accounts WHERE is_admin = 0"
+      `SELECT COUNT(*) AS cnt,
+              SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending
+       FROM passphrase_accounts WHERE is_admin = 0`
     ).first();
     if (Number(countRow?.cnt || 0) >= memberLimit) {
       return jsonWithSecurity({
@@ -83,28 +87,36 @@ export async function onRequestPost(context) {
         code: "quota_full",
       }, 403, request, METHODS);
     }
+    if (Number(countRow?.pending || 0) >= pendingLimit) {
+      return jsonWithSecurity({
+        error: "待审核申请已达上限，请等待管理员处理后再提交",
+        code: "pending_full",
+      }, 403, request, METHODS);
+    }
 
+    const keyHint = maskPassphrase(passphrase);
+    const accepted = () => jsonWithSecurity({
+      ok: true,
+      status: "pending",
+      keyHint,
+      message: "申请已提交，请等待管理员批准后使用",
+    }, 201, request, METHODS);
+
+    // Existing keys get the same response as a fresh application so this endpoint
+    // cannot be used to probe which passphrases are already in use.
     const keyHash = await sha256Hex(passphrase);
     const existingAcct = await db.prepare(
-      "SELECT status FROM passphrase_accounts WHERE key_hash = ? LIMIT 1"
+      "SELECT 1 AS ok FROM passphrase_accounts WHERE key_hash = ? LIMIT 1"
     ).bind(keyHash).first();
-    if (existingAcct) {
-      const msg = existingAcct.status === "pending"
-        ? "该口令已在待审核队列中，请勿重复申请"
-        : "该口令已被占用，请更换一个口令";
-      return jsonWithSecurity({ error: msg, code: "duplicate_key" }, 409, request, METHODS);
-    }
+    if (existingAcct) return accepted();
 
     const existingSync = await db.prepare(
       "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?) LIMIT 1"
     ).bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`).first();
-    if (existingSync) {
-      return jsonWithSecurity({ error: "该口令已存在，请直接登录或更换新口令", code: "duplicate_key" }, 409, request, METHODS);
-    }
+    if (existingSync) return accepted();
 
-    const keyHint = maskPassphrase(passphrase);
     await db.prepare(
-      `INSERT INTO passphrase_accounts (
+      `INSERT OR IGNORE INTO passphrase_accounts (
         key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
         ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
         last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
@@ -119,12 +131,7 @@ export async function onRequestPost(context) {
       ipHash,
     });
 
-    return jsonWithSecurity({
-      ok: true,
-      status: "pending",
-      keyHint,
-      message: "申请已提交，请等待管理员批准后使用",
-    }, 201, request, METHODS);
+    return accepted();
   } catch (err) {
     console.error(JSON.stringify({
       level: "error",

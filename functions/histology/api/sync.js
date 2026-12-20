@@ -1,23 +1,31 @@
 // Cloudflare Pages Function: /api/sync
 // Multi-device progress sync backed by SYNC_DB. Separate namespace from the biochemistry quiz.
 
-import { getClientIpHash, getPassphraseAccount, recordActivity } from "../../_lib/accounts.js";
+import {
+  buildSecurityHeaders,
+  consumeRateLimit,
+  getClientIpHash,
+  getPassphraseAccount,
+  isAllowedOrigin,
+  isTruthyFlag,
+  jsonWithSecurity,
+  parsePositiveInt,
+  peekRateLimit,
+  recordActivity,
+} from "../../_lib/accounts.js";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 const MIN_KEY_LEN = 6;
 const MAX_KEY_LEN = 128;
 
-function jsonResponse(payload, status = 200) {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, PUT, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-Sync-Key",
-    },
-  });
+const METHODS = "GET, PUT, OPTIONS";
+const DEFAULT_IP_RPM_LIMIT = 240;
+const DEFAULT_AUTH_FAIL_LIMIT = 20;
+const MINUTE_WINDOW_MS = 60_000;
+const AUTH_FAIL_WINDOW_MS = 600_000;
+
+function jsonResponse(payload, status = 200, request = null, extraHeaders = {}) {
+  return jsonWithSecurity(payload, status, request, METHODS, extraHeaders);
 }
 
 function logError(event, err) {
@@ -47,8 +55,7 @@ async function resolveStorageKey(request) {
 }
 
 function isRegistrationPaused(env) {
-  const v = String(env?.DISABLE_NEW_SYNC_KEYS ?? "").trim().toLowerCase();
-  return v === "1" || v === "true" || v === "yes" || v === "on";
+  return isTruthyFlag(env?.DISABLE_NEW_SYNC_KEYS);
 }
 
 async function hasRegisteredPassphrase(env, hex) {
@@ -152,15 +159,10 @@ function mergeMemories(existingRaw, incomingRaw) {
   };
 }
 
-export async function onRequestOptions() {
+export async function onRequestOptions(context) {
   return new Response(null, {
     status: 204,
-    headers: {
-      "Cache-Control": "no-store",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, PUT, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-Sync-Key",
-    },
+    headers: buildSecurityHeaders(context?.request, METHODS),
   });
 }
 
@@ -229,28 +231,58 @@ async function writeChanges(db, owner, head, input, replace, since) {
 async function sync(context) {
   const { request, env } = context;
   try {
-    if (!env?.SYNC_DB) return jsonResponse({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503);
+    if (!env?.SYNC_DB) return jsonResponse({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503, request);
+    const origin = request.headers.get("Origin");
+    if (origin && !isAllowedOrigin(origin, request.url)) {
+      return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
+    }
+    const nowMs = Date.now();
+    const ipHash = await getClientIpHash(request);
+    const ipRate = await consumeRateLimit(
+      env.SYNC_DB,
+      `sync:ip:${ipHash}`,
+      parsePositiveInt(env?.SYNC_IP_RPM_LIMIT, DEFAULT_IP_RPM_LIMIT),
+      nowMs + MINUTE_WINDOW_MS,
+      nowMs
+    );
+    if (!ipRate.allowed) {
+      return jsonResponse({
+        error: `同步请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
+        code: "rate_limited",
+      }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
+    }
+    const authFailLimit = parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
+    const failBucket = `sync:authfail:${ipHash}`;
+    const failLock = await peekRateLimit(env.SYNC_DB, failBucket, authFailLimit, nowMs);
+    if (!failLock.allowed) {
+      return jsonResponse({
+        error: `口令校验失败次数过多，请 ${failLock.retryAfterSec} 秒后再试`,
+        code: "rate_limited",
+      }, 429, request, { "Retry-After": String(failLock.retryAfterSec) });
+    }
+    // Unknown, pending or disabled keys count as failed guesses to slow down online brute force.
+    const noteAuthFailure = () => consumeRateLimit(env.SYNC_DB, failBucket, authFailLimit, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
     const { ownerKey: owner, hex, error } = await resolveStorageKey(request);
-    if (error) return jsonResponse({ error }, 400);
+    if (error) return jsonResponse({ error }, 400, request);
     const url = new URL(request.url);
     const since = Number(url.searchParams.get("since") || 0);
-    if (!Number.isSafeInteger(since) || since < 0) return jsonResponse({ error: "同步版本无效" }, 400);
+    if (!Number.isSafeInteger(since) || since < 0) return jsonResponse({ error: "同步版本无效" }, 400, request);
     const base = since || Number(url.searchParams.get("base") || 0);
-    if (!Number.isSafeInteger(base) || base < 0) return jsonResponse({ error: "本机版本无效" }, 400);
+    if (!Number.isSafeInteger(base) || base < 0) return jsonResponse({ error: "本机版本无效" }, 400, request);
     let input;
     if (request.method === "PUT") {
       const text = await request.text();
       if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
-        return jsonResponse({ error: "同步数据超出 2 MB 上限" }, 413);
+        return jsonResponse({ error: "同步数据超出 2 MB 上限" }, 413, request);
       }
       let payload;
       try { payload = JSON.parse(text); }
-      catch { return jsonResponse({ error: "JSON 格式无效" }, 400); }
+      catch { return jsonResponse({ error: "JSON 格式无效" }, 400, request); }
       const raw = payload?.data || payload;
       if (!raw?.records || typeof raw.records !== "object" || Array.isArray(raw.records) ||
           Object.entries(raw.records).some(([id, r]) => !/^[a-zA-Z0-9_-]{1,100}$/.test(id)
             || Object.hasOwn(Object.prototype, id) || !r || typeof r !== "object" || Array.isArray(r))) {
-        return jsonResponse({ error: "题目记录无效" }, 400);
+        return jsonResponse({ error: "题目记录无效" }, 400, request);
       }
       input = normalizeMemory(raw);
     }
@@ -258,20 +290,25 @@ async function sync(context) {
     const account = await getPassphraseAccount(db, hex);
     if (account) {
       if (account.status === "pending") {
-        return jsonResponse({ error: "该口令正在等待管理员审核批准，批准后即可开启云同步", code: "passphrase_pending" }, 403);
+        await noteAuthFailure();
+        return jsonResponse({ error: "该口令正在等待管理员审核批准，批准后即可开启云同步", code: "passphrase_pending" }, 403, request);
       }
       if (account.status !== "active" || !Number(account.sync_enabled)) {
-        return jsonResponse({ error: "该口令的云同步权限已被管理员停用", code: "sync_disabled" }, 403);
+        await noteAuthFailure();
+        return jsonResponse({ error: "该口令的云同步权限已被管理员停用", code: "sync_disabled" }, 403, request);
       }
     }
     let head = await profile(env.SYNC_DB, owner);
-    if (!account && !head && isRegistrationPaused(env) && !(await hasRegisteredPassphrase(env, hex))) {
-      return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步", code: "registration_paused" }, 403);
+    if (!account && !head) {
+      const registered = await hasRegisteredPassphrase(env, hex);
+      if (!registered) await noteAuthFailure();
+      if (!registered && isRegistrationPaused(env)) {
+        return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步", code: "registration_paused" }, 403, request);
+      }
     }
     const replace = !!input && url.searchParams.get("force") === "1";
     const writtenCount = input ? Object.keys(input.records).length : 0;
     if (input) head = await writeChanges(db, owner, head, input, replace, base);
-    const ipHash = await getClientIpHash(request);
     if (input && (writtenCount > 0 || replace)) {
       await recordActivity(db, context, {
         keyHash: hex,
@@ -293,7 +330,7 @@ async function sync(context) {
     }
     const rev = head?.rev || 0;
     const reply = { backend: "d1", ok: true, exists: !!head, updatedAt: rev, rev };
-    if (!head || since === rev) return jsonResponse({ ...reply, data: null });
+    if (!head || since === rev) return jsonResponse({ ...reply, data: null }, 200, request);
 
     // Clients without a cursor (including older builds) receive a full snapshot.
     const reset = base < head.epoch || base > rev;
@@ -301,10 +338,10 @@ async function sync(context) {
       "SELECT qid, body FROM sync_records WHERE owner=? AND rev>? AND rev<=?"
     ).bind(owner, reset ? 0 : since, rev).all();
     const records = Object.fromEntries(rows.results.map(r => [r.qid, JSON.parse(r.body)]));
-    return jsonResponse({ ...reply, reset, epoch: head.epoch, data: { ...JSON.parse(head.meta), records } });
+    return jsonResponse({ ...reply, reset, epoch: head.epoch, data: { ...JSON.parse(head.meta), records } }, 200, request);
   } catch (err) {
     logError("d1_sync_failed", err);
-    return jsonResponse({ error: "同步暂未完成，请稍后重试" }, 503);
+    return jsonResponse({ error: "同步暂未完成，请稍后重试" }, 503, request);
   }
 }
 
