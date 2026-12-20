@@ -432,22 +432,24 @@
       });
 
       document.getElementById("btnPortalSyncSave").addEventListener("click", async () => {
+        const saveBtn = document.getElementById("btnPortalSyncSave");
         const key = (keyInput.value || "").trim();
         if (key.length < 6 || key.length > 128) {
           setSyncStatus("口令长度需在 6～128 个字符之间。", "bad");
           return;
         }
-        try { localStorage.setItem(SHARED_SYNC_KEY, key); } catch (e) {}
-        activeSharedKey = key;
-        applySharedKeyToCourseCfgs(key);
-        refreshSyncIndicators(key);
 
         if (!CLOUD_SUPPORTED) {
-          setSyncStatus("已保存双科共用口令（本地 file:// 预览不请求云端，线上部署后自动生效）。", "good");
+          try { localStorage.setItem(SHARED_SYNC_KEY, key); } catch (e) {}
+          activeSharedKey = key;
+          applySharedKeyToCourseCfgs(key);
+          refreshSyncIndicators(key);
+          setSyncStatus("已保存统一口令（本地 file:// 预览不请求云端，线上部署后自动生效）。", "good");
           return;
         }
 
-        setSyncStatus("口令已保存，正在校验云端连接…", "mid");
+        saveBtn.disabled = true;
+        setSyncStatus("正在向 Cloudflare D1 校验口令…", "mid");
         try {
           const checks = await Promise.all(COURSES.map(async c => {
             const res = await fetch(c.api, {
@@ -457,15 +459,21 @@
             });
             if (!res.ok) {
               const err = await res.json().catch(() => ({}));
-              throw new Error(c.label + "：" + (err.error || "HTTP " + res.status));
+              throw new Error(err.error || (c.label + " HTTP " + res.status));
             }
             const json = await res.json();
             const count = json && json.data && json.data.records ? Object.keys(json.data.records).length : 0;
             return c.label.split("与")[0] + "云端 " + count + " 题";
           }));
-          setSyncStatus("已开启双科共用口令并校验通过（" + checks.join(" · ") + "）。进入题库后自动合并。", "good");
+          try { localStorage.setItem(SHARED_SYNC_KEY, key); } catch (e) {}
+          activeSharedKey = key;
+          applySharedKeyToCourseCfgs(key);
+          refreshSyncIndicators(key);
+          setSyncStatus("校验通过，已开启全部科目同步（" + checks.join(" · ") + "）。进入题库后自动合并。", "good");
         } catch (err) {
-          setSyncStatus("口令已保存，但云端校验暂未成功：" + (err && err.message ? err.message : "网络异常"), "bad");
+          setSyncStatus("未保存口令：" + (err && err.message ? err.message : "网络异常，请稍后重试"), "bad");
+        } finally {
+          saveBtn.disabled = false;
         }
       });
 

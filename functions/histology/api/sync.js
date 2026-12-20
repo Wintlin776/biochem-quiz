@@ -41,7 +41,24 @@ async function resolveStorageKey(request) {
   const hex = Array.from(new Uint8Array(digest))
     .map(b => b.toString(16).padStart(2, "0"))
     .join("");
-  return { ownerKey: `histology:v1:${hex}` };
+  return { ownerKey: `histology:v1:${hex}`, hex };
+}
+
+function isRegistrationPaused(env) {
+  const v = String(env?.DISABLE_NEW_SYNC_KEYS ?? "").trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes" || v === "on";
+}
+
+async function hasRegisteredPassphrase(env, hex) {
+  const row = await env.SYNC_DB.prepare(
+    "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?) LIMIT 1"
+  ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`).first();
+  if (row) return true;
+  if (env.SYNC_KV) {
+    const legacy = await env.SYNC_KV.get(`sync:v1:${hex}`, "text");
+    if (legacy) return true;
+  }
+  return false;
 }
 
 function tsOf(obj) {
@@ -210,7 +227,7 @@ async function writeChanges(db, owner, head, input, replace, since) {
 async function sync({ request, env }) {
   try {
     if (!env?.SYNC_DB) return jsonResponse({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503);
-    const { ownerKey: owner, error } = await resolveStorageKey(request);
+    const { ownerKey: owner, hex, error } = await resolveStorageKey(request);
     if (error) return jsonResponse({ error }, 400);
     const url = new URL(request.url);
     const since = Number(url.searchParams.get("since") || 0);
@@ -236,6 +253,9 @@ async function sync({ request, env }) {
     }
     const db = env.SYNC_DB;
     let head = await profile(env.SYNC_DB, owner);
+    if (!head && isRegistrationPaused(env) && !(await hasRegisteredPassphrase(env, hex))) {
+      return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步", code: "registration_paused" }, 403);
+    }
     const replace = !!input && url.searchParams.get("force") === "1";
     if (input) head = await writeChanges(db, owner, head, input, replace, base);
     const rev = head?.rev || 0;

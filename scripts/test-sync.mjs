@@ -36,16 +36,20 @@ const db = {
 const kv = new Map();
 const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) } };
 
-async function apiWith(getFn, putFn, key, url = "/api/sync", body) {
+async function rawApiWith(getFn, putFn, targetEnv, key, url = "/api/sync", body) {
   const request = new Request(new URL(url, "https://quiz.test"), {
     headers: { "X-Sync-Key": key },
     method: body ? "PUT" : "GET",
     body: body ? JSON.stringify(body) : undefined,
   });
-  const response = await (body ? putFn : getFn)({ env, request });
+  const response = await (body ? putFn : getFn)({ env: targetEnv, request });
   const result = await response.json();
-  assert(response.ok, JSON.stringify(result));
-  return result;
+  return { ok: response.ok, status: response.status, body: result };
+}
+async function apiWith(getFn, putFn, key, url = "/api/sync", body) {
+  const res = await rawApiWith(getFn, putFn, env, key, url, body);
+  assert(res.ok, JSON.stringify(res.body));
+  return res.body;
 }
 const api = (key, url, body) => apiWith(onRequestGet, onRequestPut, key, url, body);
 const histoApi = (key, url, body) => apiWith(histoGet, histoPut, key, url, body);
@@ -109,5 +113,40 @@ assert.deepEqual(Object.keys((await histoApi(sharedKey, "/histology/api/sync")).
 const owners = sql.prepare("SELECT owner FROM sync_users WHERE owner LIKE ? ORDER BY owner").all("%:" + sharedHex).map(r => r.owner);
 assert.deepEqual(owners, ["histology:v1:" + sharedHex, "sync:v1:" + sharedHex]);
 assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, 4);
+
+// Registration pause enforced at Cloudflare env level (DISABLE_NEW_SYNC_KEYS=1)
+const pausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1" };
+const usersBeforePause = sql.prepare("SELECT count(*) AS n FROM sync_users").get().n;
+for (const [getFn, putFn, path] of [
+  [onRequestGet, onRequestPut, "/api/sync"],
+  [histoGet, histoPut, "/histology/api/sync"],
+]) {
+  const g = await rawApiWith(getFn, putFn, pausedEnv, "brand-new-key", path);
+  assert.equal(g.status, 403);
+  assert.equal(g.body.code, "registration_paused");
+  const p = await rawApiWith(getFn, putFn, pausedEnv, "brand-new-key", path, { records: { q9: rec(9) } });
+  assert.equal(p.status, 403);
+  assert.equal(p.body.code, "registration_paused");
+}
+assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, usersBeforePause);
+
+// Existing biochem-only passphrase in D1 can still initialize and use histology while paused
+await api("bio-only-key", "/api/sync", { records: { "ch01-a1-002": rec(10) } });
+const bioOnlyPaused = await rawApiWith(onRequestGet, onRequestPut, pausedEnv, "bio-only-key", "/api/sync");
+assert.equal(bioOnlyPaused.status, 200);
+const bioOnlyHisto = await rawApiWith(histoGet, histoPut, pausedEnv, "bio-only-key", "/histology/api/sync", { records: { "h01-a1-002": rec(11) } });
+assert.equal(bioOnlyHisto.status, 200);
+assert.deepEqual(Object.keys(bioOnlyHisto.body.data.records), ["h01-a1-002"]);
+
+// Legacy KV-only passphrase can still migrate on biochem and initialize histology while paused
+const kvOnlyKey = "kv-only-key-123";
+const kvOnlyHash = "sync:v1:" + createHash("sha256").update(kvOnlyKey).digest("hex");
+kv.set(kvOnlyHash, JSON.stringify(legacy));
+const kvOnlyHisto = await rawApiWith(histoGet, histoPut, pausedEnv, kvOnlyKey, "/histology/api/sync");
+assert.equal(kvOnlyHisto.status, 200);
+const kvOnlyBio = await rawApiWith(onRequestGet, onRequestPut, pausedEnv, kvOnlyKey, "/api/sync");
+assert.equal(kvOnlyBio.status, 200);
+assert.equal(kvOnlyBio.body.data.records.q1.note, "test1");
+
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, concurrent updates, deltas, resets, full quiz");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, concurrent updates, deltas, resets, full quiz");
