@@ -971,6 +971,7 @@
       renderQuizView(persist);
       renderRightSheet(state.list);
     }
+    if (aiTutor) aiTutor.syncContext();
   }
 
   // Render Home Overview
@@ -1761,6 +1762,9 @@
   function closeMobileDrawers() {
     const ws = document.querySelector(".workspace");
     ws.classList.remove("left-open", "right-open");
+    if (aiTutor && aiTutor.isOpen() && window.innerWidth <= 1120) {
+      aiTutor.close();
+    }
     $("drawerBackdrop").classList.add("hidden");
   }
 
@@ -1782,6 +1786,15 @@
 
   function toggleRightSheet() {
     const ws = document.querySelector(".workspace");
+    if (aiTutor && aiTutor.isOpen()) {
+      aiTutor.close();
+      if (window.innerWidth > 1120) {
+        memory.prefs.rightCollapsed = false;
+        ws.classList.remove("right-collapsed");
+        saveMemory();
+        return;
+      }
+    }
     if (window.innerWidth <= 1120) {
       const opening = !ws.classList.contains("right-open");
       closeMobileDrawers();
@@ -2178,6 +2191,7 @@
         portalSyncHref: "../index.html?sync=1",
         showToast,
         getContext: () => {
+          if (state.view !== "quiz") return null;
           const q = state.list[state.index];
           if (!q) return null;
           const ch = CHAPTER_MAP.get(q.chapter);

@@ -30,6 +30,7 @@
 
     function walk(node) {
       if (node.nodeType === 3) return node.nodeValue || "";
+      if (node.nodeType === 11) return Array.from(node.childNodes).map(walk).join("");
       if (node.nodeType !== 1) return "";
       const tag = node.tagName.toLowerCase();
       if (tag === "br") return "\n";
@@ -40,8 +41,8 @@
           return `(${walk(num).trim()}) / (${walk(den).trim()})`;
         }
       }
-      if (tag === "sub") return `_${walk(node)}`;
-      if (tag === "sup") return `^${walk(node)}`;
+      if (tag === "sub") return `_${Array.from(node.childNodes).map(walk).join("")}`;
+      if (tag === "sup") return `^${Array.from(node.childNodes).map(walk).join("")}`;
       if (tag === "table") {
         const rows = Array.from(node.querySelectorAll("tr")).map(tr =>
           Array.from(tr.querySelectorAll("th, td")).map(cell =>
@@ -297,8 +298,8 @@
           groupPrompt: q.groupPrompt || "",
           stem: htmlToReadableText(q.stem),
           stemEn: q.stemEn ? htmlToReadableText(q.stemEn) : "",
-          options: q.type === "mcq" ? options : undefined,
-          optionsEn: q.type === "mcq" && Object.keys(optionsEn).length ? optionsEn : undefined,
+          options: Object.keys(options).length ? options : undefined,
+          optionsEn: Object.keys(optionsEn).length ? optionsEn : undefined,
           userChoice: ctx.localChoice || "",
           note: ctx.note || "",
           assetImages,
@@ -340,27 +341,31 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.7 1.9L21.5 19l-1.8.7L19 21.5l-.7-1.8L16.5 19l1.8-1.1L19 16z"/></svg>
               <strong>Gemini AI 助教</strong>
             </span>
-            <span id="aiContextChip" class="ai-context-chip"></span>
+            <div class="ai-header-actions">
+              <button id="aiClearBtn" class="ai-mini-btn" type="button" title="清空本题对话">清空</button>
+              <button id="aiCloseBtn" class="ai-mini-btn" type="button" title="收起助教">收起</button>
+            </div>
           </div>
-          <div class="ai-header-actions">
+          <div class="ai-subbar">
+            <span id="aiContextChip" class="ai-context-chip"></span>
             <select id="aiModelSelect" class="compact-select ai-model-select" aria-label="选择 Gemini 模型">
               ${MODELS.map(m => `<option value="${m.id}">${escapeHtml(m.label)}</option>`).join("")}
             </select>
-            <button id="aiClearBtn" class="ai-mini-btn" type="button" title="清空本题对话">清空</button>
-            <button id="aiCloseBtn" class="ai-mini-btn" type="button" title="收起助教">收起</button>
           </div>
         </div>
         <div id="aiNoticeBanner" class="ai-status-banner hidden"></div>
         <div id="aiQuickPrompts" class="ai-quick-prompts"></div>
         <div id="aiMessages" class="ai-messages"></div>
-        <div id="aiAttachmentPreview" class="ai-attachments hidden"></div>
-        <div class="ai-composer">
-          <input id="aiFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
-          <button id="aiAttachBtn" class="icon-btn ai-attach-btn" type="button" title="上传或直接粘贴截图" aria-label="添加图片">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-          </button>
-          <textarea id="aiPromptInput" class="ai-input" rows="2" placeholder="针对本题提问（支持 Ctrl/Cmd+V 粘贴截图，Enter 发送）"></textarea>
-          <button id="aiSendBtn" class="btn-primary ai-send-btn" type="button">发送</button>
+        <div class="ai-composer-wrap">
+          <div id="aiAttachmentPreview" class="ai-attachments hidden"></div>
+          <div class="ai-composer">
+            <input id="aiFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+            <button id="aiAttachBtn" class="icon-btn ai-attach-btn" type="button" title="上传或直接粘贴截图" aria-label="添加图片">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+            </button>
+            <textarea id="aiPromptInput" class="ai-input" rows="2" placeholder="针对本题提问（Ctrl/Cmd+V 粘贴截图，Enter 发送）"></textarea>
+            <button id="aiSendBtn" class="btn-primary ai-send-btn" type="button">发送</button>
+          </div>
         </div>
       `;
 
@@ -566,8 +571,14 @@
 
     function renderContent() {
       if (!currentCtx?.q) return;
+      const q = currentCtx.q;
       const info = buildQuestionPayload(currentCtx);
-      const chipParts = ["已载入当前题"];
+      const chipParts = [];
+      if (q.chapter !== undefined && q.num !== undefined) {
+        chipParts.push(`第 ${q.chapter} 章 第 ${q.num} 题`);
+      } else {
+        chipParts.push("已载入当前题");
+      }
       if (info.assetImages.length) chipParts.push(`含 ${info.assetImages.length} 张配图`);
       if (info.hasTable) chipParts.push("含表格");
       chipParts.push(info.spoilerFree ? "防剧透提示" : "已含答案解析");
@@ -606,13 +617,34 @@
       updateSendButton();
     }
 
+    function reconcileBackdrop(showPanel) {
+      const ws = document.querySelector(".workspace");
+      const backdrop = document.getElementById("drawerBackdrop");
+      if (!ws || !backdrop) return;
+      if (window.innerWidth <= 1120) {
+        if (showPanel) {
+          ws.classList.remove("left-open", "right-open");
+          backdrop.classList.remove("hidden");
+        } else if (!ws.classList.contains("left-open") && !ws.classList.contains("right-open")) {
+          backdrop.classList.add("hidden");
+        }
+      } else {
+        if (!ws.classList.contains("left-open") && !ws.classList.contains("right-open")) {
+          backdrop.classList.add("hidden");
+        }
+      }
+    }
+
     function renderVisibility() {
+      const ws = document.querySelector(".workspace");
       const hiddenByExam = !!(currentCtx && currentCtx.isExamActive);
       toggleBtn.classList.toggle("hidden", hiddenByExam);
       const showPanel = open && !hiddenByExam && !!(currentCtx && currentCtx.q);
       container.classList.toggle("hidden", !showPanel);
       toggleBtn.classList.toggle("active", showPanel);
       toggleBtn.setAttribute("aria-expanded", showPanel ? "true" : "false");
+      if (ws) ws.classList.toggle("ai-open", showPanel);
+      reconcileBackdrop(showPanel);
       if (showPanel) {
         renderContent();
       }
@@ -762,17 +794,29 @@
     }
 
     buildShell();
+    window.addEventListener("resize", () => {
+      const hiddenByExam = !!(currentCtx && currentCtx.isExamActive);
+      const showPanel = open && !hiddenByExam && !!(currentCtx && currentCtx.q);
+      reconcileBackdrop(showPanel);
+    });
 
     return {
       toggle() {
         open = !open;
         renderVisibility();
-        if (open) {
+        if (open && window.innerWidth > 820) {
           setTimeout(() => {
-            container.scrollIntoView({ behavior: "smooth", block: "nearest" });
             container.querySelector("#aiPromptInput")?.focus({ preventScroll: true });
           }, 40);
         }
+      },
+      close() {
+        if (!open) return;
+        open = false;
+        renderVisibility();
+      },
+      isOpen() {
+        return open && !container.classList.contains("hidden");
       },
       syncContext() {
         const nextCtx = config.getContext ? config.getContext() : null;
@@ -787,5 +831,5 @@
     };
   }
 
-  window.QuizAiTutor = { mount };
+  window.QuizAiTutor = { mount, htmlToReadableText };
 })();
