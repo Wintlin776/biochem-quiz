@@ -235,10 +235,12 @@
     }).join("");
   }
 
+  let refreshResetTimer = null;
+
   async function loadDashboard() {
     if (!adminKey) {
       showAuthGate("");
-      return;
+      return false;
     }
     const qs = new URLSearchParams();
     const mk = $("filterMemberSelect").value;
@@ -266,12 +268,14 @@
       renderPending(data.accounts || []);
       renderAccounts(data.accounts || []);
       renderActivities(data.activities || []);
+      return true;
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         showAuthGate(err.message);
       } else {
         showToast(err.message || "加载失败", true);
       }
+      return false;
     }
   }
 
@@ -302,7 +306,38 @@
       applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
     });
 
-    $("btnAdminRefresh").addEventListener("click", () => loadDashboard());
+    $("btnAdminRefresh").addEventListener("click", async () => {
+      const btn = $("btnAdminRefresh");
+      const labelEl = btn.querySelector("span");
+      if (btn.disabled) return;
+      clearTimeout(refreshResetTimer);
+      btn.disabled = true;
+      btn.classList.remove("is-refreshed");
+      btn.classList.add("is-loading");
+      if (labelEl) labelEl.textContent = "刷新中…";
+      const minDelay = new Promise(r => setTimeout(r, 380));
+      let ok = false;
+      try {
+        const [result] = await Promise.all([loadDashboard(), minDelay]);
+        ok = !!result;
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("is-loading");
+      }
+      if (ok) {
+        btn.classList.add("is-refreshed");
+        if (labelEl) labelEl.textContent = "已刷新";
+        const now = new Date();
+        const hhmmss = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+        showToast(`数据已刷新（${hhmmss}）`);
+        refreshResetTimer = setTimeout(() => {
+          btn.classList.remove("is-refreshed");
+          if (labelEl) labelEl.textContent = "刷新数据";
+        }, 1400);
+      } else {
+        if (labelEl) labelEl.textContent = "刷新数据";
+      }
+    });
 
     $("btnAdminLogin").addEventListener("click", async () => {
       const k = ($("adminKeyInput").value || "").trim();
