@@ -3,7 +3,7 @@
 // tables, formulas, built-in page images (env.ASSETS), and user-attached images.
 // Protected by the existing Cloudflare D1 passphrase (X-Sync-Key) and per-account ai_enabled flag.
 
-import { getPassphraseAccount, recordActivity } from "../_lib/accounts.js";
+import { getPassphraseAccount, isAdminAccount, isTruthyFlag, recordActivity } from "../_lib/accounts.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB
 const MAX_PROMPT_CHARS = 2000;
@@ -239,6 +239,17 @@ async function authorizeRequest(request, env) {
       return { status: 403, code: "ai_disabled", error: "当前口令暂未开启 Gemini AI 助教权限，请联系管理员授权", hex, deniedAi: true };
     }
     return { ok: true, hex, account };
+  }
+
+  // Env-configured admin passphrase (ADMIN_PASSPHRASE_HASH) may not have a table row.
+  if (isAdminAccount(env, null, hex)) {
+    return { ok: true, hex, account: null };
+  }
+
+  // Unmanaged keys (legacy sync_users / KV-only profiles without a passphrase_accounts row)
+  // bypass the admin ai_enabled toggle, so they are denied unless explicitly allowed.
+  if (!isTruthyFlag(env?.AI_ALLOW_UNMANAGED_KEYS)) {
+    return { status: 403, code: "ai_not_authorized", error: "当前口令尚未加入成员名单，请联系管理员在后台添加并开启 AI 权限" };
   }
 
   const row = await env.SYNC_DB.prepare(

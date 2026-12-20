@@ -86,8 +86,11 @@ async function authorizeAdmin(context) {
   return { db, keyHash, account, nowMs };
 }
 
+// Pending applications do not occupy member slots; quota is enforced on approval.
 async function getMemberCount(db) {
-  const row = await db.prepare("SELECT COUNT(*) AS cnt FROM passphrase_accounts WHERE is_admin = 0").first();
+  const row = await db.prepare(
+    "SELECT COUNT(*) AS cnt FROM passphrase_accounts WHERE is_admin = 0 AND status <> 'pending'"
+  ).first();
   return Number(row?.cnt || 0);
 }
 
@@ -220,10 +223,11 @@ export async function onRequestGet(context) {
     });
 
     const members = accounts.filter(a => !a.isAdmin);
+    const approvedCount = members.filter(a => a.status !== "pending").length;
     const summary = {
-      memberCount: members.length,
+      memberCount: approvedCount,
       memberLimit,
-      remainingSlots: Math.max(0, memberLimit - members.length),
+      remainingSlots: Math.max(0, memberLimit - approvedCount),
       activeCount: members.filter(a => a.status === "active").length,
       pendingCount: members.filter(a => a.status === "pending").length,
       disabledCount: members.filter(a => a.status === "disabled").length,
@@ -370,6 +374,15 @@ export async function onRequestPatch(context) {
       }
       if (isTargetAdmin && nextStatus !== "active") {
         return jsonWithSecurity({ error: "不能停用管理员主口令" }, 400, request, METHODS);
+      }
+      if (!isTargetAdmin && target.status === "pending" && nextStatus !== "pending") {
+        const memberLimit = parsePositiveInt(context.env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
+        if (await getMemberCount(db) >= memberLimit) {
+          return jsonWithSecurity({
+            error: `成员口令名额已满（上限 ${memberLimit} 个），请先删除旧口令再批准`,
+            code: "quota_full",
+          }, 403, request, METHODS);
+        }
       }
       updates.push("status = ?");
       binds.push(nextStatus);

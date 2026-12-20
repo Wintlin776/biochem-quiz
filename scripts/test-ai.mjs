@@ -49,6 +49,8 @@ const baseEnv = {
   SYNC_KV: { get: async k => kv.get(k) || null },
   ASSETS: assets,
   GEMINI_API_KEY: "test-secret-gemini-key",
+  // Legacy (unmanaged) keys below rely on the explicit opt-in; default-deny is tested in step 11.
+  AI_ALLOW_UNMANAGED_KEYS: "1",
 };
 
 const origFetch = globalThis.fetch;
@@ -353,7 +355,32 @@ try {
   const errEv = failEvents.find(e => e.event === "error");
   assert(errEv && !errEv.data.error.includes("test-secret-gemini-key") && errEv.data.error.includes("[REDACTED]"));
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits");
+  // 11. Unmanaged keys (sync_users / KV-only, no passphrase_accounts row) are denied by default
+  sql.exec("DELETE FROM rate_limits");
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["ok"]), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const { AI_ALLOW_UNMANAGED_KEYS: _omit, ...strictEnv } = baseEnv;
+  for (const k of [validKey, kvOnlyKey]) {
+    const denied = await callAi({ prompt: "x", question: { stem: "s" } }, { key: k, env: strictEnv, ip: "198.51.100.70" });
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).code, "ai_not_authorized");
+  }
+  assert.equal(capturedUpstream.length, 0);
+  // ...and those denials feed the per-IP auth-fail lock
+  const lockEnv = { ...strictEnv, AI_AUTH_FAIL_LIMIT: "2" };
+  assert.equal((await callAi({ prompt: "x", question: { stem: "s" } }, { key: validKey, env: lockEnv, ip: "198.51.100.70" })).status, 429);
+
+  // Env-configured admin hash (no table row) still has access
+  const envAdminKey = "env-admin-only-key";
+  const adminEnv = { ...strictEnv, ADMIN_PASSPHRASE_HASH: createHash("sha256").update(envAdminKey).digest("hex") };
+  const adminOk = await callAi({ prompt: "x", question: { stem: "s" } }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.71" });
+  assert.equal(adminOk.status, 200);
+  await adminOk.text();
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

@@ -9,6 +9,11 @@ const UNMISTAKABLE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 export const DEFAULT_MAX_MEMBER_KEYS = 10;
 export const LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
+export function isTruthyFlag(val) {
+  const v = String(val ?? "").trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes" || v === "on";
+}
+
 export function parsePositiveInt(val, fallback) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;

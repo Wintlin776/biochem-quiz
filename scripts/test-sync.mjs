@@ -165,5 +165,39 @@ for (const [getFn, putFn, path, k] of [
   assert.deepEqual(fetched.data.prefs.chapterTags["27"], { outOfScope: true, poop: true });
 }
 
+// CORS: no wildcard; foreign origins rejected, same-origin allowed
+const { onRequestOptions } = await import("../functions/api/sync.js");
+const evilOpt = await onRequestOptions({ request: new Request("https://quiz.test/api/sync", { method: "OPTIONS", headers: { Origin: "https://evil.example" } }) });
+assert.equal(evilOpt.headers.get("Access-Control-Allow-Origin"), null);
+const evilGet = await onRequestGet({ env, request: new Request("https://quiz.test/api/sync", { headers: { "X-Sync-Key": key, Origin: "https://evil.example" } }) });
+assert.equal(evilGet.status, 403);
+assert.equal((await evilGet.json()).code, "forbidden_origin");
+const sameGet = await onRequestGet({ env, request: new Request("https://quiz.test/api/sync", { headers: { "X-Sync-Key": key, Origin: "https://quiz.test" } }) });
+assert.equal(sameGet.status, 200);
+assert.equal(sameGet.headers.get("Access-Control-Allow-Origin"), "https://quiz.test");
+assert.equal(sameGet.headers.get("X-Content-Type-Options"), "nosniff");
+
+// Brute force: unknown keys from one IP trip the auth-fail lock (SYNC_AUTH_FAIL_LIMIT=3) on both courses
+const bruteEnv = { ...env, SYNC_AUTH_FAIL_LIMIT: "3" };
+const guess = (getFn, k, ip) => getFn({ env: bruteEnv, request: new Request("https://quiz.test/api/sync", { headers: { "X-Sync-Key": k, "CF-Connecting-IP": ip } }) });
+// Existing keys (incl. first histology visit by a biochem user) never count as failures
+for (let i = 0; i < 5; i++) assert.equal((await guess(onRequestGet, key, "203.0.113.7")).status, 200);
+assert.equal((await guess(histoGet, "bio-only-key", "203.0.113.7")).status, 200);
+for (const k of ["guess-0001", "guess-0002", "guess-0003"]) {
+  assert.equal((await guess(onRequestGet, k, "203.0.113.7")).status, 200);
+}
+const locked = await guess(histoGet, "guess-0004", "203.0.113.7");
+assert.equal(locked.status, 429);
+assert(Number(locked.headers.get("Retry-After")) >= 1);
+assert.equal((await guess(onRequestGet, key, "203.0.113.7")).status, 429);
+assert.equal((await guess(onRequestGet, key, "203.0.113.8")).status, 200);
+
+// Per-IP request rate limit (SYNC_IP_RPM_LIMIT=2)
+const rpmEnv = { ...env, SYNC_IP_RPM_LIMIT: "2" };
+const rpmCall = () => onRequestGet({ env: rpmEnv, request: new Request("https://quiz.test/api/sync", { headers: { "X-Sync-Key": key, "CF-Connecting-IP": "203.0.113.9" } }) });
+assert.equal((await rpmCall()).status, 200);
+assert.equal((await rpmCall()).status, 200);
+assert.equal((await rpmCall()).status, 429);
+
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit");

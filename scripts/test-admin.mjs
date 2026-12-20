@@ -110,11 +110,15 @@ try {
   assert.equal(applyRes.status, 201);
   await flush();
 
-  // Duplicate rejected
-  assert.equal((await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+  // Duplicate gets an indistinguishable 201 (no existence oracle) and creates nothing new
+  const dupRes = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
     body: { label: "小明2", passphrase: memberKey },
     ip: "198.51.100.2",
-  }))).status, 409);
+  }));
+  assert.equal(dupRes.status, 201);
+  assert.equal((await dupRes.json()).status, "pending");
+  assert.equal(sql.prepare("SELECT label FROM passphrase_accounts WHERE key_hash = ?").get(memberHash).label, "小明");
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE is_admin = 0").get().n, 1);
 
   // Pending account blocked on BOTH /api/sync and /api/ai
   const syncPending = await syncFn.onRequestGet(ctxFor("/api/sync", "GET", { key: memberKey }));
@@ -179,7 +183,22 @@ try {
   assert.equal((await aiRevoked.json()).code, "ai_disabled");
   await flush();
 
-  // 6. Batch create 9 more members (total 10), 11th rejected (quota_full)
+  // 6a. Pending queue is capped (MAX_PENDING_APPLICATIONS default 3) and does not occupy member slots
+  const pendingKeys = ["pending-a-key-1", "pending-b-key-2", "pending-c-key-3"];
+  for (const [i, k] of pendingKeys.entries()) {
+    assert.equal((await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+      body: { label: `待审${i}`, passphrase: k },
+      ip: "198.51.100.3",
+    }))).status, 201);
+  }
+  const pendingFull = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "待审4", passphrase: "pending-d-key-4" },
+    ip: "198.51.100.4",
+  }));
+  assert.equal(pendingFull.status, 403);
+  assert.equal((await pendingFull.json()).code, "pending_full");
+
+  // 6b. Batch create 9 more members (total 10) even with 3 pending, 11th rejected (quota_full)
   const batchRes = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
     key: adminKey,
     body: { action: "batch_create", prefix: "同学", count: 9, syncEnabled: true, aiEnabled: false },
@@ -195,6 +214,14 @@ try {
   }));
   assert.equal(overAdmin.status, 403);
   assert.equal((await overAdmin.json()).code, "quota_full");
+
+  // Approving a pending application is blocked while the quota is full
+  const approveOver = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+    key: adminKey,
+    body: { keyHash: sha256(pendingKeys[0]), status: "active" },
+  }));
+  assert.equal(approveOver.status, 403);
+  assert.equal((await approveOver.json()).code, "quota_full");
 
   const overApply = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
     body: { label: "第11人", passphrase: "eleventh-person-key" },
