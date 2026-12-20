@@ -590,10 +590,10 @@ export async function onRequestPost(context) {
       : requestedModel === "gemini-4-neon"
         ? "high"
         : "medium";
-    const defaultMaxTokens = requestedModel === "gemini-4-neon" ? 16384 : 8192;
+    const defaultMaxTokens = requestedModel === "gemini-4-neon" ? 32768 : 16384;
     const rawEnvMaxTokens = Number(env?.AI_MAX_OUTPUT_TOKENS);
     const maxOutputTokens = Number.isFinite(rawEnvMaxTokens) && rawEnvMaxTokens > 0
-      ? Math.min(32768, Math.max(1024, Math.floor(rawEnvMaxTokens)))
+      ? Math.min(65536, Math.max(1024, Math.floor(rawEnvMaxTokens)))
       : defaultMaxTokens;
 
     const payload = {

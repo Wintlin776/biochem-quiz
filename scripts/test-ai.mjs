@@ -186,7 +186,7 @@ try {
   assert.equal(capturedUpstream[0].headers["x-goog-api-key"], "test-secret-gemini-key");
   const upBody1 = capturedUpstream[0].body;
   assert.equal(upBody1.model, "gemini-helium");
-  assert.equal(upBody1.generation_config.max_output_tokens, 8192);
+  assert.equal(upBody1.generation_config.max_output_tokens, 16384);
   assert.equal(upBody1.generation_config.thinking_level, "medium");
   assert.equal(upBody1.stream, true);
   assert.equal(upBody1.store, true);
@@ -328,7 +328,7 @@ try {
   }, { key: validKey, ip: "198.51.100.60" });
   assert.equal(rNeon.status, 200);
   const neonEvents = parseSse(await rNeon.text());
-  assert.equal(capturedUpstream[0].body.generation_config.max_output_tokens, 16384);
+  assert.equal(capturedUpstream[0].body.generation_config.max_output_tokens, 32768);
   assert.equal(capturedUpstream[0].body.generation_config.thinking_level, "high");
   const doneNeon = neonEvents.find(e => e.event === "done");
   assert.equal(doneNeon.data.status, "incomplete");
