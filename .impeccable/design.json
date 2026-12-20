@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "name": "Dual-Discipline Medical Academy (Module B Navy + Module C Warm Coral-Orange)",
+  "themes": {
+    "biochem": {
+      "module": "Module B — Midnight Navy Academy",
+      "light": { "bg": "#F4F5F8", "surface": "#FFFFFF", "rail": "#F9FAFC", "ink": "#111827", "accent": "#1E3A8A" },
+      "dark": { "bg": "#0C1018", "surface": "#141A26", "rail": "#101520", "ink": "#F3F4F6", "accent": "#93B4F8" },
+      "radii": { "card": "16px", "option": "11px", "control": "10px", "cell": "8px", "navDock": "14px" }
+    },
+    "histology": {
+      "module": "Module C — Warm Coral-Orange",
+      "light": { "bg": "#FAF6F2", "surface": "#FFFFFF", "rail": "#FDFBF9", "ink": "#271E1A", "accent": "#C24B27" },
+      "dark": { "bg": "#161210", "surface": "#201A17", "rail": "#1A1512", "ink": "#F5EFEA", "accent": "#F48C6B" },
+      "radii": { "card": "20px", "option": "14px", "control": "12px", "cell": "10px", "navDock": "16px" }
+    },
+    "states": {
+      "light": { "good": "#15803D", "bad": "#B91C1C", "mid": "#B45309" },
+      "dark": { "good": "#4ADE80", "bad": "#F87171", "mid": "#FBBF24" }
+    }
+  },
+  "bilingual": {
+    "biochem": ["zh", "en", "both"],
+    "histology": ["zh", "en", "both"]
+  }
+}

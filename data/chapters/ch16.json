@@ -22,7 +22,9 @@
       "num": 1,
       "stem": "翻译(translation)",
       "answer": "翻译：在多种因子辅助下，核糖体与mRNA模板结合，tRNA识别模板mRNA序列中的密码子及转运相应氨基酸，进而按照模板mRNA信息合成蛋白质肽链的过程。",
-      "explanation": "核心考点：以mRNA为模板、tRNA为搬运工具、核糖体为装配场所，按遗传密码将氨基酸合成为多肽链，是中心法则中基因表达的最后一步。"
+      "explanation": "核心考点：以mRNA为模板、tRNA为搬运工具、核糖体为装配场所，按遗传密码将氨基酸合成为多肽链，是中心法则中基因表达的最后一步。",
+      "stemEn": "translation",
+      "answerEn": "Translation: The process in which, assisted by various factors, ribosomes bind to an mRNA template, tRNAs recognize codons in the template mRNA sequence and deliver the corresponding amino acids, and a protein polypeptide chain is synthesized according to the information encoded in the template mRNA."
     },
     {
       "id": "ch16-term-002",
@@ -32,7 +34,9 @@
       "num": 2,
       "stem": "遗传密码(genetic code)",
       "answer": "遗传密码：是在mRNA分子上，以每3个相邻的核苷酸为一组，代表一种氨基酸或其他信息，这种存在于mRNA分子上的三联体形式的核苷酸序列称为密码子。",
-      "explanation": "核心考点：由mRNA上每3个相邻核苷酸组成三联体，共有64种密码子（61种编码氨基酸，3种为终止密码子），具有方向性、连续性、简并性、通用性和摆动性。"
+      "explanation": "核心考点：由mRNA上每3个相邻核苷酸组成三联体，共有64种密码子（61种编码氨基酸，3种为终止密码子），具有方向性、连续性、简并性、通用性和摆动性。",
+      "stemEn": "genetic code",
+      "answerEn": "Genetic code: On an mRNA molecule, groups of three adjacent nucleotides each specify an amino acid or other information; these triplet nucleotide sequences present on the mRNA molecule are called codons."
     },
     {
       "id": "ch16-term-003",
@@ -42,7 +46,9 @@
       "num": 3,
       "stem": "信号识别颗粒(signal recognition particle, SRP)",
       "answer": "信号识别颗粒：是一种核糖核酸蛋白质复合体，能够识别并结合刚从游离核糖体上合成出来的信号肽，暂时中止新生肽的合成，又能与其在内质网上的受体(即停靠蛋白质)结合而将新生肽转移入内质网腔，防止蛋白质水解酶对其损害。",
-      "explanation": "核心考点：SRP由蛋白质和7SL RNA组成，识别核糖体上新合成的N端信号肽并结合内质网膜上的SRP受体（停靠蛋白），介导分泌蛋白和膜蛋白的共翻译易位。"
+      "explanation": "核心考点：SRP由蛋白质和7SL RNA组成，识别核糖体上新合成的N端信号肽并结合内质网膜上的SRP受体（停靠蛋白），介导分泌蛋白和膜蛋白的共翻译易位。",
+      "stemEn": "signal recognition particle (SRP)",
+      "answerEn": "Signal recognition particle (SRP): A ribonucleoprotein complex that recognizes and binds the signal peptide newly synthesized on a free ribosome, temporarily pausing nascent peptide synthesis, and binds to its receptor (the docking protein) on the endoplasmic reticulum to translocate the nascent peptide into the ER lumen, protecting it from degradation by proteolytic enzymes."
     },
     {
       "id": "ch16-term-004",
@@ -52,7 +58,9 @@
       "num": 4,
       "stem": "S-D序列(Shine-Dalgarno sequence)",
       "answer": "S-D序列：是在原核生物的mRNA起始密码AUG上游约8~13个核苷酸部位，有一段由4~9个核苷酸组成的一致序列，富含嘌呤碱基，称为S-D序列。",
-      "explanation": "核心考点：原核生物mRNA起始密码子AUG上游8~13个核苷酸处富含嘌呤的序列（如AGGAGGU），可与核糖体30S亚基16S rRNA 3'端富含嘧啶的序列互补配对，准确定位起始位点。"
+      "explanation": "核心考点：原核生物mRNA起始密码子AUG上游8~13个核苷酸处富含嘌呤的序列（如AGGAGGU），可与核糖体30S亚基16S rRNA 3'端富含嘧啶的序列互补配对，准确定位起始位点。",
+      "stemEn": "Shine-Dalgarno sequence (S-D sequence)",
+      "answerEn": "Shine-Dalgarno sequence (S-D sequence): A purine-rich consensus sequence of 4–9 nucleotides located approximately 8–13 nucleotides upstream of the start codon AUG in prokaryotic mRNA."
     },
     {
       "id": "ch16-term-005",
@@ -62,7 +70,9 @@
       "num": 5,
       "stem": "信号肽(signal peptide)",
       "answer": "信号肽：是指多数靶向输送到溶酶体、质膜或分泌到细胞外的蛋白质，其肽链的N-末端有一段长度约为13~36个氨基酸残基组成的特异性信号序列，称为信号肽(signal peptide)，在蛋白质的靶向输送中起重要作用。",
-      "explanation": "核心考点：位于分泌蛋白或膜蛋白N端的引导序列（含带正电N端区、疏水核心区和极性C端加工区），引导新生肽链靶向进入内质网，随后常被信号肽酶切除。"
+      "explanation": "核心考点：位于分泌蛋白或膜蛋白N端的引导序列（含带正电N端区、疏水核心区和极性C端加工区），引导新生肽链靶向进入内质网，随后常被信号肽酶切除。",
+      "stemEn": "signal peptide",
+      "answerEn": "Signal peptide: A specific signal sequence of approximately 13–36 amino acid residues at the N-terminus of most proteins targeted to lysosomes, the plasma membrane, or extracellular secretion; it plays a key role in protein targeting."
     },
     {
       "id": "ch16-term-006",
@@ -72,7 +82,9 @@
       "num": 6,
       "stem": "遗传密码的摆动性(genetic code wobble)",
       "answer": "遗传密码的摆动性：是指在密码子与反密码子的配对中，前两对严格遵守碱基配对原则，第三对碱基有一定的自由度，可以“摆动”，因而使这些tRNA可以识别一个以上的密码子。",
-      "explanation": "核心考点：mRNA密码子第3位碱基（3'端）与tRNA反密码子第1位碱基（5'端，常含次黄嘌呤I）配对不严格，使一种tRNA可识别多种同义密码子，减少所需tRNA种类并缓冲突变。"
+      "explanation": "核心考点：mRNA密码子第3位碱基（3'端）与tRNA反密码子第1位碱基（5'端，常含次黄嘌呤I）配对不严格，使一种tRNA可识别多种同义密码子，减少所需tRNA种类并缓冲突变。",
+      "stemEn": "genetic code wobble",
+      "answerEn": "Genetic code wobble: During codon–anticodon pairing, the first two base pairs strictly follow the base-pairing rules, whereas the third base position has a degree of freedom to \"wobble,\" allowing such tRNAs to recognize more than one codon."
     },
     {
       "id": "ch16-term-007",
@@ -82,7 +94,9 @@
       "num": 7,
       "stem": "多顺反子(polycistron)",
       "answer": "多顺反子：是指在原核细胞中，数个结构基因常串联排列而构成一个转录单位，转录生成的mRNA可编码几种功能相关的蛋白质，称为多顺反子。",
-      "explanation": "核心考点：原核生物操纵子的转录产物为多顺反子mRNA，一条mRNA含多个核糖体结合位点和可读框，可分别翻译出多种功能相关的蛋白质；真核生物mRNA一般为单顺反子。"
+      "explanation": "核心考点：原核生物操纵子的转录产物为多顺反子mRNA，一条mRNA含多个核糖体结合位点和可读框，可分别翻译出多种功能相关的蛋白质；真核生物mRNA一般为单顺反子。",
+      "stemEn": "polycistron",
+      "answerEn": "Polycistron: In prokaryotic cells, several structural genes are often arranged in tandem to form a single transcription unit whose transcribed mRNA encodes multiple functionally related proteins."
     },
     {
       "id": "ch16-term-008",
@@ -92,7 +106,9 @@
       "num": 8,
       "stem": "可读框(open frame)",
       "answer": "可读框：是从mRNA 5'端起始密码子AUG到3'端终止密码子之间的核苷酸序列，称为可读框。",
-      "explanation": "核心考点：从起始密码子AUG开始，以每3个核苷酸为阅读框架连续排列直至终止密码子（UAA、UAG或UGA）结束，决定合成多肽链的氨基酸序列。"
+      "explanation": "核心考点：从起始密码子AUG开始，以每3个核苷酸为阅读框架连续排列直至终止密码子（UAA、UAG或UGA）结束，决定合成多肽链的氨基酸序列。",
+      "stemEn": "open reading frame",
+      "answerEn": "Open reading frame: The nucleotide sequence in mRNA extending from the 5' start codon AUG to the 3' stop codon."
     },
     {
       "id": "ch16-term-009",
@@ -102,7 +118,9 @@
       "num": 9,
       "stem": "翻译起始复合物(translation initiation complex)",
       "answer": "翻译起始复合物：是在翻译起始阶段，由核糖体大小亚基、mRNA和起始氨酰-tRNA组装形成的复合物。",
-      "explanation": "核心考点：原核生物为70S起始复合物（由30S亚基、mRNA、fMet-tRNA<sub>i</sub><sup>fMet</sup>及50S亚基在IF-1、IF-2、IF-3和GTP参与下形成）；真核生物为80S起始复合物。"
+      "explanation": "核心考点：原核生物为70S起始复合物（由30S亚基、mRNA、fMet-tRNA<sub>i</sub><sup>fMet</sup>及50S亚基在IF-1、IF-2、IF-3和GTP参与下形成）；真核生物为80S起始复合物。",
+      "stemEn": "translation initiation complex",
+      "answerEn": "Translation initiation complex: The complex assembled during the initiation phase of translation from the large and small ribosomal subunits, mRNA, and the initiator aminoacyl-tRNA."
     },
     {
       "id": "ch16-term-010",
@@ -112,7 +130,9 @@
       "num": 10,
       "stem": "分子伴侣(molecular chaperone)",
       "answer": "分子伴侣：与部分折叠或错误折叠的肽链以非共价形式特异结合，促使其正确折叠或提供折叠微环境的一类辅助性蛋白质。",
-      "explanation": "核心考点：如热休克蛋白（HSP70）、伴侣素（GroEL/GroES）等，通过与暴露的疏水区结合防止错误聚集并消耗ATP辅助折叠，但其自身不构成最终天然蛋白质的组成部分。"
+      "explanation": "核心考点：如热休克蛋白（HSP70）、伴侣素（GroEL/GroES）等，通过与暴露的疏水区结合防止错误聚集并消耗ATP辅助折叠，但其自身不构成最终天然蛋白质的组成部分。",
+      "stemEn": "molecular chaperone",
+      "answerEn": "Molecular chaperone: A class of auxiliary proteins that specifically bind noncovalently to partially folded or misfolded polypeptide chains to promote their proper folding or provide a suitable folding microenvironment."
     },
     {
       "id": "ch16-term-011",
@@ -122,7 +142,9 @@
       "num": 11,
       "stem": "多聚核糖体(polyribosome, polysome)",
       "answer": "多聚核糖体：是在蛋白质合成过程中，同一条mRNA分子能够与多个核蛋白体结合，同时合成若干条蛋白质多肽链，结合在同一条mRNA上的核糖体就称为多聚核糖体。",
-      "explanation": "核心考点：在一条mRNA上同时结合多个核糖体依次沿5'→3'方向移动翻译，可在短时间内利用少量mRNA高效合成大量同种蛋白质。"
+      "explanation": "核心考点：在一条mRNA上同时结合多个核糖体依次沿5'→3'方向移动翻译，可在短时间内利用少量mRNA高效合成大量同种蛋白质。",
+      "stemEn": "polyribosome (polysome)",
+      "answerEn": "Polyribosome (polysome): During protein synthesis, a single mRNA molecule can bind multiple ribosomes simultaneously to synthesize several polypeptide chains; the ribosomes bound along the same mRNA molecule are called a polyribosome (polysome)."
     },
     {
       "id": "ch16-term-012",
@@ -132,7 +154,9 @@
       "num": 12,
       "stem": "氨基酸的活化(amino acid activation)",
       "answer": "氨基酸的活化：是指在氨酰-tRNA合成酶催化下，氨基酸与相应tRNA结合成为氨酰-tRNA的过程。",
-      "explanation": "核心考点：氨酰-tRNA合成酶利用ATP（水解为AMP+PP<sub>i</sub>，消耗2个高能磷酸键）特异性催化氨基酸与对应tRNA的3'-CCA末端形成高能酯键，确保翻译的高保真性。"
+      "explanation": "核心考点：氨酰-tRNA合成酶利用ATP（水解为AMP+PP<sub>i</sub>，消耗2个高能磷酸键）特异性催化氨基酸与对应tRNA的3'-CCA末端形成高能酯键，确保翻译的高保真性。",
+      "stemEn": "amino acid activation",
+      "answerEn": "Amino acid activation: The process in which an amino acid is linked to its cognate tRNA to form an aminoacyl-tRNA, catalyzed by an aminoacyl-tRNA synthetase."
     },
     {
       "id": "ch16-term-013",
@@ -142,7 +166,9 @@
       "num": 13,
       "stem": "蛋白质靶向输送(protein targeting)",
       "answer": "蛋白质靶向输送：蛋白质合成后在细胞内被定向输送到其发挥作用部位的过程，也称蛋白质分拣(protein sorting)。",
-      "explanation": "核心考点：依赖肽链自身携带的分拣信号（如信号肽、核定位信号、导肽等）与受体及运输系统的识别，使新生蛋白准确到达细胞器、质膜或分泌到胞外发挥功能。"
+      "explanation": "核心考点：依赖肽链自身携带的分拣信号（如信号肽、核定位信号、导肽等）与受体及运输系统的识别，使新生蛋白准确到达细胞器、质膜或分泌到胞外发挥功能。",
+      "stemEn": "protein targeting",
+      "answerEn": "Protein targeting: The process by which newly synthesized proteins are directed to their specific intracellular sites of action, also known as protein sorting."
     },
     {
       "id": "ch16-term-014",
@@ -152,7 +178,9 @@
       "num": 14,
       "stem": "移码(frame shift)",
       "answer": "移码：因密码子具有连续性，若可读框中插入或缺失了非3的倍数的核苷酸，将会引起mRNA可读框发生移动。",
-      "explanation": "核心考点：由于遗传密码无标点且连续阅读，插入或缺失非3的倍数个核苷酸会导致病变位点下游所有三联体阅读框错位。"
+      "explanation": "核心考点：由于遗传密码无标点且连续阅读，插入或缺失非3的倍数个核苷酸会导致病变位点下游所有三联体阅读框错位。",
+      "stemEn": "frameshift",
+      "answerEn": "Frameshift: Because the genetic code is read continuously without punctuation, insertion or deletion of a number of nucleotides that is not a multiple of three in the reading frame shifts the mRNA reading frame."
     },
     {
       "id": "ch16-term-015",
@@ -162,7 +190,9 @@
       "num": 15,
       "stem": "移码突变(frameshift mutation)",
       "answer": "移码突变：因mRNA可读框中插入或缺失了非3的倍数的核苷酸，使得后续密码子阅读方式改变的一种突变。",
-      "explanation": "核心考点：移码突变会改变突变点下游全部氨基酸序列并常提前出现终止密码子，导致生成无功能的截短蛋白，通常比点突变危害更大。"
+      "explanation": "核心考点：移码突变会改变突变点下游全部氨基酸序列并常提前出现终止密码子，导致生成无功能的截短蛋白，通常比点突变危害更大。",
+      "stemEn": "frameshift mutation",
+      "answerEn": "Frameshift mutation: A mutation caused by the insertion or deletion of a number of nucleotides not divisible by three within an mRNA reading frame, altering the reading of all subsequent codons."
     },
     {
       "id": "ch16-a1-001",
@@ -180,7 +210,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "原核生物翻译起始时，甲硫氨酸先与起始tRNA结合，随后在转甲酰基酶催化下由N<sup>10</sup>-甲酰四氢叶酸提供甲酰基，生成甲酰甲硫氨酰-tRNA（fMet-tRNA<sub>i</sub><sup>fMet</sup>）。真核生物的起始tRNA结合的则是未甲酰化的甲硫氨酸。"
+      "explanation": "原核生物翻译起始时，甲硫氨酸先与起始tRNA结合，随后在转甲酰基酶催化下由N<sup>10</sup>-甲酰四氢叶酸提供甲酰基，生成甲酰甲硫氨酰-tRNA（fMet-tRNA<sub>i</sub><sup>fMet</sup>）。真核生物的起始tRNA结合的则是未甲酰化的甲硫氨酸。",
+      "stemEn": "In prokaryotes, the initiator tRNA carries",
+      "optionsEn": {
+        "A": "methionyl-tRNA",
+        "B": "valyl-tRNA",
+        "C": "formylated methionyl-tRNA",
+        "D": "any aminoacyl-tRNA",
+        "E": "initiator methionyl-tRNA"
+      }
     },
     {
       "id": "ch16-a1-002",
@@ -198,7 +236,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "核糖体沿mRNA从5'-端向3'-端移动阅读密码子，肽链则从具有游离α-氨基的N-端开始合成，不断在C-端添加新的氨基酸残基，直至终止。"
+      "explanation": "核糖体沿mRNA从5'-端向3'-端移动阅读密码子，肽链则从具有游离α-氨基的N-端开始合成，不断在C-端添加新的氨基酸残基，直至终止。",
+      "stemEn": "The direction of protein biosynthesis is",
+      "optionsEn": {
+        "A": "from the C-terminus to the N-terminus",
+        "B": "from the N-terminus to the C-terminus",
+        "C": "bidirectional from a fixed origin",
+        "D": "from the 5'-end to the 3'-end",
+        "E": "from the 3'-end to the 5'-end"
+      }
     },
     {
       "id": "ch16-a1-003",
@@ -216,7 +262,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "核糖体（核蛋白体）由rRNA和蛋白质构成大小亚基，提供mRNA结合位点及A、P、E三个tRNA结合位点并催化肽键生成，是细胞内蛋白质生物合成的场所。"
+      "explanation": "核糖体（核蛋白体）由rRNA和蛋白质构成大小亚基，提供mRNA结合位点及A、P、E三个tRNA结合位点并催化肽键生成，是细胞内蛋白质生物合成的场所。",
+      "stemEn": "The site of protein biosynthesis is the",
+      "optionsEn": {
+        "A": "nucleosome",
+        "B": "mitochondrion",
+        "C": "ribosome",
+        "D": "nucleus",
+        "E": "cytoplasm"
+      }
     },
     {
       "id": "ch16-a1-004",
@@ -234,7 +288,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "遗传密码共有3个终止密码子，分别是UAA、UAG和UGA，它们不编码氨基酸而由释放因子识别；AUG为起始密码子（兼编码甲硫氨酸），AGG编码精氨酸，UUG和UUA编码亮氨酸。"
+      "explanation": "遗传密码共有3个终止密码子，分别是UAA、UAG和UGA，它们不编码氨基酸而由释放因子识别；AUG为起始密码子（兼编码甲硫氨酸），AGG编码精氨酸，UUG和UUA编码亮氨酸。",
+      "stemEn": "During protein biosynthesis, a stop codon is",
+      "optionsEn": {
+        "A": "AUG",
+        "B": "UAA",
+        "C": "AGG",
+        "D": "UUG",
+        "E": "UUA"
+      }
     },
     {
       "id": "ch16-a1-005",
@@ -252,7 +314,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "遗传密码共有64个，其中61个编码20种氨基酸，另有3个终止密码子（UAA、UAG、UGA）不编码任何氨基酸，故E选项“所有密码子都负责编码氨基酸”描述错误。"
+      "explanation": "遗传密码共有64个，其中61个编码20种氨基酸，另有3个终止密码子（UAA、UAG、UGA）不编码任何氨基酸，故E选项“所有密码子都负责编码氨基酸”描述错误。",
+      "stemEn": "Which of the following statements about the genetic code is FALSE?",
+      "optionsEn": {
+        "A": "Each amino acid has at least one codon",
+        "B": "It is located on the mRNA molecule",
+        "C": "There are start codons and stop codons",
+        "D": "It is determined by the nucleotide sequence of mRNA",
+        "E": "All codons specify amino acids"
+      }
     },
     {
       "id": "ch16-a1-006",
@@ -270,7 +340,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "在肽链延长阶段的“进位”（注册）步骤中，EF-Tu·GTP携带氨酰-tRNA进入核糖体A位，需要其反密码子与A位mRNA密码子形成正确的碱基配对；移位、转肽和终止释放均不涉及新的密码子-反密码子碱基配对。"
+      "explanation": "在肽链延长阶段的“进位”（注册）步骤中，EF-Tu·GTP携带氨酰-tRNA进入核糖体A位，需要其反密码子与A位mRNA密码子形成正确的碱基配对；移位、转肽和终止释放均不涉及新的密码子-反密码子碱基配对。",
+      "stemEn": "During protein synthesis, the step that requires base-pair formation is",
+      "optionsEn": {
+        "A": "translocation",
+        "B": "transpeptidation",
+        "C": "entry of aminoacyl-tRNA into the A site",
+        "D": "binding of release factors",
+        "E": "release of the polypeptide chain"
+      }
     },
     {
       "id": "ch16-a1-007",
@@ -288,7 +366,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "蛋白质合成肽链延长阶段，EF-Tu（或eEF-1α）介导氨酰-tRNA进位以及EF-G（或eEF-2）催化移位，均直接消耗GTP水解提供的能量；ATP主要用于氨基酸的活化阶段。"
+      "explanation": "蛋白质合成肽链延长阶段，EF-Tu（或eEF-1α）介导氨酰-tRNA进位以及EF-G（或eEF-2）催化移位，均直接消耗GTP水解提供的能量；ATP主要用于氨基酸的活化阶段。",
+      "stemEn": "During protein synthesis, the energy required for polypeptide chain elongation is derived from",
+      "optionsEn": {
+        "A": "ATP",
+        "B": "CTP",
+        "C": "GTP",
+        "D": "UTP",
+        "E": "TTP"
+      }
     },
     {
       "id": "ch16-a1-008",
@@ -306,7 +392,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "核糖体大亚基与小亚基共同组成A位（氨酰位）和P位（肽酰位）。A位的功能是在延长阶段接受与mRNA密码子互补配对的氨酰-tRNA；催化肽键形成由大亚基的转肽酶（核酶）完成。"
+      "explanation": "核糖体大亚基与小亚基共同组成A位（氨酰位）和P位（肽酰位）。A位的功能是在延长阶段接受与mRNA密码子互补配对的氨酰-tRNA；催化肽键形成由大亚基的转肽酶（核酶）完成。",
+      "stemEn": "The function of the ribosomal A site is to",
+      "optionsEn": {
+        "A": "accept free amino acids",
+        "B": "accept aminoacyl-tRNA",
+        "C": "activate amino acids",
+        "D": "catalyze peptide bond formation",
+        "E": "release the polypeptide chain"
+      }
     },
     {
       "id": "ch16-a1-009",
@@ -324,7 +418,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "在氨酰-tRNA合成酶催化下，氨基酸的羧基与tRNA 3'-端CCA序列中腺苷酸核糖的2'-或3'-羟基脱水缩合，形成高能氨酰酯键。"
+      "explanation": "在氨酰-tRNA合成酶催化下，氨基酸的羧基与tRNA 3'-端CCA序列中腺苷酸核糖的2'-或3'-羟基脱水缩合，形成高能氨酰酯键。",
+      "stemEn": "The bond linking an amino acid to tRNA is a(n)",
+      "optionsEn": {
+        "A": "peptide bond",
+        "B": "ester bond",
+        "C": "amide bond",
+        "D": "ionic bond",
+        "E": "hydrogen bond"
+      }
     },
     {
       "id": "ch16-a1-010",
@@ -342,7 +444,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "氨基酸活化时，ATP水解生成AMP和焦磷酸（PP<sub>i</sub>），随后PP<sub>i</sub>迅速被焦磷酸酶水解为2分子无机磷酸（P<sub>i</sub>）以推动反应不可逆进行，相当于消耗了2个高能磷酸键。"
+      "explanation": "氨基酸活化时，ATP水解生成AMP和焦磷酸（PP<sub>i</sub>），随后PP<sub>i</sub>迅速被焦磷酸酶水解为2分子无机磷酸（P<sub>i</sub>）以推动反应不可逆进行，相当于消耗了2个高能磷酸键。",
+      "stemEn": "The number of high-energy phosphate bonds consumed in amino acid activation is",
+      "optionsEn": {
+        "A": "1",
+        "B": "2",
+        "C": "3",
+        "D": "4",
+        "E": "5"
+      }
     },
     {
       "id": "ch16-a1-011",
@@ -360,7 +470,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "在20种标准氨基酸中，只有甲硫氨酸（AUG）和色氨酸（UGG）各自仅由1个密码子编码，其余18种氨基酸均具有2~6个同义密码子（简并性）。"
+      "explanation": "在20种标准氨基酸中，只有甲硫氨酸（AUG）和色氨酸（UGG）各自仅由1个密码子编码，其余18种氨基酸均具有2~6个同义密码子（简并性）。",
+      "stemEn": "The amino acids encoded by only a single codon are",
+      "optionsEn": {
+        "A": "methionine and alanine",
+        "B": "threonine and arginine",
+        "C": "tryptophan and methionine",
+        "D": "histidine and lysine",
+        "E": "alanine and tryptophan"
+      }
     },
     {
       "id": "ch16-a1-012",
@@ -378,7 +496,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "遗传密码具有通用性，几乎所有生物（从原核到真核）都共用同一套遗传密码，不同生物合成不同蛋白质是因为基因碱基序列不同，而非密码子有种属特异性，故A错误。"
+      "explanation": "遗传密码具有通用性，几乎所有生物（从原核到真核）都共用同一套遗传密码，不同生物合成不同蛋白质是因为基因碱基序列不同，而非密码子有种属特异性，故A错误。",
+      "stemEn": "Which of the following statements about the genetic code is FALSE?",
+      "optionsEn": {
+        "A": "The genetic code is species-specific, so different organisms synthesize different proteins",
+        "B": "The genetic code is read directionally, starting from the 5'-end and ending at the 3'-end",
+        "C": "A single amino acid can have more than one codon",
+        "D": "The third base (3'-end) of a codon is less critical in determining the specificity of the incorporated amino acid",
+        "E": "Individual amino acids can have up to six synonymous codons"
+      }
     },
     {
       "id": "ch16-a1-013",
@@ -396,7 +522,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "简并性是指一种氨基酸可以由两个或两个以上密码子编码（同义密码子）的现象；B描述的是摆动性，E描述的是通用性。"
+      "explanation": "简并性是指一种氨基酸可以由两个或两个以上密码子编码（同义密码子）的现象；B描述的是摆动性，E描述的是通用性。",
+      "stemEn": "Degeneracy of the genetic code refers to the fact that",
+      "optionsEn": {
+        "A": "some triplet codons may lack a purine or pyrimidine base",
+        "B": "codon–anticodon base pairing is not strict",
+        "C": "most amino acids have more than one codon",
+        "D": "some codons specify more than one amino acid",
+        "E": "all organisms use the same genetic code"
+      }
     },
     {
       "id": "ch16-a1-014",
@@ -414,7 +548,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "摆动性是指tRNA反密码子5'-端（第1位）碱基与mRNA密码子3'-端（第3位）碱基配对时空间构象有一定自由度，从而使一种反密码子（tRNA）可识别多种同义密码子。"
+      "explanation": "摆动性是指tRNA反密码子5'-端（第1位）碱基与mRNA密码子3'-端（第3位）碱基配对时空间构象有一定自由度，从而使一种反密码子（tRNA）可识别多种同义密码子。",
+      "stemEn": "Wobble of the genetic code refers to",
+      "optionsEn": {
+        "A": "the ability of a single anticodon to pair with several codons",
+        "B": "a mechanism allowing peptide bonds to extend within the large ribosomal subunit",
+        "C": "the mechanism of peptide bond formation during translation",
+        "D": "the movement of the ribosome along mRNA from the 5'-end to the 3'-end",
+        "E": "the diversity of amino acid binding to tRNA"
+      }
     },
     {
       "id": "ch16-a1-015",
@@ -432,7 +574,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "氨酰-tRNA合成酶主要存在于胞质中，对氨基酸和对应的tRNA均具有高度专一性（双重专一性），催化反应消耗ATP而非GTP。"
+      "explanation": "氨酰-tRNA合成酶主要存在于胞质中，对氨基酸和对应的tRNA均具有高度专一性（双重专一性），催化反应消耗ATP而非GTP。",
+      "stemEn": "A characteristic of aminoacyl-tRNA synthetases is that they",
+      "optionsEn": {
+        "A": "exist only in the nucleus",
+        "B": "lack specificity for amino acids",
+        "C": "lack specificity for tRNAs",
+        "D": "exhibit specificity for amino acids",
+        "E": "require GTP to catalyze the reaction"
+      }
     },
     {
       "id": "ch16-a1-016",
@@ -450,7 +600,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "蛋白质翻译后磷酸化修饰主要发生在含有游离羟基的氨基酸残基上，即丝氨酸（Ser）、苏氨酸（Thr）和酪氨酸（Tyr），因此酪氨酸可作为磷酸化修饰位点。"
+      "explanation": "蛋白质翻译后磷酸化修饰主要发生在含有游离羟基的氨基酸残基上，即丝氨酸（Ser）、苏氨酸（Thr）和酪氨酸（Tyr），因此酪氨酸可作为磷酸化修饰位点。",
+      "stemEn": "Among the following amino acids, which can serve as a potential site for protein phosphorylation?",
+      "optionsEn": {
+        "A": "glycine",
+        "B": "tyrosine",
+        "C": "phenylalanine",
+        "D": "glutamate",
+        "E": "lysine"
+      }
     },
     {
       "id": "ch16-a1-017",
@@ -468,7 +626,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "同型半胱氨酸是一碳单位代谢和甲硫氨酸循环中的重要中间产物，本身并不存在对应的遗传密码，不直接参与蛋白质的组成；半胱氨酸、苏氨酸、甲硫氨酸为编码氨基酸，胱氨酸由两分子半胱氨酸氧化形成二硫键构成。"
+      "explanation": "同型半胱氨酸是一碳单位代谢和甲硫氨酸循环中的重要中间产物，本身并不存在对应的遗传密码，不直接参与蛋白质的组成；半胱氨酸、苏氨酸、甲硫氨酸为编码氨基酸，胱氨酸由两分子半胱氨酸氧化形成二硫键构成。",
+      "stemEn": "Which of the following amino acids does NOT participate in protein composition?",
+      "optionsEn": {
+        "A": "homocysteine",
+        "B": "cystine",
+        "C": "cysteine",
+        "D": "threonine",
+        "E": "methionine"
+      }
     },
     {
       "id": "ch16-a1-018",
@@ -486,7 +652,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "白喉杆菌外毒素是一种ADP-核糖基转移酶，可催化NAD<sup>+</sup>上的ADP-核糖基共价转移到真核延长因子eEF-2（即EF-2）的白喉酰胺残基上，使EF-2失活从而阻断移位和蛋白质合成。"
+      "explanation": "白喉杆菌外毒素是一种ADP-核糖基转移酶，可催化NAD<sup>+</sup>上的ADP-核糖基共价转移到真核延长因子eEF-2（即EF-2）的白喉酰胺残基上，使EF-2失活从而阻断移位和蛋白质合成。",
+      "stemEn": "The inhibitory effect of diphtheria toxin (Corynebacterium diphtheriae) on protein biosynthesis involves",
+      "optionsEn": {
+        "A": "chemical modification of EF-G to inactivate it",
+        "B": "covalent modification of EF-1 to inactivate it",
+        "C": "covalent modification of EF-2 to inactivate it",
+        "D": "covalent modification of RF to inactivate it",
+        "E": "covalent modification of EF-Tu to inactivate it"
+      }
     },
     {
       "id": "ch16-a1-019",
@@ -504,7 +678,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "4种碱基组成的三联体密码子共有4<sup>3</sup>=64种，除去3个不编码氨基酸的终止密码子（UAA、UAG、UGA），实际决定20种氨基酸的密码子共有61个。"
+      "explanation": "4种碱基组成的三联体密码子共有4<sup>3</sup>=64种，除去3个不编码氨基酸的终止密码子（UAA、UAG、UGA），实际决定20种氨基酸的密码子共有61个。",
+      "stemEn": "The total number of codons specifying the 20 amino acids is",
+      "optionsEn": {
+        "A": "60",
+        "B": "61",
+        "C": "62",
+        "D": "63",
+        "E": "64"
+      }
     },
     {
       "id": "ch16-a1-020",
@@ -522,7 +704,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "原核生物翻译起始时，IF-3结合在30S小亚基上，阻止30S亚基与50S大亚基过早结合并促进已解离的大小亚基保持分离状态，以便小亚基与mRNA结合；eIF-3则为真核起始因子。"
+      "explanation": "原核生物翻译起始时，IF-3结合在30S小亚基上，阻止30S亚基与50S大亚基过早结合并促进已解离的大小亚基保持分离状态，以便小亚基与mRNA结合；eIF-3则为真核起始因子。",
+      "stemEn": "During prokaryotic translation, the factor that separates the large and small ribosomal subunits is",
+      "optionsEn": {
+        "A": "IF-1",
+        "B": "IF-2",
+        "C": "IF-3",
+        "D": "eIF-1",
+        "E": "eIF-3"
+      }
     },
     {
       "id": "ch16-a1-021",
@@ -540,7 +730,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "翻译是指以mRNA为模板，根据遗传密码将氨基酸装配成多肽链并最终折叠形成蛋白质的过程，故其直接产物是蛋白质（多肽）。"
+      "explanation": "翻译是指以mRNA为模板，根据遗传密码将氨基酸装配成多肽链并最终折叠形成蛋白质的过程，故其直接产物是蛋白质（多肽）。",
+      "stemEn": "The product of translation is",
+      "optionsEn": {
+        "A": "smRNA",
+        "B": "rRNA",
+        "C": "hnRNA",
+        "D": "protein",
+        "E": "tRNA"
+      }
     },
     {
       "id": "ch16-a1-022",
@@ -558,7 +756,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "蛋白质生物合成直接以mRNA为模板、以氨基酸为原料、由tRNA转运并在起始因子（IF）等蛋白因子辅助下在核糖体上进行；DNA是转录的模板，不直接参与翻译过程。"
+      "explanation": "蛋白质生物合成直接以mRNA为模板、以氨基酸为原料、由tRNA转运并在起始因子（IF）等蛋白因子辅助下在核糖体上进行；DNA是转录的模板，不直接参与翻译过程。",
+      "stemEn": "Which of the following does NOT directly participate in protein synthesis?",
+      "optionsEn": {
+        "A": "mRNA",
+        "B": "amino acids",
+        "C": "DNA",
+        "D": "IF",
+        "E": "tRNA"
+      }
     },
     {
       "id": "ch16-a1-023",
@@ -576,7 +782,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "真核生物mRNA 5'-端具有m<sup>7</sup>GpppN帽子结构，在翻译起始阶段被起始因子eIF-4E识别结合，从而引导40S核糖体小亚基定位并扫描起始密码子；S-D序列为原核特征，启动子参与转录起始。"
+      "explanation": "真核生物mRNA 5'-端具有m<sup>7</sup>GpppN帽子结构，在翻译起始阶段被起始因子eIF-4E识别结合，从而引导40S核糖体小亚基定位并扫描起始密码子；S-D序列为原核特征，启动子参与转录起始。",
+      "stemEn": "Which of the following is involved in eukaryotic translation initiation?",
+      "optionsEn": {
+        "A": "promoter",
+        "B": "mRNA cap structure",
+        "C": "S-D sequence",
+        "D": "RF",
+        "E": "EF"
+      }
     },
     {
       "id": "ch16-a1-024",
@@ -594,7 +808,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "原核生物翻译起始氨基酸为甲硫氨酸，与起始tRNA结合后在转甲酰基酶催化下由N<sup>10</sup>-甲酰四氢叶酸提供甲酰基（—CHO），形成N-甲酰甲硫氨酰-tRNA（fMet-tRNA<sub>i</sub><sup>fMet</sup>）。"
+      "explanation": "原核生物翻译起始氨基酸为甲硫氨酸，与起始tRNA结合后在转甲酰基酶催化下由N<sup>10</sup>-甲酰四氢叶酸提供甲酰基（—CHO），形成N-甲酰甲硫氨酰-tRNA（fMet-tRNA<sub>i</sub><sup>fMet</sup>）。",
+      "stemEn": "The one-carbon group donated to the initiator amino acid in prokaryotes is a",
+      "optionsEn": {
+        "A": "methyl group",
+        "B": "methylene group",
+        "C": "methenyl group",
+        "D": "formimino group",
+        "E": "formyl group"
+      }
     },
     {
       "id": "ch16-a1-025",
@@ -612,7 +834,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "密码子与反密码子按反向平行、碱基互补原则（A-U、G-C）配对。mRNA上的密码子为5'-AAU-3'，与之互补的反密码子为3'-UUA-5'，按惯例从5'→3'方向书写即为AUU。"
+      "explanation": "密码子与反密码子按反向平行、碱基互补原则（A-U、G-C）配对。mRNA上的密码子为5'-AAU-3'，与之互补的反密码子为3'-UUA-5'，按惯例从5'→3'方向书写即为AUU。",
+      "stemEn": "The anticodon that pairs with AAU on mRNA is",
+      "optionsEn": {
+        "A": "AUU",
+        "B": "UUG",
+        "C": "CUU",
+        "D": "UUC",
+        "E": "AAG"
+      }
     },
     {
       "id": "ch16-a1-026",
@@ -630,7 +860,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "遗传密码的五大基本特点是方向性（5'→3'阅读）、连续性（无标点、不重叠）、简并性（多数氨基酸有多个密码子）、通用性（几乎所有生物共用一套密码子）和摆动性。“多样性”不是遗传密码的规范特征，故D项错误。"
+      "explanation": "遗传密码的五大基本特点是方向性（5'→3'阅读）、连续性（无标点、不重叠）、简并性（多数氨基酸有多个密码子）、通用性（几乎所有生物共用一套密码子）和摆动性。“多样性”不是遗传密码的规范特征，故D项错误。",
+      "stemEn": "Characteristics of the genetic code do NOT include",
+      "optionsEn": {
+        "A": "Universality",
+        "B": "Continuity",
+        "C": "Degeneracy",
+        "D": "Diversity",
+        "E": "Directionality"
+      }
     },
     {
       "id": "ch16-a1-027",
@@ -648,7 +886,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "氨基酸的活化由游离在可溶性细胞质（胞液）中的氨酰-tRNA合成酶催化完成，消耗ATP使氨基酸与相应的tRNA结合生成氨酰-tRNA。随后氨酰-tRNA才被运送至核糖体参与肽链合成。"
+      "explanation": "氨基酸的活化由游离在可溶性细胞质（胞液）中的氨酰-tRNA合成酶催化完成，消耗ATP使氨基酸与相应的tRNA结合生成氨酰-tRNA。随后氨酰-tRNA才被运送至核糖体参与肽链合成。",
+      "stemEn": "Amino acids must be activated before incorporation into a polypeptide chain; the site of amino acid activation is the",
+      "optionsEn": {
+        "A": "Soluble cytoplasm",
+        "B": "Endoplasmic reticulum ribosomes",
+        "C": "Golgi apparatus",
+        "D": "Mitochondria",
+        "E": "Free ribosomes"
+      }
     },
     {
       "id": "ch16-a1-028",
@@ -666,7 +912,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "原核生物70S翻译起始复合物由50S核糖体大亚基、30S核糖体小亚基、模板mRNA以及结合在P位的起始氨酰-tRNA（fMet-tRNA<sub>i</sub><sup>fMet</sup>）共同组装而成。DNA是转录模板而非翻译起始复合物的组分，故D项错误。"
+      "explanation": "原核生物70S翻译起始复合物由50S核糖体大亚基、30S核糖体小亚基、模板mRNA以及结合在P位的起始氨酰-tRNA（fMet-tRNA<sub>i</sub><sup>fMet</sup>）共同组装而成。DNA是转录模板而非翻译起始复合物的组分，故D项错误。",
+      "stemEn": "In prokaryotes, the 70S initiation complex of protein biosynthesis does NOT include",
+      "optionsEn": {
+        "A": "Large ribosomal subunit",
+        "B": "Small ribosomal subunit",
+        "C": "mRNA",
+        "D": "DNA",
+        "E": "fMet-tRNA"
+      }
     },
     {
       "id": "ch16-a1-029",
@@ -684,7 +938,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "在蛋白质合成时，1条mRNA链可同时结合多个核糖体并沿mRNA先后移动翻译，形成串珠状的多聚核糖体。这种结构存在于细胞质中（原核或真核胞质），能显著提高同一条mRNA的翻译效率。"
+      "explanation": "在蛋白质合成时，1条mRNA链可同时结合多个核糖体并沿mRNA先后移动翻译，形成串珠状的多聚核糖体。这种结构存在于细胞质中（原核或真核胞质），能显著提高同一条mRNA的翻译效率。",
+      "stemEn": "Which statement about polyribosomes (polysomes) is correct?",
+      "optionsEn": {
+        "A": "They exist only in the nucleus",
+        "B": "They are precursors of proteins",
+        "C": "Multiple ribosomes bound to a single mRNA strand",
+        "D": "They are polymers of many ribosomes",
+        "E": "Polyribosomes are mainly responsible for transcription"
+      }
     },
     {
       "id": "ch16-a1-030",
@@ -702,7 +964,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "真核生物翻译起始需要起始密码子AUG、核糖体大小亚基、mRNA 5'-端帽子结构以及多种真核起始因子（eIF）参与。RNA聚合酶是催化基因转录合成RNA的酶，与翻译起始过程无关。"
+      "explanation": "真核生物翻译起始需要起始密码子AUG、核糖体大小亚基、mRNA 5'-端帽子结构以及多种真核起始因子（eIF）参与。RNA聚合酶是催化基因转录合成RNA的酶，与翻译起始过程无关。",
+      "stemEn": "Which of the following is NOT involved in eukaryotic translation initiation?",
+      "optionsEn": {
+        "A": "AUG",
+        "B": "Ribosome",
+        "C": "RNA polymerase",
+        "D": "Cap structure",
+        "E": "eIF"
+      }
     },
     {
       "id": "ch16-a1-031",
@@ -720,7 +990,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "翻译并非在mRNA上任意的AUG位点都能起始：原核生物需要上游S-D序列与16S rRNA配对来定位起始AUG；真核生物则通常由40S亚基从5'-帽子出发扫描，在Kozak序列上下文中识别第一个AUG作为起始密码子。因此D项叙述错误。"
+      "explanation": "翻译并非在mRNA上任意的AUG位点都能起始：原核生物需要上游S-D序列与16S rRNA配对来定位起始AUG；真核生物则通常由40S亚基从5'-帽子出发扫描，在Kozak序列上下文中识别第一个AUG作为起始密码子。因此D项叙述错误。",
+      "stemEn": "Which statement about protein biosynthesis is INCORRECT?",
+      "optionsEn": {
+        "A": "Amino acids must be activated",
+        "B": "Initiation factors must participate",
+        "C": "GTP must participate",
+        "D": "Translation can initiate at any AUG codon",
+        "E": "mRNA serves as the template"
+      }
     },
     {
       "id": "ch16-a1-032",
@@ -738,7 +1016,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "翻译起始复合物形成后，起始氨酰-tRNA位于P位，A位空出。肽链延长循环按“进位→成肽（转肽）→移位（转位）”依次进行，因此延长阶段的起始步骤是氨基酰-tRNA进入核糖体A位，即进位。"
+      "explanation": "翻译起始复合物形成后，起始氨酰-tRNA位于P位，A位空出。肽链延长循环按“进位→成肽（转肽）→移位（转位）”依次进行，因此延长阶段的起始步骤是氨基酰-tRNA进入核糖体A位，即进位。",
+      "stemEn": "The first step of polypeptide chain elongation is",
+      "optionsEn": {
+        "A": "Translocation",
+        "B": "Peptide bond formation (transpeptidation)",
+        "C": "Aminoacyl-tRNA binding (entry into the A site)",
+        "D": "Amino acid activation",
+        "E": "Ribosome binding"
+      }
     },
     {
       "id": "ch16-a1-033",
@@ -756,7 +1042,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "原核生物转位需要延长因子EF-G催化并水解1分子GTP供能，使核糖体沿mRNA向3'-端移动一个密码子距离，A位肽酰-tRNA移至P位，P位卸载tRNA移至E位再脱落；转肽酶活性位于核糖体大亚基23S rRNA而非EF。故只有C项正确。"
+      "explanation": "原核生物转位需要延长因子EF-G催化并水解1分子GTP供能，使核糖体沿mRNA向3'-端移动一个密码子距离，A位肽酰-tRNA移至P位，P位卸载tRNA移至E位再脱落；转肽酶活性位于核糖体大亚基23S rRNA而非EF。故只有C项正确。",
+      "stemEn": "Which statement about prokaryotic polypeptide chain elongation is correct?",
+      "optionsEn": {
+        "A": "Deacylated tRNA is released directly from the P site",
+        "B": "The ribosome moves three nucleotides toward the 5'-end of mRNA",
+        "C": "Translocation requires GTP hydrolysis for energy",
+        "D": "Peptidyl-tRNA enters the A site",
+        "E": "EF possesses peptidyl transferase activity"
+      }
     },
     {
       "id": "ch16-a1-034",
@@ -774,7 +1068,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "催化肽键生成的肽酰转移酶（转肽酶）属于核糖体大亚基的固有成分，其催化活性中心主要由大亚基rRNA（如原核23S rRNA、真核28S rRNA）构成，本质为核酶，而非可溶性蛋白因子。"
+      "explanation": "催化肽键生成的肽酰转移酶（转肽酶）属于核糖体大亚基的固有成分，其催化活性中心主要由大亚基rRNA（如原核23S rRNA、真核28S rRNA）构成，本质为核酶，而非可溶性蛋白因子。",
+      "stemEn": "The peptidyl transferase required for protein synthesis is",
+      "optionsEn": {
+        "A": "EF-Tu",
+        "B": "eIF",
+        "C": "A component of the large ribosomal subunit",
+        "D": "EF-Ts",
+        "E": "RF"
+      }
     },
     {
       "id": "ch16-a1-035",
@@ -792,7 +1094,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "当mRNA上的终止密码子（UAA、UAG或UGA）进入核糖体A位时，没有相应的氨酰-tRNA与之配对，而是由释放因子（RF）识别并结合到A位，诱导转肽酶转变为酯酶活性，水解肽酰-tRNA释放肽链并使翻译终止。"
+      "explanation": "当mRNA上的终止密码子（UAA、UAG或UGA）进入核糖体A位时，没有相应的氨酰-tRNA与之配对，而是由释放因子（RF）识别并结合到A位，诱导转肽酶转变为酯酶活性，水解肽酰-tRNA释放肽链并使翻译终止。",
+      "stemEn": "Protein synthesis terminates because",
+      "optionsEn": {
+        "A": "The ribosome reaches the 3'-end of the mRNA molecule",
+        "B": "A release factor recognizes the stop codon and enters the A site",
+        "C": "The stop codon is not recognized, causing a break in the mRNA",
+        "D": "A specific tRNA enters the A site",
+        "E": "A hairpin structure forms in mRNA, preventing ribosome movement"
+      }
     },
     {
       "id": "ch16-a1-036",
@@ -810,7 +1120,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "在翻译终止阶段，释放因子（RF）识别的是进入核糖体A位的终止密码子，因此RF结合于A位而非P位（P位此时被肽酰-tRNA占据）。随后肽链水解脱离，mRNA与核糖体分离且大小亚基解聚，故A项错误。"
+      "explanation": "在翻译终止阶段，释放因子（RF）识别的是进入核糖体A位的终止密码子，因此RF结合于A位而非P位（P位此时被肽酰-tRNA占据）。随后肽链水解脱离，mRNA与核糖体分离且大小亚基解聚，故A项错误。",
+      "stemEn": "Termination of protein synthesis does NOT include",
+      "optionsEn": {
+        "A": "RF entering the P site",
+        "B": "Cessation of ribosome movement",
+        "C": "Dissociation of mRNA from the ribosome",
+        "D": "Release of the polypeptide chain from the ribosome",
+        "E": "Dissociation of the large and small ribosomal subunits"
+      }
     },
     {
       "id": "ch16-a1-037",
@@ -828,7 +1146,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "成肽步骤利用氨基酸活化时在氨酰-tRNA中预先储存的酯键能量，由肽酰转移酶直接催化肽键形成，不再额外消耗ATP或GTP。而起始复合物形成（起始因子释放）、进位、移位及释放因子参与的终止释放均需水解GTP供能。"
+      "explanation": "成肽步骤利用氨基酸活化时在氨酰-tRNA中预先储存的酯键能量，由肽酰转移酶直接催化肽键形成，不再额外消耗ATP或GTP。而起始复合物形成（起始因子释放）、进位、移位及释放因子参与的终止释放均需水解GTP供能。",
+      "stemEn": "During protein biosynthesis, the step that does NOT consume high-energy bonds is",
+      "optionsEn": {
+        "A": "Translocation",
+        "B": "Peptide bond formation",
+        "C": "Aminoacyl-tRNA binding (entry into the A site)",
+        "D": "Release of initiation factors",
+        "E": "Polypeptide chain release"
+      }
     },
     {
       "id": "ch16-a1-038",
@@ -846,7 +1172,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "每掺入1个氨基酸残基：氨基酸活化时1分子ATP水解为AMP和PP<sub>i</sub>（相当于消耗2个高能磷酸键），延长阶段进位消耗1分子GTP，移位消耗1分子GTP，合计消耗4个高能磷酸键。"
+      "explanation": "每掺入1个氨基酸残基：氨基酸活化时1分子ATP水解为AMP和PP<sub>i</sub>（相当于消耗2个高能磷酸键），延长阶段进位消耗1分子GTP，移位消耗1分子GTP，合计消耗4个高能磷酸键。",
+      "stemEn": "During polypeptide elongation, how many high-energy bonds are consumed for each amino acid added?",
+      "optionsEn": {
+        "A": "1",
+        "B": "2",
+        "C": "3",
+        "D": "4",
+        "E": "5"
+      }
     },
     {
       "id": "ch16-a1-039",
@@ -864,7 +1198,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "真核生物翻译起始时，40S小亚基先与Met-tRNA<sub>i</sub><sup>Met</sup>及eIF形成43S前起始复合物，再通过帽子结合蛋白复合物结合mRNA；原核生物则是30S小亚基先通过S-D序列结合mRNA，再结合fMet-tRNA。此外原核起始因子较少（仅IF-1~3）而起始氨基酸需甲酰化修饰，故A~D均错误，E项正确。"
+      "explanation": "真核生物翻译起始时，40S小亚基先与Met-tRNA<sub>i</sub><sup>Met</sup>及eIF形成43S前起始复合物，再通过帽子结合蛋白复合物结合mRNA；原核生物则是30S小亚基先通过S-D序列结合mRNA，再结合fMet-tRNA。此外原核起始因子较少（仅IF-1~3）而起始氨基酸需甲酰化修饰，故A~D均错误，E项正确。",
+      "stemEn": "Which statement correctly describes a difference between prokaryotic and eukaryotic translation initiation?",
+      "optionsEn": {
+        "A": "Prokaryotes require more initiation factors than eukaryotes",
+        "B": "The initiating amino acid in eukaryotes requires modification",
+        "C": "Prokaryotic ribosomes bind tRNA before binding mRNA",
+        "D": "Eukaryotes rely on the Shine–Dalgarno (SD) sequence to ensure proper ribosome–mRNA binding",
+        "E": "Eukaryotic ribosomes bind tRNA before binding mRNA"
+      }
     },
     {
       "id": "ch16-a1-040",
@@ -882,7 +1224,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "无论是原核生物还是真核生物，蛋白质的翻译都在细胞质（细胞质基质游离核糖体或粗面内质网附着核糖体，以及线粒体/叶绿体自身核糖体）中完成。真核生物的细胞核仅进行转录及转录后加工，不进行蛋白质翻译，故E项错误。"
+      "explanation": "无论是原核生物还是真核生物，蛋白质的翻译都在细胞质（细胞质基质游离核糖体或粗面内质网附着核糖体，以及线粒体/叶绿体自身核糖体）中完成。真核生物的细胞核仅进行转录及转录后加工，不进行蛋白质翻译，故E项错误。",
+      "stemEn": "Which statement about protein biosynthesis is INCORRECT?",
+      "optionsEn": {
+        "A": "It consists of three stages: initiation, elongation, and termination",
+        "B": "The elongation stage can be divided into three steps: aminoacyl-tRNA entry, peptide bond formation, and translocation",
+        "C": "Various protein factors are required at each stage",
+        "D": "The process of protein synthesis is translation",
+        "E": "It occurs in the cytoplasm in prokaryotes and in the nucleus in eukaryotes"
+      }
     },
     {
       "id": "ch16-a1-041",
@@ -900,7 +1250,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "典型信号肽位于新生分泌蛋白的N-末端，由三部分组成：带正电荷的碱性N-端区、中间的疏水核心区以及C-端富含小分子极性氨基酸的加工区（含信号肽酶切割位点）。碱性氨基酸位于N-端而非C-端，故C项错误。"
+      "explanation": "典型信号肽位于新生分泌蛋白的N-末端，由三部分组成：带正电荷的碱性N-端区、中间的疏水核心区以及C-端富含小分子极性氨基酸的加工区（含信号肽酶切割位点）。碱性氨基酸位于N-端而非C-端，故C项错误。",
+      "stemEn": "Which statement about the signal peptide is INCORRECT?",
+      "optionsEn": {
+        "A": "It is usually located at the N-terminus of a protein",
+        "B": "It directs the targeted transport of a protein to a specific cellular location",
+        "C": "It contains basic amino acids at its C-terminus",
+        "D": "It contains a cleavage site for signal peptidase",
+        "E": "Its central region is a hydrophobic core"
+      }
     },
     {
       "id": "ch16-a1-042",
@@ -918,7 +1276,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "蛋白质合成后加工（翻译后加工）主要包括多肽链的折叠、一级结构修饰（如信号肽剪切去除、氨基酸残基的磷酸化、乙酰化等共价修饰）和空间结构修饰（如亚基聚合、辅基结合）。“构象变化”通常指蛋白质发挥功能时的动态构象转变（如别构效应），不属于特定的合成后加工方式。"
+      "explanation": "蛋白质合成后加工（翻译后加工）主要包括多肽链的折叠、一级结构修饰（如信号肽剪切去除、氨基酸残基的磷酸化、乙酰化等共价修饰）和空间结构修饰（如亚基聚合、辅基结合）。“构象变化”通常指蛋白质发挥功能时的动态构象转变（如别构效应），不属于特定的合成后加工方式。",
+      "stemEn": "Post-translational processing of proteins does NOT include",
+      "optionsEn": {
+        "A": "Phosphorylation",
+        "B": "Removal of the signal peptide",
+        "C": "Subunit assembly",
+        "D": "Acetylation",
+        "E": "Conformational change"
+      }
     },
     {
       "id": "ch16-a1-043",
@@ -936,7 +1302,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "嘌呤霉素的化学结构与酪氨酰-tRNA末端相似，可伪装成氨酰-tRNA进入原核70S及真核80S核糖体的A位并与延长肽链成肽，导致肽链提前脱落并终止合成。而链霉素、四环素、红霉素主要抑制原核核糖体，放线菌酮主要抑制真核80S核糖体。"
+      "explanation": "嘌呤霉素的化学结构与酪氨酰-tRNA末端相似，可伪装成氨酰-tRNA进入原核70S及真核80S核糖体的A位并与延长肽链成肽，导致肽链提前脱落并终止合成。而链霉素、四环素、红霉素主要抑制原核核糖体，放线菌酮主要抑制真核80S核糖体。",
+      "stemEn": "Which antibiotic can inhibit protein synthesis in both prokaryotes and eukaryotes?",
+      "optionsEn": {
+        "A": "Cycloheximide",
+        "B": "Streptomycin",
+        "C": "Tetracycline",
+        "D": "Puromycin",
+        "E": "Erythromycin"
+      }
     },
     {
       "id": "ch16-a1-044",
@@ -954,7 +1328,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "分泌型蛋白质N-端的信号肽经信号识别颗粒（SRP）引导跨越内质网膜进入内质网腔后，必须由内质网腔面的信号肽酶将其切除，才能继续折叠加工并经高尔基体分泌至胞外。"
+      "explanation": "分泌型蛋白质N-端的信号肽经信号识别颗粒（SRP）引导跨越内质网膜进入内质网腔后，必须由内质网腔面的信号肽酶将其切除，才能继续折叠加工并经高尔基体分泌至胞外。",
+      "stemEn": "The transport of secretory proteins requires",
+      "optionsEn": {
+        "A": "Signal peptidase",
+        "B": "Phosphorylase",
+        "C": "Methyltransferase",
+        "D": "Dehydratase",
+        "E": "Oxidase"
+      }
     },
     {
       "id": "ch16-a1-045",
@@ -972,7 +1354,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "氯霉素特异性作用于细菌70S核糖体的50S大亚基，抑制大亚基上的肽酰转移酶（转肽酶）活性，从而阻断肽键形成与肽链延长。"
+      "explanation": "氯霉素特异性作用于细菌70S核糖体的50S大亚基，抑制大亚基上的肽酰转移酶（转肽酶）活性，从而阻断肽键形成与肽链延长。",
+      "stemEn": "Chloramphenicol inhibits bacterial protein synthesis by",
+      "optionsEn": {
+        "A": "Inactivating the large ribosomal subunit",
+        "B": "Inhibiting initiation factors",
+        "C": "Preventing the small ribosomal subunit from binding to the large subunit",
+        "D": "Affecting mRNA transcription",
+        "E": "Inhibiting tRNA function"
+      }
     },
     {
       "id": "ch16-a1-046",
@@ -990,7 +1380,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "干扰素是病毒感染等诱因刺激宿主细胞产生的一类糖蛋白。它通过诱导蛋白激酶使真核起始因子eIF-2磷酸化失活以及激活RNA酶L降解病毒mRNA等机制，抑制病毒蛋白质的翻译，而非由病毒或细菌产生。"
+      "explanation": "干扰素是病毒感染等诱因刺激宿主细胞产生的一类糖蛋白。它通过诱导蛋白激酶使真核起始因子eIF-2磷酸化失活以及激活RNA酶L降解病毒mRNA等机制，抑制病毒蛋白质的翻译，而非由病毒或细菌产生。",
+      "stemEn": "Interferon is",
+      "optionsEn": {
+        "A": "Produced by host cells upon viral induction",
+        "B": "Synthesized and secreted by the virus itself",
+        "C": "Produced by bacteria",
+        "D": "Acts via competitive inhibition",
+        "E": "Interferes with mRNA transcription"
+      }
     },
     {
       "id": "ch16-a1-047",
@@ -1008,7 +1406,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "白喉毒素能催化真核生物延长因子eEF-2的ADP-核糖基化修饰使其失活，从而阻断真核核糖体的转位过程，强烈抑制细胞蛋白质的翻译延长。"
+      "explanation": "白喉毒素能催化真核生物延长因子eEF-2的ADP-核糖基化修饰使其失活，从而阻断真核核糖体的转位过程，强烈抑制细胞蛋白质的翻译延长。",
+      "stemEn": "Diphtheria toxin inhibits",
+      "optionsEn": {
+        "A": "Replication",
+        "B": "Transcription",
+        "C": "Translation elongation",
+        "D": "Amino acid activation",
+        "E": "Ribosome formation"
+      }
     },
     {
       "id": "ch16-a1-048",
@@ -1026,7 +1432,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "鸦片促黑皮质素原（POMC）是一种多肽前体，在不同组织经特异性蛋白酶水解切割后，可生成促肾上腺皮质激素（ACTH）、促黑素细胞激素（MSH）及β-内啡肽（内啡肽的亚型之一）等活性肽；本题标准答案对应为ACTH。"
+      "explanation": "鸦片促黑皮质素原（POMC）是一种多肽前体，在不同组织经特异性蛋白酶水解切割后，可生成促肾上腺皮质激素（ACTH）、促黑素细胞激素（MSH）及β-内啡肽（内啡肽的亚型之一）等活性肽；本题标准答案对应为ACTH。",
+      "stemEn": "Which of the following is derived from pro-opiomelanocortin (POMC)?",
+      "optionsEn": {
+        "A": "Insulin",
+        "B": "Endorphin",
+        "C": "Enkephalin",
+        "D": "Growth hormone",
+        "E": "ACTH"
+      }
     },
     {
       "id": "ch16-a1-049",
@@ -1044,7 +1458,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "四环素类抗生素特异性结合细菌核糖体30S小亚基，阻碍氨基酰-tRNA与小亚基A位的结合（即抑制进位过程），从而抑制细菌蛋白质合成。"
+      "explanation": "四环素类抗生素特异性结合细菌核糖体30S小亚基，阻碍氨基酰-tRNA与小亚基A位的结合（即抑制进位过程），从而抑制细菌蛋白质合成。",
+      "stemEn": "The mechanism by which tetracycline inhibits protein synthesis is",
+      "optionsEn": {
+        "A": "Binding to initiation factors to inhibit translation initiation",
+        "B": "Binding to elongation factors to inhibit translation elongation",
+        "C": "Inhibiting the small ribosomal subunit",
+        "D": "Inhibiting the large ribosomal subunit",
+        "E": "Binding to release factors to inhibit translation termination"
+      }
     },
     {
       "id": "ch16-a1-050",
@@ -1062,7 +1484,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "信号识别颗粒（SRP）识别并结合刚从游离核糖体伸出的信号肽后，暂时中止肽链延长，进而与内质网膜上的SRP受体（停靠蛋白）结合，将核糖体-新生肽复合物引导至内质网易位子，使分泌蛋白边翻译边跨膜进入内质网腔。"
+      "explanation": "信号识别颗粒（SRP）识别并结合刚从游离核糖体伸出的信号肽后，暂时中止肽链延长，进而与内质网膜上的SRP受体（停靠蛋白）结合，将核糖体-新生肽复合物引导至内质网易位子，使分泌蛋白边翻译边跨膜进入内质网腔。",
+      "stemEn": "The function of the signal recognition particle (SRP) is to",
+      "optionsEn": {
+        "A": "Direct RNA cleavage",
+        "B": "Guide secretory proteins across the membrane",
+        "C": "Direct the association of the large and small ribosomal subunits",
+        "D": "Direct transcription termination",
+        "E": "Guide protein transport into the nucleus"
+      }
     },
     {
       "id": "ch16-a1-051",
@@ -1080,7 +1510,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "氨基酸残基的糖基化修饰（如N-连接和O-连接糖基化）发生在新生肽链在内质网和高尔基体加工的过程中，属于典型的翻译后共价修饰。加帽子和加poly(A)尾属于转录后加工，酶的别构调节属于酶活性的快速调节而非翻译后加工。"
+      "explanation": "氨基酸残基的糖基化修饰（如N-连接和O-连接糖基化）发生在新生肽链在内质网和高尔基体加工的过程中，属于典型的翻译后共价修饰。加帽子和加poly(A)尾属于转录后加工，酶的别构调节属于酶活性的快速调节而非翻译后加工。",
+      "stemEn": "Which of the following is a post-translational processing step?",
+      "optionsEn": {
+        "A": "Addition of a 5'-cap structure",
+        "B": "Addition of a 3'-poly(A) tail",
+        "C": "Enzyme activation",
+        "D": "Allosteric regulation of enzymes",
+        "E": "Glycosylation of amino acid residues"
+      }
     },
     {
       "id": "ch16-a1-052",
@@ -1098,7 +1536,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "核定位序列（NLS）通常富含带正电的赖氨酸、精氨酸及脯氨酸，可分布于多肽链内部或不同位置，并不固定位于N-末端；且核蛋白进入细胞核后，NLS不被切除（区别于分泌蛋白的N-端信号肽）。故B项叙述错误。"
+      "explanation": "核定位序列（NLS）通常富含带正电的赖氨酸、精氨酸及脯氨酸，可分布于多肽链内部或不同位置，并不固定位于N-末端；且核蛋白进入细胞核后，NLS不被切除（区别于分泌蛋白的N-端信号肽）。故B项叙述错误。",
+      "stemEn": "Proteins targeted to the nucleus contain a specific signal sequence. Which of the following statements is INCORRECT?",
+      "optionsEn": {
+        "A": "It is not cleaved off after the polypeptide enters the nucleus",
+        "B": "It is located at the N-terminus",
+        "C": "The specific signal sequences of different polypeptides share no consensus",
+        "D": "It is rich in lysine, arginine, and proline",
+        "E": "It is also called a nuclear localization sequence (NLS)"
+      }
     },
     {
       "id": "ch16-a1-053",
@@ -1116,7 +1562,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "细胞核基因编码的线粒体基质蛋白在细胞质游离核糖体合成后，依靠其N-末端特异的前导肽（导肽，富含带正电和羟基氨基酸的两性α-螺旋）被线粒体外膜与内膜转运复合物识别并靶向输入线粒体基质，随后前导肽被基质蛋白酶切除。"
+      "explanation": "细胞核基因编码的线粒体基质蛋白在细胞质游离核糖体合成后，依靠其N-末端特异的前导肽（导肽，富含带正电和羟基氨基酸的两性α-螺旋）被线粒体外膜与内膜转运复合物识别并靶向输入线粒体基质，随后前导肽被基质蛋白酶切除。",
+      "stemEn": "The primary mechanism for targeted import of mitochondrial matrix proteins is",
+      "optionsEn": {
+        "A": "Mediated by a nuclear localization sequence",
+        "B": "Mediated by a signal peptide",
+        "C": "Mediated by a presequence (leader peptide)",
+        "D": "Mediated by a C-terminal retention signal",
+        "E": "Glycosylation"
+      }
     },
     {
       "id": "ch16-a1-054",
@@ -1134,7 +1588,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "蛋白质内部氨基酸残基的乙酰化修饰主要发生在赖氨酸残基侧链的ε-氨基上（如组蛋白乙酰化中和正电荷、调控染色质结构与基因转录）；虽然部分真核蛋白N-端亦可乙酰化，但内部侧链乙酰化的典型靶残基是赖氨酸。"
+      "explanation": "蛋白质内部氨基酸残基的乙酰化修饰主要发生在赖氨酸残基侧链的ε-氨基上（如组蛋白乙酰化中和正电荷、调控染色质结构与基因转录）；虽然部分真核蛋白N-端亦可乙酰化，但内部侧链乙酰化的典型靶残基是赖氨酸。",
+      "stemEn": "Which amino acid residue in a polypeptide chain can undergo acetylation?",
+      "optionsEn": {
+        "A": "Lysine",
+        "B": "Tyrosine",
+        "C": "Proline",
+        "D": "C-terminal amino acid",
+        "E": "Formylmethionine or methionine"
+      }
     },
     {
       "id": "ch16-a1-055",
@@ -1152,7 +1614,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "在常见的翻译后共价修饰中，磷酸化、乙酰化、SUMO化及部分甲基化等均有相应的去修饰酶实现可逆调控；而脂基化修饰（如N-肉豆蔻酰化、异戊二烯化等，除少数棕榈酰化外）将疏水脂链稳定共价连接到肽链以锚定生物膜，在细胞内基本上属于不可逆修饰。"
+      "explanation": "在常见的翻译后共价修饰中，磷酸化、乙酰化、SUMO化及部分甲基化等均有相应的去修饰酶实现可逆调控；而脂基化修饰（如N-肉豆蔻酰化、异戊二烯化等，除少数棕榈酰化外）将疏水脂链稳定共价连接到肽链以锚定生物膜，在细胞内基本上属于不可逆修饰。",
+      "stemEn": "Which covalent chemical modification of amino acid residues is essentially an irreversible process?",
+      "optionsEn": {
+        "A": "Phosphorylation",
+        "B": "Acetylation",
+        "C": "SUMOylation",
+        "D": "Lipidation",
+        "E": "Methylation"
+      }
     },
     {
       "id": "ch16-a1-056",
@@ -1170,7 +1640,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "热激蛋白（HSP，如HSP70、HSP60/伴侣蛋白）是重要的分子伴侣，能与新生多肽链或部分折叠/受热变性的肽链疏水区结合，防止错误聚集并为其提供有利的折叠微环境，促进多肽链正确折叠。"
+      "explanation": "热激蛋白（HSP，如HSP70、HSP60/伴侣蛋白）是重要的分子伴侣，能与新生多肽链或部分折叠/受热变性的肽链疏水区结合，防止错误聚集并为其提供有利的折叠微环境，促进多肽链正确折叠。",
+      "stemEn": "The physiological function of heat shock proteins (HSPs) is to",
+      "optionsEn": {
+        "A": "Participate in protein synthesis as enzymes",
+        "B": "Promote the folding of nascent polypeptide chains",
+        "C": "Participate in protein targeting and transport",
+        "D": "Serve as key molecules in the initiation of polypeptide synthesis",
+        "E": "Guide proper intracellular localization of proteins"
+      }
     },
     {
       "id": "ch16-a2-057",
@@ -1188,7 +1666,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "突变后珠蛋白肽链长度由141个氨基酸异常延长至172个氨基酸，说明原有的终止密码子突变成了编码氨基酸的密码子（延长突变/无止境突变），使核糖体继续向3'-端翻译直至遇到下一个终止密码子。UAA→CAA使终止密码子变为编码谷氨酰胺的密码子，符合题意；A项为无义突变（导致肽链缩短），B、E项为同义突变，C项为错义突变。"
+      "explanation": "突变后珠蛋白肽链长度由141个氨基酸异常延长至172个氨基酸，说明原有的终止密码子突变成了编码氨基酸的密码子（延长突变/无止境突变），使核糖体继续向3'-端翻译直至遇到下一个终止密码子。UAA→CAA使终止密码子变为编码谷氨酰胺的密码子，符合题意；A项为无义突变（导致肽链缩短），B、E项为同义突变，C项为错义突变。",
+      "stemEn": "A 20-year-old patient has microcytic anemia. Testing reveals that the β-chain of hemoglobin contains 172 amino acid residues instead of the normal 141 amino acid residues. Which of the following gene mutations is most likely responsible?",
+      "optionsEn": {
+        "A": "CGA→UGA",
+        "B": "GAU→GAC",
+        "C": "GCA→GAA",
+        "D": "UAA→CAA",
+        "E": "UAA→UAG"
+      }
     },
     {
       "id": "ch16-a2-058",
@@ -1206,7 +1692,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "在无细胞翻译体系中，mRNA缺乏明确起始定位时可从3种不同的阅读框开始翻译。对于(CAA)<sub>n</sub>重复序列（…CAACAACAA…），三个可能的阅读框对应的重复三联体密码子分别为CAA（谷氨酰胺）、AAC（天冬酰胺）和ACA，因此编码苏氨酸的密码子必为ACA。"
+      "explanation": "在无细胞翻译体系中，mRNA缺乏明确起始定位时可从3种不同的阅读框开始翻译。对于(CAA)<sub>n</sub>重复序列（…CAACAACAA…），三个可能的阅读框对应的重复三联体密码子分别为CAA（谷氨酰胺）、AAC（天冬酰胺）和ACA，因此编码苏氨酸的密码子必为ACA。",
+      "stemEn": "A polynucleotide containing CAA repeats is added to a cell-free protein synthesis system, yielding three homopolypeptides: polyglutamine, polyasparagine, and polythreonine. If the codons for glutamine and asparagine are CAA and AAC, respectively, what is the codon for threonine?",
+      "optionsEn": {
+        "A": "AAC",
+        "B": "ACA",
+        "C": "CAA",
+        "D": "CAC",
+        "E": "CCA"
+      }
     },
     {
       "id": "ch16-a2-059",
@@ -1224,7 +1718,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "根据分子适配器假说（Chapeville经典实验证实），氨酰-tRNA一旦形成，核糖体只通过tRNA上的反密码子来识别mRNA上的密码子，而不检查所携带的氨基酸种类。因此Ala-tRNA<sup>Cys</sup>会与mRNA上的半胱氨酸密码子配对，将丙氨酸错掺入原本应为半胱氨酸的位置。"
+      "explanation": "根据分子适配器假说（Chapeville经典实验证实），氨酰-tRNA一旦形成，核糖体只通过tRNA上的反密码子来识别mRNA上的密码子，而不检查所携带的氨基酸种类。因此Ala-tRNA<sup>Cys</sup>会与mRNA上的半胱氨酸密码子配对，将丙氨酸错掺入原本应为半胱氨酸的位置。",
+      "stemEn": "A tRNA that normally carries cysteine (tRNA<sup>Cys</sup>) is erroneously charged with alanine during activation, forming Ala-tRNA<sup>Cys</sup>. If this error is not corrected in time, what will be the fate of this alanine residue?",
+      "optionsEn": {
+        "A": "It will be incorporated into protein at alanine codons",
+        "B": "It will be incorporated into protein at cysteine codons",
+        "C": "It will be randomly incorporated into protein at any codon",
+        "D": "It cannot be used for protein synthesis and will remain bound to the tRNA",
+        "E": "It will be enzymatically converted to cysteine inside the cell"
+      }
     },
     {
       "id": "ch16-a2-060",
@@ -1242,7 +1744,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "mRNA序列AUG-UUU-UUU-UAG正常应翻译为三肽fMet-Phe-Phe。产物为二肽fMet-Phe，说明翻译起始（fMet-tRNA结合于P位）、第一个Phe-tRNA进位至A位以及首次成肽（形成位于A位的fMet-Phe-tRNA）均已完成；随后无法继续掺入第二个Phe，表明核糖体未能发生移位（转位）以空出A位。"
+      "explanation": "mRNA序列AUG-UUU-UUU-UAG正常应翻译为三肽fMet-Phe-Phe。产物为二肽fMet-Phe，说明翻译起始（fMet-tRNA结合于P位）、第一个Phe-tRNA进位至A位以及首次成肽（形成位于A位的fMet-Phe-tRNA）均已完成；随后无法继续掺入第二个Phe，表明核糖体未能发生移位（转位）以空出A位。",
+      "stemEn": "A pharmaceutical company is investigating a new antibiotic that inhibits bacterial protein synthesis. Researchers find that when the antibiotic is added to an in vitro protein synthesis system, translation of the mRNA sequence AUGUUUUUUUAG yields only the dipeptide fMet-Phe. Which step of protein synthesis is this antibiotic most likely inhibiting?",
+      "optionsEn": {
+        "A": "Initiation",
+        "B": "Binding of aminoacyl-tRNA to the ribosomal A site",
+        "C": "Peptidyl transferase activity",
+        "D": "Ribosome translocation",
+        "E": "Termination"
+      }
     },
     {
       "id": "ch16-a2-061",
@@ -1260,7 +1770,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "细胞内蛋白质质量控制体系识别到折叠错误的突变CFTR蛋白后，会将其通过多聚泛素化修饰标记，随后被运送至26S蛋白酶体进行降解清除（内质网相关降解途径，ERAD），从而导致细胞膜上功能性CFTR氯离子通道缺乏。"
+      "explanation": "细胞内蛋白质质量控制体系识别到折叠错误的突变CFTR蛋白后，会将其通过多聚泛素化修饰标记，随后被运送至26S蛋白酶体进行降解清除（内质网相关降解途径，ERAD），从而导致细胞膜上功能性CFTR氯离子通道缺乏。",
+      "stemEn": "In patients with cystic fibrosis, a trinucleotide deletion in the cystic fibrosis transmembrane conductance regulator (CFTR) gene deletes phenylalanine at position 508 of the CFTR protein, causing the mutant protein to misfold intracellularly. Cells recognize this mutant protein and tag it with ubiquitin molecules. What is the fate of the ubiquitinated mutant protein?",
+      "optionsEn": {
+        "A": "Ubiquitin corrects the effect of the mutation, restoring normal function to the mutant protein",
+        "B": "It is secreted outside the cell",
+        "C": "It enters storage vesicles",
+        "D": "It is degraded by the proteasome",
+        "E": "It is repaired by intracellular enzymes"
+      }
     },
     {
       "id": "ch16-a2-062",
@@ -1278,7 +1796,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "S-D序列和起始fMet-tRNA是原核生物翻译起始的特征，而mRNA从细胞核转运至细胞质以及识别5'-帽子结构是真核生物特有的特征。两类生物在肽链延长循环中均必须经历核糖体移位，使A位上的肽酰基-tRNA转位至P位，故E项正确。"
+      "explanation": "S-D序列和起始fMet-tRNA是原核生物翻译起始的特征，而mRNA从细胞核转运至细胞质以及识别5'-帽子结构是真核生物特有的特征。两类生物在肽链延长循环中均必须经历核糖体移位，使A位上的肽酰基-tRNA转位至P位，故E项正确。",
+      "stemEn": "Although protein synthesis differs in many respects between prokaryotes and eukaryotes, they share many fundamental mechanisms. Which of the following is essential for protein synthesis in both prokaryotes and eukaryotes?",
+      "optionsEn": {
+        "A": "Binding of the small ribosomal subunit to the Shine–Dalgarno (S-D) sequence",
+        "B": "fMet-tRNA",
+        "C": "Export of mRNA from the nucleus to the cytoplasm",
+        "D": "Recognition of the 5'-cap structure by initiation factors",
+        "E": "Translocation of peptidyl-tRNA from the A site to the P site"
+      }
     },
     {
       "id": "ch16-a2-063",
@@ -1296,7 +1822,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "分泌型蛋白质先在细胞质游离核糖体起始翻译，其初始产物N-端含有一段疏水性信号肽，被SRP识别后引导至粗面内质网继续合成并跨膜入腔，信号肽随后被信号肽酶切除（故N-端不保留起始甲硫氨酸），再经高尔基体加工分泌至胞外；甘露糖-6-磷酸则是溶酶体酶的分拣信号。故D项正确。"
+      "explanation": "分泌型蛋白质先在细胞质游离核糖体起始翻译，其初始产物N-端含有一段疏水性信号肽，被SRP识别后引导至粗面内质网继续合成并跨膜入腔，信号肽随后被信号肽酶切除（故N-端不保留起始甲硫氨酸），再经高尔基体加工分泌至胞外；甘露糖-6-磷酸则是溶酶体酶的分拣信号。故D项正确。",
+      "stemEn": "α<sub>1</sub>-Antitrypsin (AAT) inhibits the serine protease elastase, and AAT deficiency can lead to emphysema. AAT is synthesized in the liver and secreted extracellularly; pulmonary AAT deficiency actually results from defective secretion of hepatically synthesized AAT. Which statement is correct regarding secretory proteins such as AAT?",
+      "optionsEn": {
+        "A": "Their synthesis begins on the smooth endoplasmic reticulum",
+        "B": "They contain a mannose-6-phosphate targeting signal",
+        "C": "They permanently retain a methionine at their N-terminus",
+        "D": "Their initial translation products contain a hydrophobic signal sequence at the N-terminus",
+        "E": "Their synthesis does not involve the Golgi apparatus"
+      }
     },
     {
       "id": "ch16-b1-064",
@@ -1316,7 +1850,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "AUG位于mRNA翻译起始部位时作为起始密码子，决定肽链合成的起点并启动翻译起始复合物组装；在原核生物中对应起始氨酰-tRNA为fMet-tRNA<sub>f</sub><sup>Met</sup>，在真核生物中对应Met-tRNA<sub>i</sub><sup>Met</sup>。"
+      "explanation": "AUG位于mRNA翻译起始部位时作为起始密码子，决定肽链合成的起点并启动翻译起始复合物组装；在原核生物中对应起始氨酰-tRNA为fMet-tRNA<sub>f</sub><sup>Met</sup>，在真核生物中对应Met-tRNA<sub>i</sub><sup>Met</sup>。",
+      "stemEn": "The initiation (start) codon in the genetic code is:",
+      "optionsEn": {
+        "A": "UAG",
+        "B": "UCA",
+        "C": "AUG",
+        "D": "AGA",
+        "E": "GUA"
+      }
     },
     {
       "id": "ch16-b1-065",
@@ -1336,7 +1878,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "遗传密码中的三个终止密码子分别是UAA、UAG和UGA，它们不编码常规氨基酸，而是由释放因子识别并进入核糖体A位，触发肽链水解释放和翻译终止。"
+      "explanation": "遗传密码中的三个终止密码子分别是UAA、UAG和UGA，它们不编码常规氨基酸，而是由释放因子识别并进入核糖体A位，触发肽链水解释放和翻译终止。",
+      "stemEn": "The termination (stop) codon in the genetic code is:",
+      "optionsEn": {
+        "A": "UAG",
+        "B": "UCA",
+        "C": "AUG",
+        "D": "AGA",
+        "E": "GUA"
+      }
     },
     {
       "id": "ch16-b1-066",
@@ -1356,7 +1906,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "AUG是甲硫氨酸的唯一密码子（不具有简并性）。在mRNA起始位点时AUG兼作起始密码子，位于开放阅读框内部时则编码肽链中的甲硫氨酸残基。"
+      "explanation": "AUG是甲硫氨酸的唯一密码子（不具有简并性）。在mRNA起始位点时AUG兼作起始密码子，位于开放阅读框内部时则编码肽链中的甲硫氨酸残基。",
+      "stemEn": "The codon that encodes methionine is:",
+      "optionsEn": {
+        "A": "UAG",
+        "B": "UCA",
+        "C": "AUG",
+        "D": "AGA",
+        "E": "GUA"
+      }
     },
     {
       "id": "ch16-b1-067",
@@ -1376,7 +1934,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "四环素特异性结合原核生物核糖体30S小亚基，阻碍氨酰-tRNA进入A位从而抑制肽链延长。注：链霉素亦作用于30S亚基（引起读码错误并抑制起始），按本组B1配伍，四环素对应抑制氨酰-tRNA结合30S亚基。"
+      "explanation": "四环素特异性结合原核生物核糖体30S小亚基，阻碍氨酰-tRNA进入A位从而抑制肽链延长。注：链霉素亦作用于30S亚基（引起读码错误并抑制起始），按本组B1配伍，四环素对应抑制氨酰-tRNA结合30S亚基。",
+      "stemEn": "Which agent binds to the 30S ribosomal subunit to inhibit protein synthesis?",
+      "optionsEn": {
+        "A": "Puromycin",
+        "B": "Tetracycline",
+        "C": "Streptomycin",
+        "D": "Chloramphenicol",
+        "E": "Interferon"
+      }
     },
     {
       "id": "ch16-b1-068",
@@ -1396,7 +1962,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "氯霉素与原核生物核糖体50S大亚基结合，抑制大亚基23S rRNA所具有的肽酰转移酶（转肽酶）活性，从而阻断肽键形成与肽链延长。"
+      "explanation": "氯霉素与原核生物核糖体50S大亚基结合，抑制大亚基23S rRNA所具有的肽酰转移酶（转肽酶）活性，从而阻断肽键形成与肽链延长。",
+      "stemEn": "Which agent binds to the 50S ribosomal subunit to inhibit protein synthesis?",
+      "optionsEn": {
+        "A": "Puromycin",
+        "B": "Tetracycline",
+        "C": "Streptomycin",
+        "D": "Chloramphenicol",
+        "E": "Interferon"
+      }
     },
     {
       "id": "ch16-b1-069",
@@ -1416,7 +1990,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "干扰素可诱导宿主细胞内的双链RNA依赖性蛋白激酶（PKR）活化，使真核翻译起始因子eIF-2的α亚基磷酸化而失活，阻碍Met-tRNA<sub>i</sub><sup>Met</sup>参与起始复合物形成，从而抑制病毒蛋白合成。"
+      "explanation": "干扰素可诱导宿主细胞内的双链RNA依赖性蛋白激酶（PKR）活化，使真核翻译起始因子eIF-2的α亚基磷酸化而失活，阻碍Met-tRNA<sub>i</sub><sup>Met</sup>参与起始复合物形成，从而抑制病毒蛋白合成。",
+      "stemEn": "Which agent phosphorylates an initiation factor to inhibit protein synthesis?",
+      "optionsEn": {
+        "A": "Puromycin",
+        "B": "Tetracycline",
+        "C": "Streptomycin",
+        "D": "Chloramphenicol",
+        "E": "Interferon"
+      }
     },
     {
       "id": "ch16-b1-070",
@@ -1436,7 +2018,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "嘌呤霉素结构类似氨酰-tRNA的3'-末端（酪氨酰-tRNA），能进入原核及真核核糖体A位并与P位上的肽酰基形成肽键，生成肽酰-嘌呤霉素并从核糖体脱落，导致翻译提前中断。"
+      "explanation": "嘌呤霉素结构类似氨酰-tRNA的3'-末端（酪氨酰-tRNA），能进入原核及真核核糖体A位并与P位上的肽酰基形成肽键，生成肽酰-嘌呤霉素并从核糖体脱落，导致翻译提前中断。",
+      "stemEn": "Which agent causes the peptidyl chain to detach from the ribosome, interrupting protein synthesis?",
+      "optionsEn": {
+        "A": "Puromycin",
+        "B": "Tetracycline",
+        "C": "Streptomycin",
+        "D": "Chloramphenicol",
+        "E": "Interferon"
+      }
     },
     {
       "id": "ch16-b1-071",
@@ -1456,7 +2046,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "在氨酰-tRNA合成酶催化下，氨基酸与ATP反应生成氨酰-AMP中间体并释放PPi（随后水解），再将氨酰基转移至tRNA 3'-端形成氨酰-tRNA，该活化过程直接消耗ATP提供的2个高能磷酸键。"
+      "explanation": "在氨酰-tRNA合成酶催化下，氨基酸与ATP反应生成氨酰-AMP中间体并释放PPi（随后水解），再将氨酰基转移至tRNA 3'-端形成氨酰-tRNA，该活化过程直接消耗ATP提供的2个高能磷酸键。",
+      "stemEn": "Amino acid activation requires:",
+      "optionsEn": {
+        "A": "ATP",
+        "B": "CTP",
+        "C": "GTP",
+        "D": "TTP",
+        "E": "UTP"
+      }
     },
     {
       "id": "ch16-b1-072",
@@ -1476,7 +2074,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "肽链延长的进位（EF-Tu/eEF1-α介导）和转位（EF-G/eEF-2介导）两个步骤均需要水解GTP供能，每延伸一个氨基酸残基在核糖体上消耗2分子GTP（连同氨基酸活化共消耗4个高能磷酸键）。"
+      "explanation": "肽链延长的进位（EF-Tu/eEF1-α介导）和转位（EF-G/eEF-2介导）两个步骤均需要水解GTP供能，每延伸一个氨基酸残基在核糖体上消耗2分子GTP（连同氨基酸活化共消耗4个高能磷酸键）。",
+      "stemEn": "Polypeptide chain elongation requires:",
+      "optionsEn": {
+        "A": "ATP",
+        "B": "CTP",
+        "C": "GTP",
+        "D": "TTP",
+        "E": "UTP"
+      }
     },
     {
       "id": "ch16-b1-073",
@@ -1496,7 +2102,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "进位过程中，延长因子EF-Tu（真核为eEF1-α）与GTP及氨酰-tRNA形成三元复合物，识别mRNA密码子并将氨酰-tRNA准确送入核糖体A位，随后GTP水解促使EF-Tu·GDP释放。"
+      "explanation": "进位过程中，延长因子EF-Tu（真核为eEF1-α）与GTP及氨酰-tRNA形成三元复合物，识别mRNA密码子并将氨酰-tRNA准确送入核糖体A位，随后GTP水解促使EF-Tu·GDP释放。",
+      "stemEn": "Aminoacyl-tRNA entry into the ribosomal A site requires:",
+      "optionsEn": {
+        "A": "ATP",
+        "B": "CTP",
+        "C": "GTP",
+        "D": "TTP",
+        "E": "UTP"
+      }
     },
     {
       "id": "ch16-b1-074",
@@ -1516,7 +2130,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "蛋白质一级结构中相邻氨基酸之间通过一分子氨基酸的α-羧基与另一分子氨基酸的α-氨基脱水缩合形成肽键（酰胺键）相连，翻译时由核糖体大亚基肽酰转移酶催化形成。"
+      "explanation": "蛋白质一级结构中相邻氨基酸之间通过一分子氨基酸的α-羧基与另一分子氨基酸的α-氨基脱水缩合形成肽键（酰胺键）相连，翻译时由核糖体大亚基肽酰转移酶催化形成。",
+      "stemEn": "The bond that links amino acids is:",
+      "optionsEn": {
+        "A": "Ester bond",
+        "B": "Phosphodiester bond",
+        "C": "Peptide bond",
+        "D": "Disulfide bond",
+        "E": "Glycosidic bond"
+      }
     },
     {
       "id": "ch16-b1-075",
@@ -1536,7 +2158,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "核酸（DNA和RNA）分子中相邻核苷酸残基通过3',5'-磷酸二酯键依次连接，形成聚核苷酸链的糖-磷酸骨架。"
+      "explanation": "核酸（DNA和RNA）分子中相邻核苷酸残基通过3',5'-磷酸二酯键依次连接，形成聚核苷酸链的糖-磷酸骨架。",
+      "stemEn": "The bond that links nucleotides is:",
+      "optionsEn": {
+        "A": "Ester bond",
+        "B": "Phosphodiester bond",
+        "C": "Peptide bond",
+        "D": "Disulfide bond",
+        "E": "Glycosidic bond"
+      }
     },
     {
       "id": "ch16-b1-076",
@@ -1556,7 +2186,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "氨基酸的α-羧基与tRNA 3'-末端腺苷酸（CCA-OH）核糖上的2'-或3'-羟基缩合形成高能氨酰酯键，所储存的能量用于后续在核糖体上驱动肽键生成。"
+      "explanation": "氨基酸的α-羧基与tRNA 3'-末端腺苷酸（CCA-OH）核糖上的2'-或3'-羟基缩合形成高能氨酰酯键，所储存的能量用于后续在核糖体上驱动肽键生成。",
+      "stemEn": "The bond that links an amino acid to tRNA is:",
+      "optionsEn": {
+        "A": "Ester bond",
+        "B": "Phosphodiester bond",
+        "C": "Peptide bond",
+        "D": "Disulfide bond",
+        "E": "Glycosidic bond"
+      }
     },
     {
       "id": "ch16-b1-077",
@@ -1576,7 +2214,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "核苷由含氮碱基与戊糖（核糖或脱氧核糖）通过β-N-糖苷键相连，其中嘌呤的N-9或嘧啶的N-1与戊糖的C-1'连接。"
+      "explanation": "核苷由含氮碱基与戊糖（核糖或脱氧核糖）通过β-N-糖苷键相连，其中嘌呤的N-9或嘧啶的N-1与戊糖的C-1'连接。",
+      "stemEn": "The bond that links a nitrogenous base to a pentose sugar is:",
+      "optionsEn": {
+        "A": "Ester bond",
+        "B": "Phosphodiester bond",
+        "C": "Peptide bond",
+        "D": "Disulfide bond",
+        "E": "Glycosidic bond"
+      }
     },
     {
       "id": "ch16-b1-078",
@@ -1596,7 +2242,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "不同肽链（或同一肽链不同部位）的半胱氨酸残基巯基（-SH）经氧化脱氢形成链间（或链内）二硫键（-S-S-），是稳定蛋白质空间构象和多链共价连接的重要化学键。"
+      "explanation": "不同肽链（或同一肽链不同部位）的半胱氨酸残基巯基（-SH）经氧化脱氢形成链间（或链内）二硫键（-S-S-），是稳定蛋白质空间构象和多链共价连接的重要化学键。",
+      "stemEn": "The bond that links different polypeptide chains is:",
+      "optionsEn": {
+        "A": "Ester bond",
+        "B": "Phosphodiester bond",
+        "C": "Peptide bond",
+        "D": "Disulfide bond",
+        "E": "Glycosidic bond"
+      }
     },
     {
       "id": "ch16-b1-079",
@@ -1616,7 +2270,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "定位于细胞核内的蛋白质含有富含赖氨酸、精氨酸和脯氨酸的核定位序列（NLS），可在核输入因子及小GTP酶参与下被识别并通过核孔复合体转运入核，且入核后通常不被切除。"
+      "explanation": "定位于细胞核内的蛋白质含有富含赖氨酸、精氨酸和脯氨酸的核定位序列（NLS），可在核输入因子及小GTP酶参与下被识别并通过核孔复合体转运入核，且入核后通常不被切除。",
+      "stemEn": "The signal sequence for targeting proteins to the nucleus is:",
+      "optionsEn": {
+        "A": "Nuclear localization signal sequence",
+        "B": "Retention signal sequence",
+        "C": "Vesicle",
+        "D": "Secretory vesicle",
+        "E": "Precursor form"
+      }
     },
     {
       "id": "ch16-b1-080",
@@ -1636,7 +2298,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "内质网驻留蛋白质的C-末端含有特异的滞留信号序列（如KDEL四肽序列，即Lys-Asp-Glu-Leu），可与内质网膜上的KDEL受体结合，随囊泡逆向回收并滞留于内质网中。"
+      "explanation": "内质网驻留蛋白质的C-末端含有特异的滞留信号序列（如KDEL四肽序列，即Lys-Asp-Glu-Leu），可与内质网膜上的KDEL受体结合，随囊泡逆向回收并滞留于内质网中。",
+      "stemEn": "The C-terminus of a polypeptide chain targeted to the endoplasmic reticulum contains:",
+      "optionsEn": {
+        "A": "Nuclear localization signal sequence",
+        "B": "Retention signal sequence",
+        "C": "Vesicle",
+        "D": "Secretory vesicle",
+        "E": "Precursor form"
+      }
     },
     {
       "id": "ch16-b1-081",
@@ -1656,7 +2326,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "质膜蛋白质在粗面内质网合成后锚定于内质网膜上，通过内质网膜“出芽”形成囊泡并进入高尔基体加工分拣，随后再借助囊泡运输并与质膜融合而定位到细胞膜上。"
+      "explanation": "质膜蛋白质在粗面内质网合成后锚定于内质网膜上，通过内质网膜“出芽”形成囊泡并进入高尔基体加工分拣，随后再借助囊泡运输并与质膜融合而定位到细胞膜上。",
+      "stemEn": "Targeting of plasma membrane proteins requires:",
+      "optionsEn": {
+        "A": "Nuclear localization signal sequence",
+        "B": "Retention signal sequence",
+        "C": "Vesicle",
+        "D": "Secretory vesicle",
+        "E": "Precursor form"
+      }
     },
     {
       "id": "ch16-b1-082",
@@ -1676,7 +2354,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "信号肽位于分泌性蛋白、质膜蛋白及溶酶体蛋白前体的N-末端，长度约为13～36个氨基酸残基，结构上包含带正电荷的碱性N-端区、中间的疏水核心区以及含信号肽酶切割位点的C-端加工区。"
+      "explanation": "信号肽位于分泌性蛋白、质膜蛋白及溶酶体蛋白前体的N-末端，长度约为13～36个氨基酸残基，结构上包含带正电荷的碱性N-端区、中间的疏水核心区以及含信号肽酶切割位点的C-端加工区。",
+      "stemEn": "Which contains three regions: a basic N-terminus, a hydrophobic core, and a processing region?",
+      "optionsEn": {
+        "A": "Signal peptide",
+        "B": "Signal peptidase",
+        "C": "Signal recognition particle (SRP)",
+        "D": "Secretory protein",
+        "E": "Docking protein"
+      }
     },
     {
       "id": "ch16-b1-083",
@@ -1696,7 +2382,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "信号识别颗粒（SRP）是由1分子7SL RNA和6种多肽组成的核糖核酸蛋白质复合体，能识别新生肽链N-端信号肽并暂时中止翻译，再与内质网膜上的对接蛋白结合，引导肽链进入内质网腔。"
+      "explanation": "信号识别颗粒（SRP）是由1分子7SL RNA和6种多肽组成的核糖核酸蛋白质复合体，能识别新生肽链N-端信号肽并暂时中止翻译，再与内质网膜上的对接蛋白结合，引导肽链进入内质网腔。",
+      "stemEn": "Which is a protein–nucleic acid complex?",
+      "optionsEn": {
+        "A": "Signal peptide",
+        "B": "Signal peptidase",
+        "C": "Signal recognition particle (SRP)",
+        "D": "Secretory protein",
+        "E": "Docking protein"
+      }
     },
     {
       "id": "ch16-b1-084",
@@ -1716,7 +2410,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "丝氨酸、苏氨酸和酪氨酸的侧链均含有羟基（-OH），在蛋白激酶催化下可接受ATP的γ-磷酸基团发生可逆磷酸化修饰，这是细胞内最常见的调节蛋白质活性的共价化学修饰。"
+      "explanation": "丝氨酸、苏氨酸和酪氨酸的侧链均含有羟基（-OH），在蛋白激酶催化下可接受ATP的γ-磷酸基团发生可逆磷酸化修饰，这是细胞内最常见的调节蛋白质活性的共价化学修饰。",
+      "stemEn": "The covalent chemical modification that can occur on serine, threonine, and tyrosine residues in a polypeptide chain is:",
+      "optionsEn": {
+        "A": "Lipidation",
+        "B": "Phosphorylation",
+        "C": "Acetylation",
+        "D": "SUMOylation",
+        "E": "Methylation"
+      }
     },
     {
       "id": "ch16-b1-085",
@@ -1736,7 +2438,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "PCAF和p300是典型的组蛋白乙酰转移酶（HAT），能利用乙酰CoA将乙酰基转移到组蛋白N-末端赖氨酸残基的ε-氨基上，中和正电荷以松弛染色质结构、激活基因转录。"
+      "explanation": "PCAF和p300是典型的组蛋白乙酰转移酶（HAT），能利用乙酰CoA将乙酰基转移到组蛋白N-末端赖氨酸残基的ε-氨基上，中和正电荷以松弛染色质结构、激活基因转录。",
+      "stemEn": "The post-translational modification of histones mediated by PCAF and p300 is:",
+      "optionsEn": {
+        "A": "Lipidation",
+        "B": "Phosphorylation",
+        "C": "Acetylation",
+        "D": "SUMOylation",
+        "E": "Methylation"
+      }
     },
     {
       "id": "ch16-b1-086",
@@ -1756,7 +2466,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "S-腺苷甲硫氨酸（SAM）是体内的活性甲基供体，在甲基转移酶催化下将甲基转移至蛋白质（如组蛋白）的赖氨酸或精氨酸残基侧链，完成蛋白质的甲基化修饰。"
+      "explanation": "S-腺苷甲硫氨酸（SAM）是体内的活性甲基供体，在甲基转移酶催化下将甲基转移至蛋白质（如组蛋白）的赖氨酸或精氨酸残基侧链，完成蛋白质的甲基化修饰。",
+      "stemEn": "The post-translational protein modification involving S-adenosylmethionine (SAM) is:",
+      "optionsEn": {
+        "A": "Lipidation",
+        "B": "Phosphorylation",
+        "C": "Acetylation",
+        "D": "SUMOylation",
+        "E": "Methylation"
+      }
     },
     {
       "id": "ch16-b1-087",
@@ -1776,7 +2494,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "SUMO（小泛素相关修饰物）是一种分子量约11 kDa的小分子多肽/蛋白质，SUMO化修饰通过酶促级联反应将SUMO共价连接到底物蛋白的赖氨酸残基上，参与调控蛋白质定位、稳定性及转录活性。"
+      "explanation": "SUMO（小泛素相关修饰物）是一种分子量约11 kDa的小分子多肽/蛋白质，SUMO化修饰通过酶促级联反应将SUMO共价连接到底物蛋白的赖氨酸残基上，参与调控蛋白质定位、稳定性及转录活性。",
+      "stemEn": "The post-translational protein modification that uses a small protein as the modifier is:",
+      "optionsEn": {
+        "A": "Lipidation",
+        "B": "Phosphorylation",
+        "C": "Acetylation",
+        "D": "SUMOylation",
+        "E": "Methylation"
+      }
     },
     {
       "id": "ch16-b1-088",
@@ -1796,7 +2522,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "脂基化修饰（如豆蔻酰化、棕榈酰化或异戊二烯化）常将信号转导蛋白或蛋白激酶锚定在细胞膜内侧，使其接近膜受体与上游激酶，从而作为许多蛋白质磷酸化修饰级联反应的开端。"
+      "explanation": "脂基化修饰（如豆蔻酰化、棕榈酰化或异戊二烯化）常将信号转导蛋白或蛋白激酶锚定在细胞膜内侧，使其接近膜受体与上游激酶，从而作为许多蛋白质磷酸化修饰级联反应的开端。",
+      "stemEn": "Protein phosphorylation modification often begins with:",
+      "optionsEn": {
+        "A": "Lipidation",
+        "B": "Phosphorylation",
+        "C": "Acetylation",
+        "D": "SUMOylation",
+        "E": "Methylation"
+      }
     },
     {
       "id": "ch16-b1-089",
@@ -1816,7 +2550,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "羟脯氨酸没有对应的遗传密码子，而是在多肽链（如胶原蛋白前体）合成后，由脯氨酰羟化酶（以维生素C为辅因子）催化肽链中的脯氨酸残基羟化修饰生成的；硒代半胱氨酸则在翻译时由UGA密码子在SECIS元件引导下直接掺入。"
+      "explanation": "羟脯氨酸没有对应的遗传密码子，而是在多肽链（如胶原蛋白前体）合成后，由脯氨酰羟化酶（以维生素C为辅因子）催化肽链中的脯氨酸残基羟化修饰生成的；硒代半胱氨酸则在翻译时由UGA密码子在SECIS元件引导下直接掺入。",
+      "stemEn": "The amino acid formed by post-translational modification after protein biosynthesis is:",
+      "optionsEn": {
+        "A": "Hydroxyproline",
+        "B": "Threonine",
+        "C": "Selenocysteine",
+        "D": "Leucine",
+        "E": "Glutamate"
+      }
     },
     {
       "id": "ch16-b1-090",
@@ -1836,7 +2578,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "蛋白质磷酸化修饰主要发生在侧链含羟基的丝氨酸、苏氨酸和酪氨酸残基上，苏氨酸侧链含有β-羟基，可被丝氨酸/苏氨酸蛋白激酶磷酸化。"
+      "explanation": "蛋白质磷酸化修饰主要发生在侧链含羟基的丝氨酸、苏氨酸和酪氨酸残基上，苏氨酸侧链含有β-羟基，可被丝氨酸/苏氨酸蛋白激酶磷酸化。",
+      "stemEn": "The amino acid that can be modified by phosphorylation is:",
+      "optionsEn": {
+        "A": "Hydroxyproline",
+        "B": "Threonine",
+        "C": "Selenocysteine",
+        "D": "Leucine",
+        "E": "Glutamate"
+      }
     },
     {
       "id": "ch16-b1-091",
@@ -1856,7 +2606,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "热激蛋白（Hsp，又称热休克蛋白，如Hsp70、Hsp60等）是重要的分子伴侣家族，能识别并结合新生肽链暴露的疏水区段，防止错误聚集并辅助其折叠为天然空间构象。"
+      "explanation": "热激蛋白（Hsp，又称热休克蛋白，如Hsp70、Hsp60等）是重要的分子伴侣家族，能识别并结合新生肽链暴露的疏水区段，防止错误聚集并辅助其折叠为天然空间构象。",
+      "stemEn": "The protein involved in proper folding of newly synthesized polypeptide chains is:",
+      "optionsEn": {
+        "A": "Ubiquitin",
+        "B": "Heat shock protein (HSP)",
+        "C": "Reverse transcriptase",
+        "D": "Protein kinase",
+        "E": "Signal peptide"
+      }
     },
     {
       "id": "ch16-b1-092",
@@ -1876,7 +2634,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "蛋白激酶催化靶蛋白的磷酸化修饰，与蛋白磷酸酶催化的去磷酸化共同构成可逆磷酸化调控机制，如同“分子开关”般精准开启或关闭细胞内信号传递与酶活性。"
+      "explanation": "蛋白激酶催化靶蛋白的磷酸化修饰，与蛋白磷酸酶催化的去磷酸化共同构成可逆磷酸化调控机制，如同“分子开关”般精准开启或关闭细胞内信号传递与酶活性。",
+      "stemEn": "The protein that can act as a molecular switch in signal transduction is:",
+      "optionsEn": {
+        "A": "Ubiquitin",
+        "B": "Heat shock protein (HSP)",
+        "C": "Reverse transcriptase",
+        "D": "Protein kinase",
+        "E": "Signal peptide"
+      }
     },
     {
       "id": "ch16-short-001",
@@ -1886,7 +2652,9 @@
       "num": 1,
       "stem": "简述蛋白质生物合成体系的组成。",
       "answer": "蛋白质生物合成体系包括：①氨基酸：蛋白质生物合成的原料；②mRNA：作蛋白质生物合成的模板；③tRNA：作氨基酸的运载工具；④核糖体：是蛋白质合成的场所；⑤其他：能源物质ATP和GTP，酶类（氨酰-tRNA合成酶、转肽酶和转位酶），蛋白质因子（IF、EF、RF）以及无机离子。",
-      "explanation": "答题要点按“原料—模板—运载工具—场所—酶、因子、能量与离子”五大板块归纳，避免遗漏三大RNA及三类蛋白质因子（IF、EF、RF）。"
+      "explanation": "答题要点按“原料—模板—运载工具—场所—酶、因子、能量与离子”五大板块归纳，避免遗漏三大RNA及三类蛋白质因子（IF、EF、RF）。",
+      "stemEn": "Briefly describe the components of the protein biosynthesis system.",
+      "answerEn": "The protein biosynthesis system comprises: (1) Amino acids: raw materials for protein biosynthesis; (2) mRNA: template for protein biosynthesis; (3) tRNA: carrier of amino acids; (4) Ribosomes: site of protein synthesis; (5) Others: energy-rich molecules ATP and GTP, enzymes (aminoacyl-tRNA synthetases, peptidyl transferase, and translocase), protein factors (IF, EF, RF), and inorganic ions."
     },
     {
       "id": "ch16-short-002",
@@ -1896,7 +2664,9 @@
       "num": 2,
       "stem": "说明RNA在蛋白质生物合成中的作用。",
       "answer": "mRNA是蛋白质合成的信息模板，指导氨基酸的聚合；tRNA作为氨基酸的运载工具和蛋白质生物合成的分子适配器；rRNA与多种蛋白质组成核糖体，作为翻译的场所。",
-      "explanation": "答题紧扣mRNA（模板）、tRNA（运载与分子适配器）、rRNA（核糖体结构组分及肽酰转移酶催化中心）三类RNA各自的核心功能。"
+      "explanation": "答题紧扣mRNA（模板）、tRNA（运载与分子适配器）、rRNA（核糖体结构组分及肽酰转移酶催化中心）三类RNA各自的核心功能。",
+      "stemEn": "Explain the roles of RNA in protein biosynthesis.",
+      "answerEn": "mRNA serves as the informational template for protein synthesis, directing the polymerization of amino acids; tRNA acts as the carrier of amino acids and the molecular adaptor in protein biosynthesis; and rRNA associates with various proteins to form ribosomes, which serve as the site of translation."
     },
     {
       "id": "ch16-short-003",
@@ -1906,7 +2676,9 @@
       "num": 3,
       "stem": "简述原核生物蛋白质生物合成过程。",
       "answer": "原核生物蛋白质生物合成过程分为起始、延长和终止三个阶段。<br>(1)起始阶段主要是形成起始复合物：①核糖体大小亚基分离：IF-3、IF-1与小亚基结合，促进两者的分离；②mRNA在小亚基定位结合；③起始氨酰-tRNA的结合；④核糖体大亚基结合。<br>(2)延长阶段是肽链在核糖体上连续循环进行的，每增加一个氨基酸都要有进位、成肽和转位三个步骤：①进位：延长因子EF-Tu与氨酰-tRNA、GTP形成三元复合物，按照mRNA上的密码子进入到核糖体的A位；②成肽：在转肽酶的作用下，P位上的肽酰-tRNA与A位上的氨酰-tRNA形成肽键，P位上是卸载的tRNA；③转位：核糖体向下游移动一个密码子的距离，导致成肽时在A位上的肽酰-tRNA进入到P位，卸载的tRNA进入到E位，A位则空出并对应下一个密码子。<br>(3)终止阶段：核糖体A位出现终止密码子，肽链合成停止，释放因子识别终止密码子而进入A位并触发核糖体构象改变，转肽酶活性转变为酯酶活性，水解肽酰-tRNA，释放出合成的肽链，并促使mRNA解离。",
-      "explanation": "答题按“起始（70S起始复合物组装）→延长（进位、成肽、转位循环，明确A/P/E位变化）→终止（RF识别终止密码子并水解释放肽链）”三阶段逻辑展开，要点清晰。"
+      "explanation": "答题按“起始（70S起始复合物组装）→延长（进位、成肽、转位循环，明确A/P/E位变化）→终止（RF识别终止密码子并水解释放肽链）”三阶段逻辑展开，要点清晰。",
+      "stemEn": "Briefly describe the process of protein biosynthesis in prokaryotes.",
+      "answerEn": "Prokaryotic protein biosynthesis is divided into three stages: initiation, elongation, and termination.<br>(1) Initiation mainly involves formation of the initiation complex: (i) dissociation of the large and small ribosomal subunits: IF-3 and IF-1 bind to the small subunit to promote their separation; (ii) positioning and binding of mRNA on the small subunit; (iii) binding of the initiator aminoacyl-tRNA; and (iv) association of the large ribosomal subunit.<br>(2) Elongation proceeds continuously in cycles on the ribosome, with each amino acid addition involving three steps—entry, peptide bond formation, and translocation: (i) entry: elongation factor EF-Tu forms a ternary complex with aminoacyl-tRNA and GTP and enters the ribosomal A site according to the mRNA codon; (ii) peptide bond formation: catalyzed by peptidyl transferase, a peptide bond is formed between the peptidyl-tRNA at the P site and the aminoacyl-tRNA at the A site, leaving an uncharged tRNA at the P site; and (iii) translocation: the ribosome moves downstream by one codon, shifting the peptidyl-tRNA from the A site to the P site and the uncharged tRNA to the E site, leaving the A site vacant for the next codon.<br>(3) Termination: when a stop codon appears at the ribosomal A site, polypeptide synthesis halts; release factors recognize the stop codon, enter the A site, and trigger a conformational change in the ribosome that converts peptidyl transferase activity into esterase activity, hydrolyzing the peptidyl-tRNA, releasing the synthesized polypeptide chain, and promoting mRNA dissociation."
     },
     {
       "id": "ch16-short-004",
@@ -1916,7 +2688,9 @@
       "num": 4,
       "stem": "试比较原核生物和真核生物翻译过程。",
       "answer": "真核生物与原核生物翻译过程相似，均分为起始、延长和终止三个阶段。但真核生物翻译过程涉及更多蛋白质因子和更复杂的步骤。可从两者的mRNA模板特点（原核多顺反子含S-D序列，真核单顺反子含5'-帽子与3'-poly(A)尾）、核糖体结构组成（70S vs 80S）、起始氨酰-tRNA（fMet-tRNA<sub>f</sub><sup>Met</sup> vs Met-tRNA<sub>i</sub><sup>Met</sup>）以及起始、延长和终止阶段的关键事件与参与的蛋白质因子等方面进行比较。",
-      "explanation": "答题建议列对比框架：比较模板结构（S-D序列 vs 5'-帽子）、核糖体亚基（70S vs 80S）、起始氨基酸（fMet vs Met）、起始顺序（先结合mRNA vs 先结合Met-tRNA<sub>i</sub><sup>Met</sup>）及因子种类数量（IF/EF/RF vs eIF/eEF/eRF）。"
+      "explanation": "答题建议列对比框架：比较模板结构（S-D序列 vs 5'-帽子）、核糖体亚基（70S vs 80S）、起始氨基酸（fMet vs Met）、起始顺序（先结合mRNA vs 先结合Met-tRNA<sub>i</sub><sup>Met</sup>）及因子种类数量（IF/EF/RF vs eIF/eEF/eRF）。",
+      "stemEn": "Compare the translation processes in prokaryotes and eukaryotes.",
+      "answerEn": "Translation in eukaryotes is similar to that in prokaryotes, both comprising three stages: initiation, elongation, and termination. However, eukaryotic translation involves more protein factors and more complex steps. They can be compared in terms of mRNA template features (prokaryotic polycistronic mRNA with an S-D sequence vs. eukaryotic monocistronic mRNA with a 5' cap and 3' poly(A) tail), ribosome structure and composition (70S vs. 80S), initiator aminoacyl-tRNA (fMet-tRNA<sub>f</sub><sup>Met</sup> vs. Met-tRNA<sub>i</sub><sup>Met</sup>), and key events and protein factors involved in initiation, elongation, and termination."
     },
     {
       "id": "ch16-short-005",
@@ -1926,7 +2700,9 @@
       "num": 5,
       "stem": "说明在蛋白质生物合成过程中，如何保证翻译产物(蛋白质)的正确性?",
       "answer": "蛋白质生物合成通过以下几方面保证翻译产物的正确性：①mRNA分子中的遗传密码决定氨基酸的排列顺序；②tRNA分子中的反密码子按碱基互补配对规律识别特定密码子；③氨酰-tRNA合成酶对氨基酸和tRNA都有高度的专一性，保证了特定氨基酸与对应tRNA的准确结合。",
-      "explanation": "答题核心为“两级识别与校正”：一是氨酰-tRNA合成酶对氨基酸与tRNA的双重专一性识别及校正活性，二是核糖体上mRNA密码子与tRNA反密码子的碱基互补配对（及EF-Tu/eEF1-α校对）。"
+      "explanation": "答题核心为“两级识别与校正”：一是氨酰-tRNA合成酶对氨基酸与tRNA的双重专一性识别及校正活性，二是核糖体上mRNA密码子与tRNA反密码子的碱基互补配对（及EF-Tu/eEF1-α校对）。",
+      "stemEn": "Explain how the accuracy (fidelity) of translation products (proteins) is ensured during protein biosynthesis.",
+      "answerEn": "The accuracy of translation products during protein biosynthesis is ensured through the following aspects: (1) the genetic code in the mRNA molecule determines the sequence of amino acids; (2) the anticodon in the tRNA molecule recognizes the specific codon according to complementary base-pairing rules; and (3) aminoacyl-tRNA synthetases exhibit high specificity for both the amino acid and the tRNA, ensuring accurate attachment of each specific amino acid to its corresponding tRNA."
     },
     {
       "id": "ch16-short-006",
@@ -1936,7 +2712,9 @@
       "num": 6,
       "stem": "简述线粒体核糖体中，线粒体特异性的蛋白质发挥的作用。",
       "answer": "线粒体核糖体主要负责线粒体内的蛋白质合成。线粒体核糖体中线粒体特异性的蛋白质，可以发挥两种作用：①提供额外的功能，例如膜关联和mRNA募集；②对由缺失的rRNA片段介导的相互作用进行结构补偿。线粒体内的翻译仅限于由线粒体核糖体合成的氧化磷酸化复合物的几个关键亚基。",
-      "explanation": "答题抓住线粒体核糖体蛋白的两大作用：功能拓展（膜锚定结合、募集无5'-帽子的线粒体mRNA）与结构补偿（替代哺乳动物线粒体rRNA缩减缺失的部分）。"
+      "explanation": "答题抓住线粒体核糖体蛋白的两大作用：功能拓展（膜锚定结合、募集无5'-帽子的线粒体mRNA）与结构补偿（替代哺乳动物线粒体rRNA缩减缺失的部分）。",
+      "stemEn": "Briefly describe the roles of mitochondria-specific proteins in mitochondrial ribosomes.",
+      "answerEn": "Mitochondrial ribosomes are primarily responsible for protein synthesis within mitochondria. Mitochondria-specific proteins in mitochondrial ribosomes perform two roles: (1) providing additional functions, such as membrane association and mRNA recruitment; and (2) structurally compensating for interactions mediated by missing rRNA segments. Translation within mitochondria is limited to a few key subunits of oxidative phosphorylation complexes synthesized by mitochondrial ribosomes."
     },
     {
       "id": "ch16-short-007",
@@ -1946,7 +2724,9 @@
       "num": 7,
       "stem": "简述蛋白质合成后的修饰方式。",
       "answer": "新生的肽链通常没有生物活性，必须经过不同的加工修饰过程才能转变为具有活性的蛋白质，主要包括：①多肽链的正确折叠（分子伴侣辅助）；②一级结构的修饰：主要有N-端的修饰，个别氨基酸残基的修饰如磷酸化、羧基化、羟基化、甲基化、乙酰化、糖基化、形成二硫键等，多肽链的水解如切除信号肽或前体激活等；③空间结构的修饰：主要有亚基聚合、辅基连接、疏水脂链的连接等。",
-      "explanation": "答题按“空间折叠（分子伴侣）→一级结构修饰（端基修饰、水解激活、氨基酸残基化学修饰）→高级/空间结构修饰（亚基聚合、辅基及脂链连接）”三大层次分点作答。"
+      "explanation": "答题按“空间折叠（分子伴侣）→一级结构修饰（端基修饰、水解激活、氨基酸残基化学修饰）→高级/空间结构修饰（亚基聚合、辅基及脂链连接）”三大层次分点作答。",
+      "stemEn": "Briefly describe the post-translational modification mechanisms of proteins.",
+      "answerEn": "Newly synthesized polypeptide chains are usually biologically inactive and must undergo various processing and modification steps to become active proteins, mainly including: (1) proper folding of the polypeptide chain (assisted by molecular chaperones); (2) primary structure modifications: mainly N-terminal modifications, modifications of individual amino acid residues such as phosphorylation, carboxylation, hydroxylation, methylation, acetylation, glycosylation, and disulfide bond formation, and polypeptide hydrolysis such as signal peptide removal or precursor activation; and (3) spatial structure modifications: mainly subunit assembly, prosthetic group attachment, and attachment of hydrophobic lipid chains."
     },
     {
       "id": "ch16-short-008",
@@ -1956,7 +2736,9 @@
       "num": 8,
       "stem": "结合真核生物基因的转录和蛋白质生物合成过程，请简要描述真核生物基因表达的基本过程，即真核生物基因如何最终表达出成熟的蛋白质?",
       "answer": "主要包括转录、转录后加工修饰、翻译以及翻译后的加工修饰和靶向输送四个阶段：<br>①转录：基因组DNA中的基因被激活，以DNA为模板、四种NTP为原料，在RNA聚合酶Ⅱ的催化下，经起始、延长和终止三个阶段合成hnRNA（mRNA前体）。<br>②转录后加工修饰：hnRNA加工修饰为成熟mRNA，包括5'-端加帽、3'-端加poly(A)尾，切除内含子相应序列并连接外显子相应序列；部分mRNA还需进行选择性剪接和RNA编辑等加工修饰。<br>③翻译：以成熟mRNA为模板，在真核生物蛋白质生物合成体系（氨基酸、mRNA、tRNA、核糖体、ATP与GTP、氨酰-tRNA合成酶、转肽酶、转位酶、无机离子及eIF/eEF/eRF等因子）参与下，经起始、延长和终止三个阶段合成多肽链前体。<br>④翻译后的加工修饰和靶向输送：新生肽链经正确折叠、一级与空间结构加工修饰，并在信号序列引导下靶向输送至发挥功能的细胞部位，形成成熟蛋白质。",
-      "explanation": "答题紧扣中心法则在真核生物中的完整路径，按“①核内转录（合成hnRNA）→②转录后加工（加帽、加尾、剪接等成成熟mRNA）→③核糖体翻译（起始、延长、终止合成肽链）→④翻译后折叠修饰与靶向输送”四步依次作答。"
+      "explanation": "答题紧扣中心法则在真核生物中的完整路径，按“①核内转录（合成hnRNA）→②转录后加工（加帽、加尾、剪接等成成熟mRNA）→③核糖体翻译（起始、延长、终止合成肽链）→④翻译后折叠修饰与靶向输送”四步依次作答。",
+      "stemEn": "Combining eukaryotic gene transcription and protein biosynthesis, briefly describe the basic process of eukaryotic gene expression—that is, how a eukaryotic gene is ultimately expressed into a mature protein.",
+      "answerEn": "It mainly consists of four stages: transcription, post-transcriptional processing and modification, translation, and post-translational processing/modification and targeting:<br>(1) Transcription: A gene in genomic DNA is activated, and using DNA as the template and the four NTPs as substrates, RNA polymerase II catalyzes the synthesis of hnRNA (pre-mRNA) through initiation, elongation, and termination.<br>(2) Post-transcriptional processing and modification: hnRNA is processed into mature mRNA, including 5' capping, 3' poly(A) tailing, excision of intron sequences, and ligation of exon sequences; some mRNAs also undergo alternative splicing and RNA editing.<br>(3) Translation: Using mature mRNA as the template and with the participation of the eukaryotic protein biosynthesis system (amino acids, mRNA, tRNA, ribosomes, ATP and GTP, aminoacyl-tRNA synthetases, peptidyl transferase, translocase, inorganic ions, and factors such as eIF, eEF, and eRF), a polypeptide precursor is synthesized through initiation, elongation, and termination.<br>(4) Post-translational processing/modification and targeting: The nascent polypeptide undergoes proper folding, primary and spatial structure modifications, and is targeted under the guidance of signal sequences to its functional cellular site, forming the mature protein."
     }
   ]
 }

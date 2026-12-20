@@ -22,7 +22,9 @@
       "num": 1,
       "stem": "维生素(vitamin)",
       "answer": "维生素：是维持机体正常功能所必需的，但在体内不能合成，或合成量甚少，必须由食物供给的一组低分子量有机物，它们既不是构成机体组织的成分，也不是体内的供能物质，主要参与物质代谢调节和生理功能维持。",
-      "explanation": "核心考点：需抓住“低分子量有机物”“体内不能合成或合成甚少、需食物供给”“既不构成组织也不供能”“调节代谢与维持生理功能”四个要点；按溶解性可分为脂溶性（A、D、E、K）与水溶性（B族、C）两大类，后者多作为酶的辅因子发挥作用。"
+      "explanation": "核心考点：需抓住“低分子量有机物”“体内不能合成或合成甚少、需食物供给”“既不构成组织也不供能”“调节代谢与维持生理功能”四个要点；按溶解性可分为脂溶性（A、D、E、K）与水溶性（B族、C）两大类，后者多作为酶的辅因子发挥作用。",
+      "stemEn": "vitamin",
+      "answerEn": "Vitamin: A group of low-molecular-weight organic compounds essential for maintaining normal physiological functions of the body that either cannot be synthesized in vivo or are synthesized in insufficient amounts and must therefore be supplied by the diet. They are neither structural components of body tissues nor energy-yielding substrates, and primarily participate in regulating metabolism and maintaining physiological functions."
     },
     {
       "id": "ch06-a1-001",
@@ -40,7 +42,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "维生素PP（烟酸和烟酰胺）的活性形式为NAD<sup>+</sup>和NADP<sup>+</sup>，作为多种不需氧脱氢酶的辅酶发挥递氢作用，故C项正确。A项TPP是α-酮酸氧化脱羧酶多酶复合体和转酮醇酶的辅因子而非硫激酶；B项维生素B<sub>2</sub>活性形式为FMN和FAD而非NAD<sup>+</sup>；D项辅酶A参与酰基转移酶而非转氨酶；E项磷酸吡哆醛是转氨酶和氨基酸脱羧酶的辅因子而非酰基转移酶。"
+      "explanation": "维生素PP（烟酸和烟酰胺）的活性形式为NAD<sup>+</sup>和NADP<sup>+</sup>，作为多种不需氧脱氢酶的辅酶发挥递氢作用，故C项正确。A项TPP是α-酮酸氧化脱羧酶多酶复合体和转酮醇酶的辅因子而非硫激酶；B项维生素B<sub>2</sub>活性形式为FMN和FAD而非NAD<sup>+</sup>；D项辅酶A参与酰基转移酶而非转氨酶；E项磷酸吡哆醛是转氨酶和氨基酸脱羧酶的辅因子而非酰基转移酶。",
+      "stemEn": "Which of the following correspondences is correct?",
+      "optionsEn": {
+        "A": "Vitamin B<sub>1</sub> → TPP → thiokinase",
+        "B": "Vitamin B<sub>2</sub> → NAD<sup>+</sup> → flavoprotein",
+        "C": "Vitamin PP → NADP<sup>+</sup> → dehydrogenase",
+        "D": "Pantothenic acid → coenzyme A → transaminase",
+        "E": "Vitamin B<sub>6</sub> → pyridoxal phosphate → acyltransferase"
+      }
     },
     {
       "id": "ch06-a1-002",
@@ -58,7 +68,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "维生素B<sub>12</sub>又称钴胺素，分子中含有金属元素钴（Co），是体内唯一含金属元素的维生素。其在体内的活性形式为甲钴胺素和5'-脱氧腺苷钴胺素，主要参与甲硫氨酸循环及L-甲基丙二酰CoA的异构化反应。"
+      "explanation": "维生素B<sub>12</sub>又称钴胺素，分子中含有金属元素钴（Co），是体内唯一含金属元素的维生素。其在体内的活性形式为甲钴胺素和5'-脱氧腺苷钴胺素，主要参与甲硫氨酸循环及L-甲基丙二酰CoA的异构化反应。",
+      "stemEn": "Which is the only vitamin in the body that contains a metal element?",
+      "optionsEn": {
+        "A": "Vitamin B<sub>12</sub>",
+        "B": "Vitamin B<sub>1</sub>",
+        "C": "Vitamin B<sub>2</sub>",
+        "D": "Vitamin B<sub>6</sub>",
+        "E": "Vitamin C"
+      }
     },
     {
       "id": "ch06-a1-003",
@@ -76,7 +94,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "维生素PP（烟酸/烟酰胺）缺乏可导致糙皮病（赖皮病），主要表现为皮炎、腹泻及痴呆。长期食用精米精面易导致B族维生素及烟酸前体色氨酸摄入不足；其中缺乏维生素B<sub>1</sub>引起脚气病，缺乏维生素PP则引起糙皮病。"
+      "explanation": "维生素PP（烟酸/烟酰胺）缺乏可导致糙皮病（赖皮病），主要表现为皮炎、腹泻及痴呆。长期食用精米精面易导致B族维生素及烟酸前体色氨酸摄入不足；其中缺乏维生素B<sub>1</sub>引起脚气病，缺乏维生素PP则引起糙皮病。",
+      "stemEn": "Long-term consumption of polished rice and refined flour can lead to pellagra, which results from a deficiency of",
+      "optionsEn": {
+        "A": "Vitamin B<sub>1</sub>",
+        "B": "Vitamin PP",
+        "C": "Vitamin B<sub>2</sub>",
+        "D": "Folic acid",
+        "E": "Pantothenic acid"
+      }
     },
     {
       "id": "ch06-a1-004",
@@ -94,7 +120,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "泛酸（又称遍多酸、维生素B<sub>5</sub>）在体内转化为4-磷酸泛酰巯基乙胺，参与构成辅酶A（CoA）和酰基载体蛋白（ACP）。核黄素（维生素B<sub>2</sub>）构成FMN/FAD，硫胺素（维生素B<sub>1</sub>）构成TPP，吡哆醛（维生素B<sub>6</sub>）构成磷酸吡哆醛，生物素本身即为活性形式。"
+      "explanation": "泛酸（又称遍多酸、维生素B<sub>5</sub>）在体内转化为4-磷酸泛酰巯基乙胺，参与构成辅酶A（CoA）和酰基载体蛋白（ACP）。核黄素（维生素B<sub>2</sub>）构成FMN/FAD，硫胺素（维生素B<sub>1</sub>）构成TPP，吡哆醛（维生素B<sub>6</sub>）构成磷酸吡哆醛，生物素本身即为活性形式。",
+      "stemEn": "Which vitamin is a component of coenzyme A?",
+      "optionsEn": {
+        "A": "Riboflavin",
+        "B": "Pantothenic acid",
+        "C": "Thiamine",
+        "D": "Pyridoxal",
+        "E": "Biotin"
+      }
     },
     {
       "id": "ch06-a1-005",
@@ -112,7 +146,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "维生素A在体内可转变为11-顺式视黄醛，与视蛋白结合构成视网膜视杆细胞的感光物质视紫红质，主司暗视觉（弱光视觉）。缺乏维生素A时视紫红质合成减少，使视网膜对弱光的敏感性降低，从而引起暗适应能力下降及夜盲症。"
+      "explanation": "维生素A在体内可转变为11-顺式视黄醛，与视蛋白结合构成视网膜视杆细胞的感光物质视紫红质，主司暗视觉（弱光视觉）。缺乏维生素A时视紫红质合成减少，使视网膜对弱光的敏感性降低，从而引起暗适应能力下降及夜盲症。",
+      "stemEn": "Vitamin A deficiency leads to",
+      "optionsEn": {
+        "A": "decreased sensitivity to bright light",
+        "B": "decreased sensitivity to dim light",
+        "C": "decreased sensitivity to both bright and dim light",
+        "D": "no effect on sensitivity to light",
+        "E": "decreased color discrimination"
+      }
     },
     {
       "id": "ch06-a1-006",
@@ -130,7 +172,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "维生素A的活性形式中，视黄醛参与视循环以维持正常暗视觉（缺乏导致夜盲症），视黄酸则调控基因表达与上皮细胞正常生长分化；维生素A缺乏时角膜及结膜上皮角化干燥，引起眼干燥症（干眼病）。"
+      "explanation": "维生素A的活性形式中，视黄醛参与视循环以维持正常暗视觉（缺乏导致夜盲症），视黄酸则调控基因表达与上皮细胞正常生长分化；维生素A缺乏时角膜及结膜上皮角化干燥，引起眼干燥症（干眼病）。",
+      "stemEn": "Deficiency of which vitamin can cause night blindness or xerophthalmia?",
+      "optionsEn": {
+        "A": "Vitamin D",
+        "B": "Vitamin A",
+        "C": "Vitamin E",
+        "D": "Vitamin D<sub>3</sub>",
+        "E": "TPP"
+      }
     },
     {
       "id": "ch06-a1-007",
@@ -148,7 +198,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "人体皮下储存的7-脱氢胆固醇（维生素D<sub>3</sub>原）由胆固醇转变而来，经日光紫外线照射后开环生成维生素D<sub>3</sub>（胆钙化醇），再经肝25-羟化酶和肾1α-羟化酶羟化形成活性形式1,25-(OH)<sub>2</sub>-D<sub>3</sub>；植物中的麦角固醇经紫外线照射则转变为维生素D<sub>2</sub>。"
+      "explanation": "人体皮下储存的7-脱氢胆固醇（维生素D<sub>3</sub>原）由胆固醇转变而来，经日光紫外线照射后开环生成维生素D<sub>3</sub>（胆钙化醇），再经肝25-羟化酶和肾1α-羟化酶羟化形成活性形式1,25-(OH)<sub>2</sub>-D<sub>3</sub>；植物中的麦角固醇经紫外线照射则转变为维生素D<sub>2</sub>。",
+      "stemEn": "Which compound is derived from cholesterol, stored in the subcutaneous tissue, and converted into vitamin D<sub>3</sub> upon ultraviolet irradiation?",
+      "optionsEn": {
+        "A": "Vitamin D<sub>2</sub>",
+        "B": "Ergosterol",
+        "C": "7-Dehydrocholesterol",
+        "D": "1,25-(OH)<sub>2</sub>-vitamin D<sub>3</sub>",
+        "E": "1,24,25-(OH)<sub>3</sub>-vitamin D<sub>3</sub>"
+      }
     },
     {
       "id": "ch06-a1-008",
@@ -166,7 +224,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "本题为否定选择题。促凝血（参与凝血因子和抗凝血因子活化所必需的γ-羧化反应）是维生素K的生物学功能，而非维生素E的作用，故D项错误。维生素E是体内最重要的脂溶性抗氧化剂，可保护红细胞膜免受氧化损伤、促进血红素合成并具有维持生殖及保胎功能。"
+      "explanation": "本题为否定选择题。促凝血（参与凝血因子和抗凝血因子活化所必需的γ-羧化反应）是维生素K的生物学功能，而非维生素E的作用，故D项错误。维生素E是体内最重要的脂溶性抗氧化剂，可保护红细胞膜免受氧化损伤、促进血红素合成并具有维持生殖及保胎功能。",
+      "stemEn": "Which of the following is NOT a function of vitamin E?",
+      "optionsEn": {
+        "A": "Antioxidant activity",
+        "B": "Prevention of miscarriage (anti-sterility)",
+        "C": "Promotion of heme synthesis",
+        "D": "Promotion of blood coagulation",
+        "E": "Protection of erythrocytes"
+      }
     },
     {
       "id": "ch06-a1-009",
@@ -184,7 +250,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "辅酶A（CoA）是泛酸在体内的活性形式之一，通过其分子末端的活性巯基（-SH）与羧酸结合成高能硫酯，作为酰基转移酶的辅因子，在糖、脂质、蛋白质代谢及肝生物转化中发挥转移酰基的作用。"
+      "explanation": "辅酶A（CoA）是泛酸在体内的活性形式之一，通过其分子末端的活性巯基（-SH）与羧酸结合成高能硫酯，作为酰基转移酶的辅因子，在糖、脂质、蛋白质代谢及肝生物转化中发挥转移酰基的作用。",
+      "stemEn": "What is the biochemical role of CoA?",
+      "optionsEn": {
+        "A": "Hydrogen carrier",
+        "B": "Electron carrier",
+        "C": "Transfer of keto groups",
+        "D": "Transfer of acyl groups",
+        "E": "Desulfuration"
+      }
     },
     {
       "id": "ch06-a1-010",
@@ -202,7 +276,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "维生素B<sub>1</sub>（硫胺素）在体内经焦磷酸化生成活性形式硫胺素焦磷酸（TPP），它是α-酮酸氧化脱羧酶多酶复合体（如丙酮酸脱氢酶复合体）和磷酸戊糖途径中转酮醇酶的辅因子。"
+      "explanation": "维生素B<sub>1</sub>（硫胺素）在体内经焦磷酸化生成活性形式硫胺素焦磷酸（TPP），它是α-酮酸氧化脱羧酶多酶复合体（如丙酮酸脱氢酶复合体）和磷酸戊糖途径中转酮醇酶的辅因子。",
+      "stemEn": "The active form of vitamin B<sub>1</sub> in vivo is",
+      "optionsEn": {
+        "A": "FMN",
+        "B": "FAD",
+        "C": "TPP",
+        "D": "NAD",
+        "E": "NADP"
+      }
     },
     {
       "id": "ch06-a1-011",
@@ -220,7 +302,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "维生素PP包括烟酸和烟酰胺，在体内的活性形式为烟酰胺腺嘌呤二核苷酸（NAD<sup>+</sup>）和烟酰胺腺嘌呤二核苷酸磷酸（NADP<sup>+</sup>），两者作为体内多种不需氧脱氢酶的辅酶，在氧化还原反应中起递氢体作用。"
+      "explanation": "维生素PP包括烟酸和烟酰胺，在体内的活性形式为烟酰胺腺嘌呤二核苷酸（NAD<sup>+</sup>）和烟酰胺腺嘌呤二核苷酸磷酸（NADP<sup>+</sup>），两者作为体内多种不需氧脱氢酶的辅酶，在氧化还原反应中起递氢体作用。",
+      "stemEn": "The active forms of vitamin PP in vivo are",
+      "optionsEn": {
+        "A": "FMN and FAD",
+        "B": "NAD<sup>+</sup> and NADP",
+        "C": "TPP",
+        "D": "FH<sub>2</sub> and FH<sub>4</sub>",
+        "E": "CoA and ACP"
+      }
     },
     {
       "id": "ch06-a1-012",
@@ -238,7 +328,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "泛酸在体内先转化为4-磷酸泛酰巯基乙胺，再进一步构成辅酶A（CoA）及酰基载体蛋白（ACP）的组成部分；因此CoA和ACP是泛酸在体内的活性形式，构成酰基转移酶的辅因子。"
+      "explanation": "泛酸在体内先转化为4-磷酸泛酰巯基乙胺，再进一步构成辅酶A（CoA）及酰基载体蛋白（ACP）的组成部分；因此CoA和ACP是泛酸在体内的活性形式，构成酰基转移酶的辅因子。",
+      "stemEn": "The active forms of pantothenic acid are",
+      "optionsEn": {
+        "A": "FMN and FAD",
+        "B": "NAD<sup>+</sup> and NADP",
+        "C": "TPP",
+        "D": "FH<sub>2</sub> and FH<sub>4</sub>",
+        "E": "CoA and ACP"
+      }
     },
     {
       "id": "ch06-a1-013",
@@ -256,7 +354,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "叶酸在体内经二氢叶酸还原酶催化依次还原为二氢叶酸（FH<sub>2</sub>）和5,6,7,8-四氢叶酸（FH<sub>4</sub>）；其中FH<sub>2</sub>仅为中间还原产物，只有FH<sub>4</sub>才是体内一碳单位转移酶的活性辅因子形式，故D项错误、E项正确。"
+      "explanation": "叶酸在体内经二氢叶酸还原酶催化依次还原为二氢叶酸（FH<sub>2</sub>）和5,6,7,8-四氢叶酸（FH<sub>4</sub>）；其中FH<sub>2</sub>仅为中间还原产物，只有FH<sub>4</sub>才是体内一碳单位转移酶的活性辅因子形式，故D项错误、E项正确。",
+      "stemEn": "The active form of folic acid in vivo is",
+      "optionsEn": {
+        "A": "FMN",
+        "B": "NAD",
+        "C": "TPP",
+        "D": "FH<sub>2</sub> and FH<sub>4</sub>",
+        "E": "FH<sub>4</sub>"
+      }
     },
     {
       "id": "ch06-a1-014",
@@ -274,7 +380,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "维生素B<sub>12</sub>的活性形式之一甲钴胺素是甲硫氨酸合成酶的辅因子，在甲硫氨酸循环中催化N<sup>5</sup>-CH<sub>3</sub>-FH<sub>4</sub>将甲基转移至同型半胱氨酸，从而再生甲硫氨酸和游离FH<sub>4</sub>。"
+      "explanation": "维生素B<sub>12</sub>的活性形式之一甲钴胺素是甲硫氨酸合成酶的辅因子，在甲硫氨酸循环中催化N<sup>5</sup>-CH<sub>3</sub>-FH<sub>4</sub>将甲基转移至同型半胱氨酸，从而再生甲硫氨酸和游离FH<sub>4</sub>。",
+      "stemEn": "Which vitamin participates in the methionine cycle?",
+      "optionsEn": {
+        "A": "Vitamin B<sub>1</sub>",
+        "B": "Vitamin B<sub>2</sub>",
+        "C": "Vitamin C",
+        "D": "Vitamin B<sub>12</sub>",
+        "E": "Vitamin B<sub>6</sub>"
+      }
     },
     {
       "id": "ch06-a1-015",
@@ -292,7 +406,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "维生素B<sub>12</sub>又称钴胺素，是体内唯一含金属元素钴的维生素。人体只能利用有机结合态的钴，食物中的钴即以维生素B<sub>12</sub>形式与胃壁细胞分泌的内因子结合，在小肠（主要为回肠末端）被吸收。"
+      "explanation": "维生素B<sub>12</sub>又称钴胺素，是体内唯一含金属元素钴的维生素。人体只能利用有机结合态的钴，食物中的钴即以维生素B<sub>12</sub>形式与胃壁细胞分泌的内因子结合，在小肠（主要为回肠末端）被吸收。",
+      "stemEn": "In what form is cobalt absorbed in the small intestine?",
+      "optionsEn": {
+        "A": "Vitamin B<sub>1</sub>",
+        "B": "Vitamin B<sub>2</sub>",
+        "C": "Vitamin B<sub>6</sub>",
+        "D": "Vitamin B<sub>12</sub>",
+        "E": "Vitamin PP"
+      }
     },
     {
       "id": "ch06-a1-016",
@@ -310,7 +432,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "生物素（维生素B<sub>7</sub>、维生素H）是体内多种羧化酶（如丙酮酸羧化酶、乙酰CoA羧化酶）的辅因子，通过与酶蛋白赖氨酸残基共价结合形成羧基生物素中间体，在催化过程中发挥转移CO<sub>2</sub>（CO<sub>2</sub>固定）的作用。"
+      "explanation": "生物素（维生素B<sub>7</sub>、维生素H）是体内多种羧化酶（如丙酮酸羧化酶、乙酰CoA羧化酶）的辅因子，通过与酶蛋白赖氨酸残基共价结合形成羧基生物素中间体，在催化过程中发挥转移CO<sub>2</sub>（CO<sub>2</sub>固定）的作用。",
+      "stemEn": "What is the biochemical function of biotin?",
+      "optionsEn": {
+        "A": "Transfer of acyl groups",
+        "B": "Transfer of CO<sub>2</sub>",
+        "C": "Transfer of CO",
+        "D": "Transfer of protons",
+        "E": "Transfer of sulfhydryl groups"
+      }
     },
     {
       "id": "ch06-a1-017",
@@ -328,7 +458,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "本题为否定选择题。维生素PP属于水溶性B族维生素，体内很少蓄积且多余部分可随尿排出，故D项错误。脂溶性维生素仅包括维生素A、D、E、K四种，均具有疏水性、随脂质吸收并储存于肝、过量可中毒的特征，A、B、C、E四项表述均正确。"
+      "explanation": "本题为否定选择题。维生素PP属于水溶性B族维生素，体内很少蓄积且多余部分可随尿排出，故D项错误。脂溶性维生素仅包括维生素A、D、E、K四种，均具有疏水性、随脂质吸收并储存于肝、过量可中毒的特征，A、B、C、E四项表述均正确。",
+      "stemEn": "Which of the following statements about fat-soluble vitamins is INCORRECT?",
+      "optionsEn": {
+        "A": "Fat-soluble vitamins are hydrophobic compounds that readily dissolve in lipids and organic solvents.",
+        "B": "Dietary fat in the small intestine facilitates the absorption of fat-soluble vitamins.",
+        "C": "They are mainly stored in the liver in vivo and therefore do not require daily intake.",
+        "D": "Vitamin PP belongs to the fat-soluble vitamins.",
+        "E": "Impaired lipid absorption can lead to deficiencies of these vitamins."
+      }
     },
     {
       "id": "ch06-a1-018",
@@ -346,7 +484,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "泛酸在体内构成辅酶A（CoA）和酰基载体蛋白（ACP），CoA通过硫酯键携带和转移乙酰基及其他酰基，是体内乙酰化作用（如乙酰CoA参与的三羧酸循环、胆碱乙酰化及肝生物转化乙酰化反应）所必需的辅因子成分。"
+      "explanation": "泛酸在体内构成辅酶A（CoA）和酰基载体蛋白（ACP），CoA通过硫酯键携带和转移乙酰基及其他酰基，是体内乙酰化作用（如乙酰CoA参与的三羧酸循环、胆碱乙酰化及肝生物转化乙酰化反应）所必需的辅因子成分。",
+      "stemEn": "Pantothenic acid is a component of the cofactor required for which of the following biochemical reactions?",
+      "optionsEn": {
+        "A": "Decarboxylation",
+        "B": "Acetylation",
+        "C": "Dehydrogenation",
+        "D": "Reduction",
+        "E": "Oxidation"
+      }
     },
     {
       "id": "ch06-a1-019",
@@ -364,7 +510,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "维生素B<sub>6</sub>在体内的活性形式磷酸吡哆醛和磷酸吡哆胺是体内百余种酶的辅因子，尤其在氨基酸转氨酶催化反应中通过两者可逆互变传递氨基，同时也是氨基酸脱羧酶等酶的辅因子。"
+      "explanation": "维生素B<sub>6</sub>在体内的活性形式磷酸吡哆醛和磷酸吡哆胺是体内百余种酶的辅因子，尤其在氨基酸转氨酶催化反应中通过两者可逆互变传递氨基，同时也是氨基酸脱羧酶等酶的辅因子。",
+      "stemEn": "The cofactor required for transaminase activity is",
+      "optionsEn": {
+        "A": "TPP",
+        "B": "Pantothenic acid",
+        "C": "Thiamine",
+        "D": "Pyridoxal phosphate",
+        "E": "Riboflavin"
+      }
     },
     {
       "id": "ch06-a1-020",
@@ -382,7 +536,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "核黄素（维生素B<sub>2</sub>）在体内的活性形式FMN和FAD是线粒体电子传递链（呼吸链）复合体Ⅰ（含FMN）和复合体Ⅱ（琥珀酸脱氢酶，含FAD）的辅因子，作为递氢体直接参与呼吸链氧化磷酸化过程。"
+      "explanation": "核黄素（维生素B<sub>2</sub>）在体内的活性形式FMN和FAD是线粒体电子传递链（呼吸链）复合体Ⅰ（含FMN）和复合体Ⅱ（琥珀酸脱氢酶，含FAD）的辅因子，作为递氢体直接参与呼吸链氧化磷酸化过程。",
+      "stemEn": "Which vitamin participates in respiratory chain oxidative phosphorylation?",
+      "optionsEn": {
+        "A": "Biotin",
+        "B": "Riboflavin",
+        "C": "Thiamine",
+        "D": "Cobalamin",
+        "E": "Pantothenic acid"
+      }
     },
     {
       "id": "ch06-a1-021",
@@ -400,7 +562,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "三羧酸循环中，琥珀酸在琥珀酸脱氢酶催化下脱氢生成延胡索酸；该酶以FAD为辅基，接受琥珀酸脱下的2个氢原子后生成FADH<sub>2</sub>，即反应伴随FAD的还原。"
+      "explanation": "三羧酸循环中，琥珀酸在琥珀酸脱氢酶催化下脱氢生成延胡索酸；该酶以FAD为辅基，接受琥珀酸脱下的2个氢原子后生成FADH<sub>2</sub>，即反应伴随FAD的还原。",
+      "stemEn": "The conversion of succinate to fumarate is accompanied by",
+      "optionsEn": {
+        "A": "oxidation of FMNH<sub>2</sub>",
+        "B": "reduction of FMN",
+        "C": "oxidation of FADH<sub>2</sub>",
+        "D": "reduction of FAD",
+        "E": "reduction of vitamin PP"
+      }
     },
     {
       "id": "ch06-a1-022",
@@ -418,7 +588,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "琥珀酸脱氢酶以FAD为辅基，FAD由核黄素（维生素B<sub>2</sub>）构成；其余选项中乳酸脱氢酶、β-羟丁酸脱氢酶和苹果酸脱氢酶均以NAD<sup>+</sup>为辅酶，6-磷酸葡萄糖酸脱氢酶以NADP<sup>+</sup>为辅酶，其辅酶所含维生素均为维生素PP。"
+      "explanation": "琥珀酸脱氢酶以FAD为辅基，FAD由核黄素（维生素B<sub>2</sub>）构成；其余选项中乳酸脱氢酶、β-羟丁酸脱氢酶和苹果酸脱氢酶均以NAD<sup>+</sup>为辅酶，6-磷酸葡萄糖酸脱氢酶以NADP<sup>+</sup>为辅酶，其辅酶所含维生素均为维生素PP。",
+      "stemEn": "Which enzyme contains riboflavin in its cofactor?",
+      "optionsEn": {
+        "A": "Lactate dehydrogenase",
+        "B": "Succinate dehydrogenase",
+        "C": "6-Phosphogluconate dehydrogenase",
+        "D": "β-Hydroxybutyrate dehydrogenase",
+        "E": "Malate dehydrogenase"
+      }
     },
     {
       "id": "ch06-a1-023",
@@ -436,7 +614,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "维生素PP包括烟酸（吡啶-3-羧酸）和烟酰胺（吡啶-3-甲酰胺），两者分子骨架均为含一个氮原子的六元芳香杂环——吡啶环，因此其化学本质属于氮杂环吡啶衍生物。"
+      "explanation": "维生素PP包括烟酸（吡啶-3-羧酸）和烟酰胺（吡啶-3-甲酰胺），两者分子骨架均为含一个氮原子的六元芳香杂环——吡啶环，因此其化学本质属于氮杂环吡啶衍生物。",
+      "stemEn": "Chemically, vitamin PP is a",
+      "optionsEn": {
+        "A": "pyrimidine derivative",
+        "B": "pyridine derivative",
+        "C": "imidazole derivative",
+        "D": "pyrrole derivative",
+        "E": "steroid"
+      }
     },
     {
       "id": "ch06-a1-024",
@@ -454,7 +640,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "体内α-酮酸（如丙酮酸、α-酮戊二酸）的氧化脱羧反应由α-酮酸氧化脱羧酶多酶复合体催化，硫胺素焦磷酸（TPP）是其中脱羧酶组分的必需辅因子；生物素参与羧化反应，磷酸吡哆醛参与氨基酸转氨基及单纯脱羧反应。"
+      "explanation": "体内α-酮酸（如丙酮酸、α-酮戊二酸）的氧化脱羧反应由α-酮酸氧化脱羧酶多酶复合体催化，硫胺素焦磷酸（TPP）是其中脱羧酶组分的必需辅因子；生物素参与羧化反应，磷酸吡哆醛参与氨基酸转氨基及单纯脱羧反应。",
+      "stemEn": "A cofactor required for oxidative decarboxylation is",
+      "optionsEn": {
+        "A": "Biotin",
+        "B": "5'-Deoxyadenosylcobalamin",
+        "C": "Pyridoxal phosphate",
+        "D": "Ascorbic acid",
+        "E": "Thiamine pyrophosphate"
+      }
     },
     {
       "id": "ch06-a1-025",
@@ -472,7 +666,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "本题为否定选择题。UDPG是尿苷二磷酸葡萄糖，由尿嘧啶核苷二磷酸与葡萄糖构成，是活性葡萄糖供体，分子中不含维生素。其余选项均含B族维生素：CoA-SH含泛酸，TPP含维生素B<sub>1</sub>，NADP含维生素PP，FAD含维生素B<sub>2</sub>。"
+      "explanation": "本题为否定选择题。UDPG是尿苷二磷酸葡萄糖，由尿嘧啶核苷二磷酸与葡萄糖构成，是活性葡萄糖供体，分子中不含维生素。其余选项均含B族维生素：CoA-SH含泛酸，TPP含维生素B<sub>1</sub>，NADP含维生素PP，FAD含维生素B<sub>2</sub>。",
+      "stemEn": "Which of the following compounds does NOT contain a vitamin?",
+      "optionsEn": {
+        "A": "CoA-SH",
+        "B": "TPP",
+        "C": "NADP",
+        "D": "UDPG",
+        "E": "FAD"
+      }
     },
     {
       "id": "ch06-a1-026",
@@ -490,7 +692,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "本题为否定选择题。维生素既不是构成机体组织的成分，也不在体内氧化提供能量，而是作为酶的辅因子或信号调节分子参与代谢调节与生理功能维持，故B项“可以作为供能物质”错误。A、C、D、E四项均符合维生素的定义和特点。"
+      "explanation": "本题为否定选择题。维生素既不是构成机体组织的成分，也不在体内氧化提供能量，而是作为酶的辅因子或信号调节分子参与代谢调节与生理功能维持，故B项“可以作为供能物质”错误。A、C、D、E四项均符合维生素的定义和特点。",
+      "stemEn": "Which of the following statements about vitamins is INCORRECT?",
+      "optionsEn": {
+        "A": "They are essential for maintaining normal human life activities.",
+        "B": "They can serve as energy-yielding substrates.",
+        "C": "They cannot be synthesized in many animals.",
+        "D": "They are required in small amounts in vivo but must be supplied by the diet.",
+        "E": "Their chemical structures differ from one another."
+      }
     },
     {
       "id": "ch06-a2-027",
@@ -508,7 +718,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "叶酸与维生素B<sub>12</sub>缺乏均可因DNA合成减少而导致巨幼细胞贫血，且均会因甲硫氨酸合成受阻引起高同型半胱氨酸血症。但维生素B<sub>12</sub>（5'-脱氧腺苷钴胺素）同时还是L-甲基丙二酰CoA变位酶的辅因子，若其缺乏会导致甲基丙二酸水平升高；本例甲基丙二酸正常，故最可能为单纯叶酸缺乏。"
+      "explanation": "叶酸与维生素B<sub>12</sub>缺乏均可因DNA合成减少而导致巨幼细胞贫血，且均会因甲硫氨酸合成受阻引起高同型半胱氨酸血症。但维生素B<sub>12</sub>（5'-脱氧腺苷钴胺素）同时还是L-甲基丙二酰CoA变位酶的辅因子，若其缺乏会导致甲基丙二酸水平升高；本例甲基丙二酸正常，故最可能为单纯叶酸缺乏。",
+      "stemEn": "A 52-year-old woman has experienced fatigue for several months. Blood tests reveal megaloblastic anemia, decreased hemoglobin (Hb) level, elevated homocysteine level, and normal methylmalonic acid level. She is most likely deficient in",
+      "optionsEn": {
+        "A": "folic acid",
+        "B": "folic acid and vitamin B<sub>12</sub>",
+        "C": "iron",
+        "D": "vitamin C",
+        "E": "riboflavin"
+      }
     },
     {
       "id": "ch06-a2-028",
@@ -526,7 +744,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "长期纯母乳喂养未添加辅食的婴儿容易发生维生素B<sub>12</sub>缺乏，使N<sup>5</sup>-CH<sub>3</sub>-FH<sub>4</sub>甲基转移受阻、游离四氢叶酸减少，导致DNA合成障碍及红细胞分裂受抑，从而引发巨幼细胞贫血。铁缺乏引起的是小细胞低色素性贫血而非巨幼细胞贫血。"
+      "explanation": "长期纯母乳喂养未添加辅食的婴儿容易发生维生素B<sub>12</sub>缺乏，使N<sup>5</sup>-CH<sub>3</sub>-FH<sub>4</sub>甲基转移受阻、游离四氢叶酸减少，导致DNA合成障碍及红细胞分裂受抑，从而引发巨幼细胞贫血。铁缺乏引起的是小细胞低色素性贫血而非巨幼细胞贫血。",
+      "stemEn": "A 7-month-old infant who has been exclusively breastfed without complementary foods presents with lethargy and sallow pallor, and is diagnosed with megaloblastic anemia. The most likely cause is a deficiency of",
+      "optionsEn": {
+        "A": "vitamin A",
+        "B": "vitamin B<sub>1</sub>",
+        "C": "iron",
+        "D": "vitamin B<sub>12</sub>",
+        "E": "calcium"
+      }
     },
     {
       "id": "ch06-a2-029",
@@ -544,7 +770,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "核黄素（维生素B<sub>2</sub>）在小肠黏膜黄素激酶作用下是反应底物（而非该酶的辅因子），须先转化为活性形式黄素单核苷酸（FMN）和黄素腺嘌呤二核苷酸（FAD）后才能发挥辅酶功能；其中FAD作为琥珀酸脱氢酶的辅因子（辅基）参与递氢，而酶蛋白并非由核黄素转变而来，故D项正确。"
+      "explanation": "核黄素（维生素B<sub>2</sub>）在小肠黏膜黄素激酶作用下是反应底物（而非该酶的辅因子），须先转化为活性形式黄素单核苷酸（FMN）和黄素腺嘌呤二核苷酸（FAD）后才能发挥辅酶功能；其中FAD作为琥珀酸脱氢酶的辅因子（辅基）参与递氢，而酶蛋白并非由核黄素转变而来，故D项正确。",
+      "stemEn": "Riboflavin is a water-soluble vitamin that cannot be synthesized by the human body and is mainly obtained from dairy products, eggs, and meat. Metabolically, it is absorbed in the small intestine, converted into flavin mononucleotide by intestinal mucosal flavokinase, and further converted into flavin adenine dinucleotide to participate in reactions catalyzed by succinate dehydrogenase. Which of the following statements is correct?",
+      "optionsEn": {
+        "A": "Riboflavin is a cofactor of intestinal mucosal flavokinase.",
+        "B": "Riboflavin is a cofactor of succinate dehydrogenase.",
+        "C": "Flavin adenine dinucleotide is a cofactor of intestinal mucosal flavokinase.",
+        "D": "Flavin adenine dinucleotide is a cofactor of succinate dehydrogenase.",
+        "E": "Succinate dehydrogenase is converted from riboflavin."
+      }
     },
     {
       "id": "ch06-b1-030",
@@ -564,7 +798,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "辅酶A（CoA）是泛酸的活性形式之一，通过其游离巯基与羧酸形成硫酯键，作为酰基转移酶的辅因子在物质代谢中专门负责携带和转移酰基。"
+      "explanation": "辅酶A（CoA）是泛酸的活性形式之一，通过其游离巯基与羧酸形成硫酯键，作为酰基转移酶的辅因子在物质代谢中专门负责携带和转移酰基。",
+      "stemEn": "Which is involved in transferring acyl groups?",
+      "optionsEn": {
+        "A": "Vitamin B<sub>12</sub>",
+        "B": "Coenzyme A",
+        "C": "Biotin",
+        "D": "Vitamin B<sub>1</sub>",
+        "E": "Pyridoxamine phosphate"
+      }
     },
     {
       "id": "ch06-b1-031",
@@ -584,7 +826,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "维生素B<sub>1</sub>（硫胺素）在体内经磷酸化生成活性形式硫胺素焦磷酸（TPP），作为α-酮酸氧化脱羧酶多酶复合体的重要辅因子参与α-酮酸的氧化脱羧反应。"
+      "explanation": "维生素B<sub>1</sub>（硫胺素）在体内经磷酸化生成活性形式硫胺素焦磷酸（TPP），作为α-酮酸氧化脱羧酶多酶复合体的重要辅因子参与α-酮酸的氧化脱羧反应。",
+      "stemEn": "The cofactor involved in the oxidative decarboxylation of α-keto acids contains",
+      "optionsEn": {
+        "A": "Vitamin B<sub>12</sub>",
+        "B": "Coenzyme A",
+        "C": "Biotin",
+        "D": "Vitamin B<sub>1</sub>",
+        "E": "Pyridoxamine phosphate"
+      }
     },
     {
       "id": "ch06-b1-032",
@@ -604,7 +854,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "生物素是体内多种羧化酶（如丙酮酸羧化酶、乙酰CoA羧化酶）的辅因子，在羧化反应中结合并转移活化的CO<sub>2</sub>，实现CO<sub>2</sub>的固定。"
+      "explanation": "生物素是体内多种羧化酶（如丙酮酸羧化酶、乙酰CoA羧化酶）的辅因子，在羧化反应中结合并转移活化的CO<sub>2</sub>，实现CO<sub>2</sub>的固定。",
+      "stemEn": "Which is involved in transferring CO<sub>2</sub>?",
+      "optionsEn": {
+        "A": "Vitamin B<sub>12</sub>",
+        "B": "Coenzyme A",
+        "C": "Biotin",
+        "D": "Vitamin B<sub>1</sub>",
+        "E": "Pyridoxamine phosphate"
+      }
     },
     {
       "id": "ch06-b1-033",
@@ -624,7 +882,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "磷酸吡哆胺与磷酸吡哆醛是维生素B<sub>6</sub>在体内的活性形式，两者在转氨酶催化氨基酸转氨基反应的过程中可逆互变，承担接收和转移氨基的功能。"
+      "explanation": "磷酸吡哆胺与磷酸吡哆醛是维生素B<sub>6</sub>在体内的活性形式，两者在转氨酶催化氨基酸转氨基反应的过程中可逆互变，承担接收和转移氨基的功能。",
+      "stemEn": "Which is involved in transferring amino groups?",
+      "optionsEn": {
+        "A": "Vitamin B<sub>12</sub>",
+        "B": "Coenzyme A",
+        "C": "Biotin",
+        "D": "Vitamin B<sub>1</sub>",
+        "E": "Pyridoxamine phosphate"
+      }
     },
     {
       "id": "ch06-b1-034",
@@ -644,7 +910,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "维生素C（L-抗坏血酸）是胶原蛋白合成中脯氨酸和赖氨酸羟化酶的辅因子，缺乏会导致胶原羟化不足与血管壁脆性增加，引起皮下及牙龈出血等坏血病表现。"
+      "explanation": "维生素C（L-抗坏血酸）是胶原蛋白合成中脯氨酸和赖氨酸羟化酶的辅因子，缺乏会导致胶原羟化不足与血管壁脆性增加，引起皮下及牙龈出血等坏血病表现。",
+      "stemEn": "Deficiency of vitamin C in humans causes",
+      "optionsEn": {
+        "A": "scurvy",
+        "B": "rickets",
+        "C": "beriberi",
+        "D": "pellagra",
+        "E": "anemia"
+      }
     },
     {
       "id": "ch06-b1-035",
@@ -664,7 +938,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "维生素D的活性形式1,25-(OH)<sub>2</sub>-D<sub>3</sub>主要参与调节钙、磷代谢并促进骨盐沉积；儿童期缺乏会导致骨骼矿化障碍，临床表现为佝偻病（成人则引起软骨病及骨质疏松症）。"
+      "explanation": "维生素D的活性形式1,25-(OH)<sub>2</sub>-D<sub>3</sub>主要参与调节钙、磷代谢并促进骨盐沉积；儿童期缺乏会导致骨骼矿化障碍，临床表现为佝偻病（成人则引起软骨病及骨质疏松症）。",
+      "stemEn": "Deficiency of vitamin D in humans causes",
+      "optionsEn": {
+        "A": "scurvy",
+        "B": "rickets",
+        "C": "beriberi",
+        "D": "pellagra",
+        "E": "anemia"
+      }
     },
     {
       "id": "ch06-b1-036",
@@ -684,7 +966,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "维生素B<sub>1</sub>缺乏使TPP合成减少，α-酮酸氧化脱羧受阻及神经能量供应不足，主要引起以周围神经炎、水肿和心力衰竭为特征的脚气病。"
+      "explanation": "维生素B<sub>1</sub>缺乏使TPP合成减少，α-酮酸氧化脱羧受阻及神经能量供应不足，主要引起以周围神经炎、水肿和心力衰竭为特征的脚气病。",
+      "stemEn": "Deficiency of vitamin B<sub>1</sub> in humans causes",
+      "optionsEn": {
+        "A": "scurvy",
+        "B": "rickets",
+        "C": "beriberi",
+        "D": "pellagra",
+        "E": "anemia"
+      }
     },
     {
       "id": "ch06-b1-037",
@@ -704,7 +994,15 @@
       },
       "answer": "D",
       "answerRecovered": true,
-      "explanation": "维生素PP（烟酸和烟酰胺）缺乏时，体内NAD<sup>+</sup>和NADP<sup>+</sup>合成减少，影响多种脱氢酶催化的氧化还原代谢，临床表现为皮炎、腹泻和痴呆等症状，称为糙皮病。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+      "explanation": "维生素PP（烟酸和烟酰胺）缺乏时，体内NAD<sup>+</sup>和NADP<sup>+</sup>合成减少，影响多种脱氢酶催化的氧化还原代谢，临床表现为皮炎、腹泻和痴呆等症状，称为糙皮病。（原书扫描页此处答案缺印，已依据教材知识点核定）",
+      "stemEn": "Deficiency of vitamin PP in humans causes",
+      "optionsEn": {
+        "A": "scurvy",
+        "B": "rickets",
+        "C": "beriberi",
+        "D": "pellagra",
+        "E": "anemia"
+      }
     },
     {
       "id": "ch06-short-001",
@@ -714,7 +1012,9 @@
       "num": 1,
       "stem": "哪两种维生素缺乏可导致巨幼细胞贫血?请简述其分子机制。",
       "answer": "体内叶酸和维生素B<sub>12</sub>缺乏均可造成巨幼细胞贫血，四氢叶酸是体内一碳单位的载体，参与核苷酸的合成，缺乏时DNA合成减少，细胞的分裂速度降低，细胞体积增大，造成巨幼细胞贫血。维生素B<sub>12</sub>缺乏，N<sup>5</sup>-CH<sub>3</sub>-FH<sub>4</sub>的甲基不能转移导致体内游离的FH<sub>4</sub>减少，进而导致DNA合成减少，影响红细胞的分裂，导致巨幼细胞贫血。",
-      "explanation": "答题要点与逻辑框架：①先明确指出两种维生素为叶酸与维生素B<sub>12</sub>；②阐述叶酸机制：活性形式FH<sub>4</sub>作为一碳单位载体参与嘌呤与胸腺嘧啶核苷酸合成，缺乏时DNA合成受阻、细胞分裂减慢而体积增大；③阐述维生素B<sub>12</sub>机制：作为甲硫氨酸合成酶辅因子，缺乏时N<sup>5</sup>-CH<sub>3</sub>-FH<sub>4</sub>甲基无法转移导致游离FH<sub>4</sub>再生受阻，同样引起DNA合成减少与红细胞巨幼变。"
+      "explanation": "答题要点与逻辑框架：①先明确指出两种维生素为叶酸与维生素B<sub>12</sub>；②阐述叶酸机制：活性形式FH<sub>4</sub>作为一碳单位载体参与嘌呤与胸腺嘧啶核苷酸合成，缺乏时DNA合成受阻、细胞分裂减慢而体积增大；③阐述维生素B<sub>12</sub>机制：作为甲硫氨酸合成酶辅因子，缺乏时N<sup>5</sup>-CH<sub>3</sub>-FH<sub>4</sub>甲基无法转移导致游离FH<sub>4</sub>再生受阻，同样引起DNA合成减少与红细胞巨幼变。",
+      "stemEn": "Deficiency of which two vitamins can cause megaloblastic anemia? Briefly describe their molecular mechanisms.",
+      "answerEn": "Deficiency of either folic acid or vitamin B<sub>12</sub> in vivo can cause megaloblastic anemia. Tetrahydrofolate (FH<sub>4</sub>) serves as the carrier of one-carbon units in the body and participates in nucleotide synthesis; when it is deficient, DNA synthesis decreases, the rate of cell division slows, and cell volume increases, leading to megaloblastic anemia. In vitamin B<sub>12</sub> deficiency, the methyl group of N<sup>5</sup>-CH<sub>3</sub>-FH<sub>4</sub> cannot be transferred, resulting in reduced intracellular free FH<sub>4</sub>, which in turn impairs DNA synthesis and erythrocyte division, causing megaloblastic anemia."
     },
     {
       "id": "ch06-short-002",
@@ -724,7 +1024,9 @@
       "num": 2,
       "stem": "高蛋白膳食时何种维生素的需要量增多?为什么?",
       "answer": "维生素B<sub>6</sub>的活性形式是磷酸吡哆醛，作为转氨酶、氨基酸脱羧酶等的辅因子参与氨基酸代谢。膳食中大量蛋白质在体内降解为氨基酸而进入氨基酸代谢池，因此需要更多的维生素B<sub>6</sub>促进氨基酸代谢。",
-      "explanation": "答题要点与逻辑框架：①先点明高蛋白膳食时需要量增多的维生素是维生素B<sub>6</sub>；②阐明其活性形式（磷酸吡哆醛）作为转氨酶、氨基酸脱羧酶等氨基酸代谢关键酶辅因子的作用；③结合高蛋白饮食经消化产生大量氨基酸进入氨基酸代谢池这一代谢需求，说明维生素B<sub>6</sub>需要量相应增多的原因。"
+      "explanation": "答题要点与逻辑框架：①先点明高蛋白膳食时需要量增多的维生素是维生素B<sub>6</sub>；②阐明其活性形式（磷酸吡哆醛）作为转氨酶、氨基酸脱羧酶等氨基酸代谢关键酶辅因子的作用；③结合高蛋白饮食经消化产生大量氨基酸进入氨基酸代谢池这一代谢需求，说明维生素B<sub>6</sub>需要量相应增多的原因。",
+      "stemEn": "Which vitamin is required in increased amounts on a high-protein diet, and why?",
+      "answerEn": "Vitamin B<sub>6</sub>. Its active form, pyridoxal phosphate, serves as a cofactor for enzymes such as transaminases and amino acid decarboxylases in amino acid metabolism. On a high-protein diet, large amounts of dietary protein are degraded into amino acids and enter the amino acid metabolic pool, so more vitamin B<sub>6</sub> is required to support amino acid metabolism."
     }
   ]
 }

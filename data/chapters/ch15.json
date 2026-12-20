@@ -22,7 +22,9 @@
       "num": 1,
       "stem": "编码链(coding strand)",
       "answer": "编码链：DNA双链中与转录形成的RNA序列相同的DNA链。",
-      "explanation": "核心考点：转录时作为模板的那条链称为模板链（反义链），另一条不作为模板的DNA链即为编码链（有义链），其碱基序列与产物RNA相同（仅DNA中的T对应RNA中的U）。"
+      "explanation": "核心考点：转录时作为模板的那条链称为模板链（反义链），另一条不作为模板的DNA链即为编码链（有义链），其碱基序列与产物RNA相同（仅DNA中的T对应RNA中的U）。",
+      "stemEn": "coding strand",
+      "answerEn": "Coding strand: The DNA strand in a DNA duplex that has the same base sequence as the RNA formed by transcription (with T in place of U)."
     },
     {
       "id": "ch15-term-002",
@@ -32,7 +34,9 @@
       "num": 2,
       "stem": "mRNA剪接(mRNA splicing)",
       "answer": "mRNA剪接：是指去除初级转录产物上的内含子，将外显子连接为成熟mRNA的过程。",
-      "explanation": "核心考点：真核生物前体mRNA（hnRNA）的剪接在细胞核内的剪接体中完成，通过两次转酯反应切除遵循“GU-AG”规则的内含子并连接外显子，可变剪接可使单基因编码多种蛋白质。"
+      "explanation": "核心考点：真核生物前体mRNA（hnRNA）的剪接在细胞核内的剪接体中完成，通过两次转酯反应切除遵循“GU-AG”规则的内含子并连接外显子，可变剪接可使单基因编码多种蛋白质。",
+      "stemEn": "mRNA splicing",
+      "answerEn": "mRNA splicing: The process of removing introns from the primary transcript and joining exons together to form mature mRNA."
     },
     {
       "id": "ch15-term-003",
@@ -42,7 +46,9 @@
       "num": 3,
       "stem": "反式作用因子(trans-acting factors)",
       "answer": "反式作用因子：是通过直接或间接作用于DNA、RNA等核酸分子，对基因表达发挥不同调节作用（激活或抑制）的蛋白质分子。",
-      "explanation": "核心考点：反式作用因子通常由其他基因编码，主要包括通用转录因子和特异转录因子，通过识别并结合顺式作用元件（如启动子、增强子）或RNA聚合酶来调控转录起始。"
+      "explanation": "核心考点：反式作用因子通常由其他基因编码，主要包括通用转录因子和特异转录因子，通过识别并结合顺式作用元件（如启动子、增强子）或RNA聚合酶来调控转录起始。",
+      "stemEn": "trans-acting factors",
+      "answerEn": "Trans-acting factors: Protein molecules that exert different regulatory effects (activation or repression) on gene expression by acting directly or indirectly on nucleic acid molecules such as DNA or RNA."
     },
     {
       "id": "ch15-term-004",
@@ -52,7 +58,9 @@
       "num": 4,
       "stem": "顺式作用元件(cis-acting element)",
       "answer": "顺式作用元件：指基因旁侧序列中能影响基因表达的序列，包括核心启动子序列、启动子上游元件（又叫近端启动子元件）等近端调控元件和增强子等远隔序列。",
-      "explanation": "核心考点：顺式作用元件是位于同一DNA分子上的特定调控DNA序列（如TATA盒、GC盒、CAAT盒、增强子、沉默子），需与反式作用因子结合才能发挥调控作用。"
+      "explanation": "核心考点：顺式作用元件是位于同一DNA分子上的特定调控DNA序列（如TATA盒、GC盒、CAAT盒、增强子、沉默子），需与反式作用因子结合才能发挥调控作用。",
+      "stemEn": "cis-acting element",
+      "answerEn": "Cis-acting element: A DNA sequence flanking a gene that can influence its expression, including proximal regulatory elements such as core promoter sequences and upstream promoter elements (also called proximal promoter elements), as well as distal sequences such as enhancers."
     },
     {
       "id": "ch15-term-005",
@@ -62,7 +70,9 @@
       "num": 5,
       "stem": "操纵子(operon)",
       "answer": "操纵子：原核细胞DNA中可完成一个转录的完整区段称为一个操纵子，包括若干个结构基因及其上游的调控序列。",
-      "explanation": "核心考点：操纵子是原核生物基因转录和调控的基本单位，由启动子、操纵序列等调控区和多个功能相关的串联结构基因组成，转录产物多为多顺反子mRNA。"
+      "explanation": "核心考点：操纵子是原核生物基因转录和调控的基本单位，由启动子、操纵序列等调控区和多个功能相关的串联结构基因组成，转录产物多为多顺反子mRNA。",
+      "stemEn": "operon",
+      "answerEn": "Operon: A complete functional segment of prokaryotic DNA capable of undergoing transcription as a single unit, consisting of several structural genes and their upstream regulatory sequences."
     },
     {
       "id": "ch15-term-006",
@@ -72,7 +82,9 @@
       "num": 6,
       "stem": "mRNA编辑(mRNA editing)",
       "answer": "mRNA编辑：是指基因转录产生的mRNA分子中，由于核苷酸的缺失、插入或置换，使基因转录物的序列不同于基因组模板序列的现象。",
-      "explanation": "核心考点：mRNA编辑是一种特殊的转录后加工方式，能改变遗传信息的编码含义（如人载脂蛋白B基因在肠细胞中C→U脱氨产生终止密码子UAA，生成截短的apo B-48），从而增加蛋白质多样性。"
+      "explanation": "核心考点：mRNA编辑是一种特殊的转录后加工方式，能改变遗传信息的编码含义（如人载脂蛋白B基因在肠细胞中C→U脱氨产生终止密码子UAA，生成截短的apo B-48），从而增加蛋白质多样性。",
+      "stemEn": "mRNA editing",
+      "answerEn": "mRNA editing: The phenomenon in which the sequence of an mRNA transcript produced from a gene differs from that of the genomic template due to nucleotide deletion, insertion, or substitution."
     },
     {
       "id": "ch15-a1-001",
@@ -90,7 +102,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "真核生物转录终止与加尾修饰同步进行，阅读框下游保守的AATAAA序列及其更下游富含GT的序列构成转录终止修饰点，前体mRNA在修饰点处被切断并加上poly(A)尾。TATA盒（A）是真核核心启动子元件，Pribnow盒（B）与TTGACA（C）是原核启动子序列，ρ因子（D）参与原核转录终止。"
+      "explanation": "真核生物转录终止与加尾修饰同步进行，阅读框下游保守的AATAAA序列及其更下游富含GT的序列构成转录终止修饰点，前体mRNA在修饰点处被切断并加上poly(A)尾。TATA盒（A）是真核核心启动子元件，Pribnow盒（B）与TTGACA（C）是原核启动子序列，ρ因子（D）参与原核转录终止。",
+      "stemEn": "The eukaryotic transcription termination and modification signal sequence is",
+      "optionsEn": {
+        "A": "TATA box",
+        "B": "Pribnow box",
+        "C": "TTGACA",
+        "D": "ρ factor",
+        "E": "AATAAA and its downstream GT sequence"
+      }
     },
     {
       "id": "ch15-a1-002",
@@ -108,7 +128,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "大肠埃希菌等原核生物的RNA聚合酶全酶是由α<sub>2</sub>ββ'σω亚基组成的六聚体，其中α<sub>2</sub>ββ'ω构成核心酶，负责催化磷酸二酯键形成；σ亚基负责特异性识别启动子并启动转录。"
+      "explanation": "大肠埃希菌等原核生物的RNA聚合酶全酶是由α<sub>2</sub>ββ'σω亚基组成的六聚体，其中α<sub>2</sub>ββ'ω构成核心酶，负责催化磷酸二酯键形成；σ亚基负责特异性识别启动子并启动转录。",
+      "stemEn": "The subunit composition of prokaryotic RNA polymerase holoenzyme is",
+      "optionsEn": {
+        "A": "α<sub>2</sub>βσω",
+        "B": "α<sub>2</sub>ββ'σω",
+        "C": "α<sub>2</sub>ββ'ω",
+        "D": "αββ'",
+        "E": "α<sub>2</sub>β'ω"
+      }
     },
     {
       "id": "ch15-a1-003",
@@ -126,7 +154,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "真核生物前体mRNA（hnRNA）的剪接在剪接体中进行，剪接体由U1、U2、U4、U5、U6等核小RNA（snRNA）与多种蛋白质组装形成snRNP复合体，直接识别剪接位点并催化内含子的切除与外显子的连接。hnRNA（E）是被剪接的底物而非催化参与因子。"
+      "explanation": "真核生物前体mRNA（hnRNA）的剪接在剪接体中进行，剪接体由U1、U2、U4、U5、U6等核小RNA（snRNA）与多种蛋白质组装形成snRNP复合体，直接识别剪接位点并催化内含子的切除与外显子的连接。hnRNA（E）是被剪接的底物而非催化参与因子。",
+      "stemEn": "Which of the following participates in RNA splicing?",
+      "optionsEn": {
+        "A": "mRNA",
+        "B": "tRNA",
+        "C": "45S-rRNA",
+        "D": "snRNA",
+        "E": "hnRNA"
+      }
     },
     {
       "id": "ch15-a1-004",
@@ -144,7 +180,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "原核生物转录进入延长阶段前，σ亚基已从转录起始复合物上脱落，仅由核心酶（α<sub>2</sub>ββ'ω）沿模板链3'→5'方向移动并催化RNA链延长，因此A项“全酶催化此过程”错误。其余选项均符合原核转录延长阶段（边转录边翻译、核心酶无启动子特异性结合）的特点。"
+      "explanation": "原核生物转录进入延长阶段前，σ亚基已从转录起始复合物上脱落，仅由核心酶（α<sub>2</sub>ββ'ω）沿模板链3'→5'方向移动并催化RNA链延长，因此A项“全酶催化此过程”错误。其余选项均符合原核转录延长阶段（边转录边翻译、核心酶无启动子特异性结合）的特点。",
+      "stemEn": "Which of the following statements regarding the elongation phase of prokaryotic transcription is INCORRECT?",
+      "optionsEn": {
+        "A": "The RNA polymerase holoenzyme catalyzes this process",
+        "B": "Binding of RNA polymerase to the template becomes looser",
+        "C": "Translation begins before transcription is terminated",
+        "D": "The σ factor dissociates from the transcription initiation complex",
+        "E": "Binding of RNA polymerase to the template is non-specific"
+      }
     },
     {
       "id": "ch15-a1-005",
@@ -162,7 +206,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "转录因子（TF）是真核生物转录过程中直接或间接与RNA聚合酶及顺式作用元件相互作用的蛋白质分子，属于反式作用因子。它不是DNA序列（A、B错），也不是RNA聚合酶本身的固有亚基组分（C、E错）。"
+      "explanation": "转录因子（TF）是真核生物转录过程中直接或间接与RNA聚合酶及顺式作用元件相互作用的蛋白质分子，属于反式作用因子。它不是DNA序列（A、B错），也不是RNA聚合酶本身的固有亚基组分（C、E错）。",
+      "stemEn": "Which of the following statements about transcription factors (TFs) is correct?",
+      "optionsEn": {
+        "A": "They are essentially DNA molecules",
+        "B": "They are eukaryotic promoters",
+        "C": "They are components of prokaryotic RNA polymerase",
+        "D": "They are trans-acting factors in eukaryotic transcriptional regulation",
+        "E": "They are components of eukaryotic RNA polymerase"
+      }
     },
     {
       "id": "ch15-a1-006",
@@ -180,7 +232,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "形成发夹（茎环）结构要求单链核酸内部存在反向重复序列，使其自身折叠后能够碱基互补配对。D项中5'端的“TGGGA”与3'端的“TCCCA”互为反向互补序列（中间“TTT”形成环），可配对形成稳定的发夹结构。"
+      "explanation": "形成发夹（茎环）结构要求单链核酸内部存在反向重复序列，使其自身折叠后能够碱基互补配对。D项中5'端的“TGGGA”与3'端的“TCCCA”互为反向互补序列（中间“TTT”形成环），可配对形成稳定的发夹结构。",
+      "stemEn": "Which of the following base sequences can form a hairpin structure?",
+      "optionsEn": {
+        "A": "GCCTTTCGCGACG",
+        "B": "TTGAGCTAGCCAA",
+        "C": "AACCAAATTTAGG",
+        "D": "TGGGATTTTCCCA",
+        "E": "AAAGTCCTGCATA"
+      }
     },
     {
       "id": "ch15-a1-007",
@@ -198,7 +258,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "真核生物基因组DNA含有内含子，而成熟mRNA、tRNA、rRNA以及由成熟mRNA逆转录得到的cDNA均已切除内含子序列，与基因组DNA杂交时会出现单链环（R环）而不能完全配对；只有未经剪接的初级转录产物hnRNA同时保留内含子和外显子序列，能与DNA模板链完全互补配对。"
+      "explanation": "真核生物基因组DNA含有内含子，而成熟mRNA、tRNA、rRNA以及由成熟mRNA逆转录得到的cDNA均已切除内含子序列，与基因组DNA杂交时会出现单链环（R环）而不能完全配对；只有未经剪接的初级转录产物hnRNA同时保留内含子和外显子序列，能与DNA模板链完全互补配对。",
+      "stemEn": "Which of the following hybrids can form complete base pairing?",
+      "optionsEn": {
+        "A": "DNA-mRNA",
+        "B": "DNA-mature tRNA",
+        "C": "DNA-mature rRNA",
+        "D": "DNA-cDNA",
+        "E": "DNA-hnRNA"
+      }
     },
     {
       "id": "ch15-a1-008",
@@ -216,7 +284,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "真核生物的基因组DNA主要存在于细胞核内，因此核基因的转录以及初级转录产物的剪接、加帽、加尾等加工过程主要发生在细胞核中，成熟RNA随后通过核孔转运至细胞质进行翻译。"
+      "explanation": "真核生物的基因组DNA主要存在于细胞核内，因此核基因的转录以及初级转录产物的剪接、加帽、加尾等加工过程主要发生在细胞核中，成熟RNA随后通过核孔转运至细胞质进行翻译。",
+      "stemEn": "Where does transcription occur in eukaryotes?",
+      "optionsEn": {
+        "A": "Mitochondria",
+        "B": "Cytoplasm",
+        "C": "Nucleus",
+        "D": "Endoplasmic reticulum",
+        "E": "Microsomes"
+      }
     },
     {
       "id": "ch15-a1-009",
@@ -234,7 +310,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "DNA编码链（有义链）与模板链互补，而转录生成的RNA也与模板链互补，因此编码链的碱基序列与RNA产物完全相同（仅以T代替U）。将RNA序列UGACGA中的U替换为T，即得编码链DNA序列TGACGA。"
+      "explanation": "DNA编码链（有义链）与模板链互补，而转录生成的RNA也与模板链互补，因此编码链的碱基序列与RNA产物完全相同（仅以T代替U）。将RNA序列UGACGA中的U替换为T，即得编码链DNA序列TGACGA。",
+      "stemEn": "If an RNA sequence is UGACGA, the coding strand DNA sequence of its gene is",
+      "optionsEn": {
+        "A": "ACTGCT",
+        "B": "TGACGA",
+        "C": "TCGTCA",
+        "D": "UCGTCA",
+        "E": "ACTGCU"
+      }
     },
     {
       "id": "ch15-a1-010",
@@ -252,7 +336,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "小干扰RNA（siRNA）属于调控性非编码RNA，可通过与靶mRNA完全互补配对并介导其降解，从而在转录后水平特异性沉默基因表达。rRNA、tRNA属于组成性非编码RNA，mRNA与hnRNA主要承担遗传信息传递功能。"
+      "explanation": "小干扰RNA（siRNA）属于调控性非编码RNA，可通过与靶mRNA完全互补配对并介导其降解，从而在转录后水平特异性沉默基因表达。rRNA、tRNA属于组成性非编码RNA，mRNA与hnRNA主要承担遗传信息传递功能。",
+      "stemEn": "Which of the following RNA molecules functions in regulating gene expression?",
+      "optionsEn": {
+        "A": "rRNA",
+        "B": "tRNA",
+        "C": "mRNA",
+        "D": "siRNA",
+        "E": "hnRNA"
+      }
     },
     {
       "id": "ch15-a1-011",
@@ -270,7 +362,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "σ因子是原核生物RNA聚合酶全酶的特有亚基，负责识别启动子-35区和-10区序列；真核生物RNA聚合酶不含σ因子，而是依赖通用转录因子（如TFⅡD等）识别启动子并募集RNA聚合酶。其余四项在原核和真核生物中均存在。"
+      "explanation": "σ因子是原核生物RNA聚合酶全酶的特有亚基，负责识别启动子-35区和-10区序列；真核生物RNA聚合酶不含σ因子，而是依赖通用转录因子（如TFⅡD等）识别启动子并募集RNA聚合酶。其余四项在原核和真核生物中均存在。",
+      "stemEn": "Which of the following appears only in prokaryotes and not in eukaryotes during gene expression?",
+      "optionsEn": {
+        "A": "AUG as the initiation codon",
+        "B": "Okazaki fragments",
+        "C": "σ factor",
+        "D": "Rare bases in tRNA",
+        "E": "DNA ligase"
+      }
     },
     {
       "id": "ch15-a1-012",
@@ -288,7 +388,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "真核细胞RNA聚合酶I定位于核仁，专门催化45S rRNA前体的转录，后者经剪切加工后形成18S、5.8S和28S rRNA。mRNA/hnRNA（A、B）由RNA聚合酶Ⅱ催化生成，tRNA（E）和部分snRNA（D）由RNA聚合酶Ⅲ催化生成。"
+      "explanation": "真核细胞RNA聚合酶I定位于核仁，专门催化45S rRNA前体的转录，后者经剪切加工后形成18S、5.8S和28S rRNA。mRNA/hnRNA（A、B）由RNA聚合酶Ⅱ催化生成，tRNA（E）和部分snRNA（D）由RNA聚合酶Ⅲ催化生成。",
+      "stemEn": "In eukaryotic cells, the product synthesized by RNA polymerase I is",
+      "optionsEn": {
+        "A": "mRNA",
+        "B": "hnRNA",
+        "C": "45S RNA",
+        "D": "snRNA",
+        "E": "tRNA"
+      }
     },
     {
       "id": "ch15-a1-013",
@@ -306,7 +414,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "原核生物RNA聚合酶全酶（α<sub>2</sub>ββ'σω）在失去负责起始识别的σ亚基后，剩余的α<sub>2</sub>ββ'ω五聚体即为核心酶。核心酶具有催化NTP聚合延伸RNA链的活性，但缺乏识别启动子的特异性。"
+      "explanation": "原核生物RNA聚合酶全酶（α<sub>2</sub>ββ'σω）在失去负责起始识别的σ亚基后，剩余的α<sub>2</sub>ββ'ω五聚体即为核心酶。核心酶具有催化NTP聚合延伸RNA链的活性，但缺乏识别启动子的特异性。",
+      "stemEn": "Prokaryotic DNA-directed RNA polymerase consists of several subunits; the composition of its core enzyme is",
+      "optionsEn": {
+        "A": "α<sub>2</sub>ββ'ω",
+        "B": "α<sub>2</sub>ββσω",
+        "C": "ααβω",
+        "D": "ααβ'ω",
+        "E": "αββ'ω"
+      }
     },
     {
       "id": "ch15-a1-014",
@@ -324,7 +440,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "真核生物tRNA前体在加工成熟过程中，位于反密码子环中部的内含子会被tRNA剪切内切酶切除，再由tRNA连接酶连接，因此成熟的tRNA中不含内含子对应序列，C项叙述错误。A、B、D、E均为真核生物tRNA合成与加工的正确步骤。"
+      "explanation": "真核生物tRNA前体在加工成熟过程中，位于反密码子环中部的内含子会被tRNA剪切内切酶切除，再由tRNA连接酶连接，因此成熟的tRNA中不含内含子对应序列，C项叙述错误。A、B、D、E均为真核生物tRNA合成与加工的正确步骤。",
+      "stemEn": "Which of the following descriptions of eukaryotic tRNA synthesis is INCORRECT?",
+      "optionsEn": {
+        "A": "RNA polymerase III participates in the generation of tRNA precursors",
+        "B": "Excess nucleotides at the 5'- and 3'-ends of the tRNA precursor are cleaved enzymatically",
+        "C": "Mature tRNA contains intron-corresponding sequences",
+        "D": "CCA-OH is added to the 3'-end of tRNA",
+        "E": "The tRNA precursor also undergoes chemical modification"
+      }
     },
     {
       "id": "ch15-a1-015",
@@ -342,7 +466,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "mRNA编辑是指转录后的mRNA分子发生核苷酸的插入、缺失或碱基置换（如C→U脱氨），从而改变编码序列，使其不同于基因组DNA模板编码的信息。碱基甲基化、剪接、剪切以及加帽加尾均属于其他形式的转录后加工修饰，不改变外显子碱基序列本身。"
+      "explanation": "mRNA编辑是指转录后的mRNA分子发生核苷酸的插入、缺失或碱基置换（如C→U脱氨），从而改变编码序列，使其不同于基因组DNA模板编码的信息。碱基甲基化、剪接、剪切以及加帽加尾均属于其他形式的转录后加工修饰，不改变外显子碱基序列本身。",
+      "stemEn": "Which of the following reactions belongs to mRNA editing?",
+      "optionsEn": {
+        "A": "Post-transcriptional base methylation",
+        "B": "Splicing of the primary transcript",
+        "C": "Cleavage of the primary transcript",
+        "D": "Insertion, deletion, and substitution of nucleotide residues in the transcript",
+        "E": "Post-transcriptional 5'-capping and 3'-tailing of mRNA"
+      }
     },
     {
       "id": "ch15-a1-016",
@@ -360,7 +492,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "真核生物三种核RNA聚合酶对α-鹅膏蕈碱的敏感性不同：RNA聚合酶I完全不敏感，RNA聚合酶Ⅱ高度敏感（极低浓度即可被抑制，高浓度下当然也被强烈抑制），RNA聚合酶Ⅲ对中等或高浓度敏感。按人卫教材及习题标准答案口径，本题考查RNA聚合酶Ⅱ对鹅膏蕈碱的敏感性（最敏感）。"
+      "explanation": "真核生物三种核RNA聚合酶对α-鹅膏蕈碱的敏感性不同：RNA聚合酶I完全不敏感，RNA聚合酶Ⅱ高度敏感（极低浓度即可被抑制，高浓度下当然也被强烈抑制），RNA聚合酶Ⅲ对中等或高浓度敏感。按人卫教材及习题标准答案口径，本题考查RNA聚合酶Ⅱ对鹅膏蕈碱的敏感性（最敏感）。",
+      "stemEn": "Among the following enzymes that catalyze RNA polymerization, which is sensitive to high concentrations of α-amanitin?",
+      "optionsEn": {
+        "A": "Eukaryotic RNA polymerase I",
+        "B": "Eukaryotic RNA polymerase II",
+        "C": "Eukaryotic RNA polymerase III",
+        "D": "Mitochondrial RNA polymerase",
+        "E": "RNA primase"
+      }
     },
     {
       "id": "ch15-a1-017",
@@ -378,7 +518,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "真核生物RNA聚合酶不能直接结合DNA启动子，必须通过直接或间接结合RNA聚合酶的蛋白质——转录因子（TF，特别是通用转录因子）装配形成转录起始前复合物来启动转录。启动子和增强子是DNA序列，σ和ρ因子为原核转录调控因子。"
+      "explanation": "真核生物RNA聚合酶不能直接结合DNA启动子，必须通过直接或间接结合RNA聚合酶的蛋白质——转录因子（TF，特别是通用转录因子）装配形成转录起始前复合物来启动转录。启动子和增强子是DNA序列，σ和ρ因子为原核转录调控因子。",
+      "stemEn": "Proteins that bind to RNA polymerase during eukaryotic transcription are called",
+      "optionsEn": {
+        "A": "Promoters",
+        "B": "Enhancers",
+        "C": "Transcription factors",
+        "D": "σ factors",
+        "E": "ρ factors"
+      }
     },
     {
       "id": "ch15-a1-018",
@@ -396,7 +544,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "真核生物前体mRNA的剪接是切除内含子对应序列，并将保留下来的外显子对应序列连接起来形成成熟mRNA，因此D项“外显子对应序列去除”描述错误。5'-端加帽、3'-端加poly(A)尾、RNA编辑和内含子去除均属于正确的转录后加工方式。"
+      "explanation": "真核生物前体mRNA的剪接是切除内含子对应序列，并将保留下来的外显子对应序列连接起来形成成熟mRNA，因此D项“外显子对应序列去除”描述错误。5'-端加帽、3'-端加poly(A)尾、RNA编辑和内含子去除均属于正确的转录后加工方式。",
+      "stemEn": "Which of the following descriptions of post-transcriptional processing and modification is INCORRECT?",
+      "optionsEn": {
+        "A": "Addition of a cap structure at the 5'-end",
+        "B": "Addition of a poly(A) tail at the 3'-end",
+        "C": "RNA editing",
+        "D": "Removal of exon-corresponding sequences",
+        "E": "Removal of introns"
+      }
     },
     {
       "id": "ch15-a1-019",
@@ -414,7 +570,15 @@
       },
       "answer": "C",
       "answerRecovered": true,
-      "explanation": "前体mRNA（hnRNA）同时包含外显子和内含子的对应序列，在细胞核剪接体中去除内含子对应序列并连接外显子的过程称为mRNA剪接（C正确，B、D、E均错）；此外部分内含子序列具有调控基因表达、编码非编码RNA或作为核酶自剪接等功能（A错）。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+      "explanation": "前体mRNA（hnRNA）同时包含外显子和内含子的对应序列，在细胞核剪接体中去除内含子对应序列并连接外显子的过程称为mRNA剪接（C正确，B、D、E均错）；此外部分内含子序列具有调控基因表达、编码非编码RNA或作为核酶自剪接等功能（A错）。（原书扫描页此处答案缺印，已依据教材知识点核定）",
+      "stemEn": "Which of the following statements about introns is correct?",
+      "optionsEn": {
+        "A": "Intron-corresponding sequences have no function at all",
+        "B": "hnRNA contains only exon-corresponding sequences and no intron-corresponding sequences",
+        "C": "The process of removing intron-corresponding sequences from hnRNA is called splicing",
+        "D": "Intron-corresponding sequences can exist in mature mRNA",
+        "E": "The process of removing exon-corresponding sequences from hnRNA is called splicing"
+      }
     },
     {
       "id": "ch15-a1-020",
@@ -432,7 +596,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "ρ因子是参与原核生物依赖ρ因子的转录终止的蛋白质因子。它能识别并结合新生RNA 3'-端的终止信号序列，利用其ATP酶与解旋酶活性追赶并使RNA聚合酶停顿，拆离DNA-RNA杂合双链，促使RNA产物释放而终止转录。"
+      "explanation": "ρ因子是参与原核生物依赖ρ因子的转录终止的蛋白质因子。它能识别并结合新生RNA 3'-端的终止信号序列，利用其ATP酶与解旋酶活性追赶并使RNA聚合酶停顿，拆离DNA-RNA杂合双链，促使RNA产物释放而终止转录。",
+      "stemEn": "The function of the ρ factor is to",
+      "optionsEn": {
+        "A": "Bind the repressor at the promoter region",
+        "B": "Increase the rate of RNA synthesis",
+        "C": "Release RNA polymerase bound to the promoter",
+        "D": "Participate in the termination of transcription",
+        "E": "Allow the initiation of specific transcription"
+      }
     },
     {
       "id": "ch15-a1-021",
@@ -450,7 +622,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "由于RNA产物与模板链互补，而编码链同样与模板链互补，因此RNA产物的碱基序列（5'→3'）与编码链一致，只需把其中的胸腺嘧啶（T）替换为尿嘧啶（U）。故编码链ATATGCGCAT转录出的RNA序列为AUAUGCGCAU。"
+      "explanation": "由于RNA产物与模板链互补，而编码链同样与模板链互补，因此RNA产物的碱基序列（5'→3'）与编码链一致，只需把其中的胸腺嘧啶（T）替换为尿嘧啶（U）。故编码链ATATGCGCAT转录出的RNA序列为AUAUGCGCAU。",
+      "stemEn": "If the coding strand sequence of a gene fragment is ATATGCGCAT, the sequence of its RNA product is",
+      "optionsEn": {
+        "A": "AUAUGCGCAU",
+        "B": "ATATGCGCAT",
+        "C": "UACGCGUAUA",
+        "D": "TACGCGTATA",
+        "E": "GTGTACACGT"
+      }
     },
     {
       "id": "ch15-a2-022",
@@ -468,7 +648,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "题干中BACE1AS通过防止BACE1 mRNA受到核酸酶降解来增加其稳定性，而siRNA则通过互补配对诱导靶RNA（BACE1AS）的降解，两者均是在RNA已经转录生成之后通过调控RNA的稳定性或降解来实现基因表达调控，属于典型的转录后水平调控。"
+      "explanation": "题干中BACE1AS通过防止BACE1 mRNA受到核酸酶降解来增加其稳定性，而siRNA则通过互补配对诱导靶RNA（BACE1AS）的降解，两者均是在RNA已经转录生成之后通过调控RNA的稳定性或降解来实现基因表达调控，属于典型的转录后水平调控。",
+      "stemEn": "Recent studies on Alzheimer's disease have identified a lncRNA, BACE1AS, which encodes the antisense RNA of the β-secretase gene. β-Secretase generates β-amyloid peptide, whose accumulation is a major cause of Alzheimer's disease. Under various external stress stimuli, BACE1AS, as the antisense transcript of BACE1, increases the stability of BACE1 mRNA (by protecting BACE1 from nuclease degradation), thereby leading to greater β-amyloid accumulation and promoting BACE1AS expression; this positive feedback loop accelerates the progression of Alzheimer's disease. However, when siRNA specifically targeting BACE1AS is used to reduce BACE1AS expression, the expression level of β-amyloid also decreases simultaneously, indicating that BACE1AS is an ideal drug target for treating Alzheimer's disease. At what level do lncRNA and siRNA regulate BACE1AS expression and thereby modulate the progression of Alzheimer's disease?",
+      "optionsEn": {
+        "A": "Epigenetic level",
+        "B": "Transcriptional level",
+        "C": "Post-transcriptional level",
+        "D": "Protein degradation pathway",
+        "E": "Translational level"
+      }
     },
     {
       "id": "ch15-a2-023",
@@ -486,7 +674,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "利福霉素及其衍生物利福平是临床常用抗结核药物，它们能特异性地结合原核生物RNA聚合酶的β-亚基，阻断转录起始后前几个磷酸二酯键的形成（抑制RNA链的延伸），从而选择性抑制细菌RNA合成而不影响真核细胞。"
+      "explanation": "利福霉素及其衍生物利福平是临床常用抗结核药物，它们能特异性地结合原核生物RNA聚合酶的β-亚基，阻断转录起始后前几个磷酸二酯键的形成（抑制RNA链的延伸），从而选择性抑制细菌RNA合成而不影响真核细胞。",
+      "stemEn": "Rifamycin is an anti-tuberculosis drug that specifically binds to and inhibits prokaryotic RNA polymerase while having no effect on eukaryotic RNA polymerase, thus causing fewer side effects in humans. The specific binding site of rifamycin on prokaryotic RNA polymerase is the",
+      "optionsEn": {
+        "A": "α-subunit",
+        "B": "β-subunit",
+        "C": "β'-subunit",
+        "D": "σ-subunit",
+        "E": "ω-subunit"
+      }
     },
     {
       "id": "ch15-a2-024",
@@ -504,7 +700,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "在小肠上皮细胞中，apo B mRNA第6666位胞嘧啶（C）经胞苷脱氨酶催化脱氨转变为尿嘧啶（U），使密码子CAA变为终止密码子UAA，从而翻译出截短的apo B-48。这种在转录后改变mRNA碱基序列并进而改变蛋白质氨基酸序列的现象称为RNA编辑。"
+      "explanation": "在小肠上皮细胞中，apo B mRNA第6666位胞嘧啶（C）经胞苷脱氨酶催化脱氨转变为尿嘧啶（U），使密码子CAA变为终止密码子UAA，从而翻译出截短的apo B-48。这种在转录后改变mRNA碱基序列并进而改变蛋白质氨基酸序列的现象称为RNA编辑。",
+      "stemEn": "Apolipoprotein B (apo B) is an essential component of chylomicrons and low-density lipoproteins (LDL), playing a key role in lipid metabolism and cholesterol transport. Apo B exists as apo B-100 and apo B-48, which are products of the same gene via different transcriptional patterns. Conversion of C to U at position 6666 of apo B-100 mRNA changes the glutamine codon CAA to a stop codon UAA, resulting in the generation of truncated apo B-48. Which type of eukaryotic pre-mRNA processing does this represent?",
+      "optionsEn": {
+        "A": "Splicing",
+        "B": "Base modification",
+        "C": "Alternative processing",
+        "D": "RNA editing",
+        "E": "Self-splicing"
+      }
     },
     {
       "id": "ch15-a2-025",
@@ -522,7 +726,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "以RNA为模板、在逆转录酶（RNA依赖的DNA聚合酶）催化下合成DNA的过程称为逆转录（反转录）。HIV属于逆转录病毒，进入宿主细胞后将病毒单链RNA逆转录为双链DNA，并整合进宿主基因组中。"
+      "explanation": "以RNA为模板、在逆转录酶（RNA依赖的DNA聚合酶）催化下合成DNA的过程称为逆转录（反转录）。HIV属于逆转录病毒，进入宿主细胞后将病毒单链RNA逆转录为双链DNA，并整合进宿主基因组中。",
+      "stemEn": "Acquired immunodeficiency syndrome (AIDS) is one of the major diseases currently threatening human life. HIV, the virus that causes AIDS, is an RNA virus that infects human T lymphocytes, causing decreased immunity and death from widespread infections. After entering host cells, the virus uses viral RNA as a template to synthesize viral DNA, which integrates into the human genome. This process is called",
+      "optionsEn": {
+        "A": "Replication",
+        "B": "Transcription",
+        "C": "Reverse transcription",
+        "D": "RNA replication",
+        "E": "Translation"
+      }
     },
     {
       "id": "ch15-b1-026",
@@ -542,7 +754,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "原核生物（如大肠埃希菌）启动子包含-35区（TTGACA）和-10区（TATAAT，即Pribnow盒），其中RNA聚合酶σ亚基识别-35区后移向-10区Pribnow盒并形成稳定的开放转录复合体开始转录。Kozak序列和SD序列分别参与真核和原核生物的翻译起始。"
+      "explanation": "原核生物（如大肠埃希菌）启动子包含-35区（TTGACA）和-10区（TATAAT，即Pribnow盒），其中RNA聚合酶σ亚基识别-35区后移向-10区Pribnow盒并形成稳定的开放转录复合体开始转录。Kozak序列和SD序列分别参与真核和原核生物的翻译起始。",
+      "stemEn": "The primary binding site of Escherichia coli RNA polymerase is the",
+      "optionsEn": {
+        "A": "TATA box",
+        "B": "GC box",
+        "C": "Kozak sequence",
+        "D": "SD sequence",
+        "E": "Pribnow box"
+      }
     },
     {
       "id": "ch15-b1-027",
@@ -562,7 +782,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "真核生物RNA聚合酶Ⅱ转录起始时，通用转录因子TFⅡD中的TATA结合蛋白（TBP）亚基首先特异性识别并结合核心启动子区域的TATA盒，使DNA发生弯曲，随后依次募集TFⅡA、TFⅡB、RNA聚合酶Ⅱ-TFⅡF、TFⅡE和TFⅡH组装成转录起始前复合物。"
+      "explanation": "真核生物RNA聚合酶Ⅱ转录起始时，通用转录因子TFⅡD中的TATA结合蛋白（TBP）亚基首先特异性识别并结合核心启动子区域的TATA盒，使DNA发生弯曲，随后依次募集TFⅡA、TFⅡB、RNA聚合酶Ⅱ-TFⅡF、TFⅡE和TFⅡH组装成转录起始前复合物。",
+      "stemEn": "The binding site of TFIID is the",
+      "optionsEn": {
+        "A": "TATA box",
+        "B": "GC box",
+        "C": "Kozak sequence",
+        "D": "SD sequence",
+        "E": "Pribnow box"
+      }
     },
     {
       "id": "ch15-b1-028",
@@ -582,7 +810,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "GC盒（一致序列为GGGCGG）属于真核生物启动子上游元件（近端调控元件），特异性转录因子Sp1能够识别并结合GC盒，从而提高或调控下游基因的转录效率。"
+      "explanation": "GC盒（一致序列为GGGCGG）属于真核生物启动子上游元件（近端调控元件），特异性转录因子Sp1能够识别并结合GC盒，从而提高或调控下游基因的转录效率。",
+      "stemEn": "The binding site of transcription factor Sp1 is the",
+      "optionsEn": {
+        "A": "TATA box",
+        "B": "GC box",
+        "C": "Kozak sequence",
+        "D": "SD sequence",
+        "E": "Pribnow box"
+      }
     },
     {
       "id": "ch15-b1-029",
@@ -602,7 +838,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "真核生物RNA聚合酶I位于核仁，负责转录45S rRNA前体，该前体经过核酸内切酶和外切酶的剪切加工，最终产生成熟的18S、28S及5.8S rRNA，用于核糖体的组装。"
+      "explanation": "真核生物RNA聚合酶I位于核仁，负责转录45S rRNA前体，该前体经过核酸内切酶和外切酶的剪切加工，最终产生成熟的18S、28S及5.8S rRNA，用于核糖体的组装。",
+      "stemEn": "The product(s) synthesized by RNA polymerase I:",
+      "optionsEn": {
+        "A": "mRNA",
+        "B": "tRNA and 5S rRNA",
+        "C": "18S, 28S, and 5.8S rRNA",
+        "D": "18S and 5S rRNA",
+        "E": "16S and 28S rRNA"
+      }
     },
     {
       "id": "ch15-b1-030",
@@ -622,7 +866,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "RNA聚合酶Ⅱ是真核细胞中最活跃的RNA聚合酶，主要催化生成mRNA的前体（hnRNA），此外还可转录长非编码RNA（lncRNA）、miRNA和piRNA等。"
+      "explanation": "RNA聚合酶Ⅱ是真核细胞中最活跃的RNA聚合酶，主要催化生成mRNA的前体（hnRNA），此外还可转录长非编码RNA（lncRNA）、miRNA和piRNA等。",
+      "stemEn": "The product(s) synthesized by RNA polymerase II:",
+      "optionsEn": {
+        "A": "mRNA",
+        "B": "tRNA and 5S rRNA",
+        "C": "18S, 28S, and 5.8S rRNA",
+        "D": "18S and 5S rRNA",
+        "E": "16S and 28S rRNA"
+      }
     },
     {
       "id": "ch15-b1-031",
@@ -642,7 +894,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "RNA聚合酶Ⅲ主要定位于核质，催化合成tRNA、5S rRNA以及部分核小RNA（如U6 snRNA）等小分子RNA。"
+      "explanation": "RNA聚合酶Ⅲ主要定位于核质，催化合成tRNA、5S rRNA以及部分核小RNA（如U6 snRNA）等小分子RNA。",
+      "stemEn": "The product(s) synthesized by RNA polymerase III:",
+      "optionsEn": {
+        "A": "mRNA",
+        "B": "tRNA and 5S rRNA",
+        "C": "18S, 28S, and 5.8S rRNA",
+        "D": "18S and 5S rRNA",
+        "E": "16S and 28S rRNA"
+      }
     },
     {
       "id": "ch15-b1-032",
@@ -662,7 +922,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "小干扰RNA（siRNA）是由Dicer酶切割外源导入或病毒产生的长双链RNA而生成的21～23nt小RNA；它整合入RNA诱导沉默复合体（RISC）后，能与外源或靶标RNA完全互补配对并引导其切割降解，从而防御外源核酸入侵。"
+      "explanation": "小干扰RNA（siRNA）是由Dicer酶切割外源导入或病毒产生的长双链RNA而生成的21～23nt小RNA；它整合入RNA诱导沉默复合体（RISC）后，能与外源或靶标RNA完全互补配对并引导其切割降解，从而防御外源核酸入侵。",
+      "stemEn": "The nucleic acid capable of cleaving invading exogenous double-stranded RNA is",
+      "optionsEn": {
+        "A": "hnRNA",
+        "B": "siRNA",
+        "C": "snRNA",
+        "D": "5S rRNA",
+        "E": "lncRNA"
+      }
     },
     {
       "id": "ch15-b1-033",
@@ -682,7 +950,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "5S rRNA是核糖体大亚基的重要组成成分，在核仁中与18S、5.8S、28S rRNA及核糖体蛋白共同组装成核蛋白体（核糖体）大小亚基，随后转运至细胞质参与蛋白质合成。"
+      "explanation": "5S rRNA是核糖体大亚基的重要组成成分，在核仁中与18S、5.8S、28S rRNA及核糖体蛋白共同组装成核蛋白体（核糖体）大小亚基，随后转运至细胞质参与蛋白质合成。",
+      "stemEn": "Which RNA can combine with nuclear proteins to form ribosomes?",
+      "optionsEn": {
+        "A": "hnRNA",
+        "B": "siRNA",
+        "C": "snRNA",
+        "D": "5S rRNA",
+        "E": "lncRNA"
+      }
     },
     {
       "id": "ch15-b1-034",
@@ -702,7 +978,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "核小RNA（snRNA，包括U1、U2、U4、U5、U6）与多种蛋白质结合形成snRNP，共同构成剪接体，专门负责催化真核生物前体mRNA（hnRNA）切除内含子、连接外显子的剪接加工过程。"
+      "explanation": "核小RNA（snRNA，包括U1、U2、U4、U5、U6）与多种蛋白质结合形成snRNP，共同构成剪接体，专门负责催化真核生物前体mRNA（hnRNA）切除内含子、连接外显子的剪接加工过程。",
+      "stemEn": "Which RNA participates in pre-mRNA processing?",
+      "optionsEn": {
+        "A": "hnRNA",
+        "B": "siRNA",
+        "C": "snRNA",
+        "D": "5S rRNA",
+        "E": "lncRNA"
+      }
     },
     {
       "id": "ch15-short-001",
@@ -712,7 +996,9 @@
       "num": 1,
       "stem": "复制和转录过程有何异同点?",
       "answer": "答：相同点：复制和转录都以DNA为模板，都需要依赖DNA的聚合酶，聚合过程都是在核苷酸之间生成磷酸二酯键，生成的核酸链都从5'向3'方向延长，都须遵从碱基配对规律。<br>复制和转录最根本的不同是：通过复制使子代保留亲代全部遗传信息，而转录只是在特定的时间或部位使部分基因信息得到表达。因此可以从模板和产物的不同来理解这一重大区别。模板在复制中为DNA双链中的每一条链，复制方式为半保留复制，复制时需要引物RNA；在转录中为DNA双链中的模板链，转录方式为不对称转录，转录时不需引物；产物在复制中为子代双链DNA，在转录中为RNA分子。此外，聚合酶分别是DNA pol和RNA pol；底物分别是dNTP和NTP；还有碱基配对的差别，复制中是A-T、G-C配对，转录中为A-U、T-A、G-C配对。",
-      "explanation": "答题要点：①相同点（4个要素）：均以DNA为模板、需依赖DNA的聚合酶、均沿5'→3'方向合成磷酸二酯键、遵守碱基互补配对原则。②不同点（核心对比）：生物学意义（全基因组传递 vs 选择性表达）、模板（双链均作模板 vs 单链不对称转录）、引物（需要RNA引物 vs 无需引物从头合成）、酶与底物（DNA pol/dNTP vs RNA pol/NTP）、产物（双链DNA vs 单链RNA）及碱基配对差异（A-T vs A-U）。"
+      "explanation": "答题要点：①相同点（4个要素）：均以DNA为模板、需依赖DNA的聚合酶、均沿5'→3'方向合成磷酸二酯键、遵守碱基互补配对原则。②不同点（核心对比）：生物学意义（全基因组传递 vs 选择性表达）、模板（双链均作模板 vs 单链不对称转录）、引物（需要RNA引物 vs 无需引物从头合成）、酶与底物（DNA pol/dNTP vs RNA pol/NTP）、产物（双链DNA vs 单链RNA）及碱基配对差异（A-T vs A-U）。",
+      "stemEn": "What are the similarities and differences between DNA replication and transcription?",
+      "answerEn": "Similarities: Both replication and transcription use DNA as a template, require DNA-dependent polymerases, form phosphodiester bonds between nucleotides during polymerization, elongate the newly synthesized nucleic acid strand in the 5' to 3' direction, and follow the base-pairing rules.<br>The most fundamental difference between replication and transcription is that replication enables daughter cells to retain all parental genetic information, whereas transcription expresses only a portion of genetic information at specific times or sites. This major distinction can be understood from the differences in templates and products: in replication, each strand of the DNA duplex serves as a template via semiconservative replication and an RNA primer is required; in transcription, only the template strand of the DNA duplex is used via asymmetric transcription and no primer is required. The product is daughter double-stranded DNA in replication and an RNA molecule in transcription. In addition, the polymerases are DNA pol and RNA pol, respectively; the substrates are dNTPs and NTPs, respectively; and base pairing differs, with A-T and G-C pairing in replication versus A-U, T-A, and G-C pairing in transcription."
     },
     {
       "id": "ch15-short-002",
@@ -722,7 +1008,9 @@
       "num": 2,
       "stem": "siRNA和miRNA有何差异?",
       "answer": "答：siRNA是在病毒感染、转座子活化或人工导入dsRNA后诱导而生成的；而miRNA则是细胞生长发育过程中依时序或者对外界刺激应答中内源转录产生的RNA分子。siRNA为双链RNA，miRNA为单链RNA。siRNA与靶mRNA完全互补，使靶mRNA降解；miRNA与靶mRNA可以部分互补，使mRNA沉默或者降解。",
-      "explanation": "答题要点：从“来源、结构、配对方式、作用机制”四个维度对比：①来源：siRNA多由外源或异常dsRNA诱导产生，miRNA由内源基因按发育时序转录（发夹状pre-miRNA）加工而来；②结构：siRNA为双链，成熟miRNA为单链；③互补性：siRNA与靶mRNA完全互补，miRNA多与靶mRNA 3'-UTR部分互补；④效应：siRNA主要介导靶mRNA直接降解，miRNA主要抑制翻译或促进脱腺苷酸化降解。"
+      "explanation": "答题要点：从“来源、结构、配对方式、作用机制”四个维度对比：①来源：siRNA多由外源或异常dsRNA诱导产生，miRNA由内源基因按发育时序转录（发夹状pre-miRNA）加工而来；②结构：siRNA为双链，成熟miRNA为单链；③互补性：siRNA与靶mRNA完全互补，miRNA多与靶mRNA 3'-UTR部分互补；④效应：siRNA主要介导靶mRNA直接降解，miRNA主要抑制翻译或促进脱腺苷酸化降解。",
+      "stemEn": "What are the differences between siRNA and miRNA?",
+      "answerEn": "siRNAs are induced by viral infection, transposon activation, or artificially introduced dsRNA, whereas miRNAs are endogenously transcribed RNA molecules produced in a temporally regulated manner during cell growth and development or in response to external stimuli. siRNA is double-stranded RNA, whereas miRNA is single-stranded RNA. siRNA is completely complementary to its target mRNA and causes target mRNA degradation; miRNA can be partially complementary to its target mRNA, leading to mRNA silencing or degradation."
     },
     {
       "id": "ch15-short-003",
@@ -732,7 +1020,9 @@
       "num": 3,
       "stem": "试述RNA转录后加工的意义。",
       "answer": "答：①转录后的RNA不能直接用于翻译蛋白质，要去掉内含子对应序列（真核生物），才能翻译出正确的蛋白质。②RNA在细胞核内完成转录，但需要到细胞质中翻译成为蛋白质，经过加工的RNA既可以进入细胞质并且不会被细胞质内的酶降解掉（RNA是非常不稳定的生物大分子，因为RNA酶是广泛存在的，不论体内还是体外）。③一部分RNA是有二级结构的，转录后的加工可以使RNA形成正确的二级结构。④RNA经过加工后，会被加上帽子和尾巴结构，这些其实是核糖体识别的“标签”，可以更容易被识别、翻译。",
-      "explanation": "答题要点：围绕“去伪存真、出核稳定、折叠成构、核糖体识别”四方面作答：①剪除内含子确保编码区连续正确（并可通过可变剪接增加蛋白多样性）；②加帽加尾保护RNA免受细胞质核酸酶降解并利于核质转运；③剪切修饰使tRNA/rRNA形成有功能的二级/三级结构；④5'-帽与poly(A)尾便于翻译起始因子和核糖体识别启动翻译。"
+      "explanation": "答题要点：围绕“去伪存真、出核稳定、折叠成构、核糖体识别”四方面作答：①剪除内含子确保编码区连续正确（并可通过可变剪接增加蛋白多样性）；②加帽加尾保护RNA免受细胞质核酸酶降解并利于核质转运；③剪切修饰使tRNA/rRNA形成有功能的二级/三级结构；④5'-帽与poly(A)尾便于翻译起始因子和核糖体识别启动翻译。",
+      "stemEn": "Describe the biological significance of post-transcriptional RNA processing.",
+      "answerEn": "1. Newly transcribed RNA cannot be directly used for protein translation; intron-corresponding sequences (in eukaryotes) must be removed so that the correct protein can be translated. 2. Transcription is completed in the nucleus, whereas translation into protein occurs in the cytoplasm; processed RNA can enter the cytoplasm and resist degradation by cytoplasmic enzymes (RNA is a highly unstable biomacromolecule because RNases are ubiquitous both in vivo and in vitro). 3. Certain RNAs possess secondary structures, and post-transcriptional processing enables them to form the correct secondary structure. 4. After processing, RNA acquires cap and tail structures, which serve as recognition \"tags\" for ribosomes, making it easier to recognize and translate."
     },
     {
       "id": "ch15-short-004",
@@ -742,7 +1032,9 @@
       "num": 4,
       "stem": "真核生物mRNA的加工有何特点?为什么一个基因转录加工产生的mRNA可以指导几种蛋白质的合成?",
       "answer": "答：真核生物编码蛋白质的基因以单个基因为转录单位，但有内含子，需切除。mRNA的原初转录产物是分子量很大的前体，在核内加工时形成大小不等的中间物，称为核内不均一RNA(hnRNA)。其加工过程包括：5'-端加帽子结构，起识别和稳定作用；3'-端加poly(A)尾；mRNA分子中有少量稀有碱基（如甲基化碱基）是在转录后经化学修饰（如甲基化）而形成的。<br>某些mRNA前体含有多个3'-端剪切位点和多聚腺苷酸化位点，因此利用这些选择性位点可产生具有不同3'-端非编码区或者具有不同编码能力的RNA产物。通过选择性剪接途径可以挑选保留在mRNA中的外显子，结果单个基因可以合成多种不同的蛋白质。<br>RNA编辑指基因转录产生的mRNA分子中，由于核苷酸的缺失、插入或置换，基因转录物的序列与基因编码序列不同的现象。它可以使RNA序列不同于基因组模板DNA的序列，也可能会进一步影响到所编码蛋白质的氨基酸序列。",
-      "explanation": "答题要点：分两部分回答：①真核mRNA加工特点：以单顺反子形式存在，需经过5'-加帽、3'-加poly(A)尾、碱基甲基化修饰以及剪接去除内含子（hnRNA→成熟mRNA）；②“一基因多蛋白”机制：主要通过选择性剪接（可变剪接）保留不同外显子组合、选择性多聚腺苷酸化位点以及RNA编辑改变编码序列，从而由同一基因产生多种不同蛋白质异构体。"
+      "explanation": "答题要点：分两部分回答：①真核mRNA加工特点：以单顺反子形式存在，需经过5'-加帽、3'-加poly(A)尾、碱基甲基化修饰以及剪接去除内含子（hnRNA→成熟mRNA）；②“一基因多蛋白”机制：主要通过选择性剪接（可变剪接）保留不同外显子组合、选择性多聚腺苷酸化位点以及RNA编辑改变编码序列，从而由同一基因产生多种不同蛋白质异构体。",
+      "stemEn": "What are the characteristics of eukaryotic mRNA processing? Why can mRNA transcribed and processed from a single gene direct the synthesis of several different proteins?",
+      "answerEn": "In eukaryotes, protein-coding genes are transcribed as single-gene units, but they contain introns that must be excised. The primary transcript of mRNA is a precursor with a very large molecular weight that forms intermediates of varying sizes during nuclear processing, known as heterogeneous nuclear RNA (hnRNA). Its processing includes: adding a 5'-cap structure for recognition and stabilization; adding a 3'-poly(A) tail; and forming a small number of rare bases (such as methylated bases) via post-transcriptional chemical modifications (e.g., methylation).<br>Some pre-mRNAs contain multiple 3'-cleavage and polyadenylation sites, so utilizing these alternative sites can produce RNA products with different 3'-untranslated regions or different coding capacities. Through alternative splicing, specific exons can be selectively retained in mRNA, enabling a single gene to synthesize multiple different proteins.<br>RNA editing refers to the phenomenon in which nucleotide deletion, insertion, or substitution in an mRNA molecule transcribed from a gene causes the transcript sequence to differ from the coding sequence of the gene. It can make the RNA sequence differ from that of the genomic template DNA and may further affect the amino acid sequence of the encoded protein."
     },
     {
       "id": "ch15-short-005",
@@ -752,7 +1044,9 @@
       "num": 5,
       "stem": "启动子在RNA转录中有何作用?",
       "answer": "答：原核生物的启动子(promoter)是RNA聚合酶结合模板DNA的部位，也是决定转录起始点的关键部位。原核生物是σ亚基辨认启动子，RNA聚合酶全酶结合到启动子上而启动转录。<br>真核生物启动子区域是转录起始前复合物的结合位点。通用转录因子TBP结合启动子，DNA发生弯曲，开始转录起始前复合物的装配。",
-      "explanation": "答题要点：先总述启动子的核心功能（决定转录起始位置、模板链选择及转录效率），再分原核和真核说明具体机制：①原核启动子含-35区与-10区（Pribnow盒），由RNA聚合酶σ亚基直接辨认结合；②真核核心启动子（如TATA盒）是转录起始前复合物（PIC）的装配位点，首先由TFⅡD的TBP亚基结合并招募RNA聚合酶Ⅱ及其他通用转录因子。"
+      "explanation": "答题要点：先总述启动子的核心功能（决定转录起始位置、模板链选择及转录效率），再分原核和真核说明具体机制：①原核启动子含-35区与-10区（Pribnow盒），由RNA聚合酶σ亚基直接辨认结合；②真核核心启动子（如TATA盒）是转录起始前复合物（PIC）的装配位点，首先由TFⅡD的TBP亚基结合并招募RNA聚合酶Ⅱ及其他通用转录因子。",
+      "stemEn": "What is the role of the promoter in RNA transcription?",
+      "answerEn": "In prokaryotes, the promoter is the site on the template DNA where RNA polymerase binds and is the key region that determines the transcription start site. The σ subunit recognizes the promoter, and the RNA polymerase holoenzyme binds to the promoter to initiate transcription.<br>In eukaryotes, the promoter region is the binding site for the transcription preinitiation complex. The general transcription factor TBP binds to the promoter, causing DNA bending and initiating the assembly of the transcription preinitiation complex."
     },
     {
       "id": "ch15-short-006",
@@ -762,7 +1056,9 @@
       "num": 6,
       "stem": "真核生物和原核生物的转录起始、转录延长和转录终止有何不同?",
       "answer": "答：真核生物和原核生物的RNA pol种类不同，结合模板的特性不一样。原核生物RNA pol可直接结合DNA模板，而真核生物RNA pol需与辅因子结合后才结合模板。真核基因组某些DNA双链区域在不同的时间点两条链都可以作为模板进行转录。真核基因组中的基因间区也可以作为模板被转录而产生长非编码RNA。<br>两者的转录起始过程有较大区别，转录终止也不相同。原核生物转录延长与蛋白质的翻译同时进行。在原核生物，RNA链的转录合成尚未完成，蛋白质的合成已经将其作为模板开始进行翻译了。转录和翻译的同步进行在原核生物是较为普遍的现象，保证了转录和翻译都以高效率运行，满足它们快速增殖的需要。真核生物RNA转录延长过程不与翻译同步。真核生物转录延长过程与原核生物大致相似，但没有转录与翻译同步的现象。<br>原核生物转录终止分为依赖ρ因子与非依赖ρ因子两大类。真核生物的转录终止和加尾修饰同时进行。",
-      "explanation": "答题要点：按“起始—延长—终止”三阶段对比：①转录起始：原核只有一种RNA pol，全酶（σ亚基）可直接识别结合启动子；真核有3种主要RNA pol，需先由通用转录因子识别启动子并装配转录起始前复合物（PIC）后再募集聚合酶。②转录延长：原核转录与翻译在时间和空间上同步进行；真核在核内转录、胞质翻译，两者不同步。③转录终止：原核分依赖ρ因子（解旋拆离）与非依赖ρ因子（发夹茎环+连续U）两类；真核转录终止与3'-端切割及加poly(A)尾修饰偶联同步进行。"
+      "explanation": "答题要点：按“起始—延长—终止”三阶段对比：①转录起始：原核只有一种RNA pol，全酶（σ亚基）可直接识别结合启动子；真核有3种主要RNA pol，需先由通用转录因子识别启动子并装配转录起始前复合物（PIC）后再募集聚合酶。②转录延长：原核转录与翻译在时间和空间上同步进行；真核在核内转录、胞质翻译，两者不同步。③转录终止：原核分依赖ρ因子（解旋拆离）与非依赖ρ因子（发夹茎环+连续U）两类；真核转录终止与3'-端切割及加poly(A)尾修饰偶联同步进行。",
+      "stemEn": "How do transcription initiation, elongation, and termination differ between eukaryotes and prokaryotes?",
+      "answerEn": "Eukaryotes and prokaryotes differ in the types of RNA polymerases (RNA pol) and their template-binding properties. Prokaryotic RNA pol can bind directly to the DNA template, whereas eukaryotic RNA pol must bind to cofactors before binding to the template. In eukaryotic genomes, both strands of certain DNA duplex regions can serve as templates for transcription at different time points, and intergenic regions can also be transcribed as templates to produce long non-coding RNAs.<br>Transcription initiation and termination also differ substantially between the two. In prokaryotes, transcription elongation proceeds simultaneously with protein translation: before synthesis of the RNA chain is complete, protein synthesis has already begun using it as a template. Coupled transcription and translation is a widespread phenomenon in prokaryotes, ensuring high efficiency of both processes to meet their need for rapid proliferation. In eukaryotes, RNA transcription elongation is not coupled with translation; the elongation process is broadly similar to that in prokaryotes, but transcription and translation are not simultaneous.<br>Prokaryotic transcription termination is divided into ρ-dependent and ρ-independent mechanisms, whereas eukaryotic transcription termination occurs concurrently with 3'-polyadenylation."
     },
     {
       "id": "ch15-short-007",
@@ -772,7 +1068,9 @@
       "num": 7,
       "stem": "真核细胞mRNA的加工方式有哪些?",
       "answer": "答：真核mRNA的加工包括：5'-端加帽。加帽过程由加帽酶(capping enzyme)和甲基转移酶(methyltransferase)催化完成。加帽酶去除新生RNA的5'-端核苷酸的γ-磷酸；再将一个GTP分子中的GMP部分和新生RNA的5'-端结合，形成5',5'-三磷酸结构；然后由S-腺苷甲硫氨酸先后提供甲基，使加上去的GMP中鸟嘌呤的N7和原新生RNA的5'-端核苷酸的核糖2'-O甲基化。<br>3'-端多聚腺苷酸加尾。真核mRNA，除了组蛋白的mRNA，在3'-端都有多聚腺苷酸[poly(A)]尾结构，约含80～250个腺苷酸。前体mRNA在断裂点断裂后，立即在断裂产生的游离3'-OH进行多聚腺苷酸化。尾部修饰是和转录终止同时进行的过程。<br>前体mRNA通过剪接，去除内含子，产生成熟mRNA。",
-      "explanation": "答题要点：系统列举三大主要加工方式（并可补充RNA编辑与碱基修饰）：①5'-端加帽（m<sup>7</sup>GpppN，5',5'-三磷酸键及2'-O-甲基化，甲基供体为SAM）；②3'-端加尾（AATAAA修饰点切割后加80～250个poly(A)尾，组蛋白mRNA除外）；③剪接（剪接体通过两次转酯反应切除内含子、连接外显子，存在可变剪接）；此外部分mRNA可发生碱基甲基化和RNA编辑。"
+      "explanation": "答题要点：系统列举三大主要加工方式（并可补充RNA编辑与碱基修饰）：①5'-端加帽（m<sup>7</sup>GpppN，5',5'-三磷酸键及2'-O-甲基化，甲基供体为SAM）；②3'-端加尾（AATAAA修饰点切割后加80～250个poly(A)尾，组蛋白mRNA除外）；③剪接（剪接体通过两次转酯反应切除内含子、连接外显子，存在可变剪接）；此外部分mRNA可发生碱基甲基化和RNA编辑。",
+      "stemEn": "What are the modes of mRNA processing in eukaryotic cells?",
+      "answerEn": "Eukaryotic mRNA processing includes: 5'-capping. Capping is catalyzed by capping enzyme and methyltransferase. Capping enzyme removes the γ-phosphate from the 5'-terminal nucleotide of the nascent RNA and links the GMP moiety of a GTP molecule to the 5'-end of the nascent RNA to form a 5',5'-triphosphate structure; S-adenosylmethionine then sequentially donates methyl groups to methylate the N7 position of the guanine in the added GMP and the 2'-O position of the ribose of the original 5'-terminal nucleotide.<br>3'-Polyadenylation. Except for histone mRNAs, eukaryotic mRNAs possess a poly(A) tail at the 3'-end containing approximately 80–250 adenosine residues. Immediately after the pre-mRNA is cleaved at the cleavage site, polyadenylation occurs at the newly generated free 3'-OH group. Tail modification occurs concurrently with transcription termination.<br>Pre-mRNA undergoes splicing to remove introns and produce mature mRNA."
     },
     {
       "id": "ch15-short-008",
@@ -782,7 +1080,9 @@
       "num": 8,
       "stem": "试述RNA降解在基因表达调控中的作用。",
       "answer": "答：真核细胞的mRNA降解途径可分为两类：正常转录物的降解和异常转录物的降解。正常转录物是指细胞产生的有正常功能的mRNA。异常转录物是细胞产生的一些非正常转录物。正常转录物的降解和异常转录物的降解都是细胞保持其正常的生理状态所必需的。<br>依赖于脱腺苷酸化的mRNA降解是体内mRNA降解的主要方式。mRNA的降解是控制细胞内mRNA水平的主要方面，因而调节基因的表达水平。<br>无义介导的mRNA降解是一种重要的真核生物细胞mRNA质量监控机制。细胞在对前体mRNA进行剪接加工时，异常的剪接反应会在可读框架内产生无义的终止密码子，常称作提前终止密码子(premature translational-termination codon, PTC)。PTC也可由错误转录或翻译过程中的移码而产生。许多遗传性疾病是由出现PTC而引起的。",
-      "explanation": "答题要点：从“正常降解（调控表达量）”与“异常降解（质量监控）”两方面作答：①正常mRNA降解主要通过依赖脱腺苷酸化（去尾→脱帽→外切酶水解）控制细胞内mRNA半衰期与丰度，从而精准调控基因表达水平；②异常mRNA降解（如无义介导的mRNA降解NMD、NSD、NGD等）识别并清除含有提前终止密码子（PTC）等缺陷的转录本，避免合成有潜在毒性的截短蛋白，维持细胞正常生理稳态。"
+      "explanation": "答题要点：从“正常降解（调控表达量）”与“异常降解（质量监控）”两方面作答：①正常mRNA降解主要通过依赖脱腺苷酸化（去尾→脱帽→外切酶水解）控制细胞内mRNA半衰期与丰度，从而精准调控基因表达水平；②异常mRNA降解（如无义介导的mRNA降解NMD、NSD、NGD等）识别并清除含有提前终止密码子（PTC）等缺陷的转录本，避免合成有潜在毒性的截短蛋白，维持细胞正常生理稳态。",
+      "stemEn": "Describe the role of RNA degradation in the regulation of gene expression.",
+      "answerEn": "mRNA degradation pathways in eukaryotic cells can be divided into two categories: degradation of normal transcripts and degradation of aberrant transcripts. Normal transcripts refer to functional mRNAs produced by the cell, whereas aberrant transcripts are abnormal transcripts generated by the cell. Degradation of both normal and aberrant transcripts is essential for the cell to maintain its normal physiological state.<br>Deadenylation-dependent mRNA degradation is the major pathway of mRNA degradation in vivo. mRNA degradation is a major determinant in controlling intracellular mRNA levels, thereby regulating gene expression.<br>Nonsense-mediated mRNA decay is an important mRNA quality-control mechanism in eukaryotic cells. During pre-mRNA splicing, aberrant splicing reactions can generate a nonsense stop codon within the open reading frame, commonly called a premature translational-termination codon (PTC). PTCs can also arise from transcriptional errors or frameshifts during translation. Many hereditary diseases are caused by the occurrence of PTCs."
     },
     {
       "id": "ch15-short-009",
@@ -795,7 +1095,9 @@
         "assets/fig15_1.png"
       ],
       "answer": "答：a为原核细胞，b为真核细胞。判断依据：①a的DNA为环状，b的DNA为链状。②a无细胞核，b有细胞核（核膜）。③a的转录和翻译同步进行，b的转录和翻译不同步。④a中DNA直接转录生成mRNA，b中DNA转录先生成hnRNA，再加工为mRNA。",
-      "explanation": "答题要点：识图对比原核与真核细胞基因表达的四大关键特征：①基因组形态（a环状DNA vs b线性DNA）；②细胞结构（a无核膜 vs b有核膜包被的细胞核）；③时空关系（a边转录边翻译同步进行 vs b核内转录、胞质翻译时空分隔）；④转录后加工（a直接生成mRNA vs b先转录生成hnRNA再经加帽、加尾、剪接加工成成熟mRNA转运出核）。"
+      "explanation": "答题要点：识图对比原核与真核细胞基因表达的四大关键特征：①基因组形态（a环状DNA vs b线性DNA）；②细胞结构（a无核膜 vs b有核膜包被的细胞核）；③时空关系（a边转录边翻译同步进行 vs b核内转录、胞质翻译时空分隔）；④转录后加工（a直接生成mRNA vs b先转录生成hnRNA再经加帽、加尾、剪接加工成成熟mRNA转运出核）。",
+      "stemEn": "Identify whether a and b in Figure 15-1 represent a prokaryotic cell or a eukaryotic cell, and explain the basis for your judgment.",
+      "answerEn": "a is a prokaryotic cell, and b is a eukaryotic cell. Basis for judgment: 1. The DNA in a is circular, whereas the DNA in b is linear. 2. a lacks a nucleus, whereas b has a nucleus (nuclear envelope). 3. Transcription and translation occur simultaneously in a, whereas transcription and translation are not simultaneous in b. 4. In a, DNA is directly transcribed into mRNA, whereas in b, DNA is first transcribed into hnRNA and then processed into mRNA."
     }
   ]
 }

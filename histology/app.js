@@ -883,7 +883,7 @@
     });
 
     $("homeView").innerHTML = `
-      <nav class="course-switch" aria-label="切换题库"><a href="${location.protocol === 'file:' ? '../biochem-quiz/index.html' : '../'}">生化与分子生物学</a><span aria-current="page">组织学与胚胎学</span></nav>
+      <nav class="course-switch" aria-label="切换题库"><a href="../biochem.html">生化与分子生物学</a><span aria-current="page">组织学与胚胎学</span></nav>
       <div class="home-header">
         <h1>${escapeHtml(DATA.meta.title)}</h1>
         <p class="home-sub">共 ${DATA.meta.totalChapters} 章、${DATA.meta.totalQuestions} 道习题（名词解释 ${DATA.meta.counts.term} · 选择题 ${DATA.meta.counts.mcq} · 简答题 ${DATA.meta.counts.short} · 论述题 ${DATA.meta.counts.essay}）</p>

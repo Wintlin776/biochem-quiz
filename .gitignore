@@ -2,6 +2,10 @@ data/raw/
 data/draft/
 data/shard_in/
 data/shard_out/
+data/i18n_in/
+data/i18n_out/
+.impeccable/mocks/
+.impeccable/hook.cache.json
 .DS_Store
 __pycache__/
 *.pyc

@@ -22,7 +22,9 @@
       "num": 1,
       "stem": "生物转化(biotransformation)",
       "answer": "生物转化(biotransformation)：是指某些代谢过程的产物(如胺类、胆红素等)、生物活性物质(如激素、神经递质)、外界进入体内的各种异物(如药物及其他化学物质)、毒物或从肠道吸收的腐败产物等在肝经代谢转变，使其生物学活性或毒性降低或消除、水溶性增强，易于从胆汁或尿中排出的过程。",
-      "explanation": "核心考点：主要场所为肝，对象为非营养物质（内源性代谢产物/激素及外源性药物/毒物），意义在于“灭活或解毒”及“增加水溶性利于排泄”，具有解毒与致毒双重性。"
+      "explanation": "核心考点：主要场所为肝，对象为非营养物质（内源性代谢产物/激素及外源性药物/毒物），意义在于“灭活或解毒”及“增加水溶性利于排泄”，具有解毒与致毒双重性。",
+      "stemEn": "biotransformation",
+      "answerEn": "Biotransformation: The metabolic conversion in the liver of endogenous metabolic products (such as amines and bilirubin), biologically active substances (such as hormones and neurotransmitters), exogenous xenobiotics (such as drugs and other chemicals), toxins, or putrefactive products absorbed from the intestine, which reduces or eliminates their biological activity or toxicity and increases their water solubility, thereby facilitating their excretion in bile or urine."
     },
     {
       "id": "ch25-term-002",
@@ -32,7 +34,9 @@
       "num": 2,
       "stem": "胆色素(bile pigments)",
       "answer": "胆色素(bile pigments)：是铁卟啉类化合物的主要分解代谢产物，包括胆绿素、胆红素、胆素原和胆素。",
-      "explanation": "核心考点：记忆四种主要成分（胆绿素、胆红素、胆素原、胆素），其中胆红素居于胆色素代谢的中心地位，主要随胆汁排出。"
+      "explanation": "核心考点：记忆四种主要成分（胆绿素、胆红素、胆素原、胆素），其中胆红素居于胆色素代谢的中心地位，主要随胆汁排出。",
+      "stemEn": "bile pigments",
+      "answerEn": "Bile pigments: The major catabolic products of iron-porphyrin compounds, including biliverdin, bilirubin, bilinogens, and bilins."
     },
     {
       "id": "ch25-term-003",
@@ -42,7 +46,9 @@
       "num": 3,
       "stem": "胆汁酸的肠肝循环(enterohepatic circulation of bile acids)",
       "answer": "胆汁酸的肠肝循环(enterohepatic circulation of bile acids)：是胆汁酸随胆汁排入肠腔后，约95%的胆汁酸经门静脉重吸收入肝(以结合型胆汁酸主动重吸收为主)，在肝细胞内游离型胆汁酸可再重新合成为结合型胆汁酸，并同肝新合成的初级结合型胆汁酸一同再随胆汁排入肠道的过程。",
-      "explanation": "核心考点与生理意义：约95%重吸收（回肠主动重吸收结合型为主），约5%（主要为石胆酸）随粪排出；可使有限的胆汁酸库循环利用，满足脂类消化吸收需求。"
+      "explanation": "核心考点与生理意义：约95%重吸收（回肠主动重吸收结合型为主），约5%（主要为石胆酸）随粪排出；可使有限的胆汁酸库循环利用，满足脂类消化吸收需求。",
+      "stemEn": "enterohepatic circulation of bile acids",
+      "answerEn": "Enterohepatic circulation of bile acids: The process by which, after bile acids are excreted with bile into the intestinal lumen, approximately 95% are reabsorbed into the liver via the portal vein (predominantly through active reabsorption of conjugated bile acids); within hepatocytes, unconjugated bile acids can be reconjugated and, together with newly synthesized primary conjugated bile acids in the liver, excreted again with bile into the intestine."
     },
     {
       "id": "ch25-term-004",
@@ -52,7 +58,9 @@
       "num": 4,
       "stem": "胆素原的肠肝循环(enterohepatic bilinogen cycle)",
       "answer": "胆素原的肠肝循环(enterohepatic bilinogen cycle)：肠道中生成的胆素原约有10%~20%被肠黏膜细胞重吸收，经门静脉入肝，其中大部分又以原形随胆汁再次排入肠道，此过程称为胆素原的肠肝循环。",
-      "explanation": "核心考点与临床意义：重吸收比例仅10%~20%，无明显生理意义；重吸收的胆素原中极少部分可经体循环从尿排出（尿胆素原），当肝受损或溶血时尿胆素原可明显增多。"
+      "explanation": "核心考点与临床意义：重吸收比例仅10%~20%，无明显生理意义；重吸收的胆素原中极少部分可经体循环从尿排出（尿胆素原），当肝受损或溶血时尿胆素原可明显增多。",
+      "stemEn": "enterohepatic bilinogen cycle",
+      "answerEn": "Enterohepatic bilinogen cycle: The process by which approximately 10%–20% of the bilinogens formed in the intestine are reabsorbed by intestinal mucosal cells, enter the liver via the portal vein, and are mostly excreted unchanged into the intestine with bile again."
     },
     {
       "id": "ch25-term-005",
@@ -62,7 +70,9 @@
       "num": 5,
       "stem": "初级胆汁酸(primary bile acid)",
       "answer": "初级胆汁酸(primary bile acid)：是肝细胞以胆固醇为原料直接合成的胆汁酸，包括胆酸、鹅脱氧胆酸及两者分别与甘氨酸、牛磺酸结合形成的结合物。",
-      "explanation": "核心考点：合成部位在肝细胞，原料为胆固醇（关键酶为7α-羟化酶），包括游离型（胆酸、鹅脱氧胆酸）及对应的甘氨/牛磺结合型。"
+      "explanation": "核心考点：合成部位在肝细胞，原料为胆固醇（关键酶为7α-羟化酶），包括游离型（胆酸、鹅脱氧胆酸）及对应的甘氨/牛磺结合型。",
+      "stemEn": "primary bile acid",
+      "answerEn": "Primary bile acid: Bile acids synthesized directly from cholesterol in hepatocytes, including cholic acid, chenodeoxycholic acid, and their respective conjugates with glycine or taurine."
     },
     {
       "id": "ch25-term-006",
@@ -72,7 +82,9 @@
       "num": 6,
       "stem": "次级胆汁酸(secondary bile acid)",
       "answer": "次级胆汁酸(secondary bile acid)：初级胆汁酸经肠菌作用产生胆汁酸及其结合产物，包括脱氧胆酸、石胆酸、甘氨脱氧胆酸、牛磺脱氧胆酸、熊脱氧胆酸等。",
-      "explanation": "核心考点：由初级胆汁酸在肠道经细菌7α-脱羟基（及结合胆汁酸水解）生成，再经肠肝循环入肝后部分重新与甘氨酸或牛磺酸结合。"
+      "explanation": "核心考点：由初级胆汁酸在肠道经细菌7α-脱羟基（及结合胆汁酸水解）生成，再经肠肝循环入肝后部分重新与甘氨酸或牛磺酸结合。",
+      "stemEn": "secondary bile acid",
+      "answerEn": "Secondary bile acid: Bile acids and their conjugated products generated from primary bile acids by the action of intestinal bacteria, including deoxycholic acid, lithocholic acid, glycodeoxycholic acid, taurodeoxycholic acid, and ursodeoxycholic acid."
     },
     {
       "id": "ch25-term-007",
@@ -82,7 +94,9 @@
       "num": 7,
       "stem": "胆红素脑病(bilirubin encephalopathy)",
       "answer": "胆红素脑病(bilirubin encephalopathy)：过多的游离胆红素因具有脂溶性易穿透细胞膜进入细胞，尤其是富含脂质的脑部基底核的神经细胞，干扰脑的正常功能。",
-      "explanation": "核心考点与临床意义：又称核黄疸，常见于新生儿重度高未结合胆红素血症，因血脑屏障未完善且游离胆红素易透过细胞膜抑制脑细胞氧化磷酸化而引起中枢神经系统损害。"
+      "explanation": "核心考点与临床意义：又称核黄疸，常见于新生儿重度高未结合胆红素血症，因血脑屏障未完善且游离胆红素易透过细胞膜抑制脑细胞氧化磷酸化而引起中枢神经系统损害。",
+      "stemEn": "bilirubin encephalopathy",
+      "answerEn": "Bilirubin encephalopathy: A condition in which excessive unconjugated (free) bilirubin, owing to its lipid solubility, readily crosses cell membranes into cells—particularly neurons of the lipid-rich basal ganglia in the brain—and disrupts normal brain function."
     },
     {
       "id": "ch25-term-008",
@@ -92,7 +106,9 @@
       "num": 8,
       "stem": "未结合胆红素(unconjugated bilirubin)",
       "answer": "未结合胆红素(unconjugated bilirubin)：在血浆中主要与清蛋白结合而运输的胆红素，为脂溶性，不能经尿排出，易透过细胞膜产生毒性。",
-      "explanation": "核心考点：又称游离胆红素、血胆红素或间接胆红素；因分子内存在氢键且与清蛋白结合，水溶性低，不能从肾小球滤过，重氮反应呈间接阳性。"
+      "explanation": "核心考点：又称游离胆红素、血胆红素或间接胆红素；因分子内存在氢键且与清蛋白结合，水溶性低，不能从肾小球滤过，重氮反应呈间接阳性。",
+      "stemEn": "unconjugated bilirubin",
+      "answerEn": "Unconjugated bilirubin: Bilirubin transported in plasma mainly bound to albumin; it is lipid-soluble, cannot be excreted in urine, and readily crosses cell membranes to exert toxicity."
     },
     {
       "id": "ch25-term-009",
@@ -102,7 +118,9 @@
       "num": 9,
       "stem": "黄疸(jaundice)",
       "answer": "黄疸(jaundice)：是血清中胆红素含量过高时，扩散入组织，造成组织黄染的症状。",
-      "explanation": "核心考点与临床意义：正常人血清总胆红素＜17.1 μmol/L（10 mg/L），＞34.2 μmol/L时出现巩膜、皮肤等组织黄染即显性黄疸；按病因可分为溶血性、肝细胞性和阻塞性三类。"
+      "explanation": "核心考点与临床意义：正常人血清总胆红素＜17.1 μmol/L（10 mg/L），＞34.2 μmol/L时出现巩膜、皮肤等组织黄染即显性黄疸；按病因可分为溶血性、肝细胞性和阻塞性三类。",
+      "stemEn": "jaundice",
+      "answerEn": "Jaundice: A clinical sign characterized by yellow discoloration of tissues caused by diffusion of bilirubin into tissues when serum bilirubin levels are excessively elevated."
     },
     {
       "id": "ch25-a1-001",
@@ -120,7 +138,15 @@
       },
       "answer": "B",
       "answerRecovered": true,
-      "explanation": "清蛋白几乎全部由肝细胞合成，而球蛋白（尤其是γ-球蛋白）主要由淋巴细胞和浆细胞合成。肝功能受损时清蛋白合成显著减少，血浆清蛋白含量降低，而球蛋白含量相对（或代偿性）升高，导致A/G比值下降甚至倒置。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+      "explanation": "清蛋白几乎全部由肝细胞合成，而球蛋白（尤其是γ-球蛋白）主要由淋巴细胞和浆细胞合成。肝功能受损时清蛋白合成显著减少，血浆清蛋白含量降低，而球蛋白含量相对（或代偿性）升高，导致A/G比值下降甚至倒置。（原书扫描页此处答案缺印，已依据教材知识点核定）",
+      "stemEn": "The major alteration in plasma proteins during hepatic dysfunction is",
+      "optionsEn": {
+        "A": "Increased albumin concentration",
+        "B": "Decreased albumin concentration with a relative increase in globulin concentration",
+        "C": "Increased albumin concentration and decreased globulin concentration",
+        "D": "Decreased concentrations of both albumin and globulin",
+        "E": "Decreased globulin concentration"
+      }
     },
     {
       "id": "ch25-a1-002",
@@ -138,7 +164,15 @@
       },
       "answer": "D",
       "answerRecovered": true,
-      "explanation": "维生素PP（烟酸和烟酰胺）在肝内可转化为辅酶Ⅰ（NAD<sup>+</sup>）和辅酶Ⅱ（NADP<sup>+</sup>），参与体内多种氧化还原反应；维生素B<sub>6</sub>转化为磷酸吡哆醛，维生素B<sub>1</sub>转化为TPP，维生素B<sub>2</sub>转化为FMN/FAD。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+      "explanation": "维生素PP（烟酸和烟酰胺）在肝内可转化为辅酶Ⅰ（NAD<sup>+</sup>）和辅酶Ⅱ（NADP<sup>+</sup>），参与体内多种氧化还原反应；维生素B<sub>6</sub>转化为磷酸吡哆醛，维生素B<sub>1</sub>转化为TPP，维生素B<sub>2</sub>转化为FMN/FAD。（原书扫描页此处答案缺印，已依据教材知识点核定）",
+      "stemEn": "Which vitamin is converted into coenzyme I and coenzyme II in the liver?",
+      "optionsEn": {
+        "A": "Vitamin C",
+        "B": "Vitamin B<sub>12</sub>",
+        "C": "Vitamin B<sub>6</sub>",
+        "D": "Vitamin PP",
+        "E": "Folic acid"
+      }
     },
     {
       "id": "ch25-a1-003",
@@ -156,7 +190,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "肝是合成血浆蛋白质最主要的器官，除γ-球蛋白外，几乎所有血浆蛋白质均由肝合成。其中清蛋白占血浆总蛋白的一半以上，是正常人肝合成量最多的血浆蛋白质。"
+      "explanation": "肝是合成血浆蛋白质最主要的器官，除γ-球蛋白外，几乎所有血浆蛋白质均由肝合成。其中清蛋白占血浆总蛋白的一半以上，是正常人肝合成量最多的血浆蛋白质。",
+      "stemEn": "Which plasma protein is synthesized in the greatest quantity by the liver in normal individuals?",
+      "optionsEn": {
+        "A": "Albumin",
+        "B": "Prothrombin",
+        "C": "Lipoprotein",
+        "D": "Fibrinogen",
+        "E": "Globulin"
+      }
     },
     {
       "id": "ch25-a1-004",
@@ -174,7 +216,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "卵磷脂-胆固醇脂酰转移酶（LCAT）由肝细胞合成并分泌入血，负责催化血浆中游离胆固醇酯化为胆固醇酯。肝细胞受损时LCAT合成减少，导致血浆胆固醇酯含量下降。"
+      "explanation": "卵磷脂-胆固醇脂酰转移酶（LCAT）由肝细胞合成并分泌入血，负责催化血浆中游离胆固醇酯化为胆固醇酯。肝细胞受损时LCAT合成减少，导致血浆胆固醇酯含量下降。",
+      "stemEn": "Which statement correctly explains a decrease in plasma cholesteryl ester levels?",
+      "optionsEn": {
+        "A": "Increased cholesterol degradation",
+        "B": "Increased conversion into lipoproteins",
+        "C": "Decreased synthesis of LCAT by hepatocytes",
+        "D": "Increased conversion of cholesterol into bile acids",
+        "E": "Increased biliary excretion of cholesterol"
+      }
     },
     {
       "id": "ch25-a1-005",
@@ -192,7 +242,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "A/G比值即血清清蛋白（A）与球蛋白（G）的比值，清蛋白由肝合成，肝实质受损时清蛋白合成减少、A/G比值降低甚至倒置，故可反映肝的蛋白质合成代谢功能。血清ALT活性反映肝细胞损伤程度，尿三胆反映胆色素代谢。"
+      "explanation": "A/G比值即血清清蛋白（A）与球蛋白（G）的比值，清蛋白由肝合成，肝实质受损时清蛋白合成减少、A/G比值降低甚至倒置，故可反映肝的蛋白质合成代谢功能。血清ALT活性反映肝细胞损伤程度，尿三胆反映胆色素代谢。",
+      "stemEn": "Which indicator can be used to evaluate hepatic protein metabolism function?",
+      "optionsEn": {
+        "A": "Serum ALT activity",
+        "B": "P/O ratio",
+        "C": "A/G ratio",
+        "D": "Urinary bile pigments (triple bile test)",
+        "E": "K<sub>m</sub> value"
+      }
     },
     {
       "id": "ch25-a1-006",
@@ -210,7 +268,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "生物转化不仅具有解毒作用，某些非营养物质（如黄曲霉毒素B<sub>1</sub>、苯并芘等）经生物转化后反而被活化产生毒性或致癌性，即具有解毒与致毒的双重性，因此不能把生物转化简单等同于解毒作用（A项错误）。"
+      "explanation": "生物转化不仅具有解毒作用，某些非营养物质（如黄曲霉毒素B<sub>1</sub>、苯并芘等）经生物转化后反而被活化产生毒性或致癌性，即具有解毒与致毒的双重性，因此不能把生物转化简单等同于解毒作用（A项错误）。",
+      "stemEn": "Which of the following statements about biotransformation is INCORRECT?",
+      "optionsEn": {
+        "A": "Biotransformation is synonymous with detoxification",
+        "B": "It can increase the solubility of non-nutrient substances",
+        "C": "Non-nutrient substances are excreted from the body via bile or urine",
+        "D": "It modifies non-nutrient substances in the body",
+        "E": "It has a dual nature of both detoxification and bioactivation"
+      }
     },
     {
       "id": "ch25-a1-007",
@@ -228,7 +294,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "位于肝细胞内质网（微粒体）中的加单氧酶系（即单加氧酶，以细胞色素P450为关键组分）是肝生物转化第一相氧化反应中最重要、最主要的酶系。"
+      "explanation": "位于肝细胞内质网（微粒体）中的加单氧酶系（即单加氧酶，以细胞色素P450为关键组分）是肝生物转化第一相氧化反应中最重要、最主要的酶系。",
+      "stemEn": "Which is the most important enzyme involved in oxidation reactions in hepatocyte microsomes?",
+      "optionsEn": {
+        "A": "Monooxygenase",
+        "B": "Monoamine oxidase",
+        "C": "Peroxidase",
+        "D": "Dioxygenase",
+        "E": "Alcohol dehydrogenase"
+      }
     },
     {
       "id": "ch25-a1-008",
@@ -246,7 +320,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "黄曲霉毒素B<sub>1</sub>本身为前致癌物，在肝细胞内经细胞色素P450单加氧酶系代谢转化为黄曲霉毒素B<sub>1</sub>-8,9-环氧化物后具有极强致癌性，体现了生物转化的致毒（活化）作用。"
+      "explanation": "黄曲霉毒素B<sub>1</sub>本身为前致癌物，在肝细胞内经细胞色素P450单加氧酶系代谢转化为黄曲霉毒素B<sub>1</sub>-8,9-环氧化物后具有极强致癌性，体现了生物转化的致毒（活化）作用。",
+      "stemEn": "Which substance can become carcinogenic after biotransformation?",
+      "optionsEn": {
+        "A": "Benzoic acid",
+        "B": "Bilirubin",
+        "C": "Aflatoxin B<sub>1</sub>",
+        "D": "Ethanol",
+        "E": "Phenobarbital"
+      }
     },
     {
       "id": "ch25-a1-009",
@@ -264,7 +346,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "游离胆红素进入肝细胞后与Y蛋白、Z蛋白结合并被运送至滑面内质网，在UDP-葡萄糖醛酸基转移酶催化下与葡萄糖醛酸结合生成水溶性极强的结合胆红素（主要是双葡萄糖醛酸胆红素），从而失去毒性并随胆汁排出。"
+      "explanation": "游离胆红素进入肝细胞后与Y蛋白、Z蛋白结合并被运送至滑面内质网，在UDP-葡萄糖醛酸基转移酶催化下与葡萄糖醛酸结合生成水溶性极强的结合胆红素（主要是双葡萄糖醛酸胆红素），从而失去毒性并随胆汁排出。",
+      "stemEn": "The liver detoxifies toxic bilirubin through biotransformation by having it combine with",
+      "optionsEn": {
+        "A": "Z-protein",
+        "B": "Y-protein",
+        "C": "Albumin",
+        "D": "Glucuronic acid",
+        "E": "Glucose"
+      }
     },
     {
       "id": "ch25-a1-010",
@@ -282,7 +372,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "生物转化第一相反应包括氧化、还原和水解反应，其中醇脱氢酶、醛脱氢酶等脱氢酶类以NAD<sup>+</sup>作为辅酶，硝基还原酶和偶氮还原酶等也可利用NADH或NADPH提供还原当量。"
+      "explanation": "生物转化第一相反应包括氧化、还原和水解反应，其中醇脱氢酶、醛脱氢酶等脱氢酶类以NAD<sup>+</sup>作为辅酶，硝基还原酶和偶氮还原酶等也可利用NADH或NADPH提供还原当量。",
+      "stemEn": "Which coenzyme participates in phase I biotransformation reactions?",
+      "optionsEn": {
+        "A": "Vitamin B<sub>6</sub>",
+        "B": "Vitamin B<sub>12</sub>",
+        "C": "NAD",
+        "D": "Pantothenic acid",
+        "E": "Lipoic acid"
+      }
     },
     {
       "id": "ch25-a1-011",
@@ -300,7 +398,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "第二相反应即结合反应，胆红素与UDPGA提供的葡萄糖醛酸结合生成结合胆红素属于葡萄糖醛酸结合反应。A、B为氧化反应，D为水解反应，E为还原反应，均属于第一相反应。"
+      "explanation": "第二相反应即结合反应，胆红素与UDPGA提供的葡萄糖醛酸结合生成结合胆红素属于葡萄糖醛酸结合反应。A、B为氧化反应，D为水解反应，E为还原反应，均属于第一相反应。",
+      "stemEn": "Which of the following belongs to phase II reactions?",
+      "optionsEn": {
+        "A": "Conversion of ethanol to acetaldehyde",
+        "B": "Conversion of acetaldehyde to acetic acid",
+        "C": "Conversion of bilirubin to conjugated bilirubin",
+        "D": "Conversion of acetylsalicylic acid to salicylic acid",
+        "E": "Conversion of nitrobenzene to aniline"
+      }
     },
     {
       "id": "ch25-a1-012",
@@ -318,7 +424,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "胆汁的主要成分为水（肝胆汁含水约97%，胆囊胆汁浓缩后含水约89%），其次才是胆汁酸盐、磷脂、胆固醇和胆色素等固体成分，故胆汁中含量最多的是水。"
+      "explanation": "胆汁的主要成分为水（肝胆汁含水约97%，胆囊胆汁浓缩后含水约89%），其次才是胆汁酸盐、磷脂、胆固醇和胆色素等固体成分，故胆汁中含量最多的是水。",
+      "stemEn": "Which component is most abundant in bile?",
+      "optionsEn": {
+        "A": "Cholesterol",
+        "B": "Phospholipids",
+        "C": "Bile pigments",
+        "D": "Water",
+        "E": "Bile salts"
+      }
     },
     {
       "id": "ch25-a1-013",
@@ -336,7 +450,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "在肝细胞滑面内质网中，胆固醇7α-羟化酶催化胆固醇转化为7α-羟胆固醇，这是胆汁酸合成的限速步骤和关键酶，受终产物胆汁酸的反馈抑制。"
+      "explanation": "在肝细胞滑面内质网中，胆固醇7α-羟化酶催化胆固醇转化为7α-羟胆固醇，这是胆汁酸合成的限速步骤和关键酶，受终产物胆汁酸的反馈抑制。",
+      "stemEn": "The key enzyme in bile acid synthesis is",
+      "optionsEn": {
+        "A": "7α-hydroxylase",
+        "B": "26α-hydroxylase",
+        "C": "1α-hydroxylase",
+        "D": "Isomerase",
+        "E": "Reductase"
+      }
     },
     {
       "id": "ch25-a1-014",
@@ -354,7 +476,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "游离胆汁酸在肝细胞内经酰基辅酶A合成酶和胆汁酸辅酶A-氨基酸N-酰基转移酶催化，分别与甘氨酸或牛磺酸以肽键结合形成甘氨胆汁酸或牛磺胆汁酸等结合型胆汁酸。"
+      "explanation": "游离胆汁酸在肝细胞内经酰基辅酶A合成酶和胆汁酸辅酶A-氨基酸N-酰基转移酶催化，分别与甘氨酸或牛磺酸以肽键结合形成甘氨胆汁酸或牛磺胆汁酸等结合型胆汁酸。",
+      "stemEn": "Which of the following is a component of conjugated bile acids?",
+      "optionsEn": {
+        "A": "Glucuronic acid",
+        "B": "Glycine",
+        "C": "Glutathione",
+        "D": "Methyl group",
+        "E": "Acetyl group"
+      }
     },
     {
       "id": "ch25-a1-015",
@@ -372,7 +502,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "初级胆汁酸（胆酸、鹅脱氧胆酸及其与甘氨酸、牛磺酸的结合物）排入肠道后，经肠菌水解和7α-脱羟基作用生成的脱氧胆酸和石胆酸（及其结合物）称为次级胆汁酸。A、B、D、E均为结合型初级胆汁酸。"
+      "explanation": "初级胆汁酸（胆酸、鹅脱氧胆酸及其与甘氨酸、牛磺酸的结合物）排入肠道后，经肠菌水解和7α-脱羟基作用生成的脱氧胆酸和石胆酸（及其结合物）称为次级胆汁酸。A、B、D、E均为结合型初级胆汁酸。",
+      "stemEn": "Which of the following bile acids is a secondary bile acid?",
+      "optionsEn": {
+        "A": "Taurocholic acid",
+        "B": "Glycocholic acid",
+        "C": "Deoxycholic acid",
+        "D": "Glycochenodeoxycholic acid",
+        "E": "Taurochenodeoxycholic acid"
+      }
     },
     {
       "id": "ch25-a1-016",
@@ -390,7 +528,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "脱氧胆酸是次级胆汁酸，其经肠肝循环重吸收入肝后与甘氨酸结合形成的甘氨脱氧胆酸属于结合型次级胆汁酸；其余四项均为胆酸或鹅脱氧胆酸的结合物，属于结合型初级胆汁酸。"
+      "explanation": "脱氧胆酸是次级胆汁酸，其经肠肝循环重吸收入肝后与甘氨酸结合形成的甘氨脱氧胆酸属于结合型次级胆汁酸；其余四项均为胆酸或鹅脱氧胆酸的结合物，属于结合型初级胆汁酸。",
+      "stemEn": "Which of the following is a conjugated secondary bile acid?",
+      "optionsEn": {
+        "A": "Taurocholic acid",
+        "B": "Glycocholic acid",
+        "C": "Taurochenodeoxycholic acid",
+        "D": "Glycodeoxycholic acid",
+        "E": "Glycochenodeoxycholic acid"
+      }
     },
     {
       "id": "ch25-a1-017",
@@ -408,7 +554,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "脱氧胆酸是由初级胆汁酸（胆酸）在肠道经细菌7α-脱羟基酶作用生成的次级胆汁酸；鹅脱氧胆酸是肝内直接合成的初级胆汁酸。"
+      "explanation": "脱氧胆酸是由初级胆汁酸（胆酸）在肠道经细菌7α-脱羟基酶作用生成的次级胆汁酸；鹅脱氧胆酸是肝内直接合成的初级胆汁酸。",
+      "stemEn": "Which of the following is a product of intestinal bacterial action?",
+      "optionsEn": {
+        "A": "Chenodeoxycholic acid",
+        "B": "Cholesterol",
+        "C": "Deoxycholic acid",
+        "D": "Unconjugated (free) bilirubin",
+        "E": "Conjugated bilirubin"
+      }
     },
     {
       "id": "ch25-a1-018",
@@ -426,7 +580,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "体内约80%的胆红素来源于单核-吞噬细胞系统降解衰老红细胞释放出的血红蛋白（其中的血红素铁卟啉环），其余约20%来自肌红蛋白、细胞色素、过氧化氢酶、过氧化物酶等其他含铁卟啉蛋白的分解。"
+      "explanation": "体内约80%的胆红素来源于单核-吞噬细胞系统降解衰老红细胞释放出的血红蛋白（其中的血红素铁卟啉环），其余约20%来自肌红蛋白、细胞色素、过氧化氢酶、过氧化物酶等其他含铁卟啉蛋白的分解。",
+      "stemEn": "Bilirubin is primarily derived from",
+      "optionsEn": {
+        "A": "Degradation of peroxidase",
+        "B": "Degradation of myoglobin",
+        "C": "Degradation of catalase",
+        "D": "Degradation of hemoglobin",
+        "E": "Degradation of cytochromes"
+      }
     },
     {
       "id": "ch25-a1-019",
@@ -444,7 +606,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "单核-吞噬细胞系统生成的未结合胆红素具有亲脂疏水性，入血后主要与血浆清蛋白结合形成胆红素-清蛋白复合体进行运输，从而提高水溶性并限制其自由透过细胞膜；Y蛋白和Z蛋白是肝细胞内的胆红素载体蛋白。"
+      "explanation": "单核-吞噬细胞系统生成的未结合胆红素具有亲脂疏水性，入血后主要与血浆清蛋白结合形成胆红素-清蛋白复合体进行运输，从而提高水溶性并限制其自由透过细胞膜；Y蛋白和Z蛋白是肝细胞内的胆红素载体蛋白。",
+      "stemEn": "The primary transport form of bilirubin in the blood is",
+      "optionsEn": {
+        "A": "Bilirubin–albumin",
+        "B": "Bilirubin–Y protein",
+        "C": "Bilirubin–X protein",
+        "D": "Bilirubin–lipoprotein",
+        "E": "Bilirubin–amino acid"
+      }
     },
     {
       "id": "ch25-a1-020",
@@ -462,7 +632,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "未结合胆红素分子内丙酸基团的羧基与相邻吡咯环亚氨基形成分子内氢键而呈亲脂性；肝细胞内滑面内质网通过葡萄糖醛酸结合反应破坏其分子内氢键，生成水溶性极强的结合胆红素，使其极性增加、毒性丧失并易于随胆汁排泄。"
+      "explanation": "未结合胆红素分子内丙酸基团的羧基与相邻吡咯环亚氨基形成分子内氢键而呈亲脂性；肝细胞内滑面内质网通过葡萄糖醛酸结合反应破坏其分子内氢键，生成水溶性极强的结合胆红素，使其极性增加、毒性丧失并易于随胆汁排泄。",
+      "stemEn": "The essence of bilirubin biotransformation in hepatocytes is",
+      "optionsEn": {
+        "A": "Enhancing the carrier transport system on the bile canalicular membrane to facilitate bilirubin excretion",
+        "B": "Binding bilirubin to Z protein",
+        "C": "Binding bilirubin to Y protein",
+        "D": "Decreasing the polarity of bilirubin",
+        "E": "Disrupting intramolecular hydrogen bonds of bilirubin and performing conjugation reactions to increase its polarity and facilitate excretion"
+      }
     },
     {
       "id": "ch25-a1-021",
@@ -480,7 +658,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "过量未结合胆红素因脂溶性高，易穿透细胞膜及血脑屏障进入富含脂质的神经细胞（尤其是脑基底核），干扰线粒体氧化磷酸化与能量代谢，从而产生明显的神经系统毒性（核黄疸）。"
+      "explanation": "过量未结合胆红素因脂溶性高，易穿透细胞膜及血脑屏障进入富含脂质的神经细胞（尤其是脑基底核），干扰线粒体氧化磷酸化与能量代谢，从而产生明显的神经系统毒性（核黄疸）。",
+      "stemEn": "The toxic effects of bilirubin are primarily manifested as",
+      "optionsEn": {
+        "A": "Hepatotoxicity",
+        "B": "Neurotoxicity",
+        "C": "Nephrotoxicity",
+        "D": "Cardiotoxicity",
+        "E": "Gastrointestinal reactions"
+      }
     },
     {
       "id": "ch25-a1-022",
@@ -498,7 +684,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "肝细胞滑面内质网上的UDP-葡萄糖醛酸基转移酶（UGT）以UDP-葡萄糖醛酸（UDPGA）为供体，催化胆红素两个丙酸基先后与葡萄糖醛酸以酯键结合，生成胆红素单/双葡萄糖醛酸酯。"
+      "explanation": "肝细胞滑面内质网上的UDP-葡萄糖醛酸基转移酶（UGT）以UDP-葡萄糖醛酸（UDPGA）为供体，催化胆红素两个丙酸基先后与葡萄糖醛酸以酯键结合，生成胆红素单/双葡萄糖醛酸酯。",
+      "stemEn": "The formation of bilirubin glucuronide requires",
+      "optionsEn": {
+        "A": "UDP-glucuronosyltransferase",
+        "B": "UDP-glucuronosyl dehydrogenase",
+        "C": "UDP-glucuronosyl conjugating enzyme",
+        "D": "UDP-glucuronosyl esterase",
+        "E": "UDP-glucuronosyl hydrolase"
+      }
     },
     {
       "id": "ch25-a1-023",
@@ -516,7 +710,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "溶血性黄疸时红细胞大量破坏，生成的未结合胆红素超出肝细胞摄取与转化能力，导致血中未结合胆红素明显升高；而肝对胆红素的转化与排泄代偿增强，排入肠道的结合胆红素增多，故粪胆素原及尿胆素原增多、粪色加深，且尿中无胆红素。"
+      "explanation": "溶血性黄疸时红细胞大量破坏，生成的未结合胆红素超出肝细胞摄取与转化能力，导致血中未结合胆红素明显升高；而肝对胆红素的转化与排泄代偿增强，排入肠道的结合胆红素增多，故粪胆素原及尿胆素原增多、粪色加深，且尿中无胆红素。",
+      "stemEn": "Hemolytic jaundice is characterized by",
+      "optionsEn": {
+        "A": "Lighter-colored (pale) stools",
+        "B": "Markedly decreased blood bilinogen",
+        "C": "Increased urinary bilirubin",
+        "D": "Elevated blood conjugated bilirubin levels",
+        "E": "Abnormally elevated blood unconjugated bilirubin concentration"
+      }
     },
     {
       "id": "ch25-a1-024",
@@ -534,7 +736,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "阻塞性黄疸因胆道梗阻，结合胆红素无法排入肠道而反流入血，血中结合胆红素显著升高。结合胆红素分子内无氢键，分子中亚甲烯桥暴露，可不经乙醇处理直接与重氮试剂反应呈阳性（直接反应阳性）。"
+      "explanation": "阻塞性黄疸因胆道梗阻，结合胆红素无法排入肠道而反流入血，血中结合胆红素显著升高。结合胆红素分子内无氢键，分子中亚甲烯桥暴露，可不经乙醇处理直接与重氮试剂反应呈阳性（直接反应阳性）。",
+      "stemEn": "In obstructive jaundice, the reaction with the diazo reagent is",
+      "optionsEn": {
+        "A": "Direct-positive",
+        "B": "Direct-negative",
+        "C": "Biphasic-positive",
+        "D": "Biphasic-negative",
+        "E": "Direct-negative and strongly indirect-positive"
+      }
     },
     {
       "id": "ch25-a1-025",
@@ -552,7 +762,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "胆道阻塞时，结合胆红素不能顺利随胆汁排入肠道，肠道内胆素原生成明显减少甚至缺如，经肠肝循环重吸收入血并由尿排出的尿胆素原也随之显著减少或阴性；溶血及肝细胞性黄疸时尿胆素原常增多或不定。"
+      "explanation": "胆道阻塞时，结合胆红素不能顺利随胆汁排入肠道，肠道内胆素原生成明显减少甚至缺如，经肠肝循环重吸收入血并由尿排出的尿胆素原也随之显著减少或阴性；溶血及肝细胞性黄疸时尿胆素原常增多或不定。",
+      "stemEn": "Which of the following leads to decreased urinary urobilinogen excretion?",
+      "optionsEn": {
+        "A": "Hemolysis",
+        "B": "Alkalosis",
+        "C": "Intestinal obstruction",
+        "D": "Biliary obstruction",
+        "E": "Hepatocellular jaundice"
+      }
     },
     {
       "id": "ch25-a1-026",
@@ -570,7 +788,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "生物转化第二相（结合）反应的常见供体包括：UDPGA（葡萄糖醛酸供体）、PAPS（活性硫酸供体）、GSH（谷胱甘肽）、乙酰CoA（乙酰基供体）和SAM（甲基供体）。NADPH是第一相加单氧酶系氧化反应和部分还原反应的辅酶，不是结合物供体。"
+      "explanation": "生物转化第二相（结合）反应的常见供体包括：UDPGA（葡萄糖醛酸供体）、PAPS（活性硫酸供体）、GSH（谷胱甘肽）、乙酰CoA（乙酰基供体）和SAM（甲基供体）。NADPH是第一相加单氧酶系氧化反应和部分还原反应的辅酶，不是结合物供体。",
+      "stemEn": "Which of the following is NOT a donor for conjugation in biotransformation?",
+      "optionsEn": {
+        "A": "GSH",
+        "B": "SAM",
+        "C": "NADPH",
+        "D": "PAPS",
+        "E": "UDPGA"
+      }
     },
     {
       "id": "ch25-a1-027",
@@ -588,7 +814,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "在人肝细胞内，胆红素经UDP-葡萄糖醛酸基转移酶催化生成的主要结合产物是双葡萄糖醛酸胆红素（约占结合胆红素的80%），单葡萄糖醛酸胆红素仅占少数，因此D项说法错误。"
+      "explanation": "在人肝细胞内，胆红素经UDP-葡萄糖醛酸基转移酶催化生成的主要结合产物是双葡萄糖醛酸胆红素（约占结合胆红素的80%），单葡萄糖醛酸胆红素仅占少数，因此D项说法错误。",
+      "stemEn": "Which of the following statements about bilirubin is INCORRECT?",
+      "optionsEn": {
+        "A": "It has lipophilic and hydrophobic properties",
+        "B": "In hepatocytes, it is primarily conjugated with glucuronic acid",
+        "C": "Excretion of bilirubin from the liver is a relatively complex, energy-consuming process",
+        "D": "Bilirubin monoglucuronide is the major conjugated product",
+        "E": "In the blood, it is primarily transported as an albumin–bilirubin complex"
+      }
     },
     {
       "id": "ch25-a1-028",
@@ -606,7 +840,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "结合胆红素随胆汁排入肠道后，在回肠末端及结肠经肠菌β-葡萄糖醛酸酶水解脱去葡萄糖醛酸，并被肠道细菌还原生成无色的胆素原（包括中胆素原、粪胆素原和d-尿胆素原），随后部分氧化为黄褐色的胆素随粪便排出。"
+      "explanation": "结合胆红素随胆汁排入肠道后，在回肠末端及结肠经肠菌β-葡萄糖醛酸酶水解脱去葡萄糖醛酸，并被肠道细菌还原生成无色的胆素原（包括中胆素原、粪胆素原和d-尿胆素原），随后部分氧化为黄褐色的胆素随粪便排出。",
+      "stemEn": "In the small intestine, bilirubin is reduced by intestinal bacteria to",
+      "optionsEn": {
+        "A": "Urobilin",
+        "B": "Heme",
+        "C": "Bilinogen",
+        "D": "Stercobilin",
+        "E": "Biliverdin"
+      }
     },
     {
       "id": "ch25-a1-029",
@@ -624,7 +866,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "结合胆红素随胆汁排入肠道后，在肠道细菌作用下脱去葡萄糖醛酸并被还原为无色的胆素原。大部分胆素原随粪便排出，在肠道下段及接触空气后被氧化为黄褐色的胆素（粪胆素），成为正常人粪便中的主要色素。"
+      "explanation": "结合胆红素随胆汁排入肠道后，在肠道细菌作用下脱去葡萄糖醛酸并被还原为无色的胆素原。大部分胆素原随粪便排出，在肠道下段及接触空气后被氧化为黄褐色的胆素（粪胆素），成为正常人粪便中的主要色素。",
+      "stemEn": "The major pigment in normal human feces is",
+      "optionsEn": {
+        "A": "bilin",
+        "B": "biliverdin",
+        "C": "bilirubin",
+        "D": "bilinogen",
+        "E": "heme"
+      }
     },
     {
       "id": "ch25-a1-030",
@@ -642,7 +892,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "在单核-吞噬细胞系统内，血红素首先在微粒体血红素加氧酶催化下氧化裂解生成胆绿素；随后胆绿素在胞液中由胆绿素还原酶催化，以NADPH+H<sup>+</sup>为供氢体还原生成胆红素。"
+      "explanation": "在单核-吞噬细胞系统内，血红素首先在微粒体血红素加氧酶催化下氧化裂解生成胆绿素；随后胆绿素在胞液中由胆绿素还原酶催化，以NADPH+H<sup>+</sup>为供氢体还原生成胆红素。",
+      "stemEn": "The enzyme that catalyzes the conversion of biliverdin to bilirubin is",
+      "optionsEn": {
+        "A": "oxygenase system",
+        "B": "acetyltransferase",
+        "C": "catalase",
+        "D": "biliverdin reductase",
+        "E": "glucuronosyltransferase"
+      }
     },
     {
       "id": "ch25-a1-031",
@@ -660,7 +918,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "本题为否定型选择题。胆红素在肝细胞内质网与葡萄糖醛酸结合生成结合胆红素，其分子内氢键被破坏、极性和水溶性显著增加且毒性小，可直接与重氮试剂反应，并能经肾小球滤过随尿排出，因此D项“不能从尿中排出”叙述错误。"
+      "explanation": "本题为否定型选择题。胆红素在肝细胞内质网与葡萄糖醛酸结合生成结合胆红素，其分子内氢键被破坏、极性和水溶性显著增加且毒性小，可直接与重氮试剂反应，并能经肾小球滤过随尿排出，因此D项“不能从尿中排出”叙述错误。",
+      "stemEn": "Which of the following statements about conjugated bilirubin is incorrect?",
+      "optionsEn": {
+        "A": "Low toxicity",
+        "B": "High water solubility",
+        "C": "Can be excreted in urine",
+        "D": "Cannot be excreted in urine",
+        "E": "Reacts directly with the diazo reagent"
+      }
     },
     {
       "id": "ch25-a1-032",
@@ -678,7 +944,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "衰老红细胞释放的血红蛋白主要在单核-吞噬细胞系统分解生成未结合胆红素；未结合胆红素入血与清蛋白结合后被运输至肝脏，在肝细胞内转化为结合胆红素并随胆汁经胆道排入肠道。"
+      "explanation": "衰老红细胞释放的血红蛋白主要在单核-吞噬细胞系统分解生成未结合胆红素；未结合胆红素入血与清蛋白结合后被运输至肝脏，在肝细胞内转化为结合胆红素并随胆汁经胆道排入肠道。",
+      "stemEn": "The basic pathway for the production, transport, and excretion of bile pigments is",
+      "optionsEn": {
+        "A": "Mononuclear phagocytes → liver → blood → intestine",
+        "B": "Liver → blood → biliary tract → intestine",
+        "C": "Liver → phagocytic system → blood → intestine",
+        "D": "Blood → biliary tract → liver → intestine",
+        "E": "Mononuclear phagocytes → blood → liver → intestine"
+      }
     },
     {
       "id": "ch25-a2-033",
@@ -696,7 +970,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "溶血性黄疸时红细胞大量破坏，生成过量未结合胆红素（间接胆红素），超出肝脏摄取与结合能力，故血清间接胆红素明显增高；由于未结合胆红素不能通过肾脏排出，尿胆红素呈阴性，而排入肠道的胆素原增多使粪便颜色加深且尿胆素原增多。"
+      "explanation": "溶血性黄疸时红细胞大量破坏，生成过量未结合胆红素（间接胆红素），超出肝脏摄取与结合能力，故血清间接胆红素明显增高；由于未结合胆红素不能通过肾脏排出，尿胆红素呈阴性，而排入肠道的胆素原增多使粪便颜色加深且尿胆素原增多。",
+      "stemEn": "A patient presented with icteric sclera and skin upon admission and was diagnosed with hemolytic jaundice. Which of the following findings is characteristic of hemolytic jaundice?",
+      "optionsEn": {
+        "A": "Clay-colored stools",
+        "B": "Decreased urinary urobilinogen",
+        "C": "Increased urinary bilirubin",
+        "D": "Increased serum indirect bilirubin",
+        "E": "Increased serum direct bilirubin"
+      }
     },
     {
       "id": "ch25-a2-034",
@@ -714,7 +996,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "本题为否定型选择题。患者出现黄疸伴陶土样大便提示完全性阻塞性黄疸。由于胆道梗阻，结合胆红素无法排入肠道而反流入血，引起血清直接胆红素及尿胆红素增高；进入肠道的胆红素减少，故粪胆素原和尿胆素均减少或阴性，不可能出现E项“粪胆素原增多”。"
+      "explanation": "本题为否定型选择题。患者出现黄疸伴陶土样大便提示完全性阻塞性黄疸。由于胆道梗阻，结合胆红素无法排入肠道而反流入血，引起血清直接胆红素及尿胆红素增高；进入肠道的胆红素减少，故粪胆素原和尿胆素均减少或阴性，不可能出现E项“粪胆素原增多”。",
+      "stemEn": "A 65-year-old male presented with abdominal pain for 4 months, accompanied by jaundice and clay-colored stools for half a month. Which of the following findings is least likely to occur?",
+      "optionsEn": {
+        "A": "Increased serum direct bilirubin",
+        "B": "Increased urinary bilirubin",
+        "C": "No marked increase in serum indirect bilirubin",
+        "D": "Decreased urinary urobilin",
+        "E": "Increased fecal stercobilinogen"
+      }
     },
     {
       "id": "ch25-a2-035",
@@ -732,7 +1022,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "新生儿高胆红素血症常因肝细胞内UDP-葡萄糖醛酸基转移酶活性不足所致。苯巴比妥作为肝药酶诱导剂，可诱导肝细胞合成UDP-葡萄糖醛酸基转移酶和Y蛋白，促进未结合胆红素转化为水溶性的结合胆红素并加速其排泄。"
+      "explanation": "新生儿高胆红素血症常因肝细胞内UDP-葡萄糖醛酸基转移酶活性不足所致。苯巴比妥作为肝药酶诱导剂，可诱导肝细胞合成UDP-葡萄糖醛酸基转移酶和Y蛋白，促进未结合胆红素转化为水溶性的结合胆红素并加速其排泄。",
+      "stemEn": "A newborn was hospitalized for neonatal hyperbilirubinemia and jaundice and was treated with phenobarbital. The rationale for using this drug is that it",
+      "optionsEn": {
+        "A": "has sedative and hypnotic effects",
+        "B": "promotes the degradation of bilirubin",
+        "C": "inhibits the synthesis of bilirubin",
+        "D": "affects phase I biotransformation reactions",
+        "E": "induces the synthesis of UDP-glucuronosyltransferase"
+      }
     },
     {
       "id": "ch25-a2-036",
@@ -750,7 +1048,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "肝脏是体内多种激素生物转化灭活的重要器官。肝硬化时肝实质受损、肝功能严重下降，导致雌激素在肝内的灭活发生障碍而在体内蓄积，从而引起男性乳房发育、蜘蛛痣和肝掌等表现。"
+      "explanation": "肝脏是体内多种激素生物转化灭活的重要器官。肝硬化时肝实质受损、肝功能严重下降，导致雌激素在肝内的灭活发生障碍而在体内蓄积，从而引起男性乳房发育、蜘蛛痣和肝掌等表现。",
+      "stemEn": "A male patient with a long-standing history of liver cirrhosis recently developed gynecomastia and spider angiomas. The primary cause is most likely",
+      "optionsEn": {
+        "A": "excessive estrogen secretion",
+        "B": "impaired estrogen inactivation",
+        "C": "impaired androgen inactivation",
+        "D": "excessive androgen secretion",
+        "E": "insufficient androgen secretion"
+      }
     },
     {
       "id": "ch25-a2-037",
@@ -768,7 +1074,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "苯巴比妥类药物是肝细胞内质网单加氧酶系（细胞色素P450酶系）的强诱导剂。长期服用可诱导肝加单氧酶合成增加，使该药自身的生物转化与灭活加快，从而导致机体对其产生耐药性。"
+      "explanation": "苯巴比妥类药物是肝细胞内质网单加氧酶系（细胞色素P450酶系）的强诱导剂。长期服用可诱导肝加单氧酶合成增加，使该药自身的生物转化与灭活加快，从而导致机体对其产生耐药性。",
+      "stemEn": "Mr. Zhang has been taking barbiturates for difficulty falling asleep. He noticed that initially half a tablet was effective, whereas now 2 tablets are required to achieve the same effect. The tolerance developed with long-term barbiturate use is most likely due to",
+      "optionsEn": {
+        "A": "accumulation of the drug in the body",
+        "B": "drug-promoted chemical modification of hepatic monooxygenase",
+        "C": "drug-inhibited protein degradation of hepatic monooxygenase",
+        "D": "drug-induced increased synthesis of hepatic monooxygenase",
+        "E": "drug-mediated allosteric activation of hepatic monooxygenase"
+      }
     },
     {
       "id": "ch25-a2-038",
@@ -786,7 +1100,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "新生儿血-脑屏障发育尚未完善，血中过多的脂溶性未结合胆红素易透过血-脑屏障进入富含脂质的脑基底核神经细胞内，干扰氧化磷酸化并损害神经系统功能，引起胆红素脑病（核黄疸），表现为易激惹、拒乳、烦躁不安等。"
+      "explanation": "新生儿血-脑屏障发育尚未完善，血中过多的脂溶性未结合胆红素易透过血-脑屏障进入富含脂质的脑基底核神经细胞内，干扰氧化磷酸化并损害神经系统功能，引起胆红素脑病（核黄疸），表现为易激惹、拒乳、烦躁不安等。",
+      "stemEn": "A newborn presents with yellow discoloration of the skin, mucous membranes, and sclera, accompanied by irritability, poor feeding, and restlessness. The most likely condition is",
+      "optionsEn": {
+        "A": "hemolytic jaundice",
+        "B": "obstructive jaundice",
+        "C": "kernicterus",
+        "D": "hepatocellular jaundice",
+        "E": "cholelithiasis"
+      }
     },
     {
       "id": "ch25-b1-039",
@@ -806,7 +1128,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "肝生物转化的第二相反应为结合反应，通过向非营养物质引入极性基团以提高水溶性，其中以葡萄糖醛酸结合（供体为UDPGA）最为重要和普遍。"
+      "explanation": "肝生物转化的第二相反应为结合反应，通过向非营养物质引入极性基团以提高水溶性，其中以葡萄糖醛酸结合（供体为UDPGA）最为重要和普遍。",
+      "stemEn": "Which of the following participates in conjugation reactions during biotransformation?",
+      "optionsEn": {
+        "A": "ALA synthase",
+        "B": "Pyridoxal phosphate",
+        "C": "Bilirubin",
+        "D": "Heme",
+        "E": "Glucuronic acid"
+      }
     },
     {
       "id": "ch25-b1-040",
@@ -826,7 +1156,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "由单核-吞噬细胞系统生成的未结合胆红素呈脂溶性、水溶性极低，进入血液后主要与血浆清蛋白结合形成复合体运输至肝脏，既提高其水溶性又减少对组织细胞的毒性。"
+      "explanation": "由单核-吞噬细胞系统生成的未结合胆红素呈脂溶性、水溶性极低，进入血液后主要与血浆清蛋白结合形成复合体运输至肝脏，既提高其水溶性又减少对组织细胞的毒性。",
+      "stemEn": "Which of the following is transported in serum bound to albumin?",
+      "optionsEn": {
+        "A": "ALA synthase",
+        "B": "Pyridoxal phosphate",
+        "C": "Bilirubin",
+        "D": "Heme",
+        "E": "Glucuronic acid"
+      }
     },
     {
       "id": "ch25-b1-041",
@@ -846,7 +1184,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "初级胆汁酸是肝细胞以胆固醇为原料直接合成的胆汁酸，包括胆酸、鹅脱氧胆酸及其分别与甘氨酸或牛磺酸结合生成的甘氨胆酸、牛磺胆酸等结合产物。"
+      "explanation": "初级胆汁酸是肝细胞以胆固醇为原料直接合成的胆汁酸，包括胆酸、鹅脱氧胆酸及其分别与甘氨酸或牛磺酸结合生成的甘氨胆酸、牛磺胆酸等结合产物。",
+      "stemEn": "Which of the following is a primary bile acid?",
+      "optionsEn": {
+        "A": "Taurocholic acid",
+        "B": "Deoxycholic acid",
+        "C": "Blood bilirubin",
+        "D": "Hepatic bilirubin",
+        "E": "Bile pigment"
+      }
     },
     {
       "id": "ch25-b1-042",
@@ -866,7 +1212,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "初级胆汁酸随胆汁排入肠道后，在肠道细菌作用下发生第7位α-羟基脱氧反应，生成脱氧胆酸和石胆酸，它们及其结合产物统称为次级胆汁酸。"
+      "explanation": "初级胆汁酸随胆汁排入肠道后，在肠道细菌作用下发生第7位α-羟基脱氧反应，生成脱氧胆酸和石胆酸，它们及其结合产物统称为次级胆汁酸。",
+      "stemEn": "Which of the following is a secondary bile acid?",
+      "optionsEn": {
+        "A": "Taurocholic acid",
+        "B": "Deoxycholic acid",
+        "C": "Blood bilirubin",
+        "D": "Hepatic bilirubin",
+        "E": "Bile pigment"
+      }
     },
     {
       "id": "ch25-b1-043",
@@ -886,7 +1240,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "在血浆中与清蛋白结合运输的胆红素未经过肝脏葡萄糖醛酸结合转化，称为未结合胆红素（又称血胆红素、游离胆红素或间接胆红素）；而在肝脏结合转化生成的胆红素称为肝胆红素（结合胆红素）。（注：原书参考答案误印为E，依据教材应为C）"
+      "explanation": "在血浆中与清蛋白结合运输的胆红素未经过肝脏葡萄糖醛酸结合转化，称为未结合胆红素（又称血胆红素、游离胆红素或间接胆红素）；而在肝脏结合转化生成的胆红素称为肝胆红素（结合胆红素）。（注：原书参考答案误印为E，依据教材应为C）",
+      "stemEn": "Which of the following is unconjugated bilirubin?",
+      "optionsEn": {
+        "A": "Taurocholic acid",
+        "B": "Deoxycholic acid",
+        "C": "Blood bilirubin",
+        "D": "Hepatic bilirubin",
+        "E": "Bile pigment"
+      }
     },
     {
       "id": "ch25-b1-044",
@@ -906,7 +1268,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "衰老红细胞破坏释放的血红蛋白在单核-吞噬细胞系统中分解，血红素经血红素加氧酶和胆绿素还原酶连续催化，最终生成未结合胆红素并释放入血。"
+      "explanation": "衰老红细胞破坏释放的血红蛋白在单核-吞噬细胞系统中分解，血红素经血红素加氧酶和胆绿素还原酶连续催化，最终生成未结合胆红素并释放入血。",
+      "stemEn": "The bile pigment formed in the mononuclear phagocyte system is",
+      "optionsEn": {
+        "A": "Bilinogen",
+        "B": "Bilirubin",
+        "C": "Bile pigment",
+        "D": "Biliverdin",
+        "E": "Bilin"
+      }
     },
     {
       "id": "ch25-b1-045",
@@ -926,7 +1296,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "结合胆红素随胆汁进入肠道后，在肠道细菌的β-葡萄糖醛酸苷酶及还原酶系作用下脱去葡萄糖醛酸并逐步还原，生成一系列无色的胆素原。"
+      "explanation": "结合胆红素随胆汁进入肠道后，在肠道细菌的β-葡萄糖醛酸苷酶及还原酶系作用下脱去葡萄糖醛酸并逐步还原，生成一系列无色的胆素原。",
+      "stemEn": "The in vivo metabolic product of bilirubin is",
+      "optionsEn": {
+        "A": "Bilinogen",
+        "B": "Bilirubin",
+        "C": "Bile pigment",
+        "D": "Biliverdin",
+        "E": "Bilin"
+      }
     },
     {
       "id": "ch25-b1-046",
@@ -946,7 +1324,15 @@
       },
       "answer": "D",
       "answerRecovered": true,
-      "explanation": "血红素在微粒体血红素加氧酶催化下，卟啉环α-次甲基桥发生氧化断裂，释放CO和Fe<sup>3+</sup>并直接生成绿色的胆绿素；随后胆绿素再在胆绿素还原酶催化下生成胆红素。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+      "explanation": "血红素在微粒体血红素加氧酶催化下，卟啉环α-次甲基桥发生氧化断裂，释放CO和Fe<sup>3+</sup>并直接生成绿色的胆绿素；随后胆绿素再在胆绿素还原酶催化下生成胆红素。（原书扫描页此处答案缺印，已依据教材知识点核定）",
+      "stemEn": "The product formed from heme catalyzed by heme oxygenase is",
+      "optionsEn": {
+        "A": "Bilinogen",
+        "B": "Bilirubin",
+        "C": "Bile pigment",
+        "D": "Biliverdin",
+        "E": "Bilin"
+      }
     },
     {
       "id": "ch25-b1-047",
@@ -966,7 +1352,15 @@
       },
       "answer": "C",
       "answerRecovered": true,
-      "explanation": "胆色素是体内铁卟啉类化合物（主要源于血红蛋白，以及肌红蛋白、细胞色素和过氧化物酶等）分解代谢产物的总称，包括胆绿素、胆红素、胆素原和胆素。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+      "explanation": "胆色素是体内铁卟啉类化合物（主要源于血红蛋白，以及肌红蛋白、细胞色素和过氧化物酶等）分解代谢产物的总称，包括胆绿素、胆红素、胆素原和胆素。（原书扫描页此处答案缺印，已依据教材知识点核定）",
+      "stemEn": "The collective term for the catabolic products of iron-porphyrin compounds is",
+      "optionsEn": {
+        "A": "Bilinogen",
+        "B": "Bilirubin",
+        "C": "Bile pigment",
+        "D": "Biliverdin",
+        "E": "Bilin"
+      }
     },
     {
       "id": "ch25-b1-048",
@@ -986,7 +1380,15 @@
       },
       "answer": "A",
       "answerRecovered": true,
-      "explanation": "人体内缺乏尿酸酶，嘌呤核苷酸经脱氨基、脱磷酸及黄嘌呤氧化酶催化氧化后，在体内的分解代谢终产物为尿酸，主要经肾脏随尿液排出。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+      "explanation": "人体内缺乏尿酸酶，嘌呤核苷酸经脱氨基、脱磷酸及黄嘌呤氧化酶催化氧化后，在体内的分解代谢终产物为尿酸，主要经肾脏随尿液排出。（原书扫描页此处答案缺印，已依据教材知识点核定）",
+      "stemEn": "The end product of purine nucleotide catabolism is",
+      "optionsEn": {
+        "A": "Uric acid",
+        "B": "Creatinine",
+        "C": "Bile acid",
+        "D": "Bilirubin",
+        "E": "Urea"
+      }
     },
     {
       "id": "ch25-b1-049",
@@ -1006,7 +1408,15 @@
       },
       "answer": "B",
       "answerRecovered": true,
-      "explanation": "肌酐由骨骼肌中的肌酸和磷酸肌酸非酶促脱水环化生成，其生成量主要取决于全身肌肉总量，受饮食蛋白摄入影响极小，故每天尿中肌酐排泄量相对恒定。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+      "explanation": "肌酐由骨骼肌中的肌酸和磷酸肌酸非酶促脱水环化生成，其生成量主要取决于全身肌肉总量，受饮食蛋白摄入影响极小，故每天尿中肌酐排泄量相对恒定。（原书扫描页此处答案缺印，已依据教材知识点核定）",
+      "stemEn": "Which of the following has a relatively constant daily urinary excretion?",
+      "optionsEn": {
+        "A": "Uric acid",
+        "B": "Creatinine",
+        "C": "Bile acid",
+        "D": "Bilirubin",
+        "E": "Urea"
+      }
     },
     {
       "id": "ch25-b1-050",
@@ -1026,7 +1436,15 @@
       },
       "answer": "D",
       "answerRecovered": true,
-      "explanation": "胆红素为橙黄色物质，正常人血清胆红素含量极微（&lt;17.1 μmol/L）；当血浆胆红素显著升高（高胆红素血症）时，过量胆红素扩散进入巩膜、皮肤和黏膜等组织造成黄染，称为黄疸。（原书扫描页此处答案缺印，已依据教材知识点核定）"
+      "explanation": "胆红素为橙黄色物质，正常人血清胆红素含量极微（&lt;17.1 μmol/L）；当血浆胆红素显著升高（高胆红素血症）时，过量胆红素扩散进入巩膜、皮肤和黏膜等组织造成黄染，称为黄疸。（原书扫描页此处答案缺印，已依据教材知识点核定）",
+      "stemEn": "Elevated blood levels of which of the following cause jaundice?",
+      "optionsEn": {
+        "A": "Uric acid",
+        "B": "Creatinine",
+        "C": "Bile acid",
+        "D": "Bilirubin",
+        "E": "Urea"
+      }
     },
     {
       "id": "ch25-b1-051",
@@ -1046,7 +1464,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "胆汁中的胆汁酸盐可与磷脂酰胆碱（卵磷脂）共同形成混合微胶粒，将疏水的胆固醇增溶并维持其在胆汁中的溶解状态，从而有效抑制胆固醇结晶析出形成结石。"
+      "explanation": "胆汁中的胆汁酸盐可与磷脂酰胆碱（卵磷脂）共同形成混合微胶粒，将疏水的胆固醇增溶并维持其在胆汁中的溶解状态，从而有效抑制胆固醇结晶析出形成结石。",
+      "stemEn": "Which of the following inhibits the formation of cholesterol gallstones?",
+      "optionsEn": {
+        "A": "Uric acid",
+        "B": "Creatinine",
+        "C": "Bile acid",
+        "D": "Bilirubin",
+        "E": "Urea"
+      }
     },
     {
       "id": "ch25-b1-052",
@@ -1066,7 +1492,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "溶血性黄疸因红细胞大量破坏产生过量未结合胆红素，超出了肝细胞摄取与结合的处理能力，因此血中以未结合胆红素明显升高为主，结合胆红素正常或仅轻度增加。"
+      "explanation": "溶血性黄疸因红细胞大量破坏产生过量未结合胆红素，超出了肝细胞摄取与结合的处理能力，因此血中以未结合胆红素明显升高为主，结合胆红素正常或仅轻度增加。",
+      "stemEn": "In hemolytic jaundice,",
+      "optionsEn": {
+        "A": "unconjugated bilirubin is predominantly elevated in the blood",
+        "B": "conjugated bilirubin is predominantly elevated in the blood",
+        "C": "both conjugated and unconjugated bilirubin are elevated in the blood",
+        "D": "neither conjugated nor unconjugated bilirubin is elevated in the blood",
+        "E": "none of the above applies"
+      }
     },
     {
       "id": "ch25-b1-053",
@@ -1086,7 +1520,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "阻塞性黄疸时肝细胞摄取、结合功能基本正常，但胆道梗阻使结合胆红素排出受阻，胆小管与毛细胆管内压增高而破裂，结合胆红素随胆汁反流入血，故血中以结合胆红素升高为主。"
+      "explanation": "阻塞性黄疸时肝细胞摄取、结合功能基本正常，但胆道梗阻使结合胆红素排出受阻，胆小管与毛细胆管内压增高而破裂，结合胆红素随胆汁反流入血，故血中以结合胆红素升高为主。",
+      "stemEn": "In obstructive jaundice,",
+      "optionsEn": {
+        "A": "unconjugated bilirubin is predominantly elevated in the blood",
+        "B": "conjugated bilirubin is predominantly elevated in the blood",
+        "C": "both conjugated and unconjugated bilirubin are elevated in the blood",
+        "D": "neither conjugated nor unconjugated bilirubin is elevated in the blood",
+        "E": "none of the above applies"
+      }
     },
     {
       "id": "ch25-b1-054",
@@ -1106,7 +1548,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "肝细胞性黄疸时，受损肝细胞对未结合胆红素的摄取与结合能力下降导致血中未结合胆红素升高；同时肿胀的肝细胞压迫毛细胆管或细胞连接受损使部分结合胆红素反流入血，故血中两种胆红素均升高。"
+      "explanation": "肝细胞性黄疸时，受损肝细胞对未结合胆红素的摄取与结合能力下降导致血中未结合胆红素升高；同时肿胀的肝细胞压迫毛细胆管或细胞连接受损使部分结合胆红素反流入血，故血中两种胆红素均升高。",
+      "stemEn": "In hepatocellular jaundice,",
+      "optionsEn": {
+        "A": "unconjugated bilirubin is predominantly elevated in the blood",
+        "B": "conjugated bilirubin is predominantly elevated in the blood",
+        "C": "both conjugated and unconjugated bilirubin are elevated in the blood",
+        "D": "neither conjugated nor unconjugated bilirubin is elevated in the blood",
+        "E": "none of the above applies"
+      }
     },
     {
       "id": "ch25-b1-055",
@@ -1126,7 +1576,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "结合胆红素随胆汁排入肠道后，经肠道细菌脱去葡萄糖醛酸并逐步还原生成胆素原；在本组备选答案中，胆素原是胆红素在肠道还原代谢的产物。"
+      "explanation": "结合胆红素随胆汁排入肠道后，经肠道细菌脱去葡萄糖醛酸并逐步还原生成胆素原；在本组备选答案中，胆素原是胆红素在肠道还原代谢的产物。",
+      "stemEn": "The end product of bilirubin metabolism is",
+      "optionsEn": {
+        "A": "Bilirubin",
+        "B": "UDPGA",
+        "C": "Hemoglobin",
+        "D": "Bilinogen",
+        "E": "Glycine"
+      }
     },
     {
       "id": "ch25-b1-056",
@@ -1146,7 +1604,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "肝内合成的初级游离胆汁酸及肠肝循环重吸收回肝的游离胆汁酸，均在肝细胞内与甘氨酸或牛磺酸结合形成结合胆汁酸，从而增强水溶性与乳化作用。"
+      "explanation": "肝内合成的初级游离胆汁酸及肠肝循环重吸收回肝的游离胆汁酸，均在肝细胞内与甘氨酸或牛磺酸结合形成结合胆汁酸，从而增强水溶性与乳化作用。",
+      "stemEn": "The compound conjugated with bile acids in the liver is",
+      "optionsEn": {
+        "A": "Bilirubin",
+        "B": "UDPGA",
+        "C": "Hemoglobin",
+        "D": "Bilinogen",
+        "E": "Glycine"
+      }
     },
     {
       "id": "ch25-b1-057",
@@ -1166,7 +1632,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "在肝细胞内质网进行的葡萄糖醛酸结合反应中，UDP-葡萄糖醛酸（UDPGA）是活性葡萄糖醛酸供体，在UDP-葡萄糖醛酸基转移酶催化下将葡萄糖醛酸基转移给胆红素等底物。"
+      "explanation": "在肝细胞内质网进行的葡萄糖醛酸结合反应中，UDP-葡萄糖醛酸（UDPGA）是活性葡萄糖醛酸供体，在UDP-葡萄糖醛酸基转移酶催化下将葡萄糖醛酸基转移给胆红素等底物。",
+      "stemEn": "The donor of glucuronic acid is",
+      "optionsEn": {
+        "A": "Bilirubin",
+        "B": "UDPGA",
+        "C": "Hemoglobin",
+        "D": "Bilinogen",
+        "E": "Glycine"
+      }
     },
     {
       "id": "ch25-short-001",
@@ -1176,7 +1650,9 @@
       "num": 1,
       "stem": "简述肝在糖、脂类、蛋白质、维生素和激素代谢中的作用。",
       "answer": "(1)肝脏在糖代谢中作用：通过肝糖原的合成与分解、糖异生作用对血糖含量进行调节并维持血糖浓度稳定。\n(2)肝在脂类的消化、吸收、分解、合成和运输中均起重要作用。如肝生成的胆汁酸盐是脂质类物质消化、吸收的乳化剂；酮体、VLDL、HDL主要在肝中合成；促进血中胆固醇酯合成的酶(LCAT)由肝生成并分泌入血。\n(3)肝可合成多种血浆蛋白，同时又是氨基酸分解和转变的场所。如清蛋白、凝血酶原、纤维蛋白原等；通过鸟氨酸循环，肝将有毒的氨转变成无毒的尿素，这是氨的主要去路，且只能在肝中进行。\n(4)肝在维生素吸收、贮存和转化等方面亦起着重要作用。如肝是维生素A、维生素K、维生素B<sub>12</sub>的主要贮存场所；维生素K参与肝细胞中凝血酶原及凝血因子的合成；在肝内维生素PP转化为NAD<sup>+</sup>或NADP<sup>+</sup>，维生素B<sub>1</sub>转变为TPP，维生素B<sub>2</sub>转变为FMN或FAD等。\n(5)肝参与激素的灭活，毒物药物等通过肝的生物转化作用，而利于排泄。",
-      "explanation": "答题要点按五大代谢分条作答：①糖代谢（维持血糖稳态：肝糖原合成与分解、糖异生）；②脂类代谢（胆汁酸盐乳化、合成酮体/VLDL/HDL/LCAT）；③蛋白质与氨基酸代谢（合成血浆蛋白、氨基酸分解转变及鸟氨酸循环合成尿素解氨毒）；④维生素代谢（贮存VA/VK/VB<sub>12</sub>及将B族维生素转化为辅酶）；⑤激素与非营养物代谢（激素灭活与生物转化）。"
+      "explanation": "答题要点按五大代谢分条作答：①糖代谢（维持血糖稳态：肝糖原合成与分解、糖异生）；②脂类代谢（胆汁酸盐乳化、合成酮体/VLDL/HDL/LCAT）；③蛋白质与氨基酸代谢（合成血浆蛋白、氨基酸分解转变及鸟氨酸循环合成尿素解氨毒）；④维生素代谢（贮存VA/VK/VB<sub>12</sub>及将B族维生素转化为辅酶）；⑤激素与非营养物代谢（激素灭活与生物转化）。",
+      "stemEn": "Briefly describe the role of the liver in the metabolism of carbohydrates, lipids, proteins, vitamins, and hormones.",
+      "answerEn": "(1) Role in carbohydrate metabolism: The liver regulates and maintains stable blood glucose levels through hepatic glycogenesis, glycogenolysis, and gluconeogenesis.\n(2) Role in lipid metabolism: The liver plays an important role in the digestion, absorption, catabolism, synthesis, and transport of lipids. For example, bile salts produced by the liver serve as emulsifiers for lipid digestion and absorption; ketone bodies, VLDL, and HDL are mainly synthesized in the liver; and lecithin-cholesterol acyltransferase (LCAT), which promotes plasma cholesteryl ester synthesis, is produced by the liver and secreted into the blood.\n(3) Role in protein metabolism: The liver synthesizes various plasma proteins (such as albumin, prothrombin, and fibrinogen) and serves as the site for amino acid catabolism and interconversion. Through the ornithine cycle, the liver converts toxic ammonia into nontoxic urea, which is the major disposal pathway for ammonia and occurs exclusively in the liver.\n(4) Role in vitamin metabolism: The liver also plays an important role in the absorption, storage, and conversion of vitamins. It is the main storage site for vitamin A, vitamin K, and vitamin B<sub>12</sub>; vitamin K participates in the synthesis of prothrombin and coagulation factors in hepatocytes; and within the liver, vitamin PP is converted to NAD<sup>+</sup> or NADP<sup>+</sup>, vitamin B<sub>1</sub> to TPP, and vitamin B<sub>2</sub> to FMN or FAD.\n(5) Role in hormone metabolism: The liver participates in the inactivation of hormones, and toxins, drugs, and other substances undergo hepatic biotransformation to facilitate their excretion."
     },
     {
       "id": "ch25-short-002",
@@ -1186,7 +1662,9 @@
       "num": 2,
       "stem": "简述生物转化作用的概念、生理意义及反应类型。",
       "answer": "生物转化是指某些代谢过程的产物或中间物(如胺类、胆红素等)、生物活性物质(如激素、神经递质)、外界进入体内的各种异物(如药物及其他化学物质)、毒物或从肠道吸收的腐败产物等在肝经代谢转变，使其生物学活性或毒性降低或消除，水溶性增强，易于从胆汁或尿中排出的过程。\n生理意义：一是通过生物转化可对体内的大部分待转化物质进行代谢处理，使其生物学活性降低或丧失(灭活)，或使有毒物质的毒性减低或消除(解毒)；二是通过生物转化作用可增加这些物质的水溶性和极性，从而易于从胆汁或尿排出体外；此外，部分非营养物质经生物转化后毒性或生物学活性会增加，即“解毒致毒双重性”。\n生物转化的反应类型：氧化反应、还原反应、水解反应、结合反应。",
-      "explanation": "答题框架为“概念—生理意义—反应类型”三部分：概念须点明对象（非营养物质）、场所（肝）及结果（改变活性/毒性、增加水溶性利于排泄）；生理意义紧扣灭活/解毒、增溶排泄及解毒致毒双重性；反应类型记住第一相（氧化、还原、水解）与第二相（结合）四大反应。"
+      "explanation": "答题框架为“概念—生理意义—反应类型”三部分：概念须点明对象（非营养物质）、场所（肝）及结果（改变活性/毒性、增加水溶性利于排泄）；生理意义紧扣灭活/解毒、增溶排泄及解毒致毒双重性；反应类型记住第一相（氧化、还原、水解）与第二相（结合）四大反应。",
+      "stemEn": "Briefly describe the concept, physiological significance, and reaction types of biotransformation.",
+      "answerEn": "Biotransformation refers to the metabolic conversion in the liver of certain metabolic products or intermediates (such as amines and bilirubin), biologically active substances (such as hormones and neurotransmitters), exogenous substances entering the body (such as drugs and other chemicals), toxins, or putrefactive products absorbed from the intestine, thereby reducing or eliminating their biological activity or toxicity, increasing their water solubility, and facilitating their excretion in bile or urine.\nPhysiological significance: First, biotransformation metabolically processes most substrates in the body to decrease or abolish their biological activity (inactivation) or reduce or eliminate the toxicity of harmful substances (detoxification). Second, it increases the water solubility and polarity of these substances, facilitating their excretion from the body via bile or urine. In addition, some non-nutritive substances may acquire increased toxicity or biological activity after biotransformation, which is known as the dual nature of detoxification and toxification.\nReaction types of biotransformation: oxidation reactions, reduction reactions, hydrolysis reactions, and conjugation reactions."
     },
     {
       "id": "ch25-short-003",
@@ -1196,7 +1674,9 @@
       "num": 3,
       "stem": "简述胆汁酸的肠肝循环及其生理意义。",
       "answer": "胆汁酸随胆汁排入肠腔后，约95%的胆汁酸经门静脉重吸收入肝，在肝细胞内游离型胆汁酸可再重新合成为结合型胆汁酸，并同肝新合成的初级结合型胆汁酸一同再随胆汁排入肠道的过程即为胆汁酸的肠肝循环。\n生理意义：体内合成的胆汁酸不能满足饱餐后脂类消化吸收的需要，通过肠肝循环可使有限的胆汁酸重复利用。",
-      "explanation": "答题要点包括循环路径与生理意义两方面：路径需写明“胆汁排入肠腔→约95%重吸收经门静脉回肝→游离型再结合并与新合成者共同排入肠道”；意义核心是“弥补肝合成能力不足，使有限胆汁酸库反复循环利用以满足脂类消化吸收需要”。"
+      "explanation": "答题要点包括循环路径与生理意义两方面：路径需写明“胆汁排入肠腔→约95%重吸收经门静脉回肝→游离型再结合并与新合成者共同排入肠道”；意义核心是“弥补肝合成能力不足，使有限胆汁酸库反复循环利用以满足脂类消化吸收需要”。",
+      "stemEn": "Briefly describe the enterohepatic circulation of bile acids and its physiological significance.",
+      "answerEn": "After bile acids are excreted with bile into the intestinal lumen, approximately 95% of them are reabsorbed and returned to the liver via the portal vein. Within hepatocytes, free bile acids can be reconjugated into conjugated bile acids and, together with newly synthesized primary conjugated bile acids, are secreted back into the intestine with bile. This process is called the enterohepatic circulation of bile acids.\nPhysiological significance: Endogenous synthesis of bile acids alone cannot meet the demand for lipid digestion and absorption after a full meal; through enterohepatic circulation, the limited pool of bile acids can be reused repeatedly."
     },
     {
       "id": "ch25-short-004",
@@ -1206,7 +1686,9 @@
       "num": 4,
       "stem": "简述胆汁酸的概念、分类及生理意义。",
       "answer": "胆汁酸是存在于胆汁中一大类胆烷酸的总称，以钠盐或钾盐的形式存在，即胆汁酸盐，简称胆盐。\n分类：按结构分类，胆汁酸分为游离胆汁酸和结合胆汁酸；按来源分，胆汁酸分为初级胆汁酸和次级胆汁酸。\n生理意义：促进脂质的消化吸收；维持胆汁中胆固醇的溶解状态以抑制胆固醇析出。",
-      "explanation": "答题结构为“定义+双维度分类+两大生理功能”：定义强调胆烷酸总称及胆盐存在形式；分类从结构（游离型/结合型）和来源（初级/次级）切入；生理意义落实到乳化促进脂质消化吸收及增溶胆固醇防止结石形成。"
+      "explanation": "答题结构为“定义+双维度分类+两大生理功能”：定义强调胆烷酸总称及胆盐存在形式；分类从结构（游离型/结合型）和来源（初级/次级）切入；生理意义落实到乳化促进脂质消化吸收及增溶胆固醇防止结石形成。",
+      "stemEn": "Briefly describe the concept, classification, and physiological significance of bile acids.",
+      "answerEn": "Bile acids are a collective term for a large group of cholanic acids present in bile, existing in the form of sodium or potassium salts, namely bile salts.\nClassification: By structure, bile acids are classified into free bile acids and conjugated bile acids; by origin, they are divided into primary bile acids and secondary bile acids.\nPhysiological significance: They promote the digestion and absorption of lipids and maintain cholesterol in a dissolved state in bile to inhibit cholesterol precipitation."
     },
     {
       "id": "ch25-short-005",
@@ -1216,7 +1698,9 @@
       "num": 5,
       "stem": "简述胆红素的正常代谢过程。",
       "answer": "(1)胆红素以胆红素-清蛋白复合体形式运输到肝脏后，肝细胞膜特异性受体从血浆中摄取胆红素。\n(2)胆红素进入肝细胞后与特异载体蛋白-Y蛋白、Z蛋白结合，并运输到内质网；在内质网上与葡萄糖醛酸结合、转化为酯型胆红素。\n(3)酯型胆红素由载体介导、细胞器的参与及逆浓度梯度的排泄过程从肝细胞排入毛细胆管，随胆汁排泄至肠道中。通过肝脏对胆红素的摄取、结合、转化与排泄，使血浆的胆红素能不断经肝细胞处理而被清除。",
-      "explanation": "答题逻辑紧扣肝细胞处理胆红素的三个核心环节：①血浆运输与肝细胞膜摄取（胆红素-清蛋白复合体解离后入胞）；②胞内转运与结合转化（Y/Z蛋白运至内质网，与UDPGA结合为水溶性酯型/结合胆红素）；③主动排泄（逆浓度梯度排入毛细胆管并随胆汁入肠）。"
+      "explanation": "答题逻辑紧扣肝细胞处理胆红素的三个核心环节：①血浆运输与肝细胞膜摄取（胆红素-清蛋白复合体解离后入胞）；②胞内转运与结合转化（Y/Z蛋白运至内质网，与UDPGA结合为水溶性酯型/结合胆红素）；③主动排泄（逆浓度梯度排入毛细胆管并随胆汁入肠）。",
+      "stemEn": "Briefly describe the normal metabolic process of bilirubin.",
+      "answerEn": "(1) Bilirubin is transported to the liver as a bilirubin-albumin complex, where specific receptors on the hepatocyte plasma membrane take up bilirubin from plasma.\n(2) After entering hepatocytes, bilirubin binds to specific carrier proteins (Y protein and Z protein) and is transported to the endoplasmic reticulum, where it conjugates with glucuronic acid and is converted into esterified bilirubin.\n(3) Esterified bilirubin is excreted from hepatocytes into the bile canaliculi via a carrier-mediated, organelle-assisted process against a concentration gradient, and is then excreted with bile into the intestine. Through hepatic uptake, conjugation, conversion, and excretion, plasma bilirubin is continuously cleared by hepatocytes."
     },
     {
       "id": "ch25-short-006",
@@ -1226,7 +1710,9 @@
       "num": 6,
       "stem": "比较胆汁酸与胆素原肠肝循环的异同点。",
       "answer": "(1)相同点：两者都是指代谢物在肠道与肝之间的循环过程。\n(2)不同点：①在胆汁酸肠肝循环中，由肝分泌到肠道的各种胆汁酸约95%被肠道所吸收，经门静脉入肝再与新合成的胆汁酸一起排入肠道。而胆素原肠肝循环中，肠道中产生的胆素原只有10%～20%被肠道重吸收经门静脉入肝，其中大部分又以原形随胆汁排入肠道，而小部分进入体循环从尿中排出。②胆汁酸的肠肝循环可使有限的胆汁酸能反复利用，可以补充肝合成胆汁酸能力的不足和人体对胆汁酸的生理需要。而胆素原的肠肝循环则没有生理意义。",
-      "explanation": "对比类简答题宜从“相同点+不同点”作答：相同点为肠→门静脉→肝→胆汁→肠的循环途径；不同点聚焦重吸收比例（约95% vs 10%～20%）、去路（全部回胆汁再利用 vs 部分入体循环经尿排出）及生理意义（弥补胆汁酸库不足 vs 无生理意义）。"
+      "explanation": "对比类简答题宜从“相同点+不同点”作答：相同点为肠→门静脉→肝→胆汁→肠的循环途径；不同点聚焦重吸收比例（约95% vs 10%～20%）、去路（全部回胆汁再利用 vs 部分入体循环经尿排出）及生理意义（弥补胆汁酸库不足 vs 无生理意义）。",
+      "stemEn": "Compare the similarities and differences between the enterohepatic circulation of bile acids and that of bilinogen.",
+      "answerEn": "(1) Similarity: Both refer to cyclic processes of metabolites between the intestine and the liver.\n(2) Differences: ① In the enterohepatic circulation of bile acids, approximately 95% of the various bile acids secreted by the liver into the intestine are absorbed by the gut and enter the liver via the portal vein, where they are excreted back into the intestine together with newly synthesized bile acids. In contrast, in the enterohepatic circulation of bilinogen, only 10%–20% of the bilinogen produced in the intestine is reabsorbed by the gut and enters the liver via the portal vein; most of it is re-excreted unchanged into the intestine with bile, while a small fraction enters the systemic circulation and is excreted in urine. ② The enterohepatic circulation of bile acids allows the limited pool of bile acids to be reused repeatedly, compensating for the liver's insufficient capacity to synthesize bile acids and meeting the body's physiological needs, whereas the enterohepatic circulation of bilinogen has no physiological significance."
     },
     {
       "id": "ch25-short-007",
@@ -1236,7 +1722,9 @@
       "num": 7,
       "stem": "简述三种黄疸产生的原因。",
       "answer": "溶血性黄疸：红细胞大量破坏，单核吞噬系统生成过量的胆红素，超出了肝摄取、结合和排泄的能力，造成血中未结合胆红素蓄积所致。\n肝细胞性黄疸：由于肝细胞受损，对胆红素的摄取、结合和排泄能力降低而导致黄疸。\n阻塞性黄疸：由于胆管系统堵塞，胆汁排泄通道受阻，使胆小管和毛细胆管内压力不断增高而破裂，导致结合胆红素随胆汁反流入血，造成血中结合胆红素明显升高。",
-      "explanation": "答题需按“肝前—肝原—肝后”定位阐述三种黄疸的核心病因及血胆红素特征：溶血性为生成过多（未结合胆红素升高为主）；肝细胞性为摄取、结合及排泄均受损（未结合与结合胆红素均升高）；阻塞性为胆道排泄受阻反流入血（结合胆红素升高为主）。"
+      "explanation": "答题需按“肝前—肝原—肝后”定位阐述三种黄疸的核心病因及血胆红素特征：溶血性为生成过多（未结合胆红素升高为主）；肝细胞性为摄取、结合及排泄均受损（未结合与结合胆红素均升高）；阻塞性为胆道排泄受阻反流入血（结合胆红素升高为主）。",
+      "stemEn": "Briefly describe the causes of the three types of jaundice.",
+      "answerEn": "Hemolytic jaundice: Massive destruction of erythrocytes causes the mononuclear phagocyte system to produce excessive bilirubin that exceeds the liver's capacity for uptake, conjugation, and excretion, resulting in the accumulation of unconjugated bilirubin in the blood.\nHepatocellular jaundice: Damage to hepatocytes reduces their capacity for bilirubin uptake, conjugation, and excretion, leading to jaundice.\nObstructive jaundice: Obstruction of the biliary tract blocks bile excretion, causing pressure inside the bile ductules and bile canaliculi to rise continuously until they rupture; consequently, conjugated bilirubin regurgitates with bile into the bloodstream, resulting in a marked elevation of conjugated bilirubin in the blood."
     }
   ]
 }

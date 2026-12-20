@@ -27,11 +27,50 @@
   const CHAPTER_MAP = new Map(CHAPTERS.map(c => [c.chapter, c]));
   const QUESTION_MAP = new Map(QUESTIONS.map(q => [q.id, q]));
 
+  const languageKey = "biochem_question_language";
+  const languages = { zh: "中文", en: "English", both: "中英对照" };
+  let language = "zh";
+  try {
+    const saved = localStorage.getItem(languageKey);
+    if (Object.hasOwn(languages, saved)) language = saved;
+  } catch {}
+
+  function bilingual(zh, en) {
+    const zhText = String(zh || "");
+    const enText = typeof en === "string" && en.trim() ? en : "";
+    const hasBlock = zhText.includes("<table") || enText.includes("<table");
+    const element = hasBlock ? "div" : "span";
+    const chinese = `<${element} class="translation" lang="zh-CN">${sanitizeRichHtml(zhText)}</${element}>`;
+    if (!enText) return chinese;
+    const english = `<${element} class="translation" lang="en">${sanitizeRichHtml(enText)}</${element}>`;
+    return language === "both" ? chinese + english : language === "en" ? english : chinese;
+  }
+
+  function languagePicker(container) {
+    if (!container) return;
+    container.innerHTML = Object.entries(languages).map(([key, label]) =>
+      '<button type="button" data-lang="' + key + '" aria-pressed="' + (language === key) + '">' + label + '</button>'
+    ).join("");
+    container.onclick = event => {
+      const btn = event.target.closest("button[data-lang]");
+      if (!btn) return;
+      const next = btn.dataset.lang;
+      if (!next || next === language) return;
+      language = next;
+      try { localStorage.setItem(languageKey, next); } catch {}
+      if (state.view === "quiz") renderQuizView(false);
+      else languagePicker(container);
+      const active = container.querySelector('[aria-pressed="true"]');
+      if (active) active.focus({ preventScroll: true });
+    };
+  }
+
   // Plain-text index for fast global search
   const SEARCH_INDEX = new Map();
   QUESTIONS.forEach(q => {
     const optsText = q.options ? Object.values(q.options).join(" ") : "";
-    const raw = [q.stem, optsText, q.answer, q.explanation, q.groupPrompt || ""].join(" ");
+    const optsEnText = q.optionsEn ? Object.values(q.optionsEn).join(" ") : "";
+    const raw = [q.stem, q.stemEn || "", optsText, optsEnText, q.answer, q.answerEn || "", q.explanation, q.groupPrompt || ""].join(" ");
     SEARCH_INDEX.set(q.id, stripHtml(raw).toLowerCase());
   });
 
@@ -856,10 +895,11 @@
     });
 
     $("homeView").innerHTML = `
-      <nav class="course-switch" aria-label="切换题库"><span aria-current="page">生化与分子生物学</span><a href="${location.protocol === 'file:' ? '../histology-quiz/index.html' : './histology/'}">组织学与胚胎学</a></nav>
+      <nav class="course-switch" aria-label="切换题库"><span aria-current="page">生化与分子生物学</span><a href="${location.protocol === 'file:' ? './histology/index.html' : './histology/'}">组织学与胚胎学</a></nav>
       <div class="home-header">
         <h1>${escapeHtml(DATA.meta.title)}</h1>
-        <p class="home-sub">共 ${DATA.meta.totalChapters} 章、${DATA.meta.totalQuestions} 道习题（名词解释 ${DATA.meta.counts.term} · 选择题 ${DATA.meta.counts.mcq} · 简答题 ${DATA.meta.counts.short}），全部附考点解析与本地学习记忆。</p>
+        <p class="home-sub">共 ${DATA.meta.totalChapters} 章、${DATA.meta.totalQuestions} 道习题（名词解释 ${DATA.meta.counts.term} · 选择题 ${DATA.meta.counts.mcq} · 简答题 ${DATA.meta.counts.short}），支持中英双语切换、全题精析与云端同步。</p>
+        <div class="lang-switch" id="homeLanguage" role="group" aria-label="题目语言"></div>
         <div class="home-cta-row">
           <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续上次学习（${escapeHtml(lastCh ? lastCh.title.split(" ")[0] : "")} · ${lastQ.subType} 第${lastQ.num}题）` : "开始刷题"}</button>
           <button id="homeReviewBtn" class="btn-secondary">今日待复习（${st.due}）</button>
@@ -879,6 +919,7 @@
       <div class="home-part-list">${partsHtml}</div>
     `;
 
+    languagePicker($("homeLanguage"));
     $("homeContinueBtn").addEventListener("click", () => {
       state.mode = memory.lastSession.mode && memory.lastSession.mode !== "exam" ? memory.lastSession.mode : "practice";
       state.chapter = memory.lastSession.chapter || 1;
@@ -1170,6 +1211,7 @@
     const q = state.list[state.index];
     const rec = getRec(q.id);
     const ch = CHAPTER_MAP.get(q.chapter);
+    languagePicker($("questionLanguage"));
 
     // Badges
     $("qTypeBadge").textContent = q.type === "mcq" ? `${q.subType} 型题` : q.subType;
@@ -1210,14 +1252,19 @@
     // B1 shared options prompt
     const grp = $("groupPromptBanner");
     if (q.groupPrompt) {
-      grp.textContent = `${q.groupPrompt}（共用备选答案）`;
+      if (language === "en") {
+        const range = q.groupPrompt.split("题")[0].replace(/[（(第\s]/g, "").replace(/[～~]/g, "–");
+        grp.textContent = `Shared options for questions ${range}`;
+      } else {
+        grp.textContent = q.groupPrompt.includes("共用备选答案") ? q.groupPrompt : `${q.groupPrompt}（共用备选答案）`;
+      }
       grp.classList.remove("hidden");
     } else {
       grp.classList.add("hidden");
     }
 
     // Stem
-    $("qStem").innerHTML = sanitizeRichHtml(q.stem);
+    $("qStem").innerHTML = bilingual(q.stem, q.stemEn);
 
     // Images
     const imgWrap = $("qImages");
@@ -1269,7 +1316,7 @@
         const disabledAttr = (showAnsPanel && !isStudy) ? "disabled" : "";
         return `<button class="${cls.join(" ")}" data-opt="${escapeHtml(k)}" ${disabledAttr}>
           <span class="opt-key">${escapeHtml(k)}</span>
-          <span class="opt-text">${sanitizeRichHtml(q.options[k])}</span>
+          <span class="opt-text">${bilingual(q.options[k], q.optionsEn && q.optionsEn[k])}</span>
         </button>`;
       }).join("");
 
@@ -1306,7 +1353,7 @@
         header.classList.add("neutral");
         header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></svg><span>参考答案与记忆要点</span>`;
         $("refAnswerBlock").classList.remove("hidden");
-        $("refAnswerContent").innerHTML = sanitizeRichHtml(q.answer);
+        $("refAnswerContent").innerHTML = bilingual(q.answer, q.answerEn);
         $("selfGradeBar").classList.remove("hidden");
         $("selfGradeBar").querySelectorAll("[data-grade]").forEach(b => {
           b.classList.toggle("active", rec.status === b.dataset.grade);

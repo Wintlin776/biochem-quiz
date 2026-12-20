@@ -22,7 +22,9 @@
       "num": 1,
       "stem": "酶(enzyme)",
       "answer": "酶：是自然界存在的或人工合成的、具有催化特定化学反应的生物分子，如催化性的蛋白质和RNA等。",
-      "explanation": "核心考点在于酶的化学本质主要是蛋白质（少数为具有催化活性的RNA，即核酶）。酶作为生物催化剂，具有极高催化效率、高度底物特异性、可调节性及不稳定性，并具有一至四级高级结构。"
+      "explanation": "核心考点在于酶的化学本质主要是蛋白质（少数为具有催化活性的RNA，即核酶）。酶作为生物催化剂，具有极高催化效率、高度底物特异性、可调节性及不稳定性，并具有一至四级高级结构。",
+      "stemEn": "enzyme",
+      "answerEn": "Enzyme: A naturally occurring or artificially synthesized biomolecule that catalyzes specific chemical reactions, such as catalytic proteins and RNA."
     },
     {
       "id": "ch02-term-002",
@@ -32,7 +34,9 @@
       "num": 2,
       "stem": "多酶体系(multienzyme system)",
       "answer": "多酶体系：几种具有不同催化功能的酶彼此聚合形成的多酶复合物。",
-      "explanation": "关键记忆点是“几种不同催化功能的酶聚合”。在细胞内，多酶体系可使连续反应的中间产物直接在复合物内部传递（底物通道效应），显著提高催化效率并减少副反应，如丙酮酸脱氢酶复合体。"
+      "explanation": "关键记忆点是“几种不同催化功能的酶聚合”。在细胞内，多酶体系可使连续反应的中间产物直接在复合物内部传递（底物通道效应），显著提高催化效率并减少副反应，如丙酮酸脱氢酶复合体。",
+      "stemEn": "multienzyme system",
+      "answerEn": "Multienzyme system: A multienzyme complex formed by the association of several enzymes with distinct catalytic functions."
     },
     {
       "id": "ch02-term-003",
@@ -42,7 +46,9 @@
       "num": 3,
       "stem": "多功能酶(multifunctional enzyme)",
       "answer": "多功能酶：在一条肽链上同时具有多种不同催化功能的酶称为多功能酶。",
-      "explanation": "注意与多酶体系区分：多功能酶是由基因融合形成的“一条多肽链”上携带多个催化结构域，而非多个独立酶分子的聚合；如哺乳动物的脂肪酸合酶即属此类。"
+      "explanation": "注意与多酶体系区分：多功能酶是由基因融合形成的“一条多肽链”上携带多个催化结构域，而非多个独立酶分子的聚合；如哺乳动物的脂肪酸合酶即属此类。",
+      "stemEn": "multifunctional enzyme",
+      "answerEn": "Multifunctional enzyme: An enzyme that possesses multiple distinct catalytic functions on a single polypeptide chain."
     },
     {
       "id": "ch02-term-004",
@@ -52,7 +58,9 @@
       "num": 4,
       "stem": "K<sub>m</sub>值(K<sub>m</sub> value)",
       "answer": "K<sub>m</sub>值：K<sub>m</sub>值等于v为V<sub>max</sub>一半时的[S]。K<sub>m</sub>值是酶的特征性常数，只与酶的结构、底物结构、反应环境(如pH、温度和离子强度)有关，而与酶浓度无关。在一定条件下可表示酶对底物的亲和力，K<sub>m</sub>值越小，亲和力越大。",
-      "explanation": "核心考点为K<sub>m</sub>的动力学定义（v=1/2V<sub>max</sub>时的底物浓度）及其特征性：与酶浓度无关，在一定条件下可反映酶对底物的亲和力大小（二者呈反比关系）。"
+      "explanation": "核心考点为K<sub>m</sub>的动力学定义（v=1/2V<sub>max</sub>时的底物浓度）及其特征性：与酶浓度无关，在一定条件下可反映酶对底物的亲和力大小（二者呈反比关系）。",
+      "stemEn": "K<sub>m</sub> value",
+      "answerEn": "K<sub>m</sub> value: The substrate concentration [S] at which the reaction velocity v is half of V<sub>max</sub>. K<sub>m</sub> is a characteristic constant of an enzyme that depends only on the structures of the enzyme and substrate and the reaction conditions (such as pH, temperature, and ionic strength), and is independent of enzyme concentration. Under certain conditions, it reflects the affinity of the enzyme for its substrate; the smaller the K<sub>m</sub>, the higher the affinity."
     },
     {
       "id": "ch02-term-005",
@@ -62,7 +70,9 @@
       "num": 5,
       "stem": "酶的活性中心(active center of enzymes)",
       "answer": "酶的活性中心：酶分子中能与底物特异地结合并催化底物转变为产物的具有特定三维结构的区域。",
-      "explanation": "核心记忆点包括：活性中心由空间上邻近的必需基团构成（一级结构上可相距较远），包含结合基团与催化基团；辅酶和辅基往往是活性中心的组成成分。"
+      "explanation": "核心记忆点包括：活性中心由空间上邻近的必需基团构成（一级结构上可相距较远），包含结合基团与催化基团；辅酶和辅基往往是活性中心的组成成分。",
+      "stemEn": "active center of enzymes",
+      "answerEn": "Active center of enzymes: The region of an enzyme molecule with a specific three-dimensional structure that specifically binds the substrate and catalyzes its conversion into product."
     },
     {
       "id": "ch02-term-006",
@@ -72,7 +82,9 @@
       "num": 6,
       "stem": "酶原(zymogen/proenzyme)",
       "answer": "酶原：有些酶在细胞内合成及初分泌时，只是没有活性的酶的前体，只有经过蛋白质水解作用，去除部分肽段后才能成为有活性的酶。这些无活性的酶的前体称为酶原。",
-      "explanation": "核心考点在于酶原激活的实质是蛋白酶水解断裂一个或多个肽键，引起构象改变从而形成或暴露活性中心；生理意义在于保护合成及分泌器官免受自身消化，并保证酶在特定部位适时发挥作用。"
+      "explanation": "核心考点在于酶原激活的实质是蛋白酶水解断裂一个或多个肽键，引起构象改变从而形成或暴露活性中心；生理意义在于保护合成及分泌器官免受自身消化，并保证酶在特定部位适时发挥作用。",
+      "stemEn": "zymogen/proenzyme",
+      "answerEn": "Zymogen (proenzyme): An inactive precursor of certain enzymes as synthesized and initially secreted in cells, which becomes active only after proteolytic cleavage removes specific peptide segments."
     },
     {
       "id": "ch02-term-007",
@@ -82,7 +94,9 @@
       "num": 7,
       "stem": "酶的竞争性抑制作用(competitive inhibition of enzyme)",
       "answer": "酶的竞争性抑制作用：有些抑制剂的结构与底物结构相似或部分相似，可与底物竞争结合酶的活性中心而抑制酶的活性，表现为竞争性抑制作用。",
-      "explanation": "动力学特点为V<sub>max</sub>不变、表观K<sub>m</sub>增大，抑制程度取决于抑制剂与底物浓度的相对比例（增大[S]可解除抑制）；临床上磺胺类药物抑菌和丙二酸抑制琥珀酸脱氢酶均属此机制。"
+      "explanation": "动力学特点为V<sub>max</sub>不变、表观K<sub>m</sub>增大，抑制程度取决于抑制剂与底物浓度的相对比例（增大[S]可解除抑制）；临床上磺胺类药物抑菌和丙二酸抑制琥珀酸脱氢酶均属此机制。",
+      "stemEn": "competitive inhibition of enzyme",
+      "answerEn": "Competitive inhibition of enzyme: Inhibition of enzyme activity in which an inhibitor structurally similar or partially similar to the substrate competes with the substrate for binding to the active center of the enzyme."
     },
     {
       "id": "ch02-term-008",
@@ -92,7 +106,9 @@
       "num": 8,
       "stem": "酶的别构调节(allosteric regulation of enzymes)",
       "answer": "别构调节：体内一些代谢物可与某些酶的活性中心外的某个部位可逆地结合，引起酶的构象改变，从而改变酶的催化活性。",
-      "explanation": "核心考点在于调节物以非共价键可逆结合于活性中心外的别构部位，通过亚基间构象协同改变快速调节关键酶活性；别构酶多为寡聚酶，动力学曲线呈S形，不遵循米氏方程。"
+      "explanation": "核心考点在于调节物以非共价键可逆结合于活性中心外的别构部位，通过亚基间构象协同改变快速调节关键酶活性；别构酶多为寡聚酶，动力学曲线呈S形，不遵循米氏方程。",
+      "stemEn": "allosteric regulation of enzymes",
+      "answerEn": "Allosteric regulation: A regulatory mechanism in which certain metabolites reversibly bind to a site on an enzyme outside its active center, inducing a conformational change that alters the catalytic activity of the enzyme."
     },
     {
       "id": "ch02-term-009",
@@ -102,7 +118,9 @@
       "num": 9,
       "stem": "同工酶(isoenzyme/isozyme)",
       "answer": "同工酶：指催化的化学反应相同，但酶分子的结构、理化性质乃至免疫学性质不同的一组酶。",
-      "explanation": "关键考点在于同工酶催化同一反应（活性中心三维结构相同或相似），但一级结构、电泳行为、K<sub>m</sub>及组织分布存在差异，临床上常用于疾病定位诊断（如心肌梗死时血清LDH<sub>1</sub>和CK-MB升高）。"
+      "explanation": "关键考点在于同工酶催化同一反应（活性中心三维结构相同或相似），但一级结构、电泳行为、K<sub>m</sub>及组织分布存在差异，临床上常用于疾病定位诊断（如心肌梗死时血清LDH<sub>1</sub>和CK-MB升高）。",
+      "stemEn": "isoenzyme/isozyme",
+      "answerEn": "Isoenzyme (isozyme): A group of enzymes that catalyze the same chemical reaction but differ in molecular structure, physicochemical properties, and even immunological properties."
     },
     {
       "id": "ch02-term-010",
@@ -112,7 +130,9 @@
       "num": 10,
       "stem": "酶的共价修饰(covalent modification of enzymes)",
       "answer": "酶的共价修饰：一些酶分子中的某些基团可在其他酶的催化下，共价结合某些化学基团，同时又可在另一种酶的催化下，将结合的化学基团去除，从而影响酶的活性，这种调节方式称为酶的共价修饰。",
-      "explanation": "核心记忆点包括：最常见形式为磷酸化与去磷酸化，被修饰酶存在有（高）活性与无（低）活性两种互变形式，可受信号触发产生级联放大效应，属于体内经济高效的快速调节方式。"
+      "explanation": "核心记忆点包括：最常见形式为磷酸化与去磷酸化，被修饰酶存在有（高）活性与无（低）活性两种互变形式，可受信号触发产生级联放大效应，属于体内经济高效的快速调节方式。",
+      "stemEn": "covalent modification of enzymes",
+      "answerEn": "Covalent modification of enzymes: A mode of regulation in which specific groups on certain enzyme molecules undergo enzyme-catalyzed covalent attachment of chemical groups and enzyme-catalyzed removal of those groups by another enzyme, thereby altering enzyme activity."
     },
     {
       "id": "ch02-a1-001",
@@ -130,7 +150,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "A错，不含辅酶/辅基的单纯酶同样具有极高催化效率，酶的高效性源于显著降低反应活化能；C错，酶活性中心外也存在维持空间构象或作为调节位点的必需基团；D错，单体酶仅由一条多肽链构成；E错，只有代谢途径中的部分关键酶才属于调节酶。按原书参考答案选B（需注意严格生化定义中酶只加速反应达到平衡，并不改变化学反应的平衡常数）。"
+      "explanation": "A错，不含辅酶/辅基的单纯酶同样具有极高催化效率，酶的高效性源于显著降低反应活化能；C错，酶活性中心外也存在维持空间构象或作为调节位点的必需基团；D错，单体酶仅由一条多肽链构成；E错，只有代谢途径中的部分关键酶才属于调节酶。按原书参考答案选B（需注意严格生化定义中酶只加速反应达到平衡，并不改变化学反应的平衡常数）。",
+      "stemEn": "Which of the following statements about enzymes is correct?",
+      "optionsEn": {
+        "A": "The high catalytic efficiency of enzymes is due to the presence of coenzymes or prosthetic groups in their molecules",
+        "B": "All enzymes shift the equilibrium constant of a chemical reaction in the direction that accelerates the reaction",
+        "C": "Essential groups of an enzyme exist only within its active center",
+        "D": "All enzymes contain two or more polypeptide chains",
+        "E": "All enzymes are regulatory enzymes"
+      }
     },
     {
       "id": "ch02-a1-002",
@@ -148,7 +176,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "缀合酶（结合酶）由蛋白质部分（酶蛋白）和非蛋白质部分（辅因子，包括辅酶、辅基或金属离子）共同组成，二者结合形成的复合物称为全酶。单独的酶蛋白或辅因子均无催化活性，只有全酶才具催化功能。"
+      "explanation": "缀合酶（结合酶）由蛋白质部分（酶蛋白）和非蛋白质部分（辅因子，包括辅酶、辅基或金属离子）共同组成，二者结合形成的复合物称为全酶。单独的酶蛋白或辅因子均无催化活性，只有全酶才具催化功能。",
+      "stemEn": "A holoenzyme refers to",
+      "optionsEn": {
+        "A": "an apoenzyme–substrate complex",
+        "B": "an apoenzyme–inhibitor complex",
+        "C": "an apoenzyme–cofactor complex",
+        "D": "an apoenzyme–allosteric effector complex",
+        "E": "an inactive precursor of an apoenzyme"
+      }
     },
     {
       "id": "ch02-a1-003",
@@ -166,7 +202,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "酶主要由活细胞合成，绝大多数化学本质为蛋白质，对其底物具有高度特异性和极高催化效能（E正确）。A错在体内还存在具催化活性的RNA（核酶）；B错在酶在体内不断合成与降解更新；C错在酶蛋白具有一至四级高级结构；D错在酶不能改变反应的平衡点。"
+      "explanation": "酶主要由活细胞合成，绝大多数化学本质为蛋白质，对其底物具有高度特异性和极高催化效能（E正确）。A错在体内还存在具催化活性的RNA（核酶）；B错在酶在体内不断合成与降解更新；C错在酶蛋白具有一至四级高级结构；D错在酶不能改变反应的平衡点。",
+      "stemEn": "Which of the following statements about enzymes is correct?",
+      "optionsEn": {
+        "A": "All catalytically active substances in the body are enzymes",
+        "B": "Enzymes cannot undergo turnover in the body",
+        "C": "Enzymes do not possess higher-order structure",
+        "D": "Enzymes can alter the equilibrium point of a reaction",
+        "E": "Enzymes are proteins synthesized by living cells that exhibit high specificity and high catalytic efficiency toward their substrates"
+      }
     },
     {
       "id": "ch02-a1-004",
@@ -184,7 +228,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "所有酶分子都具有能与底物特异结合并催化其转变为产物的活性中心（B正确）。A错，活性中心外也存在维持空间构象所必需的基团；C错，非竞争性抑制剂和反竞争性抑制剂均不作用于活性中心；D和E错，单纯酶的活性中心仅由氨基酸残基基团构成，不含金属离子或辅因子。"
+      "explanation": "所有酶分子都具有能与底物特异结合并催化其转变为产物的活性中心（B正确）。A错，活性中心外也存在维持空间构象所必需的基团；C错，非竞争性抑制剂和反竞争性抑制剂均不作用于活性中心；D和E错，单纯酶的活性中心仅由氨基酸残基基团构成，不含金属离子或辅因子。",
+      "stemEn": "Which of the following statements about the active center of an enzyme is correct?",
+      "optionsEn": {
+        "A": "All essential groups must be located within the active center of the enzyme",
+        "B": "All enzymes have an active center",
+        "C": "All inhibitors act on the active center of the enzyme",
+        "D": "The active center of every enzyme contains metal ions",
+        "E": "The active center of every enzyme contains cofactors"
+      }
     },
     {
       "id": "ch02-a1-005",
@@ -202,7 +254,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "本题选错误项B。金属离子作为辅因子时，可参与活性中心构成，发挥传递电子、中和电荷以减小静电斥力、稳定酶空间构象及作为连接酶与底物的桥梁等作用，但通常不直接作为酶本身特异识别底物的“结合基团”。"
+      "explanation": "本题选错误项B。金属离子作为辅因子时，可参与活性中心构成，发挥传递电子、中和电荷以减小静电斥力、稳定酶空间构象及作为连接酶与底物的桥梁等作用，但通常不直接作为酶本身特异识别底物的“结合基团”。",
+      "stemEn": "Which of the following is NOT a role of metal ions acting as cofactors?",
+      "optionsEn": {
+        "A": "Transferring electrons",
+        "B": "Participating in the reaction as a binding group in the enzyme active center",
+        "C": "Neutralizing charges and reducing electrostatic repulsion",
+        "D": "Stabilizing the spatial conformation of the enzyme upon binding",
+        "E": "Serving as a bridge linking the enzyme and the substrate"
+      }
     },
     {
       "id": "ch02-a1-006",
@@ -220,7 +280,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "缀合酶（结合酶）必须由酶蛋白与辅因子结合形成完整的全酶，才能构成具有完整功能的活性中心从而表现催化活性；单独的酶蛋白、单独的辅酶或解离后的单个亚基通常均无催化活性。"
+      "explanation": "缀合酶（结合酶）必须由酶蛋白与辅因子结合形成完整的全酶，才能构成具有完整功能的活性中心从而表现催化活性；单独的酶蛋白、单独的辅酶或解离后的单个亚基通常均无催化活性。",
+      "stemEn": "A conjugated enzyme exhibits catalytic activity when",
+      "optionsEn": {
+        "A": "the coenzyme is present alone",
+        "B": "an activator is present",
+        "C": "it exists in the holoenzyme form",
+        "D": "its subunits exist individually",
+        "E": "the apoenzyme is present alone"
+      }
     },
     {
       "id": "ch02-a1-007",
@@ -238,7 +306,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "本题选错误项E。辅因子主要决定反应的类型和性质，同一种辅因子（如NAD<sup>+</sup>、FAD、磷酸吡哆醛等）可与多种不同的酶蛋白结合构成不同的全酶并催化不同反应；而酶蛋白决定对底物的高度特异性（B正确）。"
+      "explanation": "本题选错误项E。辅因子主要决定反应的类型和性质，同一种辅因子（如NAD<sup>+</sup>、FAD、磷酸吡哆醛等）可与多种不同的酶蛋白结合构成不同的全酶并催化不同反应；而酶蛋白决定对底物的高度特异性（B正确）。",
+      "stemEn": "Which of the following statements about the apoenzyme (enzyme protein) and cofactors is INCORRECT?",
+      "optionsEn": {
+        "A": "Some apoenzymes can bind two different cofactors to form a holoenzyme",
+        "B": "The apoenzyme determines the specificity of the reaction",
+        "C": "Only the holoenzyme formed by the binding of the apoenzyme and cofactor possesses catalytic activity",
+        "D": "Metal ions can serve as cofactors for enzymes",
+        "E": "One cofactor can only bind to one apoenzyme to form a single holoenzyme"
+      }
     },
     {
       "id": "ch02-a1-008",
@@ -256,7 +332,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "位于酶活性中心内的必需基团按功能分为两类：结合基团负责特异识别并结合底物，形成酶-底物复合物；催化基团负责直接打断或形成化学键，促使底物转变为产物。"
+      "explanation": "位于酶活性中心内的必需基团按功能分为两类：结合基团负责特异识别并结合底物，形成酶-底物复合物；催化基团负责直接打断或形成化学键，促使底物转变为产物。",
+      "stemEn": "The groups in an enzyme molecule that convert the substrate into product are called",
+      "optionsEn": {
+        "A": "catalytic groups",
+        "B": "hydrophobic groups",
+        "C": "acidic groups",
+        "D": "basic groups",
+        "E": "binding groups"
+      }
     },
     {
       "id": "ch02-a1-009",
@@ -274,7 +358,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "丝氨酸（羟基）、半胱氨酸（巯基）、组氨酸（咪唑基）和谷氨酸（γ-羧基）的侧链均含有极性或可解离官能团，常在酶活性中心作为亲核基团或广义酸碱参与催化；而丙氨酸（Ala）侧链仅为惰性甲基，缺乏反应性官能团，最不可能直接参与催化。"
+      "explanation": "丝氨酸（羟基）、半胱氨酸（巯基）、组氨酸（咪唑基）和谷氨酸（γ-羧基）的侧链均含有极性或可解离官能团，常在酶活性中心作为亲核基团或广义酸碱参与催化；而丙氨酸（Ala）侧链仅为惰性甲基，缺乏反应性官能团，最不可能直接参与催化。",
+      "stemEn": "Which of the following amino acid residues is LEAST likely to participate in catalysis at the active center of an enzyme?",
+      "optionsEn": {
+        "A": "Serine (Ser)",
+        "B": "Cysteine (Cys)",
+        "C": "Alanine (Ala)",
+        "D": "Histidine (His)",
+        "E": "Glutamate (Glu)"
+      }
     },
     {
       "id": "ch02-a1-010",
@@ -292,7 +384,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "同工酶指催化相同化学反应但酶蛋白分子结构、理化性质及免疫学性质不同的一组酶（B正确，C错）。A错，同工酶在各组织器官的分布具有显著组织特异性；D错，血清同工酶谱检测在心肌梗死、肝病等诊断中具有重要临床价值；E错，在pH 8.6电泳时H亚基负电荷多于M亚基，从负极到正极顺序应为LDH<sub>5</sub>→LDH<sub>4</sub>→LDH<sub>3</sub>→LDH<sub>2</sub>→LDH<sub>1</sub>。"
+      "explanation": "同工酶指催化相同化学反应但酶蛋白分子结构、理化性质及免疫学性质不同的一组酶（B正确，C错）。A错，同工酶在各组织器官的分布具有显著组织特异性；D错，血清同工酶谱检测在心肌梗死、肝病等诊断中具有重要临床价值；E错，在pH 8.6电泳时H亚基负电荷多于M亚基，从负极到正极顺序应为LDH<sub>5</sub>→LDH<sub>4</sub>→LDH<sub>3</sub>→LDH<sub>2</sub>→LDH<sub>1</sub>。",
+      "stemEn": "Which of the following statements about isoenzymes is correct?",
+      "optionsEn": {
+        "A": "Isoenzymes have identical tissue and organ distribution profiles in the body",
+        "B": "A group of enzymes that catalyze the same chemical reaction but differ in the molecular structure and physicochemical properties of their enzyme proteins",
+        "C": "A group of enzymes that catalyze different chemical reactions but have the same molecular structure and physicochemical properties of their enzyme proteins",
+        "D": "Certain isoenzymes can be used clinically for disease diagnosis, though with limited significance",
+        "E": "Lactate dehydrogenase (LDH) has five isoenzymes; when electrophoresed at pH 8.6, the order of electrophoretic bands from the cathode to the anode is: LDH<sub>1</sub>→LDH<sub>2</sub>→LDH<sub>3</sub>→LDH<sub>4</sub>→LDH<sub>5</sub>"
+      }
     },
     {
       "id": "ch02-a1-011",
@@ -310,7 +410,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "诱导契合假说认为酶活性中心的构象并非刚性不变，而是在酶与底物相互接近时，双方结构相互诱导、相互形变并相互适应，从而紧密结合形成酶-底物复合物（B正确）。A描述的是早期刚性的“锁钥假说”；D和E混淆了结合对象或结合部位。"
+      "explanation": "诱导契合假说认为酶活性中心的构象并非刚性不变，而是在酶与底物相互接近时，双方结构相互诱导、相互形变并相互适应，从而紧密结合形成酶-底物复合物（B正确）。A描述的是早期刚性的“锁钥假说”；D和E混淆了结合对象或结合部位。",
+      "stemEn": "Which of the following conforms to the induced-fit hypothesis of enzyme–substrate binding?",
+      "optionsEn": {
+        "A": "The relationship between an enzyme and its substrate is like that of a lock and key",
+        "B": "As the enzyme and substrate approach each other, their structures mutually induce conformational deformation and adaptation, leading to binding",
+        "C": "The structure of the substrate changes to fit the active center of the enzyme",
+        "D": "The enzyme and cofactor undergo mutual induced fit",
+        "E": "Binding of the substrate to the allosteric site of the enzyme alters the enzyme's conformation to fit the substrate"
+      }
     },
     {
       "id": "ch02-a1-012",
@@ -328,7 +436,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "当底物浓度足够高使所有酶分子活性中心被底物饱和时，酶促反应达到最大速率V<sub>max</sub>，此时反应速度不再随底物浓度增加而提高（E正确）。A错在未饱和前速度随[S]增大而增大；B错在底物饱和时速率与[E]成正比；C错在初速度是反应刚开始无干扰时的速度；D错在反应平衡常数不因产物生成而改变。"
+      "explanation": "当底物浓度足够高使所有酶分子活性中心被底物饱和时，酶促反应达到最大速率V<sub>max</sub>，此时反应速度不再随底物浓度增加而提高（E正确）。A错在未饱和前速度随[S]增大而增大；B错在底物饱和时速率与[E]成正比；C错在初速度是反应刚开始无干扰时的速度；D错在反应平衡常数不因产物生成而改变。",
+      "stemEn": "Which of the following statements about the relationship between an enzyme and its substrate is accurate?",
+      "optionsEn": {
+        "A": "If the enzyme concentration remains constant, changes in substrate concentration do not affect the reaction rate",
+        "B": "When the substrate concentration is high enough to saturate the enzyme, changing the enzyme concentration will no longer alter the reaction rate",
+        "C": "Initial velocity refers to the reaction rate when the enzyme is saturated with substrate",
+        "D": "During the reaction, as product formation increases, the equilibrium constant of the reaction shifts to the left",
+        "E": "When the substrate concentration increases to saturate the enzyme, the reaction rate no longer changes with further increases in substrate concentration"
+      }
     },
     {
       "id": "ch02-a1-013",
@@ -346,7 +462,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "酶与一般催化剂一样，通过与底物结合释放结合能并形成过渡态中间物，从而显著降低反应的活化能，使更多底物分子得以跨越能垒加速反应；酶不向体系提供能量，也不改变反应总自由能变化或平衡点。"
+      "explanation": "酶与一般催化剂一样，通过与底物结合释放结合能并形成过渡态中间物，从而显著降低反应的活化能，使更多底物分子得以跨越能垒加速反应；酶不向体系提供能量，也不改变反应总自由能变化或平衡点。",
+      "stemEn": "Enzymes accelerate chemical reactions because they",
+      "optionsEn": {
+        "A": "supply energy to the reaction system",
+        "B": "lower the free energy change of the reaction",
+        "C": "lower the energy level of the substrate",
+        "D": "lower the activation energy of the reaction",
+        "E": "raise the energy level of the product"
+      }
     },
     {
       "id": "ch02-a1-014",
@@ -364,7 +488,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "酶原在合成及初分泌时活性中心尚未形成或被部分肽段遮蔽，经蛋白酶水解作用断裂其分子内部一个或多个特定肽键并去除部分肽段后，分子构象发生重排从而形成或暴露活性中心，转为有活性的酶。"
+      "explanation": "酶原在合成及初分泌时活性中心尚未形成或被部分肽段遮蔽，经蛋白酶水解作用断裂其分子内部一个或多个特定肽键并去除部分肽段后，分子构象发生重排从而形成或暴露活性中心，转为有活性的酶。",
+      "stemEn": "When a zymogen is activated by proteolytic cleavage, the chemical bond cleaved by the protease is a",
+      "optionsEn": {
+        "A": "peptide bond",
+        "B": "ionic bond",
+        "C": "disulfide bond",
+        "D": "hydrogen bond",
+        "E": "hydrophobic bond"
+      }
     },
     {
       "id": "ch02-a1-015",
@@ -382,7 +514,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "酶促反应进行一段时间后，会出现底物显著消耗、产物积累、逆反应增强以及酶自身失活或变性等干扰因素；测定反应起始阶段极短时间内的初速率，可有效避免这些干扰，准确反映酶活性与反应动力学规律。"
+      "explanation": "酶促反应进行一段时间后，会出现底物显著消耗、产物积累、逆反应增强以及酶自身失活或变性等干扰因素；测定反应起始阶段极短时间内的初速率，可有效避免这些干扰，准确反映酶活性与反应动力学规律。",
+      "stemEn": "In studying enzyme-catalyzed reactions, the purpose of measuring the initial velocity is to",
+      "optionsEn": {
+        "A": "improve the sensitivity of the enzymatic reaction",
+        "B": "save on the amount of enzyme used",
+        "C": "prevent the influence of various interfering factors on the enzymatic reaction",
+        "D": "save reaction time",
+        "E": "save on the amount of substrate used"
+      }
     },
     {
       "id": "ch02-a1-016",
@@ -400,7 +540,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "国际酶学委员会（IEC）对酶进行系统分类的主要依据是酶所催化的化学反应类型（传统为氧化还原酶、转移酶、水解酶、裂合酶、异构酶、连接酶6大类，现已扩展增加第7大类转位酶）。"
+      "explanation": "国际酶学委员会（IEC）对酶进行系统分类的主要依据是酶所催化的化学反应类型（传统为氧化还原酶、转移酶、水解酶、裂合酶、异构酶、连接酶6大类，现已扩展增加第7大类转位酶）。",
+      "stemEn": "The Enzyme Commission (EC) classifies enzymes into 7 major classes primarily based on",
+      "optionsEn": {
+        "A": "the source of the enzyme",
+        "B": "the type of reaction catalyzed by the enzyme",
+        "C": "the physicochemical properties of the enzyme",
+        "D": "the structure of the substrate",
+        "E": "the structure of the enzyme"
+      }
     },
     {
       "id": "ch02-a1-017",
@@ -418,7 +566,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "对于结合酶（全酶）来说，酶蛋白部分通过特定的空间构象和结合基团识别特定底物，决定酶促反应的底物特异性；辅因子（辅基、辅酶、金属离子）则主要参与电子或基团转移，决定反应的性质和类型。"
+      "explanation": "对于结合酶（全酶）来说，酶蛋白部分通过特定的空间构象和结合基团识别特定底物，决定酶促反应的底物特异性；辅因子（辅基、辅酶、金属离子）则主要参与电子或基团转移，决定反应的性质和类型。",
+      "stemEn": "In an enzyme-catalyzed reaction, what determines the reaction specificity is the",
+      "optionsEn": {
+        "A": "prosthetic group",
+        "B": "apoenzyme (enzyme protein)",
+        "C": "metal ion",
+        "D": "allosteric effector",
+        "E": "competitive inhibitor"
+      }
     },
     {
       "id": "ch02-a1-018",
@@ -436,7 +592,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "在底物充分过量（[S]≫[E]）且温度、pH适宜的条件下，酶促反应初速率与酶浓度[E]成正比直线关系；B错在未饱和时速率随[S]增加而增大；C、D错在初速率不与抑制剂浓度[I]或K<sub>m</sub>成正比；E错在温度对酶促速率呈双重影响而非单纯正比。"
+      "explanation": "在底物充分过量（[S]≫[E]）且温度、pH适宜的条件下，酶促反应初速率与酶浓度[E]成正比直线关系；B错在未饱和时速率随[S]增加而增大；C、D错在初速率不与抑制剂浓度[I]或K<sub>m</sub>成正比；E错在温度对酶促速率呈双重影响而非单纯正比。",
+      "stemEn": "The initial velocity of an enzyme-catalyzed reaction",
+      "optionsEn": {
+        "A": "is directly proportional to [E]",
+        "B": "is independent of [S]",
+        "C": "is directly proportional to [I]",
+        "D": "is directly proportional to K<sub>m</sub>",
+        "E": "is directly proportional to temperature"
+      }
     },
     {
       "id": "ch02-a1-019",
@@ -454,7 +618,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "本题选错误描述A。生物体内大多数酶促反应是可逆的，酶可同时催化正、逆方向反应，仅少数关键酶在体内生理条件下催化单向不可逆反应；B、C、D、E均为酶催化作用的正确特征。"
+      "explanation": "本题选错误描述A。生物体内大多数酶促反应是可逆的，酶可同时催化正、逆方向反应，仅少数关键酶在体内生理条件下催化单向不可逆反应；B、C、D、E均为酶催化作用的正确特征。",
+      "stemEn": "Which of the following descriptions of the characteristics of enzyme-catalyzed reactions is INCORRECT?",
+      "optionsEn": {
+        "A": "All reactions catalyzed by enzymes in vivo are irreversible",
+        "B": "Enzymes exhibit selectivity toward the substrates they catalyze",
+        "C": "Enzymes can accelerate chemical reactions",
+        "D": "Enzymes undergo no qualitative or quantitative change before and after the reaction",
+        "E": "Enzymes shorten the time required for a chemical reaction to reach equilibrium"
+      }
     },
     {
       "id": "ch02-a1-020",
@@ -472,7 +644,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "酶原并非肽链合成不完全或已变性失活，也不是普通蛋白质或缺乏辅因子，而是其天然折叠状态中活性中心尚未形成或被部分肽段遮盖，需经蛋白酶水解除去部分肽段并发生构象改变后才具有活性。"
+      "explanation": "酶原并非肽链合成不完全或已变性失活，也不是普通蛋白质或缺乏辅因子，而是其天然折叠状态中活性中心尚未形成或被部分肽段遮盖，需经蛋白酶水解除去部分肽段并发生构象改变后才具有活性。",
+      "stemEn": "The reason a zymogen is inactive is that",
+      "optionsEn": {
+        "A": "synthesis of the enzyme polypeptide chain is incomplete",
+        "B": "it is an already denatured protein",
+        "C": "a zymogen is an ordinary protein",
+        "D": "it lacks a coenzyme or prosthetic group",
+        "E": "its active center has not yet formed or is not exposed"
+      }
     },
     {
       "id": "ch02-a1-021",
@@ -490,7 +670,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "单底物酶促反应的米氏方程为 <i>v</i> = <i>V</i><sub>max</sub>[S]/(<i>K</i><sub>m</sub> + [S])（C正确），定量描述了反应初速率与底物浓度之间的矩形双曲线关系：低[S]时呈一级反应，高[S]时趋近<i>V</i><sub>max</sub>呈零级反应。其余选项分子分母关系均不符合动力学推导。"
+      "explanation": "单底物酶促反应的米氏方程为 <i>v</i> = <i>V</i><sub>max</sub>[S]/(<i>K</i><sub>m</sub> + [S])（C正确），定量描述了反应初速率与底物浓度之间的矩形双曲线关系：低[S]时呈一级反应，高[S]时趋近<i>V</i><sub>max</sub>呈零级反应。其余选项分子分母关系均不符合动力学推导。",
+      "stemEn": "The Michaelis–Menten equation is",
+      "optionsEn": {
+        "A": "<span class=\"math\"><i>v</i> = <span class=\"frac\"><span class=\"num\"><i>K</i><sub>m</sub> + [S]</span><span class=\"den\"><i>V</i><sub>max</sub> + [S]</span></span></span>",
+        "B": "<span class=\"math\"><i>v</i> = <span class=\"frac\"><span class=\"num\"><i>V</i><sub>max</sub> + [S]</span><span class=\"den\"><i>K</i><sub>m</sub> + [S]</span></span></span>",
+        "C": "<span class=\"math\"><i>v</i> = <span class=\"frac\"><span class=\"num\"><i>V</i><sub>max</sub>[S]</span><span class=\"den\"><i>K</i><sub>m</sub> + [S]</span></span></span>",
+        "D": "<span class=\"math\"><i>v</i> = <span class=\"frac\"><span class=\"num\"><i>K</i><sub>m</sub> + [S]</span><span class=\"den\"><i>V</i><sub>max</sub>[S]</span></span></span>",
+        "E": "<span class=\"math\"><i>v</i> = <span class=\"frac\"><span class=\"num\"><i>K</i><sub>m</sub>[S]</span><span class=\"den\"><i>V</i><sub>max</sub> + [S]</span></span></span>"
+      }
     },
     {
       "id": "ch02-a1-022",
@@ -508,7 +696,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "根据米氏方程 <i>v</i> = <i>V</i><sub>max</sub>[S]/(<i>K</i><sub>m</sub> + [S])，当反应速率 <i>v</i> = 1/2<i>V</i><sub>max</sub> 时，解得 <i>K</i><sub>m</sub> = [S]，故 <i>K</i><sub>m</sub> 是指反应速率达到最大反应速率一半时的底物浓度。"
+      "explanation": "根据米氏方程 <i>v</i> = <i>V</i><sub>max</sub>[S]/(<i>K</i><sub>m</sub> + [S])，当反应速率 <i>v</i> = 1/2<i>V</i><sub>max</sub> 时，解得 <i>K</i><sub>m</sub> = [S]，故 <i>K</i><sub>m</sub> 是指反应速率达到最大反应速率一半时的底物浓度。",
+      "stemEn": "K<sub>m</sub> refers to",
+      "optionsEn": {
+        "A": "the enzyme concentration at which the reaction velocity is half of the maximum velocity",
+        "B": "the substrate concentration at which the reaction velocity is half of the maximum velocity",
+        "C": "the inhibitor concentration at which the reaction velocity is half of the maximum velocity",
+        "D": "the pH at which the reaction velocity is half of the maximum velocity",
+        "E": "the temperature at which the reaction velocity is half of the maximum velocity"
+      }
     },
     {
       "id": "ch02-a1-023",
@@ -526,7 +722,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "对于遵循米氏方程的单底物常规酶促反应，当酶浓度恒定时以反应速率v对底物浓度[S]作图呈矩形双曲线；S形曲线见于具有正协同效应的别构酶，钟罩形曲线则常见于温度或pH对酶活性的影响。"
+      "explanation": "对于遵循米氏方程的单底物常规酶促反应，当酶浓度恒定时以反应速率v对底物浓度[S]作图呈矩形双曲线；S形曲线见于具有正协同效应的别构酶，钟罩形曲线则常见于温度或pH对酶活性的影响。",
+      "stemEn": "At a constant enzyme concentration, plotting the reaction velocity v against substrate concentration [S] yields a",
+      "optionsEn": {
+        "A": "straight line",
+        "B": "sigmoidal (S-shaped) curve",
+        "C": "rectangular hyperbola",
+        "D": "parabola",
+        "E": "bell-shaped curve"
+      }
     },
     {
       "id": "ch02-a1-024",
@@ -544,7 +748,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "本题选错误项B。K<sub>m</sub>值是酶的特征性常数，取决于酶的结构、底物结构及反应环境的温度、pH和离子强度等因素，但与酶的浓度无关（改变酶浓度仅按比例改变V<sub>max</sub>，不改变K<sub>m</sub>）。"
+      "explanation": "本题选错误项B。K<sub>m</sub>值是酶的特征性常数，取决于酶的结构、底物结构及反应环境的温度、pH和离子强度等因素，但与酶的浓度无关（改变酶浓度仅按比例改变V<sub>max</sub>，不改变K<sub>m</sub>）。",
+      "stemEn": "Which of the following statements about the K<sub>m</sub> value of an enzyme is INCORRECT?",
+      "optionsEn": {
+        "A": "It is related to the structure of the enzyme",
+        "B": "It is related to the concentration of the enzyme",
+        "C": "It is related to the reaction temperature",
+        "D": "It is related to the ionic strength of the buffer solution",
+        "E": "It is related to the pH of the reaction medium"
+      }
     },
     {
       "id": "ch02-a1-025",
@@ -562,7 +774,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "最大反应速率V<sub>max</sub>是酶活性中心全部被底物饱和时的反应速率（A正确）。V<sub>max</sub>与酶总浓度成正比而非特征性常数（C错），易受杂质或抑制剂影响（B错），饱和后不再随底物浓度改变（E错）；当[S]=K<sub>m</sub>时v=1/2V<sub>max</sub>（D错）。"
+      "explanation": "最大反应速率V<sub>max</sub>是酶活性中心全部被底物饱和时的反应速率（A正确）。V<sub>max</sub>与酶总浓度成正比而非特征性常数（C错），易受杂质或抑制剂影响（B错），饱和后不再随底物浓度改变（E错）；当[S]=K<sub>m</sub>时v=1/2V<sub>max</sub>（D错）。",
+      "stemEn": "The maximum reaction velocity of an enzyme-catalyzed reaction",
+      "optionsEn": {
+        "A": "is the reaction velocity when the enzyme is completely saturated with substrate",
+        "B": "is unaffected by impurities in the system",
+        "C": "is a characteristic constant of the enzyme",
+        "D": "is the reaction velocity when K<sub>m</sub> = 2[S]",
+        "E": "varies with changes in substrate concentration"
+      }
     },
     {
       "id": "ch02-a1-026",
@@ -580,7 +800,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "将 v = 0.8V<sub>max</sub> 代入米氏方程 v = V<sub>max</sub>[S]/(K<sub>m</sub> + [S])，消去 V<sub>max</sub> 得 0.8(K<sub>m</sub> + [S]) = [S]，整理得 0.2[S] = 0.8K<sub>m</sub>，故 [S] = 4K<sub>m</sub>，应为4倍。"
+      "explanation": "将 v = 0.8V<sub>max</sub> 代入米氏方程 v = V<sub>max</sub>[S]/(K<sub>m</sub> + [S])，消去 V<sub>max</sub> 得 0.8(K<sub>m</sub> + [S]) = [S]，整理得 0.2[S] = 0.8K<sub>m</sub>，故 [S] = 4K<sub>m</sub>，应为4倍。",
+      "stemEn": "If an enzyme-catalyzed reaction is required to reach v = V<sub>max</sub> × 80%, [S] must be how many times K<sub>m</sub>?",
+      "optionsEn": {
+        "A": "4.5",
+        "B": "9",
+        "C": "4",
+        "D": "5",
+        "E": "80"
+      }
     },
     {
       "id": "ch02-a1-027",
@@ -598,7 +826,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "有机汞化合物及重金属离子（如Hg<sup>2+</sup>、Ag<sup>+</sup>）作为不可逆抑制剂，能与酶活性中心必需的巯基（—SH）结合形成稳定的复合物，从而特异性抑制含巯基酶的活性。"
+      "explanation": "有机汞化合物及重金属离子（如Hg<sup>2+</sup>、Ag<sup>+</sup>）作为不可逆抑制剂，能与酶活性中心必需的巯基（—SH）结合形成稳定的复合物，从而特异性抑制含巯基酶的活性。",
+      "stemEn": "Organomercurial compounds inhibit",
+      "optionsEn": {
+        "A": "cholinesterase",
+        "B": "enzymes containing phosphate groups",
+        "C": "enzymes containing —S—S— groups",
+        "D": "enzymes containing hydroxyl groups",
+        "E": "enzymes containing sulfhydryl (—SH) groups"
+      }
     },
     {
       "id": "ch02-a1-028",
@@ -616,7 +852,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "酶的化学本质主要为蛋白质，具有不稳定性，高温、强光或长期室温放置易使其空间结构破坏而变性失活；而低温仅可逆降低反应速率而不引起酶变性，故酶制剂应置于0℃左右低温避光处保存。"
+      "explanation": "酶的化学本质主要为蛋白质，具有不稳定性，高温、强光或长期室温放置易使其空间结构破坏而变性失活；而低温仅可逆降低反应速率而不引起酶变性，故酶制剂应置于0℃左右低温避光处保存。",
+      "stemEn": "To prevent enzyme inactivation, enzyme preparations are best stored at",
+      "optionsEn": {
+        "A": "above 80℃",
+        "B": "0℃ protected from light",
+        "C": "room temperature exposed to light",
+        "D": "room temperature protected from light",
+        "E": "the optimum temperature"
+      }
     },
     {
       "id": "ch02-a1-029",
@@ -634,7 +878,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "有机砷化合物能与含双巯基的酶形成稳定的环状砷化合物使其失活；二巯丙醇（BAL）分子中含两个相邻巯基，对砷的亲和力强于酶分子，加入过量二巯丙醇可夺取与酶结合的砷从而恢复酶活性实现解毒。"
+      "explanation": "有机砷化合物能与含双巯基的酶形成稳定的环状砷化合物使其失活；二巯丙醇（BAL）分子中含两个相邻巯基，对砷的亲和力强于酶分子，加入过量二巯丙醇可夺取与酶结合的砷从而恢复酶活性实现解毒。",
+      "stemEn": "Inhibition of enzymes by organoarsenic compounds can be detoxified by which of the following methods?",
+      "optionsEn": {
+        "A": "Adding excess cystine",
+        "B": "Adding excess ROS",
+        "C": "Adding excess methionine",
+        "D": "Adding excess dimercaprol (BAL)",
+        "E": "Adding excess propanol"
+      }
     },
     {
       "id": "ch02-a1-030",
@@ -652,7 +904,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "有机磷农药属于不可逆抑制剂，能与胆碱酯酶活性中心必需的丝氨酸残基羟基（—OH）共价结合发生磷酰化反应，使酶失活并导致乙酰胆碱蓄积引起中毒。"
+      "explanation": "有机磷农药属于不可逆抑制剂，能与胆碱酯酶活性中心必需的丝氨酸残基羟基（—OH）共价结合发生磷酰化反应，使酶失活并导致乙酰胆碱蓄积引起中毒。",
+      "stemEn": "The group on cholinesterase to which organophosphate pesticides bind is",
+      "optionsEn": {
+        "A": "—OH",
+        "B": "—COOH",
+        "C": "—CH<sub>3</sub>",
+        "D": "—NH<sub>2</sub>",
+        "E": "—SH"
+      }
     },
     {
       "id": "ch02-a1-031",
@@ -670,7 +930,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "酶的最适温度受反应时间、pH、底物浓度及缓冲体系等实验条件影响（如反应时间延长使酶更易发生热变性，测得的最适温度降低），因此最适温度<strong>不是</strong>酶的特征性常数，E项错误。温度对酶促反应具有双重影响：升温既加快分子热运动以提高反应速率，又在达到临界值后加速酶蛋白热变性；故提取与保存酶时均应在低温下进行以维持其活性。"
+      "explanation": "酶的最适温度受反应时间、pH、底物浓度及缓冲体系等实验条件影响（如反应时间延长使酶更易发生热变性，测得的最适温度降低），因此最适温度<strong>不是</strong>酶的特征性常数，E项错误。温度对酶促反应具有双重影响：升温既加快分子热运动以提高反应速率，又在达到临界值后加速酶蛋白热变性；故提取与保存酶时均应在低温下进行以维持其活性。",
+      "stemEn": "Which of the following statements regarding the relationship between enzymes and temperature is incorrect?",
+      "optionsEn": {
+        "A": "Temperature has a dual effect on the rate of an enzyme-catalyzed reaction",
+        "B": "The optimum temperature of an enzyme depends on the reaction time",
+        "C": "Enzymes should be extracted from biological tissues at low temperatures",
+        "D": "Enzyme preparations should be stored at low temperatures",
+        "E": "The optimum temperature is a characteristic constant of an enzyme"
+      }
     },
     {
       "id": "ch02-a1-032",
@@ -688,7 +956,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "磺胺类药物与细菌合成叶酸的原料对氨基苯甲酸（PABA）结构相似，可通过非共价键与细菌二氢蝶酸合酶（二氢叶酸合成酶）活性中心可逆结合，属于竞争性可逆抑制剂。其余选项中，有机磷、氰化物、有机汞及有机砷化合物均能与酶活性中心必需基团发生共价结合或强力络合而使酶永久失活，属于不可逆抑制剂。"
+      "explanation": "磺胺类药物与细菌合成叶酸的原料对氨基苯甲酸（PABA）结构相似，可通过非共价键与细菌二氢蝶酸合酶（二氢叶酸合成酶）活性中心可逆结合，属于竞争性可逆抑制剂。其余选项中，有机磷、氰化物、有机汞及有机砷化合物均能与酶活性中心必需基团发生共价结合或强力络合而使酶永久失活，属于不可逆抑制剂。",
+      "stemEn": "Among the following common inhibitors, which is a reversible inhibitor?",
+      "optionsEn": {
+        "A": "Organophosphorus compounds",
+        "B": "Cyanide",
+        "C": "Sulfonamides",
+        "D": "Organomercury compounds",
+        "E": "Organoarsenic compounds"
+      }
     },
     {
       "id": "ch02-a1-033",
@@ -706,7 +982,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "竞争性抑制剂与底物结构相似，竞争结合游离酶的活性中心。当底物浓度足够高时可将抑制剂全部竞争置换下来，故最大反应速率V<sub>max</sub>不变；但由于抑制剂存在降低了酶对底物的表观亲和力，达到1/2 V<sub>max</sub>所需的底物浓度增加，因此表观K<sub>m</sub>增大。"
+      "explanation": "竞争性抑制剂与底物结构相似，竞争结合游离酶的活性中心。当底物浓度足够高时可将抑制剂全部竞争置换下来，故最大反应速率V<sub>max</sub>不变；但由于抑制剂存在降低了酶对底物的表观亲和力，达到1/2 V<sub>max</sub>所需的底物浓度增加，因此表观K<sub>m</sub>增大。",
+      "stemEn": "What are the kinetic characteristics of a competitive enzyme inhibitor?",
+      "optionsEn": {
+        "A": "V<sub>max</sub> remains unchanged, and K<sub>m</sub> increases",
+        "B": "V<sub>max</sub> decreases, and K<sub>m</sub> remains unchanged",
+        "C": "V<sub>max</sub> remains unchanged, and K<sub>m</sub> decreases",
+        "D": "Both V<sub>max</sub> and K<sub>m</sub> remain unchanged",
+        "E": "V<sub>max</sub> increases, and K<sub>m</sub> remains unchanged"
+      }
     },
     {
       "id": "ch02-a1-034",
@@ -724,7 +1008,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "丙二酸（HOOC—CH<sub>2</sub>—COOH）与琥珀酸脱氢酶的天然底物琥珀酸（HOOC—CH<sub>2</sub>—CH<sub>2</sub>—COOH）均为二羧酸且结构高度相似，能可逆地竞争结合酶的活性中心，阻碍琥珀酸脱氢生成延胡索酸，是典型的竞争性抑制作用。"
+      "explanation": "丙二酸（HOOC—CH<sub>2</sub>—COOH）与琥珀酸脱氢酶的天然底物琥珀酸（HOOC—CH<sub>2</sub>—CH<sub>2</sub>—COOH）均为二羧酸且结构高度相似，能可逆地竞争结合酶的活性中心，阻碍琥珀酸脱氢生成延胡索酸，是典型的竞争性抑制作用。",
+      "stemEn": "The inhibition of succinate dehydrogenase by malonate is:",
+      "optionsEn": {
+        "A": "Nonspecific inhibition",
+        "B": "Noncompetitive inhibition",
+        "C": "Uncompetitive inhibition",
+        "D": "Competitive inhibition",
+        "E": "Irreversible inhibition"
+      }
     },
     {
       "id": "ch02-a1-035",
@@ -742,7 +1034,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "磺胺类药物具有对氨基苯磺酰胺结构，与细菌合成二氢叶酸的必需原料对氨基苯甲酸（PABA）结构非常相似。磺胺药通过与对氨基苯甲酸竞争细菌二氢蝶酸合酶（二氢叶酸合成酶）活性中心，阻断四氢叶酸前体的合成，从而抑制细菌核酸合成与增殖。"
+      "explanation": "磺胺类药物具有对氨基苯磺酰胺结构，与细菌合成二氢叶酸的必需原料对氨基苯甲酸（PABA）结构非常相似。磺胺药通过与对氨基苯甲酸竞争细菌二氢蝶酸合酶（二氢叶酸合成酶）活性中心，阻断四氢叶酸前体的合成，从而抑制细菌核酸合成与增殖。",
+      "stemEn": "Sulfonamides are structural analogs of:",
+      "optionsEn": {
+        "A": "Tetrahydrofolate",
+        "B": "Dihydrofolate",
+        "C": "Folic acid",
+        "D": "p-Aminobenzaldehyde",
+        "E": "p-Aminobenzoic acid"
+      }
     },
     {
       "id": "ch02-a1-036",
@@ -760,7 +1060,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "反竞争性抑制剂仅与酶-底物复合物（ES）结合形成无活性的ESI三元复合物。一方面，ESI不能转化为产物使V<sub>max</sub>降低；另一方面，ES的消耗促使E+S→ES平衡向右移动，提高了表观亲和力，从而使表观K<sub>m</sub>与V<sub>max</sub>成比例同时降低。"
+      "explanation": "反竞争性抑制剂仅与酶-底物复合物（ES）结合形成无活性的ESI三元复合物。一方面，ESI不能转化为产物使V<sub>max</sub>降低；另一方面，ES的消耗促使E+S→ES平衡向右移动，提高了表观亲和力，从而使表观K<sub>m</sub>与V<sub>max</sub>成比例同时降低。",
+      "stemEn": "The kinetic characteristics of an uncompetitive inhibitor are:",
+      "optionsEn": {
+        "A": "Both K<sub>m</sub> and V<sub>max</sub> decrease",
+        "B": "K<sub>m</sub> remains unchanged, and V<sub>max</sub> decreases",
+        "C": "K<sub>m</sub> remains unchanged, and V<sub>max</sub> increases",
+        "D": "K<sub>m</sub> decreases, and V<sub>max</sub> remains unchanged",
+        "E": "K<sub>m</sub> increases, and V<sub>max</sub> remains unchanged"
+      }
     },
     {
       "id": "ch02-a1-037",
@@ -778,7 +1086,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "竞争性抑制和反竞争性抑制均为可逆抑制，透析都能解除，但二者对底物浓度的响应相反：增大底物浓度可将竞争性抑制剂置换下来，使抑制作用减弱甚至完全解除；而反竞争性抑制剂结合于ES复合物，增大底物浓度会增加ES生成，反而使抑制程度增强，故改变底物浓度即可简便区分。"
+      "explanation": "竞争性抑制和反竞争性抑制均为可逆抑制，透析都能解除，但二者对底物浓度的响应相反：增大底物浓度可将竞争性抑制剂置换下来，使抑制作用减弱甚至完全解除；而反竞争性抑制剂结合于ES复合物，增大底物浓度会增加ES生成，反而使抑制程度增强，故改变底物浓度即可简便区分。",
+      "stemEn": "A simple method to distinguish competitive inhibition from uncompetitive inhibition is:",
+      "optionsEn": {
+        "A": "Dialysis",
+        "B": "Observing the effect of temperature changes on enzyme activity",
+        "C": "Observing its effect on the maximum reaction velocity",
+        "D": "Observing the effect of pH changes on enzyme activity",
+        "E": "Varying substrate concentration and observing changes in enzyme activity"
+      }
     },
     {
       "id": "ch02-a1-038",
@@ -796,7 +1112,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "竞争性抑制的抑制程度不仅取决于抑制剂的浓度及其与酶的亲和力，还与底物浓度（即[I]/[S]相对比例）密切相关，增大底物浓度可降低甚至消除抑制，因此“只与抑制剂的浓度有关”（B）错误，该描述实为非竞争性抑制的特点。其余选项均符合竞争性抑制剂通过非共价键可逆结合酶活性中心的特征。"
+      "explanation": "竞争性抑制的抑制程度不仅取决于抑制剂的浓度及其与酶的亲和力，还与底物浓度（即[I]/[S]相对比例）密切相关，增大底物浓度可降低甚至消除抑制，因此“只与抑制剂的浓度有关”（B）错误，该描述实为非竞争性抑制的特点。其余选项均符合竞争性抑制剂通过非共价键可逆结合酶活性中心的特征。",
+      "stemEn": "Which of the following statements about competitive inhibition is incorrect?",
+      "optionsEn": {
+        "A": "The inhibitor is structurally similar to the substrate",
+        "B": "The degree of inhibition depends only on the inhibitor concentration",
+        "C": "Binding to the enzyme is reversible",
+        "D": "The inhibitor binds to the active site of the enzyme",
+        "E": "Binding to the enzyme is noncovalent"
+      }
     },
     {
       "id": "ch02-a1-039",
@@ -814,7 +1138,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "不可逆抑制剂通常与酶活性中心的必需基团以共价键牢固结合（如有机磷化合物与丝氨酸羟基共价磷酰化），使酶永久丧失催化活性，不能通过透析或超滤等物理方法去除。抑制剂并不引起酶蛋白整体变性，也不是通过非共价的离子键结合。"
+      "explanation": "不可逆抑制剂通常与酶活性中心的必需基团以共价键牢固结合（如有机磷化合物与丝氨酸羟基共价磷酰化），使酶永久丧失催化活性，不能通过透析或超滤等物理方法去除。抑制剂并不引起酶蛋白整体变性，也不是通过非共价的离子键结合。",
+      "stemEn": "The mechanism of irreversible enzyme inhibition is:",
+      "optionsEn": {
+        "A": "The inhibitor binds covalently to the active site of the enzyme",
+        "B": "The inhibitor binds to chemical groups outside the active site of the enzyme",
+        "C": "The inhibitor binds to polar groups on the surface of the enzyme",
+        "D": "The inhibitor denatures the enzyme protein",
+        "E": "The inhibitor binds to the active site of the enzyme via ionic bonds"
+      }
     },
     {
       "id": "ch02-a1-040",
@@ -832,7 +1164,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "当底物浓度远大于K<sub>m</sub>（[S] ≫ K<sub>m</sub>）时，反应体系中的全部酶分子活性中心均被底物饱和，几乎全部以酶-底物复合物（ES）形式存在，此时反应速率取决于酶总量及ES分解生成产物的速率（即达到V<sub>max</sub>），再增加底物浓度也无法形成更多的ES。"
+      "explanation": "当底物浓度远大于K<sub>m</sub>（[S] ≫ K<sub>m</sub>）时，反应体系中的全部酶分子活性中心均被底物饱和，几乎全部以酶-底物复合物（ES）形式存在，此时反应速率取决于酶总量及ES分解生成产物的速率（即达到V<sub>max</sub>），再增加底物浓度也无法形成更多的ES。",
+      "stemEn": "Once an enzyme-catalyzed reaction reaches its maximum velocity, increasing substrate concentration cannot further accelerate the reaction because:",
+      "optionsEn": {
+        "A": "Excess substrate exerts negative feedback on the enzyme",
+        "B": "Excess substrate binds to activators, interfering with substrate-enzyme binding",
+        "C": "Excess substrate inhibits enzyme activity",
+        "D": "The equilibrium point of the chemical reaction is altered",
+        "E": "All enzyme molecules are bound to substrate as enzyme-substrate complexes"
+      }
     },
     {
       "id": "ch02-a1-041",
@@ -850,7 +1190,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "在Lineweaver-Burk双倒数作图（1/v对1/[S]）中，横轴截距为-1/K<sub>m</sub>，纵轴截距为1/V<sub>max</sub>，斜率为K<sub>m</sub>/V<sub>max</sub>。非竞争性抑制剂使K<sub>m</sub>不变、V<sub>max</sub>减小，因此在双倒数图上表现为横轴截距（-1/K<sub>m</sub>）不变，而斜率（K<sub>m</sub>/V<sub>max</sub>）及纵轴截距（1/V<sub>max</sub>）均增大。"
+      "explanation": "在Lineweaver-Burk双倒数作图（1/v对1/[S]）中，横轴截距为-1/K<sub>m</sub>，纵轴截距为1/V<sub>max</sub>，斜率为K<sub>m</sub>/V<sub>max</sub>。非竞争性抑制剂使K<sub>m</sub>不变、V<sub>max</sub>减小，因此在双倒数图上表现为横轴截距（-1/K<sub>m</sub>）不变，而斜率（K<sub>m</sub>/V<sub>max</sub>）及纵轴截距（1/V<sub>max</sub>）均增大。",
+      "stemEn": "In a double-reciprocal plot of enzyme kinetics, an inhibitor that changes only the slope without altering the x-intercept belongs to:",
+      "optionsEn": {
+        "A": "Competitive inhibitors",
+        "B": "Noncompetitive inhibitors",
+        "C": "Uncompetitive inhibitors",
+        "D": "Irreversible inhibitors",
+        "E": "Mixed inhibitors"
+      }
     },
     {
       "id": "ch02-a1-042",
@@ -868,7 +1216,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "磺胺类药物与对氨基苯甲酸结构类似，可逆地竞争结合细菌二氢蝶酸合酶（二氢叶酸合成酶）活性中心，属于典型的竞争性抑制作用。砷化合物、敌敌畏（有机磷）、氰化物以及重金属盐均通过共价结合或不可逆络合使酶失活，属于不可逆抑制作用。"
+      "explanation": "磺胺类药物与对氨基苯甲酸结构类似，可逆地竞争结合细菌二氢蝶酸合酶（二氢叶酸合成酶）活性中心，属于典型的竞争性抑制作用。砷化合物、敌敌畏（有机磷）、氰化物以及重金属盐均通过共价结合或不可逆络合使酶失活，属于不可逆抑制作用。",
+      "stemEn": "Which of the following is an example of competitive inhibition?",
+      "optionsEn": {
+        "A": "Inhibition of sulfhydryl enzymes by arsenic compounds",
+        "B": "Inhibition of cholinesterase by dichlorvos",
+        "C": "Inhibition of bacterial dihydrofolate synthase by sulfonamides",
+        "D": "Inhibition of cytochrome oxidase by cyanide",
+        "E": "Inhibition of certain enzymes by heavy metal salts"
+      }
     },
     {
       "id": "ch02-a1-043",
@@ -886,7 +1242,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "可逆性抑制剂通过非共价键（如氢键、离子键、疏水作用等）与酶分子可逆结合，不破坏酶蛋白空间构象，可用透析、超滤或稀释等物理方法去除抑制剂并恢复酶活性。可逆性抑制包括竞争性、非竞争性和反竞争性抑制等多种类型。"
+      "explanation": "可逆性抑制剂通过非共价键（如氢键、离子键、疏水作用等）与酶分子可逆结合，不破坏酶蛋白空间构象，可用透析、超滤或稀释等物理方法去除抑制剂并恢复酶活性。可逆性抑制包括竞争性、非竞争性和反竞争性抑制等多种类型。",
+      "stemEn": "Which of the following statements accurately describes reversible inhibitors?",
+      "optionsEn": {
+        "A": "Inhibitors that denature and inactivate the enzyme",
+        "B": "The inhibitor binds covalently to the enzyme",
+        "C": "The inhibitor binds noncovalently to the enzyme",
+        "D": "Reversible inhibition refers solely to competitive inhibition",
+        "E": "Inhibition cannot be reversed by physical methods such as dialysis after binding to the enzyme"
+      }
     },
     {
       "id": "ch02-a1-044",
@@ -904,7 +1268,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "酶原激活的实质是在蛋白酶作用下，切断酶原分子中一个或多个特定肽键并切除部分肽段，引起空间构象改变，从而形成或暴露酶的活性中心（A正确）。体内仅有部分酶（如消化道蛋白酶、凝血因子等）以酶原形式合成；该过程属于不可逆的有限蛋白水解，而非可逆共价修饰或完全水解。"
+      "explanation": "酶原激活的实质是在蛋白酶作用下，切断酶原分子中一个或多个特定肽键并切除部分肽段，引起空间构象改变，从而形成或暴露酶的活性中心（A正确）。体内仅有部分酶（如消化道蛋白酶、凝血因子等）以酶原形式合成；该过程属于不可逆的有限蛋白水解，而非可逆共价修饰或完全水解。",
+      "stemEn": "Which of the following statements about zymogens and zymogen activation is correct?",
+      "optionsEn": {
+        "A": "The essence of zymogen activation is the formation or exposure of the enzyme's active site",
+        "B": "All enzymes in the body initially exist as zymogens upon synthesis",
+        "C": "Zymogen activation is a process of covalent modification of the enzyme",
+        "D": "Zymogen activation has no significance",
+        "E": "Zymogen activation is a process of complete hydrolysis of the enzyme"
+      }
     },
     {
       "id": "ch02-a1-045",
@@ -922,7 +1294,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "蛋白水解酶、凝血因子等在细胞内合成及初分泌时以无活性的酶原形式存在，待到达特定生理部位和时机后再被激活发挥作用，其最主要生理意义是避免消化酶原在合成、储存器官内提前激活而引起自身组织消化损伤（或防止血管内异常凝血）。"
+      "explanation": "蛋白水解酶、凝血因子等在细胞内合成及初分泌时以无活性的酶原形式存在，待到达特定生理部位和时机后再被激活发挥作用，其最主要生理意义是避免消化酶原在合成、储存器官内提前激活而引起自身组织消化损伤（或防止血管内异常凝血）。",
+      "stemEn": "What is the physiological significance of zymogen activation?",
+      "optionsEn": {
+        "A": "Accelerating metabolism",
+        "B": "Promoting growth",
+        "C": "Preventing self-injury",
+        "D": "Restoring enzyme activity",
+        "E": "Protecting enzyme activity"
+      }
     },
     {
       "id": "ch02-a1-046",
@@ -940,7 +1320,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "代谢途径中的关键酶（限速酶）催化的反应速率通常最<strong>慢</strong>，犹如瓶颈一样决定整个代谢途径的总速率与方向，因此“催化的反应速率最快”（D）表述错误。关键酶多催化不可逆的单向非平衡反应，常同时受别构效应剂和共价修饰的双重精细调节。"
+      "explanation": "代谢途径中的关键酶（限速酶）催化的反应速率通常最<strong>慢</strong>，犹如瓶颈一样决定整个代谢途径的总速率与方向，因此“催化的反应速率最快”（D）表述错误。关键酶多催化不可逆的单向非平衡反应，常同时受别构效应剂和共价修饰的双重精细调节。",
+      "stemEn": "Which of the following statements about key enzymes or regulatory enzymes is incorrect?",
+      "optionsEn": {
+        "A": "Key enzymes catalyze unidirectional or nonequilibrium reactions",
+        "B": "Key enzymes are often allosteric enzymes",
+        "C": "Key enzymes are often regulated by covalent modification",
+        "D": "Key enzymes catalyze the fastest reaction step, thereby determining the rate of the entire metabolic pathway",
+        "E": "In addition to substrate control, the activity of key enzymes is regulated by various metabolites or effectors"
+      }
     },
     {
       "id": "ch02-a1-047",
@@ -958,7 +1346,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "水解激活（如酶原激活）通过水解断裂酶分子内部特定肽键并切除部分肽段，导致酶构象发生永久性改变以形成活性中心，在体内无法逆向重新连接复原，属于不可逆调节。而共价修饰（如磷酸化/去磷酸化）、别构调节、辅酶结合及单体与多聚体互变均属于可逆调节。"
+      "explanation": "水解激活（如酶原激活）通过水解断裂酶分子内部特定肽键并切除部分肽段，导致酶构象发生永久性改变以形成活性中心，在体内无法逆向重新连接复原，属于不可逆调节。而共价修饰（如磷酸化/去磷酸化）、别构调节、辅酶结合及单体与多聚体互变均属于可逆调节。",
+      "stemEn": "Which of the following mechanisms of enzyme activity regulation is irreversible?",
+      "optionsEn": {
+        "A": "Covalent modification",
+        "B": "Proteolytic activation",
+        "C": "Coenzyme activation",
+        "D": "Allosteric regulation",
+        "E": "Interconversion between monomers and polymers"
+      }
     },
     {
       "id": "ch02-a1-048",
@@ -976,7 +1372,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "绝大多数别构酶是由多个亚基构成的寡聚酶，具有活性中心（催化位点）和调节部位（别构位点），别构效应剂与调节部位可逆结合。由于亚基间的构象变化可相互传递影响，别构酶与底物结合时常表现出正协同或负协同效应（C正确），其动力学曲线多呈S形，不遵守经典米氏方程。"
+      "explanation": "绝大多数别构酶是由多个亚基构成的寡聚酶，具有活性中心（催化位点）和调节部位（别构位点），别构效应剂与调节部位可逆结合。由于亚基间的构象变化可相互传递影响，别构酶与底物结合时常表现出正协同或负协同效应（C正确），其动力学曲线多呈S形，不遵守经典米氏方程。",
+      "stemEn": "Most allosteric enzymes have the following property:",
+      "optionsEn": {
+        "A": "They consist of a single subunit",
+        "B": "In the absence of effectors, they usually obey the Michaelis-Menten equation",
+        "C": "They exhibit cooperativity upon substrate binding",
+        "D": "Allosteric activators bind to the catalytic site",
+        "E": "Allosteric sites bind irreversible allosteric inhibitors"
+      }
     },
     {
       "id": "ch02-a1-049",
@@ -994,7 +1398,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "酶的共价修饰方式有多种，其中以丝氨酸、苏氨酸或酪氨酸残基侧链羟基的磷酸化与去磷酸化最常见、研究最充分。该过程分别由蛋白激酶（消耗ATP）和蛋白磷酸酶催化，常与激素信号转导偶联产生级联放大效应。"
+      "explanation": "酶的共价修饰方式有多种，其中以丝氨酸、苏氨酸或酪氨酸残基侧链羟基的磷酸化与去磷酸化最常见、研究最充分。该过程分别由蛋白激酶（消耗ATP）和蛋白磷酸酶催化，常与激素信号转导偶联产生级联放大效应。",
+      "stemEn": "The most common mechanism of covalent modification regulating enzyme activity is:",
+      "optionsEn": {
+        "A": "Adenylylation/deadenylylation",
+        "B": "Methylation/demethylation",
+        "C": "—SH/—S—S— interconversion",
+        "D": "Acetylation/deacetylation",
+        "E": "Phosphorylation/dephosphorylation"
+      }
     },
     {
       "id": "ch02-a1-050",
@@ -1012,7 +1424,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "底物与产物之间的自由能变化（ΔG）决定化学反应的热力学方向和平衡位置，酶仅能降低反应活化能而不能改变ΔG，ΔG本身也不能用来调节细胞内酶促反应速率（B正确）。特定抑制剂、可逆磷酸化修饰、别构效应剂（调节酶活性）及酶蛋白的降解（调节酶含量）均可改变细胞内酶促反应速率。"
+      "explanation": "底物与产物之间的自由能变化（ΔG）决定化学反应的热力学方向和平衡位置，酶仅能降低反应活化能而不能改变ΔG，ΔG本身也不能用来调节细胞内酶促反应速率（B正确）。特定抑制剂、可逆磷酸化修饰、别构效应剂（调节酶活性）及酶蛋白的降解（调节酶含量）均可改变细胞内酶促反应速率。",
+      "stemEn": "Which of the following factors cannot alter the rate of an intracellular enzyme-catalyzed reaction?",
+      "optionsEn": {
+        "A": "Presence of specific inhibitors",
+        "B": "Change in free energy between substrate and product",
+        "C": "Reversible phosphorylation",
+        "D": "Degradation of the enzyme",
+        "E": "Allosteric effectors"
+      }
     },
     {
       "id": "ch02-a1-051",
@@ -1030,7 +1450,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "米氏常数K<sub>m</sub>=(k<sub>2</sub>+k<sub>3</sub>)/k<sub>1</sub>；当k<sub>3</sub>远小于k<sub>2</sub>时，K<sub>m</sub>≈k<sub>2</sub>/k<sub>1</sub>=K<sub>s</sub>（ES复合物的解离常数）。解离常数K<sub>s</sub>越大意味着ES越容易解离、酶与底物亲和力越小，故在此条件下可用K<sub>m</sub>表示酶对底物的亲和力大小：K<sub>m</sub>越大，亲和力越小；K<sub>m</sub>越小，亲和力越大。"
+      "explanation": "米氏常数K<sub>m</sub>=(k<sub>2</sub>+k<sub>3</sub>)/k<sub>1</sub>；当k<sub>3</sub>远小于k<sub>2</sub>时，K<sub>m</sub>≈k<sub>2</sub>/k<sub>1</sub>=K<sub>s</sub>（ES复合物的解离常数）。解离常数K<sub>s</sub>越大意味着ES越容易解离、酶与底物亲和力越小，故在此条件下可用K<sub>m</sub>表示酶对底物的亲和力大小：K<sub>m</sub>越大，亲和力越小；K<sub>m</sub>越小，亲和力越大。",
+      "stemEn": "When K<sub>m</sub> approximates the dissociation constant K<sub>s</sub> of the ES complex, which of the following statements is correct?",
+      "optionsEn": {
+        "A": "The larger the K<sub>m</sub> value, the lower the affinity of the enzyme for the substrate",
+        "B": "The relationship between K<sub>m</sub> and enzyme-substrate affinity is independent of K<sub>s</sub>",
+        "C": "K<sub>m</sub> is unrelated to the affinity between the enzyme and the substrate",
+        "D": "Under all conditions, K<sub>m</sub> and K<sub>s</sub> always have the same meaning",
+        "E": "Even when K<sub>m</sub> ≈ K<sub>s</sub>, K<sub>m</sub> cannot be used to represent the enzyme's affinity for the substrate"
+      }
     },
     {
       "id": "ch02-a1-052",
@@ -1048,7 +1476,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "酶的活性中心包含活性中心内的必需基团（结合基团和催化基团），在三维空间上邻近折叠形成特定区域，能特异性结合底物并将其转化为产物（A正确）。这些基团在一级结构上常相距较远；底物结合时会诱导活性中心构象改变（诱导契合）；活性中心外的必需基团主要维持酶空间构象，不直接参与催化；酶原虽尚未形成活性中心但仍是酶的前体。"
+      "explanation": "酶的活性中心包含活性中心内的必需基团（结合基团和催化基团），在三维空间上邻近折叠形成特定区域，能特异性结合底物并将其转化为产物（A正确）。这些基团在一级结构上常相距较远；底物结合时会诱导活性中心构象改变（诱导契合）；活性中心外的必需基团主要维持酶空间构象，不直接参与催化；酶原虽尚未形成活性中心但仍是酶的前体。",
+      "stemEn": "Which of the following statements about the active site of an enzyme is correct?",
+      "optionsEn": {
+        "A": "The active site refers to the essential groups that specifically bind the substrate and convert it into product",
+        "B": "The active site is composed of groups that are adjacent in the primary structure",
+        "C": "The active site should not undergo conformational changes upon binding the substrate",
+        "D": "A protein that lacks or cannot form an active site is not an enzyme",
+        "E": "Essential groups outside the active site also participate in catalyzing the substrate"
+      }
     },
     {
       "id": "ch02-a1-053",
@@ -1066,7 +1502,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "酶的催化功能高度依赖其特定的三维空间构象及活性中心微环境。酶蛋白变性时，维持二、三、四级结构的次级键遭到破坏，空间结构瓦解，活性中心受损而丧失活性，但其一级结构（共价肽键）通常并未被破坏。"
+      "explanation": "酶的催化功能高度依赖其特定的三维空间构象及活性中心微环境。酶蛋白变性时，维持二、三、四级结构的次级键遭到破坏，空间结构瓦解，活性中心受损而丧失活性，但其一级结构（共价肽键）通常并未被破坏。",
+      "stemEn": "Denaturation of an enzyme protein leads to loss of activity because:",
+      "optionsEn": {
+        "A": "The enzyme protein is completely degraded into amino acids",
+        "B": "The primary structure of the enzyme protein is disrupted",
+        "C": "The spatial structure of the enzyme protein is disrupted",
+        "D": "The enzyme protein becomes insoluble in water",
+        "E": "The activator is lost"
+      }
     },
     {
       "id": "ch02-a1-054",
@@ -1084,7 +1528,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "竞争性抑制剂与底物争夺酶的活性中心，因此抑制程度同时取决于抑制剂浓度、底物浓度及二者与酶的相对亲和力，增加底物浓度可减弱甚至消除抑制，故“抑制程度只与抑制剂的浓度有关”（D）错误。A、B、C、E均为竞争性抑制的典型特点。"
+      "explanation": "竞争性抑制剂与底物争夺酶的活性中心，因此抑制程度同时取决于抑制剂浓度、底物浓度及二者与酶的相对亲和力，增加底物浓度可减弱甚至消除抑制，故“抑制程度只与抑制剂的浓度有关”（D）错误。A、B、C、E均为竞争性抑制的典型特点。",
+      "stemEn": "Which of the following statements about competitive inhibition is incorrect?",
+      "optionsEn": {
+        "A": "The inhibitor is structurally similar to the substrate",
+        "B": "The inhibitor binds to the active site of the enzyme",
+        "C": "Binding to the enzyme is reversible",
+        "D": "The degree of inhibition depends only on the inhibitor concentration",
+        "E": "Binding to the enzyme is noncovalent"
+      }
     },
     {
       "id": "ch02-a1-055",
@@ -1102,7 +1554,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "温度对酶促反应具有双重效应：低温虽抑制酶活性但一般不导致变性；随温度升高反应加快，但超过一定温度后会引起酶蛋白变性失活，这一点与一般化学催化剂不同。由于最适温度受反应时间等条件影响且不同酶各有差异，故最适温度不是酶的特征性常数，D正确。"
+      "explanation": "温度对酶促反应具有双重效应：低温虽抑制酶活性但一般不导致变性；随温度升高反应加快，但超过一定温度后会引起酶蛋白变性失活，这一点与一般化学催化剂不同。由于最适温度受反应时间等条件影响且不同酶各有差异，故最适温度不是酶的特征性常数，D正确。",
+      "stemEn": "Which statement accurately describes the effect of temperature on the rate of an enzyme-catalyzed reaction?",
+      "optionsEn": {
+        "A": "Raising the temperature accelerates the reaction rate in the exact same manner as ordinary catalysts",
+        "B": "Low temperatures denature most enzymes",
+        "C": "The optimum temperature is a characteristic constant of an enzyme and is independent of reaction time",
+        "D": "The optimum temperature is not a characteristic constant of an enzyme, and excessively high temperatures can denature the enzyme protein",
+        "E": "The optimum temperature is the same for all enzymes"
+      }
     },
     {
       "id": "ch02-a1-056",
@@ -1120,7 +1580,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "最适pH是指酶催化活性最高时反应体系的环境pH，但它受底物种类、底物浓度、缓冲液组成及温度等因素影响而变动，因此<strong>不是</strong>酶的特征性常数（B错误，C正确）。pH主要通过改变酶活性中心基团、底物及辅助因子的解离状态影响反应速率，极端酸碱条件则可使酶蛋白变性。"
+      "explanation": "最适pH是指酶催化活性最高时反应体系的环境pH，但它受底物种类、底物浓度、缓冲液组成及温度等因素影响而变动，因此<strong>不是</strong>酶的特征性常数（B错误，C正确）。pH主要通过改变酶活性中心基团、底物及辅助因子的解离状态影响反应速率，极端酸碱条件则可使酶蛋白变性。",
+      "stemEn": "Which of the following statements regarding the effect of pH on enzyme-catalyzed reaction velocity is incorrect?",
+      "optionsEn": {
+        "A": "pH affects the ionization state of the enzyme, substrate, or cofactors, thereby influencing the reaction velocity",
+        "B": "The optimum pH is a characteristic constant of an enzyme",
+        "C": "The optimum pH is not a characteristic constant of an enzyme",
+        "D": "Excessively high or low pH can denature the enzyme",
+        "E": "The optimum pH is the environmental pH at which the enzyme-catalyzed reaction velocity is maximal"
+      }
     },
     {
       "id": "ch02-a1-057",
@@ -1138,7 +1606,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "乳酸脱氢酶（LDH）是由H、M两种亚基组成的四聚体，共有LDH<sub>1</sub>（H<sub>4</sub>）至LDH<sub>5</sub>（M<sub>4</sub>）5种同工酶；H、M亚基由不同染色体上的不同基因位点编码，各同工酶组织分布（如心肌富含LDH<sub>1</sub>、肝和骨骼肌富含LDH<sub>5</sub>）与电泳迁移率差异显著，且对同一底物具有不同的K<sub>m</sub>值（E正确）。"
+      "explanation": "乳酸脱氢酶（LDH）是由H、M两种亚基组成的四聚体，共有LDH<sub>1</sub>（H<sub>4</sub>）至LDH<sub>5</sub>（M<sub>4</sub>）5种同工酶；H、M亚基由不同染色体上的不同基因位点编码，各同工酶组织分布（如心肌富含LDH<sub>1</sub>、肝和骨骼肌富含LDH<sub>5</sub>）与电泳迁移率差异显著，且对同一底物具有不同的K<sub>m</sub>值（E正确）。",
+      "stemEn": "Which of the following statements about lactate dehydrogenase (LDH) isozymes is correct?",
+      "optionsEn": {
+        "A": "Lactate dehydrogenase contains two types of subunits, M and H, and therefore has two isozymes",
+        "B": "Both M and H subunits are encoded by the same gene locus on the same chromosome",
+        "C": "There is no significant difference in their distribution across human tissues and organs",
+        "D": "Their electrophoretic mobilities are identical",
+        "E": "They have different K<sub>m</sub> values for the same substrate"
+      }
     },
     {
       "id": "ch02-a1-058",
@@ -1156,7 +1632,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "谷丙转氨酶（ALT，又称丙氨酸氨基转移酶）催化L-丙氨酸与α-酮戊二酸之间的氨基转移反应，生成丙酮酸和L-谷氨酸。按照酶促反应类型的国际分类，催化基团在两种底物间转移的酶属于转移酶类（第2大类）。"
+      "explanation": "谷丙转氨酶（ALT，又称丙氨酸氨基转移酶）催化L-丙氨酸与α-酮戊二酸之间的氨基转移反应，生成丙酮酸和L-谷氨酸。按照酶促反应类型的国际分类，催化基团在两种底物间转移的酶属于转移酶类（第2大类）。",
+      "stemEn": "Alanine aminotransferase (ALT) belongs to which class of enzymes?",
+      "optionsEn": {
+        "A": "Oxidoreductases",
+        "B": "Hydrolases",
+        "C": "Lyases",
+        "D": "Transferases",
+        "E": "Ligases (synthetases)"
+      }
     },
     {
       "id": "ch02-a1-059",
@@ -1174,7 +1658,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "还原型辅酶NADH在340nm波长处有特征性紫外吸收峰，而氧化型NAD<sup>+</sup>在340nm处几乎无吸收。以乳酸脱氢酶（LDH）为指示酶的酶偶联连续监测法，正是通过实时检测340nm处吸光度随NADH生成或消耗的变化速率，间接测定待测酶（如ALT、AST等）的活性。"
+      "explanation": "还原型辅酶NADH在340nm波长处有特征性紫外吸收峰，而氧化型NAD<sup>+</sup>在340nm处几乎无吸收。以乳酸脱氢酶（LDH）为指示酶的酶偶联连续监测法，正是通过实时检测340nm处吸光度随NADH生成或消耗的变化速率，间接测定待测酶（如ALT、AST等）的活性。",
+      "stemEn": "When lactate dehydrogenase is used as an indicator enzyme in a coupled enzyme assay to measure a target enzyme, the principle is based on:",
+      "optionsEn": {
+        "A": "NAD<sup>+</sup> has an absorption peak at 340 nm",
+        "B": "NADH has an absorption peak at 340 nm",
+        "C": "NAD<sup>+</sup> has an absorption peak at 280 nm",
+        "D": "NADH has an absorption peak at 280 nm",
+        "E": "Simply because lactate dehydrogenase is widely distributed and readily available"
+      }
     },
     {
       "id": "ch02-a2-060",
@@ -1192,7 +1684,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "敌百虫为典型有机磷杀虫药，可与胆碱酯酶活性中心的丝氨酸羟基共价结合而不可逆地抑制其活性，使乙酰胆碱在突触间隙大量蓄积引起中毒。临床使用阿托品阻断毒蕈碱样症状，并联合胆碱酯酶复能剂解磷定使磷酰化胆碱酯酶恢复活性，符合急性有机磷杀虫药中毒的机制与救治方案。"
+      "explanation": "敌百虫为典型有机磷杀虫药，可与胆碱酯酶活性中心的丝氨酸羟基共价结合而不可逆地抑制其活性，使乙酰胆碱在突触间隙大量蓄积引起中毒。临床使用阿托品阻断毒蕈碱样症状，并联合胆碱酯酶复能剂解磷定使磷酰化胆碱酯酶恢复活性，符合急性有机磷杀虫药中毒的机制与救治方案。",
+      "stemEn": "A 23-year-old woman ingested approximately 200 mL of trichlorfon after an argument with her boyfriend. Afterward, she developed dizziness, nausea, and vomiting, with the vomitus having a pungent pesticide odor. One hour later, her family found her unconscious, unresponsive to verbal calls, and poorly responsive to stimuli, and she was immediately taken to a local hospital. Upon evaluation, the physician promptly administered emesis, gastric lavage, magnesium sulfate catharsis, intravenous atropine and pralidoxime, and hemodialysis, after which the patient gradually improved. What is the most likely diagnosis?",
+      "optionsEn": {
+        "A": "Acute cyanide poisoning",
+        "B": "Acute organophosphate insecticide poisoning",
+        "C": "Acute benzene poisoning",
+        "D": "Acute hydrogen sulfide poisoning",
+        "E": "Acute barbiturate poisoning"
+      }
     },
     {
       "id": "ch02-a2-061",
@@ -1210,7 +1710,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "链激酶是一种常用作溶栓治疗的酶制剂药物，能激活血浆纤溶酶原转变为有活性的纤溶酶，直接水解血栓中的纤维蛋白网从而溶解已形成的血栓。阿司匹林为抗血小板聚集药，低分子量肝素钙为抗凝血药，二者均只预防血栓延伸而不具备直接溶栓作用。"
+      "explanation": "链激酶是一种常用作溶栓治疗的酶制剂药物，能激活血浆纤溶酶原转变为有活性的纤溶酶，直接水解血栓中的纤维蛋白网从而溶解已形成的血栓。阿司匹林为抗血小板聚集药，低分子量肝素钙为抗凝血药，二者均只预防血栓延伸而不具备直接溶栓作用。",
+      "stemEn": "A 72-year-old man woke up in the morning unable to lift his left hand to dress or bear weight on his left foot, accompanied by left-sided numbness, blurred vision in the left eye, dysarthria, and rightward deviation of the mouth corner; cerebral thrombosis was suspected. Which of the following drugs can dissolve the thrombus?",
+      "optionsEn": {
+        "A": "Enteric-coated aspirin tablets",
+        "B": "Low-molecular-weight heparin calcium",
+        "C": "Isosorbide dinitrate",
+        "D": "Streptokinase",
+        "E": "Enalapril"
+      }
     },
     {
       "id": "ch02-a2-062",
@@ -1228,7 +1736,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "生理状态下胰腺分泌的蛋白酶以无活性的酶原形式储存，以防自身消化。在急性胰腺炎发病时，胰蛋白酶原在胰腺内被异常激活为有活性的胰蛋白酶，进而级联激活糜蛋白酶原、弹性蛋白酶原及磷脂酶A<sub>2</sub>原等多种酶原，造成胰腺及周围组织的自身消化与急性炎症坏死。"
+      "explanation": "生理状态下胰腺分泌的蛋白酶以无活性的酶原形式储存，以防自身消化。在急性胰腺炎发病时，胰蛋白酶原在胰腺内被异常激活为有活性的胰蛋白酶，进而级联激活糜蛋白酶原、弹性蛋白酶原及磷脂酶A<sub>2</sub>原等多种酶原，造成胰腺及周围组织的自身消化与急性炎症坏死。",
+      "stemEn": "A 30-year-old man was admitted for epigastric pain accompanied by nausea and vomiting for 6 hours. Six hours earlier, he developed persistent dull epigastric pain radiating to the lower back, with three episodes of vomiting of gastric contents. Physical examination showed temperature 38.0 °C, pulse 126 beats/min, blood pressure 80/60 mmHg, clear consciousness, marked tenderness in the upper or entire abdomen with abdominal guarding and rebound tenderness, diminished bowel sounds, and shifting dullness. Laboratory tests showed white blood cells (WBC) 13.6×10<sup>9</sup>/L, neutrophils (NEU) 0.773, and urinary amylase 748 U/L. The physician diagnosed acute pancreatitis. Elevated activity of which enzyme is the primary biochemical mechanism of acute pancreatitis?",
+      "optionsEn": {
+        "A": "Trypsin",
+        "B": "Alanine aminotransferase",
+        "C": "Creatine kinase",
+        "D": "Lactate dehydrogenase",
+        "E": "Alkaline phosphatase"
+      }
     },
     {
       "id": "ch02-a2-063",
@@ -1246,7 +1762,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "磺胺类药物与对氨基苯甲酸（PABA）化学结构相似，能够与PABA竞争结合细菌二氢蝶酸合酶（二氢叶酸合成酶）的活性中心，从而减少二氢叶酸及四氢叶酸的合成、阻碍细菌核酸合成，在酶动力学分类上精准属于竞争性抑制作用。"
+      "explanation": "磺胺类药物与对氨基苯甲酸（PABA）化学结构相似，能够与PABA竞争结合细菌二氢蝶酸合酶（二氢叶酸合成酶）的活性中心，从而减少二氢叶酸及四氢叶酸的合成、阻碍细菌核酸合成，在酶动力学分类上精准属于竞争性抑制作用。",
+      "stemEn": "A patient diagnosed with a bacterial infection is advised to take sulfonamides. Sulfonamides are structurally similar to p-aminobenzoic acid (PABA) and interfere with dihydrofolate synthesis, thereby inhibiting bacterial growth and reproduction. This inhibition is:",
+      "optionsEn": {
+        "A": "Competitive inhibition",
+        "B": "Noncompetitive inhibition",
+        "C": "Uncompetitive inhibition",
+        "D": "Reversible inhibition",
+        "E": "Irreversible inhibition"
+      }
     },
     {
       "id": "ch02-a2-064",
@@ -1264,7 +1788,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "患者急性剧烈胸痛持续6小时高度提示急性心肌梗死。肌酸激酶同工酶CK<sub>2</sub>（CK-MB）主要分布于心肌细胞，心肌坏死后4～6小时血清CK<sub>2</sub>即开始明显升高，心肌特异性高且出峰早，因此是首选的血清心肌损伤标志酶；LDH<sub>1</sub>升高较晚（8～12小时后），而Mb（肌红蛋白）虽升高最早但不属于酶类。"
+      "explanation": "患者急性剧烈胸痛持续6小时高度提示急性心肌梗死。肌酸激酶同工酶CK<sub>2</sub>（CK-MB）主要分布于心肌细胞，心肌坏死后4～6小时血清CK<sub>2</sub>即开始明显升高，心肌特异性高且出峰早，因此是首选的血清心肌损伤标志酶；LDH<sub>1</sub>升高较晚（8～12小时后），而Mb（肌红蛋白）虽升高最早但不属于酶类。",
+      "stemEn": "A 43-year-old man suddenly developed severe, persistent chest pain 6 hours ago while working, accompanied by diaphoresis, nausea, and vomiting, and presented to the emergency department. When performing auxiliary tests for serum marker enzymes, changes in which of the following should be considered first?",
+      "optionsEn": {
+        "A": "LDH<sub>1</sub>",
+        "B": "LDH<sub>2</sub>",
+        "C": "CK<sub>1</sub>",
+        "D": "CK<sub>2</sub>",
+        "E": "Mb"
+      }
     },
     {
       "id": "ch02-a2-065",
@@ -1282,7 +1814,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "患者饮酒诱发上腹痛24小时，伴呕吐后腹痛不缓解、低血压休克征象及白细胞升高，且血清淀粉酶显著升高达1900U/L（远超正常参考值上限3倍），系胰腺腺泡受损导致大量胰淀粉酶入血所致，最可能的诊断为急性胰腺炎。"
+      "explanation": "患者饮酒诱发上腹痛24小时，伴呕吐后腹痛不缓解、低血压休克征象及白细胞升高，且血清淀粉酶显著升高达1900U/L（远超正常参考值上限3倍），系胰腺腺泡受损导致大量胰淀粉酶入血所致，最可能的诊断为急性胰腺炎。",
+      "stemEn": "A 35-year-old man presented with epigastric pain for 24 hours after alcohol consumption, accompanied by abdominal distension and vomiting that did not relieve the pain. Examination showed WBC 12.8×10<sup>9</sup>/L, blood pressure 80/50 mmHg, pulse 120 beats/min, and serum amylase 1900 U/L. What is the most likely diagnosis?",
+      "optionsEn": {
+        "A": "Acute renal insufficiency",
+        "B": "Acute pancreatitis",
+        "C": "Acute gastritis",
+        "D": "Acute hepatitis",
+        "E": "Acute myocardial infarction"
+      }
     },
     {
       "id": "ch02-b1-066",
@@ -1302,7 +1842,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "丙酮酸羧化酶催化丙酮酸不可逆羧化生成草酰乙酸，是糖异生途径绕过糖酵解丙酮酸激酶能障的第一步关键酶（限速酶），受乙酰CoA的变构激活，在维持饥饿时血糖稳态中起核心作用。"
+      "explanation": "丙酮酸羧化酶催化丙酮酸不可逆羧化生成草酰乙酸，是糖异生途径绕过糖酵解丙酮酸激酶能障的第一步关键酶（限速酶），受乙酰CoA的变构激活，在维持饥饿时血糖稳态中起核心作用。",
+      "stemEn": "Which is a key enzyme of the gluconeogenic pathway?",
+      "optionsEn": {
+        "A": "Phosphorylase",
+        "B": "HMG-CoA reductase",
+        "C": "Pyruvate kinase",
+        "D": "Citrate synthase",
+        "E": "Pyruvate carboxylase"
+      }
     },
     {
       "id": "ch02-b1-067",
@@ -1322,7 +1870,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "糖酵解途径包含己糖激酶（或葡萄糖激酶）、6-磷酸果糖激酶-1和丙酮酸激酶三个关键酶。其中丙酮酸激酶催化磷酸烯醇式丙酮酸的高能磷酸基团不可逆转移给ADP生成丙酮酸和ATP，是糖酵解末端的限速酶。"
+      "explanation": "糖酵解途径包含己糖激酶（或葡萄糖激酶）、6-磷酸果糖激酶-1和丙酮酸激酶三个关键酶。其中丙酮酸激酶催化磷酸烯醇式丙酮酸的高能磷酸基团不可逆转移给ADP生成丙酮酸和ATP，是糖酵解末端的限速酶。",
+      "stemEn": "Which is a key enzyme of the glycolytic pathway?",
+      "optionsEn": {
+        "A": "Phosphorylase",
+        "B": "HMG-CoA reductase",
+        "C": "Pyruvate kinase",
+        "D": "Citrate synthase",
+        "E": "Pyruvate carboxylase"
+      }
     },
     {
       "id": "ch02-b1-068",
@@ -1342,7 +1898,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "三羧酸循环的三个关键酶分别是柠檬酸合酶、异柠檬酸脱氢酶和α-酮戊二酸脱氢酶复合体。柠檬酸合酶催化乙酰CoA与草酰乙酸不可逆缩合生成柠檬酸，调控乙酰CoA进入三羧酸循环的初始速率。"
+      "explanation": "三羧酸循环的三个关键酶分别是柠檬酸合酶、异柠檬酸脱氢酶和α-酮戊二酸脱氢酶复合体。柠檬酸合酶催化乙酰CoA与草酰乙酸不可逆缩合生成柠檬酸，调控乙酰CoA进入三羧酸循环的初始速率。",
+      "stemEn": "Which is a key enzyme of the tricarboxylic acid (TCA) cycle?",
+      "optionsEn": {
+        "A": "Phosphorylase",
+        "B": "HMG-CoA reductase",
+        "C": "Pyruvate kinase",
+        "D": "Citrate synthase",
+        "E": "Pyruvate carboxylase"
+      }
     },
     {
       "id": "ch02-b1-069",
@@ -1362,7 +1926,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "3-羟基-3-甲基戊二酰CoA（HMG-CoA）还原酶催化HMG-CoA还原生成甲羟戊酸，是胆固醇生物合成途径中决定合成速率的关键酶，受胆固醇的反馈抑制以及胰岛素/胰高血糖素的共价修饰调控，也是他汀类药物的作用靶点。"
+      "explanation": "3-羟基-3-甲基戊二酰CoA（HMG-CoA）还原酶催化HMG-CoA还原生成甲羟戊酸，是胆固醇生物合成途径中决定合成速率的关键酶，受胆固醇的反馈抑制以及胰岛素/胰高血糖素的共价修饰调控，也是他汀类药物的作用靶点。",
+      "stemEn": "Which is the key enzyme in cholesterol synthesis?",
+      "optionsEn": {
+        "A": "Phosphorylase",
+        "B": "HMG-CoA reductase",
+        "C": "Pyruvate kinase",
+        "D": "Citrate synthase",
+        "E": "Pyruvate carboxylase"
+      }
     },
     {
       "id": "ch02-b1-070",
@@ -1382,7 +1954,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "糖原磷酸化酶催化糖原非还原端α-1,4-糖苷键的磷酸解，生成1-磷酸葡萄糖，是糖原分解代谢的关键酶（限速酶）。该酶同时受磷酸化/去磷酸化共价修饰和别构效应的双重快速调节。"
+      "explanation": "糖原磷酸化酶催化糖原非还原端α-1,4-糖苷键的磷酸解，生成1-磷酸葡萄糖，是糖原分解代谢的关键酶（限速酶）。该酶同时受磷酸化/去磷酸化共价修饰和别构效应的双重快速调节。",
+      "stemEn": "Which is the key enzyme in glycogenolysis?",
+      "optionsEn": {
+        "A": "Phosphorylase",
+        "B": "HMG-CoA reductase",
+        "C": "Pyruvate kinase",
+        "D": "Citrate synthase",
+        "E": "Pyruvate carboxylase"
+      }
     },
     {
       "id": "ch02-b1-071",
@@ -1402,7 +1982,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "多功能酶（multifunctional enzyme）是指在生物进化过程中通过基因融合形成、由一条多肽链构成却同时具有多种不同催化功能（多个活性中心）的酶，如哺乳动物脂肪酸合酶。多个催化部位共价相连于同一条肽链，有利于中间产物在各活性中心之间高效传递。"
+      "explanation": "多功能酶（multifunctional enzyme）是指在生物进化过程中通过基因融合形成、由一条多肽链构成却同时具有多种不同催化功能（多个活性中心）的酶，如哺乳动物脂肪酸合酶。多个催化部位共价相连于同一条肽链，有利于中间产物在各活性中心之间高效传递。",
+      "stemEn": "An enzyme formed by gene fusion that consists of a single polypeptide chain yet possesses multiple distinct catalytic activities is a",
+      "optionsEn": {
+        "A": "Monomeric enzyme",
+        "B": "Oligomeric enzyme",
+        "C": "Conjugated enzyme",
+        "D": "Multifunctional enzyme",
+        "E": "Simple enzyme"
+      }
     },
     {
       "id": "ch02-b1-072",
@@ -1422,7 +2010,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "根据分子组成，酶可分为单纯酶和缀合酶（结合酶）。缀合酶由蛋白质部分（酶蛋白）和非蛋白质部分（辅因子，包括金属离子或小分子有机辅酶/辅基）组成，两者结合形成全酶才具有催化活性。"
+      "explanation": "根据分子组成，酶可分为单纯酶和缀合酶（结合酶）。缀合酶由蛋白质部分（酶蛋白）和非蛋白质部分（辅因子，包括金属离子或小分子有机辅酶/辅基）组成，两者结合形成全酶才具有催化活性。",
+      "stemEn": "An enzyme composed of an enzyme protein (apoenzyme) and a cofactor is a",
+      "optionsEn": {
+        "A": "Monomeric enzyme",
+        "B": "Oligomeric enzyme",
+        "C": "Conjugated enzyme",
+        "D": "Multifunctional enzyme",
+        "E": "Simple enzyme"
+      }
     },
     {
       "id": "ch02-b1-073",
@@ -1442,7 +2038,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "单纯酶的分子中仅含有氨基酸残基构成的多肽链，不含辅酶、辅基或金属离子等非蛋白辅因子，依靠氨基酸侧链基团即可完成催化反应，如脲酶、溶菌酶和多种消化道蛋白酶。"
+      "explanation": "单纯酶的分子中仅含有氨基酸残基构成的多肽链，不含辅酶、辅基或金属离子等非蛋白辅因子，依靠氨基酸侧链基团即可完成催化反应，如脲酶、溶菌酶和多种消化道蛋白酶。",
+      "stemEn": "An enzyme composed solely of amino acid residues is a",
+      "optionsEn": {
+        "A": "Monomeric enzyme",
+        "B": "Oligomeric enzyme",
+        "C": "Conjugated enzyme",
+        "D": "Multifunctional enzyme",
+        "E": "Simple enzyme"
+      }
     },
     {
       "id": "ch02-b1-074",
@@ -1462,7 +2066,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "按亚基数目分类，只由一条多肽链组成、仅具有三级结构而不具四级结构的酶称为单体酶，如核糖核酸酶、溶菌酶和胰蛋白酶；由多个亚基通过非共价键聚合而成的酶则称为寡聚酶。"
+      "explanation": "按亚基数目分类，只由一条多肽链组成、仅具有三级结构而不具四级结构的酶称为单体酶，如核糖核酸酶、溶菌酶和胰蛋白酶；由多个亚基通过非共价键聚合而成的酶则称为寡聚酶。",
+      "stemEn": "An enzyme composed of only a single polypeptide chain is a",
+      "optionsEn": {
+        "A": "Monomeric enzyme",
+        "B": "Oligomeric enzyme",
+        "C": "Conjugated enzyme",
+        "D": "Multifunctional enzyme",
+        "E": "Simple enzyme"
+      }
     },
     {
       "id": "ch02-b1-075",
@@ -1482,7 +2094,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "乳酸脱氢酶（LDH）是由H和M两种亚基组成的四聚体，共有LDH<sub>1</sub>（H<sub>4</sub>）至LDH<sub>5</sub>（M<sub>4</sub>）五种同工酶。其中LDH<sub>5</sub>（M<sub>4</sub>）主要存在于骨骼肌和肝脏中，催化丙酮酸还原为乳酸的能力较强；临床上急性肝炎时血清LDH<sub>5</sub>显著升高。"
+      "explanation": "乳酸脱氢酶（LDH）是由H和M两种亚基组成的四聚体，共有LDH<sub>1</sub>（H<sub>4</sub>）至LDH<sub>5</sub>（M<sub>4</sub>）五种同工酶。其中LDH<sub>5</sub>（M<sub>4</sub>）主要存在于骨骼肌和肝脏中，催化丙酮酸还原为乳酸的能力较强；临床上急性肝炎时血清LDH<sub>5</sub>显著升高。",
+      "stemEn": "The LDH isoenzyme abundant in the liver is",
+      "optionsEn": {
+        "A": "LDH<sub>1</sub>",
+        "B": "LDH<sub>5</sub>",
+        "C": "CK<sub>3</sub>",
+        "D": "CK<sub>1</sub>",
+        "E": "CK<sub>2</sub>"
+      }
     },
     {
       "id": "ch02-b1-076",
@@ -1502,7 +2122,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "LDH<sub>1</sub>（H<sub>4</sub>）由4个心肌型（H）亚基组成，在心肌中含量最丰富。它对乳酸的亲和力高且易受高浓度丙酮酸抑制，有利于将乳酸氧化为丙酮酸进入三羧酸循环彻底氧化供能，急性心肌梗死时血清LDH<sub>1</sub>明显升高。"
+      "explanation": "LDH<sub>1</sub>（H<sub>4</sub>）由4个心肌型（H）亚基组成，在心肌中含量最丰富。它对乳酸的亲和力高且易受高浓度丙酮酸抑制，有利于将乳酸氧化为丙酮酸进入三羧酸循环彻底氧化供能，急性心肌梗死时血清LDH<sub>1</sub>明显升高。",
+      "stemEn": "The LDH isoenzyme abundant in the myocardium is",
+      "optionsEn": {
+        "A": "LDH<sub>1</sub>",
+        "B": "LDH<sub>5</sub>",
+        "C": "CK<sub>3</sub>",
+        "D": "CK<sub>1</sub>",
+        "E": "CK<sub>2</sub>"
+      }
     },
     {
       "id": "ch02-b1-077",
@@ -1522,7 +2150,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "LDH<sub>5</sub>（M<sub>4</sub>）由4个骨骼肌型（M）亚基构成，主要分布于骨骼肌和肝脏。骨骼肌在剧烈运动时常处于相对缺氧状态，LDH<sub>5</sub>不易受丙酮酸抑制，能高效催化丙酮酸还原为乳酸并再生NAD<sup>+</sup>以维持糖酵解持续进行。"
+      "explanation": "LDH<sub>5</sub>（M<sub>4</sub>）由4个骨骼肌型（M）亚基构成，主要分布于骨骼肌和肝脏。骨骼肌在剧烈运动时常处于相对缺氧状态，LDH<sub>5</sub>不易受丙酮酸抑制，能高效催化丙酮酸还原为乳酸并再生NAD<sup>+</sup>以维持糖酵解持续进行。",
+      "stemEn": "The LDH isoenzyme abundant in skeletal muscle is",
+      "optionsEn": {
+        "A": "LDH<sub>1</sub>",
+        "B": "LDH<sub>5</sub>",
+        "C": "CK<sub>3</sub>",
+        "D": "CK<sub>1</sub>",
+        "E": "CK<sub>2</sub>"
+      }
     },
     {
       "id": "ch02-b1-078",
@@ -1542,7 +2178,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "肌酸激酶（CK）是由M和B两种亚基组成的二聚体，共有CK<sub>1</sub>（BB）、CK<sub>2</sub>（MB）和CK<sub>3</sub>（MM）三种同工酶。其中CK<sub>2</sub>（CK-MB）几乎仅存在于心肌细胞中且含量较高，正常人血清中极少，因此是诊断急性心肌梗死的特异且敏感的血清酶学指标。"
+      "explanation": "肌酸激酶（CK）是由M和B两种亚基组成的二聚体，共有CK<sub>1</sub>（BB）、CK<sub>2</sub>（MB）和CK<sub>3</sub>（MM）三种同工酶。其中CK<sub>2</sub>（CK-MB）几乎仅存在于心肌细胞中且含量较高，正常人血清中极少，因此是诊断急性心肌梗死的特异且敏感的血清酶学指标。",
+      "stemEn": "The isoenzyme found exclusively in the myocardium in high abundance is",
+      "optionsEn": {
+        "A": "LDH<sub>1</sub>",
+        "B": "LDH<sub>5</sub>",
+        "C": "CK<sub>3</sub>",
+        "D": "CK<sub>1</sub>",
+        "E": "CK<sub>2</sub>"
+      }
     },
     {
       "id": "ch02-b1-079",
@@ -1562,7 +2206,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "CK<sub>1</sub>即CK-BB，由两个脑型（B）亚基组成，主要存在于脑、前列腺等组织中，在脑组织中含量最高。脑血管意外或严重脑损伤时血清CK<sub>1</sub>可升高，但因血脑屏障限制，一般较难大量入血。"
+      "explanation": "CK<sub>1</sub>即CK-BB，由两个脑型（B）亚基组成，主要存在于脑、前列腺等组织中，在脑组织中含量最高。脑血管意外或严重脑损伤时血清CK<sub>1</sub>可升高，但因血脑屏障限制，一般较难大量入血。",
+      "stemEn": "The CK isoenzyme present at high levels in brain tissue is",
+      "optionsEn": {
+        "A": "LDH<sub>1</sub>",
+        "B": "LDH<sub>5</sub>",
+        "C": "CK<sub>3</sub>",
+        "D": "CK<sub>1</sub>",
+        "E": "CK<sub>2</sub>"
+      }
     },
     {
       "id": "ch02-b1-080",
@@ -1582,7 +2234,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "CK<sub>3</sub>即CK-MM，由两个肌型（M）亚基组成，是骨骼肌中含量最高的肌酸激酶同工酶（心肌中也含有一定比例的CK<sub>3</sub>）。骨骼肌损伤、肌营养不良或剧烈运动后，血清CK<sub>3</sub>活性会明显增高。"
+      "explanation": "CK<sub>3</sub>即CK-MM，由两个肌型（M）亚基组成，是骨骼肌中含量最高的肌酸激酶同工酶（心肌中也含有一定比例的CK<sub>3</sub>）。骨骼肌损伤、肌营养不良或剧烈运动后，血清CK<sub>3</sub>活性会明显增高。",
+      "stemEn": "The CK isoenzyme present at high levels in skeletal muscle is",
+      "optionsEn": {
+        "A": "LDH<sub>1</sub>",
+        "B": "LDH<sub>5</sub>",
+        "C": "CK<sub>3</sub>",
+        "D": "CK<sub>1</sub>",
+        "E": "CK<sub>2</sub>"
+      }
     },
     {
       "id": "ch02-b1-081",
@@ -1602,7 +2262,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "反竞争性抑制剂仅与酶-底物复合物（ES）结合形成无活性的ESI三元复合物，既消耗了ES使反应平衡向ES方向移动（表现为表观K<sub>m</sub>降低），又减少了可转化为产物的ES量（表现为V<sub>max</sub>降低），且两者按相同比例下降。"
+      "explanation": "反竞争性抑制剂仅与酶-底物复合物（ES）结合形成无活性的ESI三元复合物，既消耗了ES使反应平衡向ES方向移动（表现为表观K<sub>m</sub>降低），又减少了可转化为产物的ES量（表现为V<sub>max</sub>降低），且两者按相同比例下降。",
+      "stemEn": "The kinetic characteristic of an uncompetitive inhibitor is",
+      "optionsEn": {
+        "A": "Increased apparent K<sub>m</sub>, unchanged V<sub>max</sub>",
+        "B": "Decreased apparent K<sub>m</sub>, unchanged V<sub>max</sub>",
+        "C": "Unchanged apparent K<sub>m</sub>, increased V<sub>max</sub>",
+        "D": "Unchanged apparent K<sub>m</sub>, decreased V<sub>max</sub>",
+        "E": "Both apparent K<sub>m</sub> and V<sub>max</sub> decreased"
+      }
     },
     {
       "id": "ch02-b1-082",
@@ -1622,7 +2290,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "竞争性抑制剂与底物结构相似，可逆竞争酶的活性中心，降低酶对底物的表观亲和力，因而表观K<sub>m</sub>值增大；但在底物浓度足够高时，底物可竞争性地把抑制剂排挤出活性中心，使酶达到原有的最大反应速率，故V<sub>max</sub>不变。"
+      "explanation": "竞争性抑制剂与底物结构相似，可逆竞争酶的活性中心，降低酶对底物的表观亲和力，因而表观K<sub>m</sub>值增大；但在底物浓度足够高时，底物可竞争性地把抑制剂排挤出活性中心，使酶达到原有的最大反应速率，故V<sub>max</sub>不变。",
+      "stemEn": "The kinetic characteristic of a competitive inhibitor is",
+      "optionsEn": {
+        "A": "Increased apparent K<sub>m</sub>, unchanged V<sub>max</sub>",
+        "B": "Decreased apparent K<sub>m</sub>, unchanged V<sub>max</sub>",
+        "C": "Unchanged apparent K<sub>m</sub>, increased V<sub>max</sub>",
+        "D": "Unchanged apparent K<sub>m</sub>, decreased V<sub>max</sub>",
+        "E": "Both apparent K<sub>m</sub> and V<sub>max</sub> decreased"
+      }
     },
     {
       "id": "ch02-b1-083",
@@ -1642,7 +2318,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "非竞争性抑制剂结合在酶活性中心以外的必需基团上，不影响酶与底物的结合，因此酶对底物的亲和力不变，表观K<sub>m</sub>值不变；但由于生成的ESI复合物不能解离出产物，相当于减少了有效酶分子浓度，故V<sub>max</sub>降低。"
+      "explanation": "非竞争性抑制剂结合在酶活性中心以外的必需基团上，不影响酶与底物的结合，因此酶对底物的亲和力不变，表观K<sub>m</sub>值不变；但由于生成的ESI复合物不能解离出产物，相当于减少了有效酶分子浓度，故V<sub>max</sub>降低。",
+      "stemEn": "The kinetic characteristic of an enzyme-catalyzed reaction in the presence of a noncompetitive inhibitor is",
+      "optionsEn": {
+        "A": "Increased apparent K<sub>m</sub>, unchanged V<sub>max</sub>",
+        "B": "Decreased apparent K<sub>m</sub>, unchanged V<sub>max</sub>",
+        "C": "Unchanged apparent K<sub>m</sub>, increased V<sub>max</sub>",
+        "D": "Unchanged apparent K<sub>m</sub>, decreased V<sub>max</sub>",
+        "E": "Both apparent K<sub>m</sub> and V<sub>max</sub> decreased"
+      }
     },
     {
       "id": "ch02-b1-084",
@@ -1662,7 +2346,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "丙二酸（HOOC—CH<sub>2</sub>—COOH）的分子结构与琥珀酸（HOOC—CH<sub>2</sub>—CH<sub>2</sub>—COOH）高度相似，能与琥珀酸竞争结合琥珀酸脱氢酶的活性中心，但不能发生脱氢反应，从而典型地竞争性抑制琥珀酸脱氢酶活性。"
+      "explanation": "丙二酸（HOOC—CH<sub>2</sub>—COOH）的分子结构与琥珀酸（HOOC—CH<sub>2</sub>—CH<sub>2</sub>—COOH）高度相似，能与琥珀酸竞争结合琥珀酸脱氢酶的活性中心，但不能发生脱氢反应，从而典型地竞争性抑制琥珀酸脱氢酶活性。",
+      "stemEn": "The competitive inhibitor of succinate dehydrogenase is",
+      "optionsEn": {
+        "A": "Malonate",
+        "B": "Trichlorfon",
+        "C": "Lewisite",
+        "D": "Dimercaprol",
+        "E": "Succinate"
+      }
     },
     {
       "id": "ch02-b1-085",
@@ -1682,7 +2374,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "有机砷（如路易士气）或重金属离子能与巯基酶活性中心的半胱氨酸巯基（—SH）结合形成稳定的环状或硫醇盐结构而使其不可逆失活。二巯丙醇（BAL）分子中含两个相邻巯基，能与砷等竞争结合，夺取与酶结合的砷离子并随尿排出，从而使巯基酶复活。"
+      "explanation": "有机砷（如路易士气）或重金属离子能与巯基酶活性中心的半胱氨酸巯基（—SH）结合形成稳定的环状或硫醇盐结构而使其不可逆失活。二巯丙醇（BAL）分子中含两个相邻巯基，能与砷等竞争结合，夺取与酶结合的砷离子并随尿排出，从而使巯基酶复活。",
+      "stemEn": "The antidote for a sulfhydryl enzyme inactivated by an irreversible inhibitor is",
+      "optionsEn": {
+        "A": "Malonate",
+        "B": "Trichlorfon",
+        "C": "Lewisite",
+        "D": "Dimercaprol",
+        "E": "Succinate"
+      }
     },
     {
       "id": "ch02-b1-086",
@@ -1702,7 +2402,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "敌百虫属于有机磷化合物，能与乙酰胆碱酯酶活性中心丝氨酸残基的羟基（—OH）不可逆共价结合（磷酰化），使胆碱酯酶失活，导致突触间隙乙酰胆碱大量蓄积而引起胆碱能神经过度兴奋症状。"
+      "explanation": "敌百虫属于有机磷化合物，能与乙酰胆碱酯酶活性中心丝氨酸残基的羟基（—OH）不可逆共价结合（磷酰化），使胆碱酯酶失活，导致突触间隙乙酰胆碱大量蓄积而引起胆碱能神经过度兴奋症状。",
+      "stemEn": "An inhibitor of cholinesterase is",
+      "optionsEn": {
+        "A": "Malonate",
+        "B": "Trichlorfon",
+        "C": "Lewisite",
+        "D": "Dimercaprol",
+        "E": "Succinate"
+      }
     },
     {
       "id": "ch02-b1-087",
@@ -1722,7 +2430,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "路易士气（Lewisite，氯乙烯二氯胂）是一种剧毒的有机砷化物，可与体内巯基酶（如丙酮酸脱氢酶系、α-酮戊二酸脱氢酶系等）活性中心两个相邻巯基共价结合形成稳定的环状砷化合物，阻断细胞能量代谢而导致中毒。"
+      "explanation": "路易士气（Lewisite，氯乙烯二氯胂）是一种剧毒的有机砷化物，可与体内巯基酶（如丙酮酸脱氢酶系、α-酮戊二酸脱氢酶系等）活性中心两个相邻巯基共价结合形成稳定的环状砷化合物，阻断细胞能量代谢而导致中毒。",
+      "stemEn": "A toxic arsenical compound is",
+      "optionsEn": {
+        "A": "Malonate",
+        "B": "Trichlorfon",
+        "C": "Lewisite",
+        "D": "Dimercaprol",
+        "E": "Succinate"
+      }
     },
     {
       "id": "ch02-b1-088",
@@ -1742,7 +2458,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "由米氏方程 <span class=\"math\">v = <span class=\"frac\"><span class=\"num\">V<sub>max</sub>[S]</span><span class=\"den\">K<sub>m</sub> + [S]</span></span></span> 可知，当酶促反应速率 v = 0.5V<sub>max</sub> 时，K<sub>m</sub> = [S]，即K<sub>m</sub>值的数值等于反应速率达到最大反应速率一半时的底物浓度，单位为浓度单位（如mol/L）。"
+      "explanation": "由米氏方程 <span class=\"math\">v = <span class=\"frac\"><span class=\"num\">V<sub>max</sub>[S]</span><span class=\"den\">K<sub>m</sub> + [S]</span></span></span> 可知，当酶促反应速率 v = 0.5V<sub>max</sub> 时，K<sub>m</sub> = [S]，即K<sub>m</sub>值的数值等于反应速率达到最大反应速率一半时的底物浓度，单位为浓度单位（如mol/L）。",
+      "stemEn": "The K<sub>m</sub> value refers to the following when the reaction velocity is 0.5V<sub>max</sub>:",
+      "optionsEn": {
+        "A": "Enzyme specificity",
+        "B": "Mutual induction between enzyme and substrate",
+        "C": "Substrate-induced conformational change of the enzyme",
+        "D": "Substrate concentration",
+        "E": "Enzyme concentration"
+      }
     },
     {
       "id": "ch02-b1-089",
@@ -1762,7 +2486,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "当底物浓度远远大于酶浓度（[S] ≫ [E]）且酶被底物完全饱和时，反应呈零级反应，此时最大反应速率 V<sub>max</sub> = k<sub>cat</sub>[E]，故反应速率直接与体系中的酶含量（酶浓度）成正比。"
+      "explanation": "当底物浓度远远大于酶浓度（[S] ≫ [E]）且酶被底物完全饱和时，反应呈零级反应，此时最大反应速率 V<sub>max</sub> = k<sub>cat</sub>[E]，故反应速率直接与体系中的酶含量（酶浓度）成正比。",
+      "stemEn": "When substrate is in excess, the rate of an enzyme-catalyzed reaction is determined by",
+      "optionsEn": {
+        "A": "Enzyme specificity",
+        "B": "Mutual induction between enzyme and substrate",
+        "C": "Substrate-induced conformational change of the enzyme",
+        "D": "Substrate concentration",
+        "E": "Enzyme concentration"
+      }
     },
     {
       "id": "ch02-b1-090",
@@ -1782,7 +2514,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "诱导契合学说认为酶活性中心在未结合底物前构象并非与底物刚性互补，当底物接近酶时，酶与底物相互诱导、相互发生构象改变并相互适应，从而使活性中心的结合基团与催化基团准确就位并与底物紧密结合形成过渡态复合物。"
+      "explanation": "诱导契合学说认为酶活性中心在未结合底物前构象并非与底物刚性互补，当底物接近酶时，酶与底物相互诱导、相互发生构象改变并相互适应，从而使活性中心的结合基团与催化基团准确就位并与底物紧密结合形成过渡态复合物。",
+      "stemEn": "The induced-fit model of enzyme action refers to",
+      "optionsEn": {
+        "A": "Enzyme specificity",
+        "B": "Mutual induction between enzyme and substrate",
+        "C": "Substrate-induced conformational change of the enzyme",
+        "D": "Substrate concentration",
+        "E": "Enzyme concentration"
+      }
     },
     {
       "id": "ch02-b1-091",
@@ -1802,7 +2542,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "辅酶A（CoA）含有泛酸（维生素B<sub>5</sub>）成分，其分子末端的巯基（—SH）能与羧酸形成高能硫酯键（如乙酰CoA、脂酰CoA），在糖、脂和氨基酸代谢中作为酰基转移酶的辅酶，专门发挥转酰基作用。"
+      "explanation": "辅酶A（CoA）含有泛酸（维生素B<sub>5</sub>）成分，其分子末端的巯基（—SH）能与羧酸形成高能硫酯键（如乙酰CoA、脂酰CoA），在糖、脂和氨基酸代谢中作为酰基转移酶的辅酶，专门发挥转酰基作用。",
+      "stemEn": "CoA",
+      "optionsEn": {
+        "A": "Hydrogen transfer",
+        "B": "Transamination",
+        "C": "Transfer of one-carbon units",
+        "D": "Acyl group transfer",
+        "E": "CO<sub>2</sub> transfer"
+      }
     },
     {
       "id": "ch02-b1-092",
@@ -1822,7 +2570,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "烟酰胺腺嘌呤二核苷酸（NAD<sup>+</sup>，辅酶Ⅰ）含有维生素PP（烟酰胺）成分，是多种脱氢酶的辅酶；其烟酰胺环可可逆地接受1个氢离子和2个电子转变为NADH，在生物氧化中起递氢作用。"
+      "explanation": "烟酰胺腺嘌呤二核苷酸（NAD<sup>+</sup>，辅酶Ⅰ）含有维生素PP（烟酰胺）成分，是多种脱氢酶的辅酶；其烟酰胺环可可逆地接受1个氢离子和2个电子转变为NADH，在生物氧化中起递氢作用。",
+      "stemEn": "NAD",
+      "optionsEn": {
+        "A": "Hydrogen transfer",
+        "B": "Transamination",
+        "C": "Transfer of one-carbon units",
+        "D": "Acyl group transfer",
+        "E": "CO<sub>2</sub> transfer"
+      }
     },
     {
       "id": "ch02-b1-093",
@@ -1842,7 +2598,15 @@
       },
       "answer": "C",
       "answerRecovered": false,
-      "explanation": "四氢叶酸（FH<sub>4</sub>）由叶酸还原生成，是体内一碳单位转移酶的辅酶，其N<sup>5</sup>、N<sup>10</sup>位可携带甲基、亚甲基、甲酰基等一碳单位参与嘌呤和胸苷酸的合成。"
+      "explanation": "四氢叶酸（FH<sub>4</sub>）由叶酸还原生成，是体内一碳单位转移酶的辅酶，其N<sup>5</sup>、N<sup>10</sup>位可携带甲基、亚甲基、甲酰基等一碳单位参与嘌呤和胸苷酸的合成。",
+      "stemEn": "Tetrahydrofolate",
+      "optionsEn": {
+        "A": "Hydrogen transfer",
+        "B": "Transamination",
+        "C": "Transfer of one-carbon units",
+        "D": "Acyl group transfer",
+        "E": "CO<sub>2</sub> transfer"
+      }
     },
     {
       "id": "ch02-b1-094",
@@ -1862,7 +2626,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "黄素腺嘌呤二核苷酸（FAD）由维生素B<sub>2</sub>（核黄素）衍变而来，常作为琥珀酸脱氢酶等黄素酶的辅基；其异咯嗪环可接受2个氢原子和2个电子变成FADH<sub>2</sub>，起递氢作用。"
+      "explanation": "黄素腺嘌呤二核苷酸（FAD）由维生素B<sub>2</sub>（核黄素）衍变而来，常作为琥珀酸脱氢酶等黄素酶的辅基；其异咯嗪环可接受2个氢原子和2个电子变成FADH<sub>2</sub>，起递氢作用。",
+      "stemEn": "FAD",
+      "optionsEn": {
+        "A": "Hydrogen transfer",
+        "B": "Transamination",
+        "C": "Transfer of one-carbon units",
+        "D": "Acyl group transfer",
+        "E": "CO<sub>2</sub> transfer"
+      }
     },
     {
       "id": "ch02-b1-095",
@@ -1882,7 +2654,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "磷酸吡哆醛是维生素B<sub>6</sub>的活性辅酶形式，主要作为氨基转移酶（转氨酶）以及氨基酸脱羧酶的辅酶，在转氨基反应中通过与磷酸吡哆胺互变实现氨基的传递。"
+      "explanation": "磷酸吡哆醛是维生素B<sub>6</sub>的活性辅酶形式，主要作为氨基转移酶（转氨酶）以及氨基酸脱羧酶的辅酶，在转氨基反应中通过与磷酸吡哆胺互变实现氨基的传递。",
+      "stemEn": "Pyridoxal phosphate",
+      "optionsEn": {
+        "A": "Hydrogen transfer",
+        "B": "Transamination",
+        "C": "Transfer of one-carbon units",
+        "D": "Acyl group transfer",
+        "E": "CO<sub>2</sub> transfer"
+      }
     },
     {
       "id": "ch02-b1-096",
@@ -1902,7 +2682,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "竞争性抑制剂与底物争夺同一活性中心结合位点，其抑制程度取决于抑制剂与底物的相对浓度比。因此，增加底物浓度可提高底物与酶结合的竞争优势，从而降低甚至完全解除竞争性抑制作用。"
+      "explanation": "竞争性抑制剂与底物争夺同一活性中心结合位点，其抑制程度取决于抑制剂与底物的相对浓度比。因此，增加底物浓度可提高底物与酶结合的竞争优势，从而降低甚至完全解除竞争性抑制作用。",
+      "stemEn": "Inhibition that can be reversed by increasing substrate concentration is caused by a(n)",
+      "optionsEn": {
+        "A": "Activating agent",
+        "B": "Protein denaturant",
+        "C": "Activator",
+        "D": "Competitive inhibitor",
+        "E": "Noncompetitive inhibitor"
+      }
     },
     {
       "id": "ch02-b1-097",
@@ -1922,7 +2710,15 @@
       },
       "answer": "E",
       "answerRecovered": false,
-      "explanation": "非竞争性抑制剂与酶活性中心外的部位结合，与底物之间无竞争关系，底物浓度再高也无法将抑制剂从酶分子上置换下来，因此抑制程度仅与抑制剂浓度及其与酶的亲和力有关，与底物浓度无关。"
+      "explanation": "非竞争性抑制剂与酶活性中心外的部位结合，与底物之间无竞争关系，底物浓度再高也无法将抑制剂从酶分子上置换下来，因此抑制程度仅与抑制剂浓度及其与酶的亲和力有关，与底物浓度无关。",
+      "stemEn": "Inhibition independent of substrate concentration is caused by a(n)",
+      "optionsEn": {
+        "A": "Activating agent",
+        "B": "Protein denaturant",
+        "C": "Activator",
+        "D": "Competitive inhibitor",
+        "E": "Noncompetitive inhibitor"
+      }
     },
     {
       "id": "ch02-b1-098",
@@ -1942,7 +2738,15 @@
       },
       "answer": "B",
       "answerRecovered": false,
-      "explanation": "酶的抑制剂特指与酶结合使酶活性下降但不引起酶蛋白变性的物质；而强酸、强碱、高浓度尿素或重金属盐等使酶蛋白空间构象破坏而丧失活性的因素称为蛋白质变性剂，而非酶的特异性抑制剂。"
+      "explanation": "酶的抑制剂特指与酶结合使酶活性下降但不引起酶蛋白变性的物质；而强酸、强碱、高浓度尿素或重金属盐等使酶蛋白空间构象破坏而丧失活性的因素称为蛋白质变性剂，而非酶的特异性抑制剂。",
+      "stemEn": "Any substance capable of denaturing the enzyme protein is a",
+      "optionsEn": {
+        "A": "Activating agent",
+        "B": "Protein denaturant",
+        "C": "Activator",
+        "D": "Competitive inhibitor",
+        "E": "Noncompetitive inhibitor"
+      }
     },
     {
       "id": "ch02-b1-099",
@@ -1962,7 +2766,15 @@
       },
       "answer": "A",
       "answerRecovered": false,
-      "explanation": "酶的特异性可分为绝对特异性、相对特异性和立体异构特异性。绝对特异性是指一种酶只能作用于一种特定底物并催化一种特定化学反应，例如脲酶只能催化尿素水解而不能作用于其他酰胺类物质。"
+      "explanation": "酶的特异性可分为绝对特异性、相对特异性和立体异构特异性。绝对特异性是指一种酶只能作用于一种特定底物并催化一种特定化学反应，例如脲酶只能催化尿素水解而不能作用于其他酰胺类物质。",
+      "stemEn": "The property whereby certain enzymes act on only a single substrate to catalyze a specific reaction belongs to an enzyme's",
+      "optionsEn": {
+        "A": "Absolute specificity",
+        "B": "Relative specificity",
+        "C": "Stereospecificity",
+        "D": "Instability",
+        "E": "Regulatability"
+      }
     },
     {
       "id": "ch02-b1-100",
@@ -1982,7 +2794,15 @@
       },
       "answer": "D",
       "answerRecovered": false,
-      "explanation": "绝大多数酶的化学本质是蛋白质，其催化活性高度依赖于完整的天然三维空间构象。强酸、强碱、高温、紫外线、有机溶剂及重金属盐等物理化学因素极易破坏次级键使酶蛋白变性失活，这体现了酶的不稳定性。"
+      "explanation": "绝大多数酶的化学本质是蛋白质，其催化活性高度依赖于完整的天然三维空间构象。强酸、强碱、高温、紫外线、有机溶剂及重金属盐等物理化学因素极易破坏次级键使酶蛋白变性失活，这体现了酶的不稳定性。",
+      "stemEn": "Susceptibility of enzymes to various factors such as strong acids, strong bases, heavy metal salts, organic solvents, high temperature, and ultraviolet radiation belongs to an enzyme's",
+      "optionsEn": {
+        "A": "Absolute specificity",
+        "B": "Relative specificity",
+        "C": "Stereospecificity",
+        "D": "Instability",
+        "E": "Regulatability"
+      }
     },
     {
       "id": "ch02-short-001",
@@ -1992,7 +2812,9 @@
       "num": 1,
       "stem": "影响酶促反应速率的因素有哪些?这些因素分别是如何发挥作用的?",
       "answer": "影响因素包括底物浓度、酶浓度、温度、pH、激活剂、抑制剂等。<ol><li><strong>底物对酶促反应的影响</strong>：在酶浓度不变时，不同的底物浓度与反应速率的关系呈矩形双曲线。</li><li><strong>酶浓度对酶促反应的影响</strong>：当反应系统中底物的浓度足够大时，酶促反应速率与酶浓度成正比。</li><li><strong>温度对酶促反应的影响</strong>：具有双重性。</li><li><strong>pH对酶促反应的影响</strong>：酶催化活性最高时溶液的pH称为酶的最适pH。</li><li><strong>抑制剂对酶促反应的影响</strong>：凡是能降低酶促反应速率，但不引起酶分子变性失活的物质统称为酶的抑制剂。</li><li><strong>激活剂对酶促反应的影响</strong>：能够促使酶促反应速率加快的物质称为酶的激活剂。</li></ol>",
-      "explanation": "答题要点为六大因素（底物浓度、酶浓度、温度、pH、抑制剂、激活剂）的完整列举及各自曲线特征或作用机制：底物浓度呈矩形双曲线（米氏方程）、酶浓度呈正比（[S]≫[E]）、温度具双重性（加快反应与高温变性）、pH改变酶与底物解离状态（最适pH）、抑制剂可逆/不可逆降低活性、激活剂（多为金属离子）提高活性。"
+      "explanation": "答题要点为六大因素（底物浓度、酶浓度、温度、pH、抑制剂、激活剂）的完整列举及各自曲线特征或作用机制：底物浓度呈矩形双曲线（米氏方程）、酶浓度呈正比（[S]≫[E]）、温度具双重性（加快反应与高温变性）、pH改变酶与底物解离状态（最适pH）、抑制剂可逆/不可逆降低活性、激活剂（多为金属离子）提高活性。",
+      "stemEn": "What factors affect the rate of an enzyme-catalyzed reaction, and how do these factors exert their effects?",
+      "answerEn": "Factors include substrate concentration, enzyme concentration, temperature, pH, activators, and inhibitors.<ol><li><strong>Effect of substrate concentration</strong>: At a constant enzyme concentration, the relationship between substrate concentration and reaction velocity follows a rectangular hyperbola.</li><li><strong>Effect of enzyme concentration</strong>: When the substrate concentration in the reaction system is sufficiently high, the reaction velocity is directly proportional to the enzyme concentration.</li><li><strong>Effect of temperature</strong>: Temperature exerts a dual effect on enzyme-catalyzed reactions.</li><li><strong>Effect of pH</strong>: The pH of the solution at which an enzyme exhibits its highest catalytic activity is called its optimum pH.</li><li><strong>Effect of inhibitors</strong>: Any substance that decreases the rate of an enzyme-catalyzed reaction without causing denaturation and inactivation of the enzyme molecule is collectively referred to as an enzyme inhibitor.</li><li><strong>Effect of activators</strong>: Any substance that accelerates the rate of an enzyme-catalyzed reaction is called an enzyme activator.</li></ol>"
     },
     {
       "id": "ch02-short-002",
@@ -2002,7 +2824,9 @@
       "num": 2,
       "stem": "心肌酶包括哪些?为什么对怀疑急性心肌梗死患者可以做心肌酶学的检查?",
       "answer": "常用的血清心肌酶谱主要包括肌酸激酶（CK）及其同工酶（CK-MB/CK<sub>2</sub>）、乳酸脱氢酶（LDH）及其同工酶（LDH<sub>1</sub>）、天冬氨酸氨基转移酶（AST）等。<br>肌酸激酶（CK）以及同工酶是血清心肌坏死标志物。心肌细胞受到损伤时会释放出心肌细胞内的多种酶进入血液。当患者出现心前区疼痛、胸闷、气短等症状时，可以通过检测血液中的CK水平，以反映是否出现心肌损伤，对诊断急性心肌梗死、心肌炎等疾病有一定的价值。",
-      "explanation": "答题逻辑分两层：①先列举常见心肌酶谱（CK及CK-MB、LDH及LDH<sub>1</sub>、AST）；②再阐明血清酶学诊断原理，即酶的组织特异性分布与细胞坏死后胞内酶释放入血导致血清酶活性升高的临床意义。"
+      "explanation": "答题逻辑分两层：①先列举常见心肌酶谱（CK及CK-MB、LDH及LDH<sub>1</sub>、AST）；②再阐明血清酶学诊断原理，即酶的组织特异性分布与细胞坏死后胞内酶释放入血导致血清酶活性升高的临床意义。",
+      "stemEn": "What are the myocardial enzymes, and why can myocardial enzyme testing be performed in patients suspected of having acute myocardial infarction?",
+      "answerEn": "The commonly assayed serum myocardial enzyme panel mainly includes creatine kinase (CK) and its isoenzyme (CK-MB/CK<sub>2</sub>), lactate dehydrogenase (LDH) and its isoenzyme (LDH<sub>1</sub>), and aspartate aminotransferase (AST).<br>Creatine kinase (CK) and its isoenzymes are serum markers of myocardial necrosis. When cardiomyocytes are injured, various intracellular enzymes are released from the damaged cardiomyocytes into the bloodstream. When patients present with symptoms such as precordial pain, chest tightness, or shortness of breath, measuring blood CK levels helps reflect whether myocardial injury has occurred, offering diagnostic value for acute myocardial infarction, myocarditis, and related conditions."
     },
     {
       "id": "ch02-short-003",
@@ -2012,7 +2836,9 @@
       "num": 3,
       "stem": "简述K<sub>m</sub>及V<sub>max</sub>的意义。",
       "answer": "<ol><li><strong>K<sub>m</sub>的意义</strong>：K<sub>m</sub>等于酶促反应速率为最大速率一半时的底物浓度。K<sub>m</sub>是酶的特征性常数，与酶的结构、底物结构以及反应环境的温度、pH和离子强度有关，而与酶浓度无关。不同的酶K<sub>m</sub>值不同，同一种酶与不同底物反应K<sub>m</sub>值也不同，K<sub>m</sub>值在一定条件下可表示酶对底物的亲和力大小：K<sub>m</sub>值越大，亲和力越小；K<sub>m</sub>值越小，亲和力越大。</li><li><strong>V<sub>max</sub>的意义</strong>：V<sub>max</sub>是酶完全被底物饱和时的反应速率。当酶的总浓度和最大速率已知时，V<sub>max</sub>可用于酶的转换数的计算：即单位时间内每个酶分子催化底物转变为产物的分子数。酶的转换数可用来表示酶的催化效率。</li></ol>",
-      "explanation": "答题紧扣两大动力学参数的定义、决定因素及应用价值：K<sub>m</sub>强调“0.5V<sub>max</sub>时的[S]、特征性常数（与[E]无关）、反映亲和力（反比关系）”；V<sub>max</sub>强调“底物饱和时的速率、随[E]变化、用于计算转换数k<sub>cat</sub>评估催化效率”。"
+      "explanation": "答题紧扣两大动力学参数的定义、决定因素及应用价值：K<sub>m</sub>强调“0.5V<sub>max</sub>时的[S]、特征性常数（与[E]无关）、反映亲和力（反比关系）”；V<sub>max</sub>强调“底物饱和时的速率、随[E]变化、用于计算转换数k<sub>cat</sub>评估催化效率”。",
+      "stemEn": "Briefly describe the significance of K<sub>m</sub> and V<sub>max</sub>.",
+      "answerEn": "<ol><li><strong>Significance of K<sub>m</sub></strong>: K<sub>m</sub> equals the substrate concentration at which the enzyme-catalyzed reaction velocity is half of the maximum velocity. K<sub>m</sub> is a characteristic constant of an enzyme that depends on the structures of the enzyme and substrate as well as the reaction temperature, pH, and ionic strength, but is independent of enzyme concentration. Different enzymes have different K<sub>m</sub> values, and the same enzyme has different K<sub>m</sub> values for different substrates. Under certain conditions, K<sub>m</sub> reflects the affinity of an enzyme for its substrate: the larger the K<sub>m</sub>, the lower the affinity; the smaller the K<sub>m</sub>, the higher the affinity.</li><li><strong>Significance of V<sub>max</sub></strong>: V<sub>max</sub> is the reaction velocity when the enzyme is completely saturated with substrate. When the total enzyme concentration and maximum velocity are known, V<sub>max</sub> can be used to calculate the turnover number of the enzyme—the number of substrate molecules converted to product per enzyme molecule per unit time—which indicates the catalytic efficiency of the enzyme.</li></ol>"
     },
     {
       "id": "ch02-short-004",
@@ -2022,7 +2848,9 @@
       "num": 4,
       "stem": "酶促反应有哪些特点?",
       "answer": "<ol><li>酶促反应具有极高的效率。</li><li>酶对底物具有高度的特异性。</li><li>酶促反应的可调节性。</li><li>酶具有不稳定性。</li></ol>",
-      "explanation": "记忆关键词为“高效、特异、可调、不稳”四大基本特征；作答时可简要补充极高效率（降低活化能）、高度特异性（绝对/相对/立体异构）、可调节性（适应代谢需要）及不稳定性（蛋白质本质易变性）。"
+      "explanation": "记忆关键词为“高效、特异、可调、不稳”四大基本特征；作答时可简要补充极高效率（降低活化能）、高度特异性（绝对/相对/立体异构）、可调节性（适应代谢需要）及不稳定性（蛋白质本质易变性）。",
+      "stemEn": "What are the characteristics of enzyme-catalyzed reactions?",
+      "answerEn": "<ol><li>Enzyme-catalyzed reactions exhibit extremely high catalytic efficiency.</li><li>Enzymes exhibit high specificity toward their substrates.</li><li>Enzyme-catalyzed reactions are regulatable.</li><li>Enzymes exhibit instability (lability).</li></ol>"
     },
     {
       "id": "ch02-short-005",
@@ -2032,7 +2860,9 @@
       "num": 5,
       "stem": "什么是酶的竞争性抑制?利用竞争性抑制作用的原理阐明磺胺类药物的抑菌作用机制。",
       "answer": "酶的竞争性抑制是指抑制剂与底物结构相似，竞争结合酶的活性中心而阻碍酶与底物的结合，使酶的活性降低。<br>磺胺类药物的抑菌作用是由于磺胺类药物与对氨基苯甲酸具有类似结构。对氨基苯甲酸是某些细菌合成二氢叶酸的原料，后者进一步转变成四氢叶酸，而四氢叶酸是合成核苷酸不可缺少的辅酶。由于磺胺类药物能与对氨基苯甲酸竞争结合二氢蝶酸合酶的活性中心，使二氢叶酸合成受抑制，导致细菌核酸合成障碍而抑制细菌增殖。",
-      "explanation": "答题采用“概念定义 + 药物机制链”结构：先明确竞争性抑制的核心特征（结构相似、竞争活性中心）；再按“磺胺似PABA → 竞争二氢蝶酸合酶 → 二氢/四氢叶酸合成↓ → 核酸合成受阻 → 细菌增殖受抑”的因果链展开。"
+      "explanation": "答题采用“概念定义 + 药物机制链”结构：先明确竞争性抑制的核心特征（结构相似、竞争活性中心）；再按“磺胺似PABA → 竞争二氢蝶酸合酶 → 二氢/四氢叶酸合成↓ → 核酸合成受阻 → 细菌增殖受抑”的因果链展开。",
+      "stemEn": "What is competitive inhibition of an enzyme? Explain the bacteriostatic mechanism of sulfonamides using the principle of competitive inhibition.",
+      "answerEn": "Competitive inhibition refers to an inhibitor that is structurally similar to the substrate and competes for binding to the active site of the enzyme, thereby preventing the enzyme from binding to the substrate and reducing enzyme activity.<br>The bacteriostatic action of sulfonamides occurs because sulfonamides share a similar chemical structure with p-aminobenzoic acid (PABA). PABA is a precursor used by certain bacteria to synthesize dihydrofolate, which is subsequently converted into tetrahydrofolate, an indispensable coenzyme for nucleotide synthesis. Because sulfonamides compete with PABA for binding to the active site of dihydropteroate synthase, dihydrofolate synthesis is inhibited, impairing bacterial nucleic acid synthesis and suppressing bacterial proliferation."
     },
     {
       "id": "ch02-short-006",
@@ -2042,7 +2872,9 @@
       "num": 6,
       "stem": "简要比较三种可逆性抑制作用的特点。",
       "answer": "<ol><li><strong>竞争性抑制作用</strong>：抑制剂与底物结构相似，竞争结合酶的活性中心，阻碍酶与底物结合形成中间产物。抑制程度取决于抑制剂与酶的相对亲和力及与底物浓度的相对比例。增大底物浓度可降低甚至消除抑制剂的抑制作用。动力学特点：表观K<sub>m</sub>值增大，V<sub>max</sub>不变。</li><li><strong>非竞争性抑制作用</strong>：抑制剂结合在酶活性中心以外的部位，不影响酶与底物的结合。抑制程度只与抑制剂的浓度有关。动力学特点：表观K<sub>m</sub>值不变，V<sub>max</sub>降低。</li><li><strong>反竞争性抑制作用</strong>：抑制剂仅与酶-底物复合物结合，生成ESI三元复合物不能解离出产物。动力学特点：表观K<sub>m</sub>值和V<sub>max</sub>均降低。</li></ol>",
-      "explanation": "对比三种可逆抑制需抓牢三条主线：①结合部位与底物关系（竞争活性中心 vs 活性中心外位点 vs 只结合ES）；②底物浓度能否解除抑制；③动力学参数表观K<sub>m</sub>与V<sub>max</sub>的改变规律（K<sub>m</sub>↑V<sub>max</sub>不变；K<sub>m</sub>不变V<sub>max</sub>↓；K<sub>m</sub>↓V<sub>max</sub>↓）。"
+      "explanation": "对比三种可逆抑制需抓牢三条主线：①结合部位与底物关系（竞争活性中心 vs 活性中心外位点 vs 只结合ES）；②底物浓度能否解除抑制；③动力学参数表观K<sub>m</sub>与V<sub>max</sub>的改变规律（K<sub>m</sub>↑V<sub>max</sub>不变；K<sub>m</sub>不变V<sub>max</sub>↓；K<sub>m</sub>↓V<sub>max</sub>↓）。",
+      "stemEn": "Briefly compare the characteristics of the three types of reversible enzyme inhibition.",
+      "answerEn": "<ol><li><strong>Competitive inhibition</strong>: The inhibitor is structurally similar to the substrate and competes for binding to the enzyme's active site, preventing formation of the enzyme–substrate intermediate. The degree of inhibition depends on the relative affinities of the inhibitor and substrate for the enzyme as well as their concentration ratio. Increasing substrate concentration reduces or eliminates the inhibitory effect. Kinetic features: apparent K<sub>m</sub> increases while V<sub>max</sub> remains unchanged.</li><li><strong>Noncompetitive inhibition</strong>: The inhibitor binds to a site outside the enzyme's active site and does not affect substrate binding. The degree of inhibition depends only on the inhibitor concentration. Kinetic features: apparent K<sub>m</sub> remains unchanged while V<sub>max</sub> decreases.</li><li><strong>Uncompetitive inhibition</strong>: The inhibitor binds only to the enzyme–substrate complex to form a ternary ESI complex that cannot dissociate to release product. Kinetic features: both apparent K<sub>m</sub> and V<sub>max</sub> decrease.</li></ol>"
     },
     {
       "id": "ch02-short-007",
@@ -2052,7 +2884,9 @@
       "num": 7,
       "stem": "酗酒、暴饮暴食等因素可以诱发急性胰腺炎。试从酶学角度解释急性胰腺炎发生的生化机制。",
       "answer": "胰腺分泌的酶类，多数以无活性的酶原形式存在。在酗酒、暴饮暴食、胆石症等致病因素作用下，胰蛋白酶原、糜蛋白酶原等在胰腺内异常激活，导致胰腺自身被分解消化。异常激活的酶还可以通过血液和淋巴液循环到全身，引起多器官损伤并成为胰腺炎症致死和产生各种并发症的重要原因。",
-      "explanation": "答题围绕“酶原保护机制失灵”展开：正常情况下胰腺消化酶以无活性酶原形式合成与分泌（防自身消化）；病理诱因下酶原在胰腺内提前异常激活，引发胰腺自身消化及酶入血导致的全身多器官损伤。"
+      "explanation": "答题围绕“酶原保护机制失灵”展开：正常情况下胰腺消化酶以无活性酶原形式合成与分泌（防自身消化）；病理诱因下酶原在胰腺内提前异常激活，引发胰腺自身消化及酶入血导致的全身多器官损伤。",
+      "stemEn": "Factors such as excessive alcohol consumption and binge eating can induce acute pancreatitis. Explain the biochemical mechanism of acute pancreatitis from an enzymological perspective.",
+      "answerEn": "Most enzymes secreted by the pancreas exist in the form of inactive zymogens. Under pathogenic triggers such as excessive alcohol consumption, binge eating, and cholelithiasis, trypsinogen, chymotrypsinogen, and other zymogens become abnormally activated within the pancreas, resulting in autodigestion of pancreatic tissue. These abnormally activated enzymes can also enter the systemic circulation via the blood and lymphatics, causing multi-organ injury and serving as a major cause of mortality and various complications of pancreatitis."
     },
     {
       "id": "ch02-short-008",
@@ -2062,7 +2896,9 @@
       "num": 8,
       "stem": "什么是酶的别构调节?举例说明别构调节的作用机制。",
       "answer": "小分子代谢物（称为别构效应剂）与一些酶的活性中心以外的某一部位可逆结合，引起酶分子构象变化，从而改变酶的活性，这种调节即为酶的别构调节。<br><strong>作用机制</strong>：别构效应剂通过非共价键与酶分子的调节部位（别构部位）结合，引起酶的构象改变，从而影响酶与底物的结合，使酶的活性受到抑制或激活。例如，柠檬酸与乙酰CoA羧化酶结合后使之构象发生改变，由无活性的单体聚合成有活性的多聚体而促进脂肪酸的合成。",
-      "explanation": "答题涵盖“定义 + 机制 + 实例”三要素：指出别构效应剂非共价可逆结合活性中心外的调节部位、诱导亚基构象与聚合状态改变以实现快速调节，并举出柠檬酸激活乙酰CoA羧化酶（或ATP/AMP调节磷酸果糖激酶-1）等典型实例。"
+      "explanation": "答题涵盖“定义 + 机制 + 实例”三要素：指出别构效应剂非共价可逆结合活性中心外的调节部位、诱导亚基构象与聚合状态改变以实现快速调节，并举出柠檬酸激活乙酰CoA羧化酶（或ATP/AMP调节磷酸果糖激酶-1）等典型实例。",
+      "stemEn": "What is allosteric regulation of enzymes? Give an example to illustrate the mechanism of allosteric regulation.",
+      "answerEn": "Allosteric regulation refers to the reversible binding of small-molecule metabolites (called allosteric effectors) to a site outside the active site of certain enzymes, inducing a conformational change in the enzyme molecule and thereby altering enzyme activity.<br><strong>Mechanism of action</strong>: An allosteric effector binds noncovalently to the regulatory (allosteric) site of the enzyme molecule, altering its conformation, which affects substrate binding and results in inhibition or activation of enzyme activity. For example, binding of citrate to acetyl-CoA carboxylase induces a conformational change that converts inactive monomers into active polymers, thereby promoting fatty acid synthesis."
     },
     {
       "id": "ch02-short-009",
@@ -2072,7 +2908,9 @@
       "num": 9,
       "stem": "试述酶的共价修饰调节的特点。",
       "answer": "<ol><li>被修饰的酶存在有（高）活性和无（低）活性两种形式。共价修饰的结果是由其中一种形式转变为另一种形式。</li><li>酶的磷酸化共价修饰可多级联合进行，具有级联放大效应。</li><li>磷酸化作用需要消耗ATP，但这比合成酶蛋白需要的ATP少得多，因而磷酸化是酶活性调节的经济有效的方式。</li></ol>",
-      "explanation": "答题把握三大特点：①双态互变（共价键连接或脱去修饰基团导致高/低活性形式相互转化）；②级联放大效应（如糖原代谢中蛋白激酶逐级激活使信号放大）；③节能高效（消耗少量ATP即可快速调节，远比从头合成酶蛋白经济）。"
+      "explanation": "答题把握三大特点：①双态互变（共价键连接或脱去修饰基团导致高/低活性形式相互转化）；②级联放大效应（如糖原代谢中蛋白激酶逐级激活使信号放大）；③节能高效（消耗少量ATP即可快速调节，远比从头合成酶蛋白经济）。",
+      "stemEn": "Describe the characteristics of covalent modification regulation of enzymes.",
+      "answerEn": "<ol><li>The modified enzyme exists in two forms: an active (high-activity) form and an inactive (low-activity) form; covalent modification converts one form into the other.</li><li>Covalent phosphorylation can proceed through a multi-step cascade, producing a cascade amplification effect.</li><li>Although phosphorylation consumes ATP, it requires far less ATP than synthesizing new enzyme protein, making phosphorylation an economical and efficient mode of regulating enzyme activity.</li></ol>"
     },
     {
       "id": "ch02-short-010",
@@ -2082,7 +2920,9 @@
       "num": 10,
       "stem": "酶在医学上有哪些应用?",
       "answer": "<ol><li>在疾病的发生、诊断及治疗上有重要作用。</li><li>酶作为试剂用于临床检验和科学研究。</li><li>酶作为药物用于临床治疗。</li><li>酶的分子工程。</li></ol>",
-      "explanation": "答题从临床医学与生物技术两个维度归纳四个要点：与疾病发生/诊断/治疗的关系（如酶缺陷病、血清酶诊断）、检验试剂（如酶偶联法测血糖/血脂）、治疗药物（如链激酶溶栓、天冬酰胺酶抗肿瘤）以及酶分子工程改造。"
+      "explanation": "答题从临床医学与生物技术两个维度归纳四个要点：与疾病发生/诊断/治疗的关系（如酶缺陷病、血清酶诊断）、检验试剂（如酶偶联法测血糖/血脂）、治疗药物（如链激酶溶栓、天冬酰胺酶抗肿瘤）以及酶分子工程改造。",
+      "stemEn": "What are the medical applications of enzymes?",
+      "answerEn": "<ol><li>Playing important roles in the pathogenesis, diagnosis, and treatment of diseases.</li><li>Serving as reagents for clinical laboratory testing and scientific research.</li><li>Serving as therapeutic drugs in clinical treatment.</li><li>Enzyme molecular engineering.</li></ol>"
     }
   ]
 }

@@ -1,0 +1,484 @@
+/* Module B (Biochem Navy) + Module C (Histology Warm Coral-Orange) — Unified Portal Homepage */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --surface-2: #ECEDF3;
+  --ink: #111827;
+  --ink-2: #374151;
+  --muted: #5B6472;
+  --border: #E0E3EB;
+  --border-strong: #C6CCD8;
+
+  --navy: #1E3A8A;
+  --navy-hover: #172D6B;
+  --navy-soft: #EBF0FA;
+  --navy-border: #B3C5EA;
+  --navy-ink: #1E3A8A;
+
+  --coral: #C24B27;
+  --coral-hover: #A63D1D;
+  --coral-soft: #FDF0EB;
+  --coral-border: #F2C3B2;
+  --coral-ink: #A63D1D;
+
+  --good: #15803D;
+  --good-soft: #ECFDF3;
+  --bad: #B91C1C;
+  --bad-soft: #FEF2F2;
+  --mid: #B45309;
+  --mid-soft: #FFFBEB;
+
+  --shadow-sm: 0 2px 8px rgba(17, 24, 39, 0.04);
+  --shadow-md: 0 8px 28px rgba(17, 24, 39, 0.07);
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html[data-theme="dark"] {
+  --bg: #0C1018;
+  --surface: #141A26;
+  --surface-2: #1D2535;
+  --ink: #F3F4F6;
+  --ink-2: #D1D5DB;
+  --muted: #9CA3AF;
+  --border: #252F42;
+  --border-strong: #37455E;
+
+  --navy: #93B4F8;
+  --navy-hover: #B4CCFB;
+  --navy-soft: rgba(147, 180, 248, 0.14);
+  --navy-border: rgba(147, 180, 248, 0.38);
+  --navy-ink: #B7CEF9;
+
+  --coral: #F48C6B;
+  --coral-hover: #F7A58A;
+  --coral-soft: rgba(244, 140, 107, 0.14);
+  --coral-border: rgba(244, 140, 107, 0.38);
+  --coral-ink: #F9B199;
+
+  --good: #4ADE80;
+  --good-soft: rgba(74, 222, 128, 0.13);
+  --bad: #F87171;
+  --bad-soft: rgba(248, 113, 113, 0.14);
+  --mid: #FBBF24;
+  --mid-soft: rgba(251, 191, 36, 0.13);
+
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.4);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, a { font: inherit; }
+:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+html[data-theme="light"] .icon-sun { display: none; }
+html[data-theme="dark"] .icon-moon { display: none; }
+
+/* Header */
+.portal-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.portal-header-inner {
+  max-width: 1060px;
+  margin: 0 auto;
+  height: 60px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.portal-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 720;
+  font-size: 0.98rem;
+  letter-spacing: -0.015em;
+}
+.portal-brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--navy-soft);
+  border: 1px solid var(--navy-border);
+  color: var(--navy);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.portal-brand-mark svg { width: 18px; height: 18px; }
+.portal-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.total-pill {
+  padding: 4px 11px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--ink); }
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* Main Container */
+.portal-main {
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 32px 20px 56px;
+}
+
+/* Welcome Block */
+.portal-intro {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 28px 30px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.portal-intro h1 {
+  margin: 0 0 8px;
+  font-size: 1.75rem;
+  font-weight: 760;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.portal-intro p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  max-width: 60ch;
+}
+.resume-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: var(--navy);
+  color: #FFFFFF;
+  font-size: 0.92rem;
+  font-weight: 660;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 140ms var(--ease), transform 140ms var(--ease);
+}
+html[data-theme="dark"] .resume-btn { color: #0B152B; }
+.resume-btn:hover { background: var(--navy-hover); transform: translateY(-1px); }
+.resume-btn.coral { background: var(--coral); }
+.resume-btn.coral:hover { background: var(--coral-hover); }
+html[data-theme="dark"] .resume-btn.coral { color: #24100A; }
+.resume-btn svg { width: 17px; height: 17px; }
+
+/* Summary Row */
+.portal-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-sm);
+}
+.stat-card strong {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 740;
+  line-height: 1.22;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 2px;
+}
+.stat-card span {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.stat-card.accent strong { color: var(--navy-ink); }
+.stat-card.warn strong { color: var(--mid); }
+.stat-card.danger strong { color: var(--bad); }
+
+/* Course Cards Grid */
+.section-head {
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+  font-weight: 720;
+  color: var(--ink);
+}
+.course-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.course-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease), transform 160ms var(--ease);
+}
+.course-card:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+.course-card.biochem:hover { border-color: var(--navy-border); }
+.course-card.histology { border-radius: 20px; }
+.course-card.histology:hover { border-color: var(--coral-border); }
+
+.course-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.course-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.course-icon svg { width: 22px; height: 22px; }
+.course-card.biochem .course-icon {
+  background: var(--navy-soft);
+  border: 1px solid var(--navy-border);
+  color: var(--navy);
+}
+.course-card.histology .course-icon {
+  background: var(--coral-soft);
+  border: 1px solid var(--coral-border);
+  color: var(--coral);
+  border-radius: 14px;
+}
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sync-pill.on {
+  background: var(--good-soft);
+  color: var(--good);
+}
+.sync-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: currentColor;
+}
+
+.course-title h2 {
+  margin: 0 0 4px;
+  font-size: 1.24rem;
+  font-weight: 740;
+  letter-spacing: -0.015em;
+}
+.course-title p {
+  margin: 0;
+  font-size: 0.87rem;
+  color: var(--muted);
+}
+
+.course-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.meta-tag {
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--ink-2);
+  font-size: 0.77rem;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+
+.course-progress {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.course-progress-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.progress-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 300ms var(--ease);
+}
+.course-card.biochem .progress-fill { background: var(--navy); }
+.course-card.histology .progress-fill { background: var(--coral); }
+
+.course-mini-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.mini-stat {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.mini-stat b {
+  display: block;
+  font-size: 0.96rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.mini-stat span { font-size: 0.72rem; color: var(--muted); }
+
+.course-actions {
+  display: flex;
+  gap: 8px;
+}
+.btn-enter {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 11px;
+  font-size: 0.9rem;
+  font-weight: 660;
+  text-decoration: none;
+  transition: background 140ms var(--ease);
+}
+.course-card.biochem .btn-enter {
+  background: var(--navy);
+  color: #FFFFFF;
+}
+.course-card.biochem .btn-enter:hover { background: var(--navy-hover); }
+html[data-theme="dark"] .course-card.biochem .btn-enter { color: #0B152B; }
+
+.course-card.histology .btn-enter {
+  background: var(--coral);
+  color: #FFFFFF;
+  border-radius: 14px;
+}
+.course-card.histology .btn-enter:hover { background: var(--coral-hover); }
+html[data-theme="dark"] .course-card.histology .btn-enter { color: #24100A; }
+
+.btn-enter svg { width: 16px; height: 16px; }
+
+/* Tips Strip */
+.portal-tips {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 22px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+.tip-item strong {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+.tip-item p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+kbd {
+  display: inline-block;
+  padding: 0 5px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--ink-2);
+}
+
+@media (max-width: 820px) {
+  .portal-main { padding: 18px 14px 40px; }
+  .portal-intro { padding: 20px 18px; }
+  .portal-intro h1 { font-size: 1.42rem; }
+  .resume-btn { width: 100%; justify-content: center; }
+  .portal-stats { grid-template-columns: repeat(2, 1fr); gap: 9px; }
+  .course-grid { grid-template-columns: 1fr; }
+  .portal-tips { grid-template-columns: 1fr; gap: 12px; }
+}
+@media (max-width: 480px) {
+  .portal-header-inner { padding: 0 14px; }
+  .total-pill { display: none; }
+  .course-card { padding: 18px; }
+}
