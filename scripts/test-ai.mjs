@@ -60,9 +60,13 @@ globalThis.fetch = async (url, init) => {
   return mockUpstreamResponder(url, init, body);
 };
 
-async function callAi(body, { key, env = baseEnv } = {}) {
-  const headers = { "Content-Type": "application/json" };
+async function callAi(body, { key, env = baseEnv, ip = "198.51.100.1", origin } = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    "CF-Connecting-IP": ip,
+  };
   if (key !== undefined && key !== null) headers["X-Sync-Key"] = key;
+  if (origin) headers["Origin"] = origin;
   const req = new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
     method: "POST",
     headers,
@@ -104,15 +108,47 @@ function makeGeminiSseStream(chunks, id = "inter_001") {
 }
 
 try {
-  // 1. OPTIONS preflight
-  const opt = await onRequestOptions();
-  assert.equal(opt.status, 204);
+  // 1. OPTIONS preflight & CORS allowlist + security headers
+  const optAllowed = await onRequestOptions({
+    request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+      method: "OPTIONS",
+      headers: { Origin: "https://biochem-quiz-alo.pages.dev" },
+    }),
+  });
+  assert.equal(optAllowed.status, 204);
+  assert.equal(optAllowed.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+  assert.equal(optAllowed.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(optAllowed.headers.get("Referrer-Policy"), "no-referrer");
+  assert.equal(optAllowed.headers.get("Cache-Control"), "no-store");
+
+  const optPreview = await onRequestOptions({
+    request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+      method: "OPTIONS",
+      headers: { Origin: "https://abc123.biochem-quiz-alo.pages.dev" },
+    }),
+  });
+  assert.equal(optPreview.status, 204);
+  assert.equal(optPreview.headers.get("Access-Control-Allow-Origin"), "https://abc123.biochem-quiz-alo.pages.dev");
+
+  const optEvil = await onRequestOptions({
+    request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+      method: "OPTIONS",
+      headers: { Origin: "https://evil.example" },
+    }),
+  });
+  assert.equal(optEvil.status, 204);
+  assert.equal(optEvil.headers.get("Access-Control-Allow-Origin"), null);
+
+  const postEvil = await callAi({ prompt: "hi", question: { stem: "s" } }, { key: validKey, origin: "https://evil.example", ip: "198.51.100.2" });
+  assert.equal(postEvil.status, 403);
+  const postEvilJson = await postEvil.json();
+  assert.equal(postEvilJson.code, "forbidden_origin");
 
   // 2. Auth & config guards
-  assert.equal((await callAi({ prompt: "hi", question: { stem: "s" } })).status, 401);
-  assert.equal((await callAi({ prompt: "hi", question: { stem: "s" } }, { key: "wrong-key-999" })).status, 403);
-  assert.equal((await callAi({ prompt: "hi", question: { stem: "s" } }, { key: validKey, env: { ...baseEnv, GEMINI_API_KEY: "" } })).status, 503);
-  assert.equal((await callAi({ prompt: "hi", model: "gemini-1.5-pro", question: { stem: "s" } }, { key: validKey })).status, 400);
+  assert.equal((await callAi({ prompt: "hi", question: { stem: "s" } }, { ip: "198.51.100.10" })).status, 401);
+  assert.equal((await callAi({ prompt: "hi", question: { stem: "s" } }, { key: "wrong-key-999", ip: "198.51.100.11" })).status, 403);
+  assert.equal((await callAi({ prompt: "hi", question: { stem: "s" } }, { key: validKey, env: { ...baseEnv, GEMINI_API_KEY: "" }, ip: "198.51.100.12" })).status, 503);
+  assert.equal((await callAi({ prompt: "hi", model: "gemini-1.5-pro", question: { stem: "s" } }, { key: validKey, ip: "198.51.100.12" })).status, 400);
 
   // 3. Multimodal asset loading + traversal protection + spoiler-free gating + default gemini-helium
   capturedUpstream = [];
@@ -196,7 +232,78 @@ try {
   const e3 = await r3.json();
   assert(e3.error.includes("额度不足") || e3.error.includes("频繁"));
 
-  console.log("OK: AI auth, secret guard, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, multi-turn chaining, 429 handling");
+  // 6. Secret scrubbing in upstream error responses
+  mockUpstreamResponder = async () => new Response(
+    JSON.stringify({ error: { message: "Invalid key test-secret-gemini-key and AIzaSyDummyLeakedKey1234567890123" } }),
+    { status: 400 }
+  );
+  const rScrub = await callAi({
+    prompt: "触发上游错误脱敏测试",
+    question: { stem: "s" },
+  }, { key: validKey, ip: "198.51.100.20" });
+  assert.equal(rScrub.status, 400);
+  const scrubBody = await rScrub.json();
+  assert(!scrubBody.error.includes("test-secret-gemini-key"));
+  assert(!scrubBody.error.includes("AIzaSyDummyLeakedKey1234567890123"));
+  assert(scrubBody.error.includes("[REDACTED]"));
+
+  // 7. Per-user RPM burst limit (AI_RPM_LIMIT=2)
+  sql.exec("DELETE FROM rate_limits");
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["ok"]), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const rpmEnv = { ...baseEnv, AI_RPM_LIMIT: "2", AI_DAILY_LIMIT: "100" };
+  const rpm1 = await callAi({ prompt: "rpm1", question: { stem: "s" } }, { key: validKey, env: rpmEnv, ip: "198.51.100.30" });
+  assert.equal(rpm1.status, 200);
+  assert.equal(rpm1.headers.get("X-RateLimit-Remaining-Minute"), "1");
+  await rpm1.text();
+  const rpm2 = await callAi({ prompt: "rpm2", question: { stem: "s" } }, { key: validKey, env: rpmEnv, ip: "198.51.100.30" });
+  assert.equal(rpm2.status, 200);
+  assert.equal(rpm2.headers.get("X-RateLimit-Remaining-Minute"), "0");
+  await rpm2.text();
+  const callsBeforeRpmBlock = capturedUpstream.length;
+  const rpm3 = await callAi({ prompt: "rpm3", question: { stem: "s" } }, { key: validKey, env: rpmEnv, ip: "198.51.100.30" });
+  assert.equal(rpm3.status, 429);
+  assert(Number(rpm3.headers.get("Retry-After")) >= 1);
+  assert.equal(capturedUpstream.length, callsBeforeRpmBlock);
+  assert.equal((await rpm3.json()).code, "rate_limited");
+
+  // 8. Per-user daily quota limit (AI_DAILY_LIMIT=2)
+  sql.exec("DELETE FROM rate_limits");
+  capturedUpstream = [];
+  const dayEnv = { ...baseEnv, AI_RPM_LIMIT: "10", AI_DAILY_LIMIT: "2" };
+  const d1 = await callAi({ prompt: "d1", question: { stem: "s" } }, { key: kvOnlyKey, env: dayEnv, ip: "198.51.100.40" });
+  assert.equal(d1.status, 200);
+  assert.equal(d1.headers.get("X-RateLimit-Remaining-Day"), "1");
+  await d1.text();
+  const d2 = await callAi({ prompt: "d2", question: { stem: "s" } }, { key: kvOnlyKey, env: dayEnv, ip: "198.51.100.40" });
+  assert.equal(d2.status, 200);
+  assert.equal(d2.headers.get("X-RateLimit-Remaining-Day"), "0");
+  await d2.text();
+  const callsBeforeDayBlock = capturedUpstream.length;
+  const d3 = await callAi({ prompt: "d3", question: { stem: "s" } }, { key: kvOnlyKey, env: dayEnv, ip: "198.51.100.40" });
+  assert.equal(d3.status, 429);
+  assert(Number(d3.headers.get("Retry-After")) >= 1);
+  assert.equal(capturedUpstream.length, callsBeforeDayBlock);
+
+  // 9. Auth brute-force IP limit (AI_AUTH_FAIL_LIMIT=3)
+  sql.exec("DELETE FROM rate_limits");
+  const bruteEnv = { ...baseEnv, AI_AUTH_FAIL_LIMIT: "3" };
+  const b1 = await callAi({ prompt: "x", question: { stem: "s" } }, { key: "bad-key-1", env: bruteEnv, ip: "203.0.113.55" });
+  assert.equal(b1.status, 403);
+  const b2 = await callAi({ prompt: "x", question: { stem: "s" } }, { key: "bad-key-2", env: bruteEnv, ip: "203.0.113.55" });
+  assert.equal(b2.status, 403);
+  const b3 = await callAi({ prompt: "x", question: { stem: "s" } }, { key: "bad-key-3", env: bruteEnv, ip: "203.0.113.55" });
+  assert.equal(b3.status, 403);
+  const b4 = await callAi({ prompt: "x", question: { stem: "s" } }, { key: "bad-key-4", env: bruteEnv, ip: "203.0.113.55" });
+  assert.equal(b4.status, 429);
+  assert(Number(b4.headers.get("Retry-After")) >= 1);
+  const b5 = await callAi({ prompt: "x", question: { stem: "s" } }, { key: "bad-key-5", env: bruteEnv, ip: "203.0.113.55" });
+  assert.equal(b5.status, 429);
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

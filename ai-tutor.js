@@ -219,6 +219,8 @@
     let pendingAttachments = [];
     let activeController = null;
     let streaming = false;
+    let cooldownUntil = 0;
+    let cooldownTimer = null;
     let selectedModel = "gemini-helium";
     try {
       const saved = localStorage.getItem(MODEL_STORAGE_KEY);
@@ -468,13 +470,46 @@
       updateSendButton();
     }
 
+    function scheduleCooldownRefresh() {
+      if (cooldownTimer) {
+        clearTimeout(cooldownTimer);
+        cooldownTimer = null;
+      }
+      const remainMs = cooldownUntil - Date.now();
+      if (remainMs <= 0) return;
+      cooldownTimer = setTimeout(() => {
+        cooldownTimer = null;
+        if (Date.now() < cooldownUntil) {
+          scheduleCooldownRefresh();
+        }
+        updateSendButton();
+      }, Math.min(remainMs + 30, 1000));
+    }
+
+    function applyCooldown(ms) {
+      const target = Date.now() + Math.max(0, ms);
+      if (target > cooldownUntil) cooldownUntil = target;
+      scheduleCooldownRefresh();
+      updateSendButton();
+    }
+
     function updateSendButton() {
       const btn = container.querySelector("#aiSendBtn");
       if (!btn) return;
-      btn.textContent = streaming ? "停止" : "发送";
-      btn.classList.toggle("is-stop", streaming);
-      const disabled = !streaming && (!cloudSupported || getSharedKey().length < 6);
-      btn.disabled = disabled;
+      const remainSec = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+      if (streaming) {
+        btn.textContent = "停止";
+        btn.classList.add("is-stop");
+        btn.disabled = false;
+      } else if (remainSec >= 2) {
+        btn.textContent = `稍候 ${remainSec}s`;
+        btn.classList.remove("is-stop");
+        btn.disabled = true;
+      } else {
+        btn.textContent = "发送";
+        btn.classList.remove("is-stop");
+        btn.disabled = !cloudSupported || getSharedKey().length < 6;
+      }
     }
 
     function renderMessages() {
@@ -585,6 +620,12 @@
 
     async function sendPrompt(rawPrompt) {
       if (streaming || !currentCtx?.q) return;
+      const cooldownRemainMs = cooldownUntil - Date.now();
+      if (cooldownRemainMs > 0) {
+        const waitSec = Math.max(1, Math.ceil(cooldownRemainMs / 1000));
+        config.showToast?.(`请求过于频繁，请 ${waitSec} 秒后再试`);
+        return;
+      }
       const prompt = String(rawPrompt || "").trim();
       if (!prompt) {
         config.showToast?.("请输入你想提问的问题");
@@ -648,6 +689,15 @@
 
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}));
+          if (res.status === 429) {
+            const headerSec = Number(res.headers.get("Retry-After") || 0);
+            const bodySec = Number(errJson.retryAfter || 0);
+            const rawSec = headerSec > 0 ? headerSec : (bodySec > 0 ? bodySec : 15);
+            const clampedSec = Math.min(Math.max(Math.ceil(rawSec), 2), 600);
+            applyCooldown(clampedSec * 1000);
+            const baseMsg = errJson.error || `请求过于频繁（429），请 ${clampedSec} 秒后再试`;
+            throw new Error(baseMsg.includes(String(clampedSec)) ? baseMsg : `${baseMsg}（建议等待约 ${clampedSec} 秒）`);
+          }
           throw new Error(errJson.error || `请求失败（HTTP ${res.status}）`);
         }
 
@@ -705,6 +755,7 @@
           activeController = null;
           streaming = false;
         }
+        applyCooldown(1500);
         renderMessages();
         updateSendButton();
       }

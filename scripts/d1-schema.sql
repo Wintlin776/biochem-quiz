@@ -13,3 +13,9 @@ CREATE TABLE IF NOT EXISTS sync_records (
   PRIMARY KEY (owner, qid)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS sync_changes ON sync_records(owner, rev);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket TEXT PRIMARY KEY,
+  count INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS rate_limits_expires ON rate_limits(expires_at);

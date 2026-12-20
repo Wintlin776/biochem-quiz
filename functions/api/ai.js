@@ -26,31 +26,182 @@ const ALLOWED_MIME_TYPES = new Set([
 const SAFE_ASSET_PATH_RE = /^(?:histology\/)?assets\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
 const SAFE_ID_RE = /^[a-zA-Z0-9._:-]{1,256}$/;
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-Sync-Key",
-};
+const DEFAULT_IP_RPM_LIMIT = 30;
+const DEFAULT_AUTH_FAIL_LIMIT = 15;
+const DEFAULT_USER_RPM_LIMIT = 10;
+const DEFAULT_USER_DAILY_LIMIT = 120;
+const MINUTE_WINDOW_MS = 60_000;
+const AUTH_FAIL_WINDOW_MS = 600_000;
+const ALLOWED_PREVIEW_HOST_RE = /^[a-z0-9-]+\.biochem-quiz-alo\.pages\.dev$/i;
+const LOCAL_DEV_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+const EXPOSE_HEADERS = "Retry-After, X-RateLimit-Limit-Minute, X-RateLimit-Remaining-Minute, X-RateLimit-Limit-Day, X-RateLimit-Remaining-Day";
 
-function jsonResponse(payload, status = 200) {
+function isAllowedOrigin(origin, requestUrl) {
+  if (!origin || typeof origin !== "string") return false;
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (requestUrl) {
+    try {
+      if (parsed.origin === new URL(requestUrl).origin) return true;
+    } catch {}
+  }
+  if (parsed.origin === "https://biochem-quiz-alo.pages.dev") return true;
+  if (parsed.protocol === "https:" && ALLOWED_PREVIEW_HOST_RE.test(parsed.hostname) && !parsed.port) {
+    return true;
+  }
+  if (LOCAL_DEV_ORIGIN_RE.test(parsed.origin)) return true;
+  return false;
+}
+
+function buildResponseHeaders(request, extraHeaders = {}) {
+  const headers = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Vary": "Origin",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Sync-Key",
+    "Access-Control-Expose-Headers": EXPOSE_HEADERS,
+    ...extraHeaders,
+  };
+  const origin = request?.headers?.get?.("Origin");
+  if (origin && isAllowedOrigin(origin, request?.url)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
+}
+
+function scrubSecret(text, apiKey = "") {
+  let out = text === null || text === undefined ? "" : String(text);
+  if (apiKey && typeof apiKey === "string" && apiKey.length >= 6) {
+    out = out.split(apiKey).join("[REDACTED]");
+  }
+  out = out.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED]");
+  out = out.replace(/([?&]key=)[^&\s"'<>]+/gi, "$1[REDACTED]");
+  out = out.replace(/(x-goog-api-key\s*[:=]\s*)[^\s,"';<>]+/gi, "$1[REDACTED]");
+  return out;
+}
+
+function parsePositiveInt(val, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  const floored = Math.floor(n);
+  return floored > 0 ? floored : fallback;
+}
+
+function getUtcDateKey(nowMs = Date.now()) {
+  const d = new Date(nowMs);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function getNextUtcMidnightMs(nowMs = Date.now()) {
+  const d = new Date(nowMs);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 0, 0, 0);
+}
+
+function jsonResponse(payload, status = 200, request = null, extraHeaders = {}) {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: {
+    headers: buildResponseHeaders(request, {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
-      ...CORS_HEADERS,
-    },
+      ...extraHeaders,
+    }),
   });
 }
 
-function logError(event, err, extra) {
+function logError(event, err, extra, apiKey = "") {
+  const rawMsg = err && err.message ? String(err.message) : String(err);
   console.error(JSON.stringify({
     level: "error",
     event,
-    message: err && err.message ? String(err.message) : String(err),
+    message: scrubSecret(rawMsg, apiKey),
     ...(extra || {}),
     ts: new Date().toISOString(),
   }));
+}
+
+async function getClientIpHash(request) {
+  const cfIp = request?.headers?.get?.("CF-Connecting-IP");
+  const xff = request?.headers?.get?.("X-Forwarded-For");
+  const ip = (cfIp && cfIp.trim())
+    || (xff && xff.split(",")[0].trim())
+    || "local";
+  return (await sha256Hex(ip)).slice(0, 24);
+}
+
+function isMissingRateLimitTableError(err) {
+  return /no such table.*rate_limits/i.test(String(err?.message || err || ""));
+}
+
+async function peekRateLimit(db, bucket, limit, nowMs) {
+  if (!db) return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
+  try {
+    const row = await db.prepare(
+      "SELECT count, expires_at FROM rate_limits WHERE bucket = ? LIMIT 1"
+    ).bind(bucket).first();
+    if (!row || Number(row.expires_at) <= nowMs) {
+      return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
+    }
+    const count = Number(row.count || 0);
+    const expiresAt = Number(row.expires_at);
+    return {
+      allowed: count < limit,
+      count,
+      remaining: Math.max(0, limit - count),
+      retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
+    };
+  } catch (err) {
+    if (isMissingRateLimitTableError(err)) {
+      logError("rate_limit_table_missing", err, { op: "peek" });
+      return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
+    }
+    throw err;
+  }
+}
+
+async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs) {
+  if (!db) return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
+  try {
+    const row = await db.prepare(
+      `INSERT INTO rate_limits(bucket, count, expires_at)
+       VALUES(?, 1, ?)
+       ON CONFLICT(bucket) DO UPDATE SET
+         count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+         expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
+       RETURNING count, expires_at`
+    ).bind(bucket, expiresAtMs, nowMs, nowMs, expiresAtMs).first();
+    const count = Number(row?.count || 1);
+    const expiresAt = Number(row?.expires_at || expiresAtMs);
+    return {
+      allowed: count <= limit,
+      count,
+      remaining: Math.max(0, limit - count),
+      retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
+    };
+  } catch (err) {
+    if (isMissingRateLimitTableError(err)) {
+      logError("rate_limit_table_missing", err, { op: "consume" });
+      return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
+    }
+    throw err;
+  }
+}
+
+function maybeCleanupRateLimits(db, context, nowMs) {
+  if (!db || Math.random() >= 0.02) return;
+  const task = Promise.resolve()
+    .then(() => db.prepare("DELETE FROM rate_limits WHERE expires_at <= ?").bind(nowMs).run())
+    .catch(() => {});
+  if (context && typeof context.waitUntil === "function") {
+    context.waitUntil(task);
+  }
 }
 
 async function sha256Hex(str) {
@@ -217,12 +368,13 @@ function formatQuestionContext(q, spoilerFree, imageCount) {
   return lines.join("\n");
 }
 
-function mapUpstreamError(status, bodyText) {
+function mapUpstreamError(status, bodyText, apiKey = "") {
   let upstreamMsg = "";
   try {
     const j = JSON.parse(bodyText);
     upstreamMsg = j?.error?.message || j?.message || "";
   } catch {}
+  upstreamMsg = scrubSecret(upstreamMsg, apiKey);
   if (status === 429) {
     return "Gemini API 请求过于频繁或额度不足（429），请稍后再试或切换到 Flash-Lite 模型";
   }
@@ -242,53 +394,108 @@ function formatSseEvent(event, data) {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-export async function onRequestOptions() {
+export async function onRequestOptions(context) {
   return new Response(null, {
     status: 204,
-    headers: {
+    headers: buildResponseHeaders(context?.request, {
       "Cache-Control": "no-store",
-      ...CORS_HEADERS,
-    },
+    }),
   });
 }
 
 export async function onRequestPost(context) {
   const { request, env } = context;
+  let apiKey = "";
   try {
-    const auth = await authorizeRequest(request, env);
-    if (!auth.ok) {
-      return jsonResponse({ error: auth.error }, auth.status);
+    const origin = request.headers.get("Origin");
+    if (origin && !isAllowedOrigin(origin, request.url)) {
+      return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
     }
 
-    const apiKey = typeof env?.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
+    const nowMs = Date.now();
+    const db = env?.SYNC_DB || null;
+    const ipRpmLimit = parsePositiveInt(env?.AI_IP_RPM_LIMIT, DEFAULT_IP_RPM_LIMIT);
+    const authFailLimit = parsePositiveInt(env?.AI_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
+    const userRpmLimit = parsePositiveInt(env?.AI_RPM_LIMIT, DEFAULT_USER_RPM_LIMIT);
+    const userDailyLimit = parsePositiveInt(env?.AI_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT);
+    const ipHash = await getClientIpHash(request);
+
+    maybeCleanupRateLimits(db, context, nowMs);
+
+    const ipRate = await consumeRateLimit(
+      db,
+      `ai:ip:${ipHash}`,
+      ipRpmLimit,
+      nowMs + MINUTE_WINDOW_MS,
+      nowMs
+    );
+    if (!ipRate.allowed) {
+      return jsonResponse({
+        error: `当前 IP 请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
+        code: "rate_limited",
+        retryAfter: ipRate.retryAfterSec,
+      }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
+    }
+
+    const authFailLock = await peekRateLimit(db, `ai:authfail:${ipHash}`, authFailLimit, nowMs);
+    if (!authFailLock.allowed) {
+      return jsonResponse({
+        error: `口令校验失败次数过多，请 ${authFailLock.retryAfterSec} 秒后再试`,
+        code: "rate_limited",
+        retryAfter: authFailLock.retryAfterSec,
+      }, 429, request, { "Retry-After": String(authFailLock.retryAfterSec) });
+    }
+
+    const auth = await authorizeRequest(request, env);
+    if (!auth.ok) {
+      if (auth.status === 401 || auth.status === 403) {
+        const failRate = await consumeRateLimit(
+          db,
+          `ai:authfail:${ipHash}`,
+          authFailLimit,
+          nowMs + AUTH_FAIL_WINDOW_MS,
+          nowMs
+        );
+        if (!failRate.allowed) {
+          return jsonResponse({
+            error: `口令校验失败次数过多，请 ${failRate.retryAfterSec} 秒后再试`,
+            code: "rate_limited",
+            retryAfter: failRate.retryAfterSec,
+          }, 429, request, { "Retry-After": String(failRate.retryAfterSec) });
+        }
+      }
+      return jsonResponse({ error: auth.error }, auth.status, request);
+    }
+
+    apiKey = typeof env?.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
     if (!apiKey) {
       return jsonResponse({
         error: "尚未在 Cloudflare Pages 配置 GEMINI_API_KEY 密钥，请前往 Cloudflare Dashboard 添加后重新部署",
         code: "missing_api_key",
-      }, 503);
+      }, 503, request);
     }
 
     const contentLen = Number(request.headers.get("Content-Length") || 0);
     if (contentLen > MAX_BODY_BYTES) {
-      return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413);
+      return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413, request);
     }
 
     const rawText = await request.text();
     if (new TextEncoder().encode(rawText).byteLength > MAX_BODY_BYTES) {
-      return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413);
+      return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413, request);
     }
 
     let body;
     try {
       body = JSON.parse(rawText);
     } catch {
-      return jsonResponse({ error: "JSON 请求格式无效" }, 400);
+      return jsonResponse({ error: "JSON 请求格式无效" }, 400, request);
     }
 
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
-    if (!prompt) return jsonResponse({ error: "请输入你想提问的内容" }, 400);
+    if (!prompt) return jsonResponse({ error: "请输入你想提问的内容" }, 400, request);
     if (prompt.length > MAX_PROMPT_CHARS) {
-      return jsonResponse({ error: `单次提问请控制在 ${MAX_PROMPT_CHARS} 字以内` }, 400);
+      return jsonResponse({ error: `单次提问请控制在 ${MAX_PROMPT_CHARS} 字以内` }, 400, request);
     }
 
     const envDefaultModel = typeof env?.GEMINI_MODEL === "string" && ALLOWED_MODELS.has(env.GEMINI_MODEL.trim())
@@ -298,7 +505,7 @@ export async function onRequestPost(context) {
       ? body.model.trim()
       : envDefaultModel;
     if (!ALLOWED_MODELS.has(requestedModel)) {
-      return jsonResponse({ error: `不支持的模型：${requestedModel}` }, 400);
+      return jsonResponse({ error: `不支持的模型：${requestedModel}` }, 400, request);
     }
 
     const prevIdRaw = typeof body?.previousInteractionId === "string" ? body.previousInteractionId.trim() : "";
@@ -310,7 +517,47 @@ export async function onRequestPost(context) {
     const question = body?.question && typeof body.question === "object" ? body.question : null;
 
     if (!previousInteractionId && !question) {
-      return jsonResponse({ error: "缺少当前题目上下文信息" }, 400);
+      return jsonResponse({ error: "缺少当前题目上下文信息" }, 400, request);
+    }
+
+    const userRpm = await consumeRateLimit(
+      db,
+      `ai:rpm:${auth.hex}`,
+      userRpmLimit,
+      nowMs + MINUTE_WINDOW_MS,
+      nowMs
+    );
+    if (!userRpm.allowed) {
+      return jsonResponse({
+        error: `提问过于频繁（每分钟最多 ${userRpmLimit} 次），请 ${userRpm.retryAfterSec} 秒后再试`,
+        code: "rate_limited",
+        retryAfter: userRpm.retryAfterSec,
+      }, 429, request, {
+        "Retry-After": String(userRpm.retryAfterSec),
+        "X-RateLimit-Limit-Minute": String(userRpmLimit),
+        "X-RateLimit-Remaining-Minute": "0",
+      });
+    }
+
+    const userDay = await consumeRateLimit(
+      db,
+      `ai:day:${auth.hex}:${getUtcDateKey(nowMs)}`,
+      userDailyLimit,
+      getNextUtcMidnightMs(nowMs),
+      nowMs
+    );
+    if (!userDay.allowed) {
+      return jsonResponse({
+        error: `今日 AI 助教提问次数已达上限（${userDailyLimit} 次/天），请明天再试`,
+        code: "rate_limited",
+        retryAfter: userDay.retryAfterSec,
+      }, 429, request, {
+        "Retry-After": String(userDay.retryAfterSec),
+        "X-RateLimit-Limit-Minute": String(userRpmLimit),
+        "X-RateLimit-Remaining-Minute": String(userRpm.remaining),
+        "X-RateLimit-Limit-Day": String(userDailyLimit),
+        "X-RateLimit-Remaining-Day": "0",
+      });
     }
 
     const shouldLoadAssets = (!previousInteractionId || body?.includePageImages === true) && question;
@@ -370,12 +617,16 @@ export async function onRequestPost(context) {
       logError("gemini_upstream_error", errText.slice(0, 400), {
         status: upstream.status,
         model: requestedModel,
-      });
-      return jsonResponse({ error: mapUpstreamError(upstream.status, errText) }, upstream.status >= 500 ? 502 : upstream.status);
+      }, apiKey);
+      return jsonResponse(
+        { error: mapUpstreamError(upstream.status, errText, apiKey) },
+        upstream.status >= 500 ? 502 : upstream.status,
+        request
+      );
     }
 
     if (!upstream.body) {
-      return jsonResponse({ error: "Gemini 未返回有效的流式响应" }, 502);
+      return jsonResponse({ error: "Gemini 未返回有效的流式响应" }, 502, request);
     }
 
     const { readable, writable } = new TransformStream();
@@ -448,7 +699,7 @@ export async function onRequestPost(context) {
           interactionId = parsed.interaction?.id || interactionId;
           finalUsage = parsed.interaction?.usage || parsed.usage || null;
         } else if (eventType === "error") {
-          const msg = parsed.error?.message || "生成过程中断，请重试";
+          const msg = scrubSecret(parsed.error?.message || "生成过程中断，请重试", apiKey);
           await emit("error", { error: msg });
         }
       };
@@ -468,7 +719,7 @@ export async function onRequestPost(context) {
         if (buffer.trim()) await processBlock(buffer);
         await emit("done", { interactionId, usage: finalUsage });
       } catch (err) {
-        logError("gemini_stream_error", err, { model: requestedModel });
+        logError("gemini_stream_error", err, { model: requestedModel }, apiKey);
         try {
           await emit("error", { error: "流式传输中断，请稍后重试" });
         } catch {}
@@ -483,16 +734,19 @@ export async function onRequestPost(context) {
 
     return new Response(readable, {
       status: 200,
-      headers: {
+      headers: buildResponseHeaders(request, {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-store, no-transform",
         "Connection": "keep-alive",
         "X-Accel-Buffering": "no",
-        ...CORS_HEADERS,
-      },
+        "X-RateLimit-Limit-Minute": String(userRpmLimit),
+        "X-RateLimit-Remaining-Minute": String(userRpm.remaining),
+        "X-RateLimit-Limit-Day": String(userDailyLimit),
+        "X-RateLimit-Remaining-Day": String(userDay.remaining),
+      }),
     });
   } catch (err) {
-    logError("ai_handler_failed", err);
-    return jsonResponse({ error: "AI 助教服务暂不可用，请稍后重试" }, 500);
+    logError("ai_handler_failed", err, undefined, apiKey);
+    return jsonResponse({ error: "AI 助教服务暂不可用，请稍后重试" }, 500, request);
   }
 }
