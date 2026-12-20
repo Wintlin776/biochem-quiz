@@ -802,15 +802,25 @@
           ? renderSafeMarkdown(m.text)
           : (m.streaming ? '<span class="ai-thinking">正在思考并解析当前题目…</span>' : "");
         const errorHtml = m.error ? `<div class="ai-msg-error">${escapeHtml(m.error)}</div>` : "";
+        const continueBtn = (!m.streaming && m.truncated)
+          ? `<button type="button" class="ai-act-btn ai-continue-btn" data-continue-idx="${idx}">继续生成</button>`
+          : "";
         const actions = (!m.streaming && m.text)
           ? `<div class="ai-msg-actions">
                ${modelTag}
+               ${continueBtn}
                <button type="button" class="ai-act-btn" data-copy-idx="${idx}">复制</button>
                <button type="button" class="ai-act-btn" data-note-idx="${idx}">写入个人笔记</button>
              </div>`
           : (modelTag ? `<div class="ai-msg-actions">${modelTag}</div>` : "");
         return `<div class="ai-msg assistant${m.streaming ? " streaming" : ""}" data-msg-idx="${idx}" data-role="assistant"><div class="ai-msg-body rich-content">${bodyHtml}${errorHtml}</div>${actions}</div>`;
       }).join("");
+
+      wrap.querySelectorAll("[data-continue-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          sendPrompt("请从刚才中断的位置继续说完，不要重复前文。");
+        });
+      });
 
       wrap.querySelectorAll("[data-copy-idx]").forEach(btn => {
         btn.addEventListener("click", async () => {
@@ -832,8 +842,9 @@
       wrap.scrollTop = wrap.scrollHeight;
     }
 
-    function renderContent() {
+    function renderContent(opts) {
       if (!currentCtx?.q) return;
+      const skipMessages = !!(opts && opts.skipMessages);
       const q = currentCtx.q;
       const info = buildQuestionPayload(currentCtx);
       const chipParts = [];
@@ -876,7 +887,9 @@
       }
 
       renderAttachments();
-      renderMessages();
+      if (!skipMessages) {
+        renderMessages();
+      }
       updateSendButton();
     }
 
@@ -898,7 +911,7 @@
       }
     }
 
-    function renderVisibility() {
+    function renderVisibility(opts) {
       const ws = document.querySelector(".workspace");
       const hiddenByExam = !!(currentCtx && currentCtx.isExamActive);
       toggleBtn.classList.toggle("hidden", hiddenByExam);
@@ -909,7 +922,7 @@
       if (ws) ws.classList.toggle("ai-open", showPanel);
       reconcileBackdrop(showPanel);
       if (showPanel) {
-        renderContent();
+        renderContent(opts);
       }
       config.onVisibilityChange?.(showPanel);
     }
@@ -952,7 +965,7 @@
       if (inputEl) inputEl.value = "";
 
       thread.messages.push({ role: "user", text: prompt, attachmentsCount: sentAttachments.length });
-      const assistantMsg = { role: "assistant", text: "", model: selectedModel, streaming: true, error: "" };
+      const assistantMsg = { role: "assistant", text: "", model: selectedModel, streaming: true, truncated: false, error: "" };
       thread.messages.push(assistantMsg);
       streaming = true;
       updateSendButton();
@@ -1024,6 +1037,12 @@
             scheduleStreamingUpdate(thread.messages.indexOf(assistantMsg), assistantMsg);
           } else if (ev === "done") {
             if (parsed.interactionId) thread.interactionId = parsed.interactionId;
+            if (parsed.truncated === true || parsed.status === "incomplete") {
+              assistantMsg.truncated = true;
+              if (!assistantMsg.error) {
+                assistantMsg.error = "本次输出达到长度上限已提前结束，可点击下方「继续生成」接续回答。";
+              }
+            }
           } else if (ev === "error") {
             clearPendingStreamRender();
             assistantMsg.error = parsed.error || "生成中断";
@@ -1088,11 +1107,12 @@
         const nextCtx = config.getContext ? config.getContext() : null;
         const prevId = currentCtx?.q?.id;
         const nextId = nextCtx?.q?.id;
+        const sameQuestion = !!(prevId && nextId && prevId === nextId);
         if (prevId && nextId && prevId !== nextId && streaming) {
           stopStreaming();
         }
         currentCtx = nextCtx;
-        renderVisibility();
+        renderVisibility({ skipMessages: streaming && sameQuestion });
       },
     };
   }

@@ -590,13 +590,18 @@ export async function onRequestPost(context) {
       : requestedModel === "gemini-4-neon"
         ? "high"
         : "medium";
+    const defaultMaxTokens = requestedModel === "gemini-4-neon" ? 16384 : 8192;
+    const rawEnvMaxTokens = Number(env?.AI_MAX_OUTPUT_TOKENS);
+    const maxOutputTokens = Number.isFinite(rawEnvMaxTokens) && rawEnvMaxTokens > 0
+      ? Math.min(32768, Math.max(1024, Math.floor(rawEnvMaxTokens)))
+      : defaultMaxTokens;
 
     const payload = {
       model: requestedModel,
       input,
       system_instruction: buildSystemInstruction({ course, language, spoilerFree }),
       generation_config: {
-        max_output_tokens: 2048,
+        max_output_tokens: maxOutputTokens,
         thinking_level: thinkingLevel,
       },
       stream: true,
@@ -646,11 +651,22 @@ export async function onRequestPost(context) {
       let currentEvent = "";
       let interactionId = previousInteractionId || "";
       let finalUsage = null;
+      let finalStatus = "";
       let sentMeta = false;
+      let streamClosed = false;
 
       const emit = async (event, data) => {
+        if (streamClosed) return;
         await writer.write(encoder.encode(formatSseEvent(event, data)));
       };
+
+      const heartbeatTimer = setInterval(() => {
+        if (streamClosed) return;
+        writer.write(encoder.encode(": keep-alive\n\n")).catch(() => {});
+      }, 12_000);
+      if (heartbeatTimer && typeof heartbeatTimer.unref === "function") {
+        heartbeatTimer.unref();
+      }
 
       const processBlock = async block => {
         const lines = block.split(/\r?\n/);
@@ -701,11 +717,16 @@ export async function onRequestPost(context) {
             }
             await emit("delta", { text: delta.text });
           }
-        } else if (eventType === "interaction.completed") {
+        } else if (eventType === "interaction.status_update") {
+          if (parsed.status) finalStatus = String(parsed.status);
+        } else if (eventType === "interaction.completed" || eventType === "interaction.incomplete") {
           interactionId = parsed.interaction?.id || interactionId;
-          finalUsage = parsed.interaction?.usage || parsed.usage || null;
-        } else if (eventType === "error") {
-          const msg = scrubSecret(parsed.error?.message || "生成过程中断，请重试", apiKey);
+          finalUsage = parsed.interaction?.usage || parsed.usage || finalUsage;
+          finalStatus = parsed.interaction?.status || parsed.status || (eventType === "interaction.incomplete" ? "incomplete" : "completed");
+        } else if (eventType === "error" || eventType === "interaction.error" || eventType === "interaction.failed") {
+          const rawMsg = parsed.error?.message || parsed.interaction?.error?.message || "生成过程中断，请重试";
+          const msg = scrubSecret(rawMsg, apiKey);
+          finalStatus = "failed";
           await emit("error", { error: msg });
         }
       };
@@ -723,13 +744,21 @@ export async function onRequestPost(context) {
         }
         buffer += decoder.decode();
         if (buffer.trim()) await processBlock(buffer);
-        await emit("done", { interactionId, usage: finalUsage });
+        const resolvedStatus = finalStatus || "completed";
+        await emit("done", {
+          interactionId,
+          usage: finalUsage,
+          status: resolvedStatus,
+          truncated: resolvedStatus === "incomplete",
+        });
       } catch (err) {
         logError("gemini_stream_error", err, { model: requestedModel }, apiKey);
         try {
           await emit("error", { error: "流式传输中断，请稍后重试" });
         } catch {}
       } finally {
+        streamClosed = true;
+        clearInterval(heartbeatTimer);
         try { await writer.close(); } catch {}
       }
     })();

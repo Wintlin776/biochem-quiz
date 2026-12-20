@@ -186,6 +186,8 @@ try {
   assert.equal(capturedUpstream[0].headers["x-goog-api-key"], "test-secret-gemini-key");
   const upBody1 = capturedUpstream[0].body;
   assert.equal(upBody1.model, "gemini-helium");
+  assert.equal(upBody1.generation_config.max_output_tokens, 8192);
+  assert.equal(upBody1.generation_config.thinking_level, "medium");
   assert.equal(upBody1.stream, true);
   assert.equal(upBody1.store, true);
   assert(upBody1.system_instruction.includes("绝不能直接说出正确选项字母"));
@@ -305,7 +307,53 @@ try {
   const b5 = await callAi({ prompt: "x", question: { stem: "s" } }, { key: "bad-key-5", env: bruteEnv, ip: "203.0.113.55" });
   assert.equal(b5.status, 429);
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits");
+  // 10. gemini-4-neon token budget + incomplete truncation flag + interaction.failed scrubbing
+  sql.exec("DELETE FROM rate_limits");
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => {
+    const enc = new TextEncoder();
+    const events = [
+      `event: interaction.created\ndata: ${JSON.stringify({ interaction: { id: "inter_inc", status: "in_progress" }, event_type: "interaction.created" })}\n\n`,
+      `event: step.delta\ndata: ${JSON.stringify({ delta: { type: "text", text: "截断前内容" }, event_type: "step.delta" })}\n\n`,
+      `event: interaction.completed\ndata: ${JSON.stringify({ interaction: { id: "inter_inc", status: "incomplete", usage: { total_tokens: 16384 } }, event_type: "interaction.completed" })}\n\n`,
+    ];
+    return new Response(new ReadableStream({
+      start(ctrl) { for (const e of events) ctrl.enqueue(enc.encode(e)); ctrl.close(); },
+    }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  };
+  const rNeon = await callAi({
+    model: "gemini-4-neon",
+    prompt: "深度解析",
+    question: { stem: "s" },
+  }, { key: validKey, ip: "198.51.100.60" });
+  assert.equal(rNeon.status, 200);
+  const neonEvents = parseSse(await rNeon.text());
+  assert.equal(capturedUpstream[0].body.generation_config.max_output_tokens, 16384);
+  assert.equal(capturedUpstream[0].body.generation_config.thinking_level, "high");
+  const doneNeon = neonEvents.find(e => e.event === "done");
+  assert.equal(doneNeon.data.status, "incomplete");
+  assert.equal(doneNeon.data.truncated, true);
+
+  mockUpstreamResponder = async () => {
+    const enc = new TextEncoder();
+    const events = [
+      `event: interaction.created\ndata: ${JSON.stringify({ interaction: { id: "inter_fail", status: "in_progress" }, event_type: "interaction.created" })}\n\n`,
+      `event: interaction.failed\ndata: ${JSON.stringify({ event_type: "interaction.failed", error: { message: "bad key test-secret-gemini-key" } })}\n\n`,
+    ];
+    return new Response(new ReadableStream({
+      start(ctrl) { for (const e of events) ctrl.enqueue(enc.encode(e)); ctrl.close(); },
+    }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  };
+  const rFail = await callAi({
+    prompt: "fail test",
+    question: { stem: "s" },
+  }, { key: validKey, ip: "198.51.100.61" });
+  assert.equal(rFail.status, 200);
+  const failEvents = parseSse(await rFail.text());
+  const errEv = failEvents.find(e => e.event === "error");
+  assert(errEv && !errEv.data.error.includes("test-secret-gemini-key") && errEv.data.error.includes("[REDACTED]"));
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();
