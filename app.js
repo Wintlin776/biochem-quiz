@@ -207,17 +207,6 @@
     return "";
   }
 
-  function clearCourseSyncKey(cfgKey) {
-    try {
-      const raw = localStorage.getItem(cfgKey);
-      if (!raw) return;
-      const p = JSON.parse(raw);
-      if (p && typeof p === "object" && p.key) {
-        localStorage.setItem(cfgKey, JSON.stringify({ key: "", lastSyncedAt: 0 }));
-      }
-    } catch (e) {}
-  }
-
   function loadSyncConfig() {
     let p = {};
     try {
@@ -445,7 +434,7 @@
     if (!CLOUD_SUPPORTED) {
       statusEl.textContent = "当前为本地离线文件打开（file://），云同步仅在部署后的线上网址可用；本地记录不受影响。";
     } else if (!hasKey) {
-      statusEl.textContent = syncStatusMessage || "当前状态：未开启云同步（仅保存在本机浏览器）";
+      statusEl.textContent = syncStatusMessage || "当前状态：未开启云同步（请前往首页统一设置口令）";
       if (syncUiState === "error") statusEl.classList.add("bad");
     } else if (syncUiState === "syncing") {
       statusEl.textContent = "当前状态：正在与云端合并同步…";
@@ -462,21 +451,15 @@
     }
 
     const nowBtn = $("btnSyncNow");
-    const discBtn = $("btnDisconnectSync");
-    const saveBtn = $("btnSaveSyncKey");
     if (nowBtn) {
       nowBtn.classList.toggle("hidden", !hasKey);
       nowBtn.disabled = !!activeSync;
     }
-    if (discBtn) discBtn.classList.toggle("hidden", !hasKey);
-    if (saveBtn) {
-      saveBtn.textContent = hasKey ? "更换口令" : "开启并同步";
-      saveBtn.disabled = !CLOUD_SUPPORTED || !!activeSync;
+    const manageLink = $("btnManagePortalSync");
+    if (manageLink) {
+      manageLink.textContent = hasKey ? "前往首页管理口令" : "前往首页设置口令";
+      manageLink.className = hasKey ? "btn-secondary" : "btn-primary";
     }
-    const input = $("syncKeyInput");
-    if (input) input.disabled = !CLOUD_SUPPORTED;
-    const genBtn = $("btnGenSyncKey");
-    if (genBtn) genBtn.disabled = !CLOUD_SUPPORTED;
   }
 
   function applyCloudData(remoteData, reset, sentVersion, sentExams) {
@@ -607,17 +590,6 @@
     activeSync = null;
     revision = lastCheck = retryAt = failures = firstEditAt = lastEditAt = replaceVersion = 0;
     dirtyIds.clear();
-  }
-
-  function generateSyncKey() {
-    const chars = "abcdefghjkmnpqrstuvwxyz23456789";
-    const seg = () => {
-      const arr = new Uint8Array(4);
-      if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(arr);
-      else for (let i = 0; i < 4; i++) arr[i] = Math.floor(Math.random() * 256);
-      return Array.from(arr).map(n => chars[n % chars.length]).join("");
-    };
-    return `bio-${seg()}-${seg()}-${seg()}`;
   }
 
   function isMastered(rec) {
@@ -1599,7 +1571,6 @@
   function openDataModal() {
     const st = computeGlobalStats();
     $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
-    $("syncKeyInput").value = syncCfg.key || "";
     updateSyncUI();
     $("modalFeedback").classList.add("hidden");
     $("dataModal").classList.remove("hidden");
@@ -1689,58 +1660,9 @@
     $("dataModal").addEventListener("click", e => { if (e.target === $("dataModal")) closeDataModal(); });
 
     // Cloud sync controls
-    $("btnToggleSyncVis").addEventListener("click", () => {
-      const inp = $("syncKeyInput");
-      inp.type = inp.type === "password" ? "text" : "password";
-    });
-
-    $("btnGenSyncKey").addEventListener("click", () => {
-      const key = generateSyncKey();
-      const inp = $("syncKeyInput");
-      inp.type = "text";
-      inp.value = key;
-      inp.focus();
-      inp.select();
-      showToast("已生成随机口令，请点击“开启并同步”并妥善保存");
-    });
-
-    $("btnSaveSyncKey").addEventListener("click", async () => {
-      if (!CLOUD_SUPPORTED) return;
-      const key = ($("syncKeyInput").value || "").trim();
-      if (key.length < 6 || key.length > 128) {
-        syncUiState = "error";
-        syncStatusMessage = "口令长度需在 6～128 个字符之间";
-        updateSyncUI();
-        return;
-      }
-      resetSyncSession();
-      try { localStorage.setItem(SHARED_SYNC_KEY, key); } catch (e) {}
-      syncCfg = { key, lastSyncedAt: 0 };
-      syncCfg.pending = !!(memory.updatedAt || Object.keys(memory.records).length);
-      saveSyncConfig();
-      syncStatusMessage = "";
-      updateSyncUI();
-      await syncCloud({ silent: false });
-    });
-
     $("btnSyncNow").addEventListener("click", async () => {
       if (!CLOUD_SUPPORTED || !syncCfg.key) return;
       await syncCloud({ silent: false });
-    });
-
-    $("btnDisconnectSync").addEventListener("click", () => {
-      if (!window.confirm("确定断开当前设备的云同步吗？（生化与组胚共用同一口令，断开后两科在本机均停止同步，本地与云端已保存的进度都不会被删除）")) return;
-      resetSyncSession();
-      try { localStorage.setItem(SHARED_SYNC_KEY, ""); } catch (e) {}
-      clearCourseSyncKey(BIOCHEM_SYNC_CFG_KEY);
-      clearCourseSyncKey(HISTO_SYNC_CFG_KEY);
-      syncCfg = { key: "", lastSyncedAt: 0 };
-      saveSyncConfig();
-      syncUiState = "idle";
-      syncStatusMessage = "";
-      $("syncKeyInput").value = "";
-      updateSyncUI();
-      showToast("已断开两科云同步");
     });
 
     $("btnCloseLightbox").addEventListener("click", closeLightbox);
@@ -2074,7 +1996,6 @@
         syncCfg = { key: "", lastSyncedAt: 0 };
         syncUiState = "idle";
         syncStatusMessage = "";
-        if ($("syncKeyInput")) $("syncKeyInput").value = "";
         saveSyncConfig();
         updateSyncUI();
       } else {
@@ -2084,7 +2005,6 @@
           pending: !!(memory.updatedAt || Object.keys(memory.records).length),
         };
         saveSyncConfig();
-        if ($("syncKeyInput")) $("syncKeyInput").value = nextKey;
         updateSyncUI();
         if (CLOUD_SUPPORTED) syncCloud({ silent: true });
       }

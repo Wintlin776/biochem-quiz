@@ -302,6 +302,12 @@ html[data-theme="dark"] .resume-btn.coral { color: #24100A; }
   color: var(--coral);
   border-radius: 14px;
 }
+button.sync-pill {
+  border: 0;
+  cursor: pointer;
+  transition: filter 140ms var(--ease);
+}
+button.sync-pill:hover { filter: brightness(0.95); }
 .sync-pill {
   display: inline-flex;
   align-items: center;
@@ -485,18 +491,40 @@ kbd {
 
 /* Header Cloud Sync Indicator & Unified Modal */
 .hidden { display: none !important; }
-.sync-btn { position: relative; }
-.sync-btn .sync-dot {
-  position: absolute;
-  top: 5px;
-  right: 5px;
+.sync-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.82rem;
+  font-weight: 620;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+.sync-pill-btn:hover { background: var(--surface-2); color: var(--ink); }
+.sync-pill-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+.sync-pill-btn .sync-dot {
   width: 7px;
   height: 7px;
   border-radius: 99px;
   background: var(--border-strong);
-  border: 1.5px solid var(--surface);
+  flex-shrink: 0;
 }
-.sync-btn[data-state="synced"] .sync-dot { background: var(--good); }
+.sync-pill-btn[data-state="synced"] {
+  background: var(--good-soft);
+  border-color: var(--good);
+  color: var(--good);
+}
+.sync-pill-btn[data-state="synced"] .sync-dot { background: var(--good); }
+@media (max-width: 480px) {
+  .sync-pill-btn { padding: 0 9px; font-size: 0.78rem; gap: 5px; }
+}
 
 .modal-overlay {
   position: fixed;

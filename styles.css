@@ -1128,6 +1128,7 @@ html[data-theme="dark"] .option-btn.wrong .opt-key { color: #240909; }
   font-size: 0.88rem;
   font-weight: 650;
   border: 1px solid transparent;
+  text-decoration: none;
   transition: background 140ms var(--ease), border-color 140ms var(--ease), opacity 140ms var(--ease);
 }
 .btn-sm { height: 28px; padding: 0 11px; font-size: 0.8rem; border-radius: 8px; }
@@ -1560,7 +1561,7 @@ kbd {
   gap: 8px;
   margin-bottom: 8px;
 }
-.sync-actions > button { height: 34px; padding: 0 13px; font-size: 0.84rem; }
+.sync-actions > button, .sync-actions > a { height: 34px; padding: 0 13px; font-size: 0.84rem; }
 .sync-status-text {
   font-size: 0.8rem;
   color: var(--muted);
