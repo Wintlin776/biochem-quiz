@@ -4,7 +4,7 @@ This file is the single source of truth for AI coding agents working in `Wintlin
 
 ## 1. Project & Deployment
 
-- **App**: Dual-discipline medical quiz web app (Biochemistry & Molecular Biology + Histology & Embryology + unified portal + passphrase/Gemini admin console).
+- **App**: Medical quiz web app for Biochemistry & Molecular Biology, Histology & Embryology, and Medical Immunology, with a shared portal and admin console.
 - **Stack**: Plain static HTML/CSS/JS with **no build step** and offline support via `<script src="data/questions.js">`.
 - **Hosting**: Cloudflare Pages project `biochem-quiz` (`https://biochem-quiz-alo.pages.dev`) with Pages Functions (`functions/`) and D1 binding `SYNC_DB` (`biochem-quiz-sync`).
 - **Auto-Deploy**: Pushing to `main` automatically triggers a production Cloudflare Pages deployment.
@@ -14,19 +14,19 @@ This file is the single source of truth for AI coding agents working in `Wintlin
 Agents do not share live chat transcripts, so coordinate strictly through GitHub:
 
 1. **Use branches + PRs for non-trivial changes**: Avoid concurrent direct pushes to `main`. Open a feature branch/PR when running parallel tasks across Antigravity and Codex.
-2. **Divide by file boundaries**: Avoid having two agents simultaneously edit the same large file (`portal.css`, `app.js`, `histology/app.js`, `ai-tutor.js`, or `functions/api/ai.js`).
+2. **Divide by file boundaries**: Avoid having two agents simultaneously edit the same large file (`portal.css`, `app.js`, `course-config.js`, `ai-tutor.js`, or `functions/api/ai.js`).
 3. **Document handoffs in PR/commit messages**: Include changed files, exact verification commands run (with results), and any required env vars or D1 schema migrations.
 
 ## 3. Repository Map
 
 - **Portal & Admin Console**: `index.html`, `admin.html`, `admin.js`, `portal.css`
-- **Biochemistry (Module B · Midnight Navy)**: `biochem.html`, `app.js`, `styles.css`, `data/questions.js`, `assets/`
-- **Histology (Module C · Warm Coral-Orange)**: `histology/index.html`, `histology/app.js`, `histology/styles.css`, `histology/data/questions.js`
+- **Shared quiz frontend** — `app.js` handles practice, exams, local progress, and sync. `styles.css` provides shared layout and the default theme. `course-config.js` registers course metadata and presentation options. `course-loader.js` loads manifests, chapter shards, and the offline bundle.
+- **Course entry pages** — `biochem.html`, `histology/index.html`, and `immunology/index.html` retain course titles, metadata, and branding. Histology and Immunology each load a small theme stylesheet after the shared stylesheet.
 - **Shared AI Tutor & Vendored KaTeX**: `ai-tutor.js`, `vendor/katex/` (self-hosted KaTeX + `mhchem` with `woff2` fonts — **keep self-hosted/offline, do not swap to a CDN**)
 - **Cloudflare Pages Functions**:
   - `functions/_middleware.js` (returns `404` on the public site for internal repo docs, `scripts/`, `data/raw/`, `functions/`, and dotfiles except `/.well-known/`)
   - `functions/_lib/accounts.js` (passphrase accounts, quota, activity helpers)
-  - `functions/api/sync.js` & `functions/histology/api/sync.js` (D1 incremental sync)
+  - `functions/_lib/sync.js` provides D1 incremental sync. The three route adapters set course identity and namespace.
   - `functions/api/ai.js` (Gemini Interactions API SSE streaming proxy + rate limiting)
   - `functions/api/admin.js` (admin CRUD, permissions, usage & activity logs)
   - `functions/api/passphrase-apply.js` (self-service pending queue application)
@@ -61,7 +61,9 @@ Run these before committing or merging:
 
 ```bash
 # Syntax check
-node --check admin.js ai-tutor.js app.js histology/app.js
+for file in admin.js ai-tutor.js app.js course-config.js course-loader.js functions/_lib/sync.js; do
+  node --check "$file" || exit 1
+done
 
 # In-memory SQLite unit tests (no network, no production D1 access)
 node scripts/test-sync.mjs
@@ -74,3 +76,13 @@ node scripts/test-admin.mjs
   ```bash
   git -c http.version=HTTP/1.1 -c http.postBuffer=52428800 push origin main
   ```
+
+## 7. Add a Course
+
+1. **Choose a permanent course ID.** Use a lowercase slug such as `pathology` for `pathology/`, `data-course="pathology"`, the config key, and the sync adapter. Progress, sync configuration, and question language use `<id>_quiz_memory_v1`, `<id>_quiz_sync_cfg_v1`, and `<id>_question_language`. Backups store the same course ID. Keep IDs stable after release.
+2. **Reuse a course entry page.** Start with `histology/index.html`. Set its `data-course`, title, metadata, favicon, and visible branding. Keep the shared quiz elements and IDs. Load `../styles.css` before local theme overrides and load `../course-loader.js`, `../ai-tutor.js`, `../course-config.js`, and `../app.js` in that order. Use local light and dark theme variables for a new palette. Keep quiz behavior and layout in the shared files.
+3. **Register presentation in `course-config.js`.** Supply `name`, `globalKey`, `filters`, `parts`, and `summary(meta)`. The filter keys match question `type` or `subType`. The `parts` array follows one-based chapter part numbers for exam scopes. Enable `bilingual` and `showSourcePage` only when the dataset and page support them. Set `multiSelectLabel` for exams with X-type questions. The course switcher reads the registry automatically.
+4. **Build and verify the question bank.** Add `<id>/data/questions.js` assigning the configured global key to an object containing `meta`, `chapters`, and `questions`. Use stable question IDs, matching chapter numbers, and the existing question fields. Store X-type answers as sorted option letters, such as `AC`. Register the directory in `scripts/build_shards.py` and run `python3 scripts/build_shards.py`. Review the generated manifest and shards. Keep the bundle for `file://` mode.
+5. **Wire the portal and Cloudflare routes.** Add the course card and its entry in the portal registry in `index.html`. Copy a thin sync adapter from `functions/histology/api/sync.js` into `functions/<id>/api/sync.js`, setting the course ID. The default D1 owner prefix is `<id>:v1:`; keep the existing Biochemistry `sync:v1:` namespace and its legacy KV migration. Register `/<id>/api/*` in `_routes.json` and apply the course asset cache rules in `_headers`. Keep raw source files out of public paths.
+6. **Integrate AI Tutor and admin.** Update the course handling in `ai-tutor.js` and `functions/api/ai.js`, including the course label, prompt, and asset allowlist when the course has images. Update progress totals and account cleanup in `functions/api/admin.js` and the display in `admin.js`. Preserve the shared passphrase and per-course owner isolation. Review legacy-account compatibility if the course can contain pre-existing accounts.
+7. **Verify before merge.** Run the suite above against in-memory SQLite and add the new route to the course isolation assertions. Open the new entry over local HTTP and directly via `file://`. Check navigation, question filters, answer grading, backup and restore, auto-advance, exam scopes, and mobile light and dark layouts. Use local stubs for network-dependent UI.

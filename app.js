@@ -1,11 +1,21 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "biochem_quiz_memory_v1";
-  const SYNC_CFG_KEY = "biochem_quiz_sync_cfg_v1";
+  const courseId = document.documentElement.dataset.course;
+  const courses = window.QuizCourses;
+  const course = courses[courseId];
+  const courseRoot = course.page ? "./" : "../";
+  const syncEndpoint = course.syncEndpoint || `/${courseId}/api/sync`;
+  const STORAGE_KEY = `${courseId}_quiz_memory_v1`;
+  const SYNC_CFG_KEY = `${courseId}_quiz_sync_cfg_v1`;
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
-  const BIOCHEM_SYNC_CFG_KEY = "biochem_quiz_sync_cfg_v1";
-  const HISTO_SYNC_CFG_KEY = "histology_quiz_sync_cfg_v1";
+  const legacySyncKeys = new Set(["biochem_quiz_sync_cfg_v1", "histology_quiz_sync_cfg_v1", SYNC_CFG_KEY]);
+
+  function courseHref(id) {
+    const page = courses[id].page || (location.protocol === "file:" ? `${id}/index.html` : `${id}/`);
+    return courseRoot + page;
+  }
+
   const SAVE_DELAY_MS = 2000;
   const MAX_SAVE_WAIT_MS = 10000;
   const IDLE_PULL_MS = 60000;
@@ -29,27 +39,31 @@
   const CHAPTER_MAP = new Map(CHAPTERS.map(c => [c.chapter, c]));
   const QUESTION_MAP = new Map(QUESTIONS.map(q => [q.id, q]));
 
-  const languageKey = "biochem_question_language";
+  const languageKey = `${courseId}_question_language`;
   const languages = { zh: "中文", en: "English", both: "中英对照" };
   let language = "zh";
   try {
     const saved = localStorage.getItem(languageKey);
-    if (Object.hasOwn(languages, saved)) language = saved;
+    if (course.bilingual && Object.hasOwn(languages, saved)) language = saved;
   } catch {}
 
-  function bilingual(zh, en) {
-    const zhText = String(zh || "");
-    const enText = typeof en === "string" && en.trim() ? en : "";
-    const hasBlock = zhText.includes("<table") || enText.includes("<table");
-    const element = hasBlock ? "div" : "span";
-    const chinese = `<${element} class="translation" lang="zh-CN">${sanitizeRichHtml(zhText)}</${element}>`;
-    if (!enText) return chinese;
-    const english = `<${element} class="translation" lang="en">${sanitizeRichHtml(enText)}</${element}>`;
-    return language === "both" ? chinese + english : language === "en" ? english : chinese;
+  function renderRich(text) {
+    return sanitizeRichHtml(String(text || "").replace(/\n/g, "<br>"));
   }
 
+  function bilingual(zh, en) {
+    if (!course.bilingual) return renderRich(zh);
+    const zhText = String(zh || "");
+    const enText = typeof en === "string" && en.trim() ? en : "";
+    const element = zhText.includes("<table") || (course.richEnglish && enText.includes("<table")) ? "div" : "span";
+    const chinese = `<${element} class="translation" lang="zh-CN">${sanitizeRichHtml(zhText)}</${element}>`;
+    if (!enText) return chinese;
+    const englishTag = course.richEnglish ? element : "span";
+    const english = `<${englishTag} class="translation" lang="en">${course.richEnglish ? sanitizeRichHtml(enText) : escapeHtml(enText)}</${englishTag}>`;
+    return language === "both" ? chinese + english : language === "en" ? english : chinese;
+  }
   function languagePicker(container) {
-    if (!container) return;
+    if (!container || !course.bilingual) return;
     container.innerHTML = Object.entries(languages).map(([key, label]) =>
       '<button type="button" data-lang="' + key + '" aria-pressed="' + (language === key) + '">' + label + '</button>'
     ).join("");
@@ -75,8 +89,7 @@
     for (let i = 0; i < QUESTIONS.length; i++) {
       const q = QUESTIONS[i];
       const optsText = q.options ? Object.values(q.options).join(" ") : "";
-      const optsEnText = q.optionsEn ? Object.values(q.optionsEn).join(" ") : "";
-      const raw = [q.stem, q.stemEn || "", optsText, optsEnText, q.answer, q.answerEn || "", q.explanation, q.groupPrompt || ""].join(" ");
+      const raw = [q.stem, q.stemEn, optsText, ...Object.values(q.optionsEn || {}), q.answer, q.answerEn, q.explanation, q.groupPrompt || ""].join(" ");
       searchIndexCache.set(q.id, stripHtml(raw).toLowerCase());
     }
     return searchIndexCache;
@@ -223,7 +236,7 @@
     try {
       const raw = localStorage.getItem(SHARED_SYNC_KEY);
       if (raw !== null) return raw.trim();
-      const found = readLegacySyncKey(BIOCHEM_SYNC_CFG_KEY) || readLegacySyncKey(HISTO_SYNC_CFG_KEY);
+      const found = [...legacySyncKeys].map(readLegacySyncKey).find(Boolean);
       if (found) {
         localStorage.setItem(SHARED_SYNC_KEY, found);
         return found;
@@ -503,6 +516,7 @@
       memory.records = Object.fromEntries(Object.entries(memory.records)
         .filter(([id]) => dirtyIds.get(id) > sentVersion));
       memory.examHistory = memory.examHistory.filter(it => !sentExams.has(it.date));
+      state.multiDrafts = {};
       state.sessionAnswers = {};
     }
     memory = mergeMemories(memory, remoteData);
@@ -565,7 +579,7 @@
     try {
       const headers = { "X-Sync-Key": syncCfg.key };
       if (upload) headers["Content-Type"] = "application/json";
-      const res = await fetch("/api/sync?" + params, {
+      const res = await fetch(`${syncEndpoint}?${params}`, {
         method: upload ? "PUT" : "GET",
         headers,
         cache: "no-store",
@@ -733,14 +747,15 @@
   const state = {
     view: "quiz", // "home" | "quiz" | "examSetup" | "examResult"
     mode: memory.lastSession.mode || "practice", // practice | study | review | wrong | bookmark | exam
-    chapter: memory.lastSession.chapter || 1, // 0 = all chapters
-    typeFilter: memory.lastSession.typeFilter || "all", // all | mcq | A1 | A2 | B1 | term | short
+    chapter: memory.lastSession.chapter ?? 1, // 0 = all chapters
+    typeFilter: memory.lastSession.typeFilter || "all", // all | mcq | A1 | A2 | B1 | X | term | short | essay
     statusFilter: memory.lastSession.statusFilter || "all", // all | unseen | wrong | fuzzy | mastered | due
     excludedFilter: "all", // all | outOfScope | poop
     searchQuery: "",
     list: [],
     index: 0,
     revealed: false,
+    multiDrafts: {},
     sessionAnswers: {}, // for practice/review/wrong instant answers during current view
     noteOpen: false,
     // Exam state
@@ -909,7 +924,9 @@
         const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
         const active = state.view === "quiz" && state.chapter === c.chapter && state.mode !== "exam";
-        const shortTitle = c.title.replace(/^第([一二三四五六七八九十百]+)章\s*/, `${c.chapter}. `);
+        const shortTitle = c.part === course.mockExamPart
+          ? c.title.replace(/（难度指数([^）]+)）/, " · $1")
+          : c.title.replace(/^第([一二三四五六七八九十百]+)章\s*/, `${c.chapter}. `);
         const badges = (ct.outOfScope ? `<span class="ch-mini-tag oos">超纲</span>` : "") + (ct.poop ? `<span class="ch-mini-tag poop">💩</span>` : "");
         html += `<button class="ch-item${active ? " active" : ""}${chEx ? " ch-excluded" : ""}" data-chapter="${c.chapter}">`;
         html += `<div class="ch-item-top"><span class="ch-title" title="${escapeHtml(c.title)}">${escapeHtml(shortTitle)}</span>${badges ? `<span class="ch-mini-tags">${badges}</span>` : `<span class="ch-ratio">${cs.done}/${cs.total}</span>`}</div>`;
@@ -950,12 +967,7 @@
       }
 
       // Type filter
-      if (state.typeFilter !== "all") {
-        if (state.typeFilter === "mcq" && q.type !== "mcq") return false;
-        else if (state.typeFilter === "term" && q.type !== "term") return false;
-        else if (state.typeFilter === "short" && q.type !== "short") return false;
-        else if (["A1", "A2", "B1"].includes(state.typeFilter) && q.subType !== state.typeFilter) return false;
-      }
+      if (state.typeFilter !== "all" && state.typeFilter !== q.type && state.typeFilter !== q.subType) return false;
 
       // Status filter
       if (state.statusFilter !== "all") {
@@ -1087,14 +1099,19 @@
       partsHtml += `</div></div>`;
     });
 
+    const resumeChapter = lastCh?.title.split(lastCh.part === course.mockExamPart ? "（" : " ")[0] || "";
+    const resumeType = course.resumeTypeLabels?.[lastQ?.subType] || lastQ?.subType;
     $("homeView").innerHTML = `
-      <nav class="course-switch" aria-label="切换题库"><span aria-current="page">生化与分子生物学</span><a href="${location.protocol === 'file:' ? './histology/index.html' : './histology/'}">组织学与胚胎学</a><a href="${location.protocol === 'file:' ? './immunology/index.html' : './immunology/'}">医学免疫学</a></nav>
+      <nav class="course-switch" aria-label="切换题库">${Object.entries(courses).map(([id, item]) =>
+        id === courseId ? `<span aria-current="page">${escapeHtml(item.name)}</span>`
+          : `<a href="${escapeHtml(courseHref(id))}">${escapeHtml(item.name)}</a>`).join("")}</nav>
       <div class="home-header">
         <h1>${escapeHtml(DATA.meta.title)}</h1>
-        <p class="home-sub">共 ${DATA.meta.totalChapters} 章、${DATA.meta.totalQuestions} 道习题（名词解释 ${DATA.meta.counts.term} · 选择题 ${DATA.meta.counts.mcq} · 简答题 ${DATA.meta.counts.short}），支持中英双语切换、全题精析与云端同步。${st.excluded > 0 ? `已排除 ${st.excluded} 道超纲 / 💩 题。` : ""}</p>
-        <div class="lang-switch" id="homeLanguage" role="group" aria-label="题目语言"></div>
+        <p class="home-sub">${escapeHtml(course.summary(DATA.meta))}${st.excluded > 0 ? ` · 已排除 ${st.excluded} 道超纲 / 💩 题` : ""}</p>
+        ${course.bilingual ? '<div class="lang-switch" id="homeLanguage" role="group" aria-label="题目语言"></div>' : ""}
+        ${course.notice ? `<p class="home-sub">${escapeHtml(course.notice(DATA.meta))}</p>` : ""}
         <div class="home-cta-row">
-          <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续上次学习（${escapeHtml(lastCh ? lastCh.title.split(" ")[0] : "")} · ${lastQ.subType} 第${lastQ.num}题）` : "开始刷题"}</button>
+          <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续上次学习（${escapeHtml(resumeChapter)} · ${escapeHtml(resumeType)} 第${lastQ.num}题）` : "开始刷题"}</button>
           <button id="homeReviewBtn" class="btn-secondary">今日待复习（${st.due}）</button>
           <button id="homeWrongBtn" class="btn-secondary">进入错题本（${st.wrongBook}）</button>
           <button id="homeExamBtn" class="btn-secondary">模拟自测</button>
@@ -1116,7 +1133,7 @@
     languagePicker($("homeLanguage"));
     $("homeContinueBtn").addEventListener("click", () => {
       state.mode = memory.lastSession.mode && memory.lastSession.mode !== "exam" ? memory.lastSession.mode : "practice";
-      state.chapter = memory.lastSession.chapter || 1;
+      state.chapter = memory.lastSession.chapter ?? 1;
       state.typeFilter = memory.lastSession.typeFilter || "all";
       state.statusFilter = memory.lastSession.statusFilter || "all";
       state.view = "quiz";
@@ -1172,10 +1189,7 @@
 
     const scopeOpts = [
       `<option value="all">全书范围（${activeMcqs.length} 道选择题）</option>`,
-      `<option value="part1">第一篇 生物分子结构与功能</option>`,
-      `<option value="part2">第二篇 代谢及其调节</option>`,
-      `<option value="part3">第三篇 分子生物学</option>`,
-      `<option value="part4">第四篇 医学专题</option>`,
+      ...course.parts.map((label, index) => `<option value="part${index + 1}">${escapeHtml(label)}</option>`),
       `<option value="wrong">错题本专项重测（${wrongMcq} 题）</option>`,
       ...(excludedMcq > 0 ? [`<option value="excluded">专项自测：仅抽「超纲 / 💩」选择题（${excludedMcq} 题）</option>`] : []),
       ...(oosMcq > 0 ? [`<option value="outOfScope">专项自测：仅抽「超纲」选择题（${oosMcq} 题）</option>`] : []),
@@ -1190,7 +1204,7 @@
     $("examSetupView").innerHTML = `
       <div class="panel-card">
         <h1>模拟自测</h1>
-        <p class="panel-desc">随机抽取选择题组成试卷，交卷后统一评分并展示逐题解析；错题将自动收录进错题本。</p>
+        <p class="panel-desc">随机抽取选择题组成试卷，交卷后统一评分并展示逐题解析；错题将自动收录进错题本。${course.multiSelectLabel ? "多选题必须完全选对才得分。" : ""}</p>
         ${excludedMcq > 0 ? `<p class="excluded-note">当前已自动排除 ${excludedMcq} 道「超纲 / 💩」选择题；如需专项练习，可在下方抽题范围中单独选择。</p>` : ""}
 
         <div class="form-row">
@@ -1476,14 +1490,16 @@
     const q = state.list[state.index];
     const rec = getRec(q.id);
     const ch = CHAPTER_MAP.get(q.chapter);
-    languagePicker($("questionLanguage"));
 
+    languagePicker($("questionLanguage"));
+    if (course.showSourcePage) $("sourcePage").textContent = q.page ? `PDF · ${q.page}` : "";
     // Badges
-    $("qTypeBadge").textContent = q.type === "mcq" ? `${q.subType} 型题` : q.subType;
-    $("qChapterBadge").textContent = `第 ${q.chapter} 章`;
+    $("qTypeBadge").textContent = q.subType === "X" ? course.multiSelectLabel || "X 多选题"
+      : q.type === "mcq" ? course.singleSelectLabel || `${q.subType} 型题` : q.subType;
+    $("qChapterBadge").textContent = course.chapterBadge?.(q.chapter) || `第 ${q.chapter} 章`;
     $("qChapterBadge").title = ch ? ch.title : "";
     $("qNumberBadge").textContent = `第 ${q.num} 题`;
-    $("qRecoveredBadge").classList.toggle("hidden", !q.answerRecovered);
+    $("qRecoveredBadge").classList.toggle("hidden", !(course.missingAnswerBadge ? q.missingAnswer : q.answerRecovered));
 
     // Status pill
     const pill = $("qStatusPill");
@@ -1554,7 +1570,8 @@
       imgWrap.classList.remove("hidden");
       imgWrap.innerHTML = q.images.map(src => {
         const safeSrc = escapeHtml(src);
-        const cap = src.includes("fig15_1") ? "图15-1 细胞类型（点击放大）" : src.includes("fig17_2") ? "图17-2 实验结果（点击放大）" : "题目配图（点击放大）";
+        const caption = Object.entries(course.imageCaptions || {}).find(([key]) => src.includes(key));
+        const cap = caption?.[1] || "题目配图（点击放大）";
         return `<figure class="q-img-fig" data-lightbox="${safeSrc}"><img src="${safeSrc}" alt="${escapeHtml(cap)}" /><figcaption>${escapeHtml(cap)}</figcaption></figure>`;
       }).join("");
       imgWrap.querySelectorAll("[data-lightbox]").forEach(fig => {
@@ -1572,6 +1589,12 @@
     const isStudy = state.mode === "study";
     const showAnsPanel = isStudy || examReview || (!examActive && (state.revealed || (q.type === "mcq" && !!localChoice)));
 
+    const multi = q.subType === "X";
+    const selected = examActive ? localChoice || "" : state.multiDrafts[q.id] || "";
+    $("multiBar").classList.toggle("hidden", !multi || showAnsPanel);
+    $("btnSubmitMulti").classList.toggle("hidden", examActive);
+    $("btnSubmitMulti").disabled = !selected;
+    $("multiCount").textContent = (examActive ? "可多选，交卷时评分" : "多选，选全得分") + " · 已选 " + selected.length + " 项";
     const stem = $("qStem");
     if (q.type !== "mcq" && !showAnsPanel) {
       stem.setAttribute("role", "button");
@@ -1589,17 +1612,16 @@
       const keys = Object.keys(q.options || {}).sort();
       $("mcqOptions").innerHTML = keys.map(k => {
         const cls = ["option-btn"];
-        if (examActive) {
-          if (localChoice === k) cls.push("selected");
-        } else if (showAnsPanel) {
-          if (k === q.answer) cls.push("correct");
-          else if (localChoice === k && k !== q.answer) cls.push("wrong");
-        }
-        const isDisabled = showAnsPanel && !isStudy;
+        if (!showAnsPanel) {
+          if (selected.includes(k)) cls.push("selected");
+        } else if (q.answer.includes(k)) cls.push("correct");
+        else if (localChoice?.includes(k)) cls.push("wrong");
+        const isDisabled = showAnsPanel;
         if (isDisabled) cls.push("is-disabled");
-        return `<div class="${cls.join(" ")}" role="button" tabindex="${isDisabled ? "-1" : "0"}" data-opt="${escapeHtml(k)}"${isDisabled ? ' aria-disabled="true"' : ""}>
+        const stateAttr = isDisabled ? ' aria-disabled="true"' : ` aria-pressed="${selected.includes(k)}"`;
+        return `<div class="${cls.join(" ")}" role="button" tabindex="${isDisabled ? "-1" : "0"}" data-opt="${escapeHtml(k)}"${stateAttr}>
           <span class="opt-key">${escapeHtml(k)}</span>
-          <span class="opt-text">${bilingual(q.options[k], q.optionsEn && q.optionsEn[k])}</span>
+          <span class="opt-text">${bilingual(q.options[k], q.optionsEn?.[k])}</span>
         </div>`;
       }).join("");
 
@@ -1647,14 +1669,26 @@
         header.classList.add("neutral");
         header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></svg><span>参考答案与记忆要点</span>`;
         $("refAnswerBlock").classList.remove("hidden");
-        $("refAnswerContent").innerHTML = bilingual(q.answer, q.answerEn);
+        const answer = bilingual(q.answer, q.answerEn);
+        $("refAnswerContent").innerHTML = q.missingAnswer
+          ? `<span class="muted-small">${answer}</span><div class="missing-ans-hint">可点击右上角「AI 助教」获取基于教材口径的参考解答与知识点梳理。</div>`
+          : answer;
         $("selfGradeBar").classList.remove("hidden");
         $("selfGradeBar").querySelectorAll("[data-grade]").forEach(b => {
           b.classList.toggle("active", rec.status === b.dataset.grade);
         });
       }
 
-      $("explanationContent").innerHTML = sanitizeRichHtml(q.explanation || "暂无解析。");
+      const explanation = $("explanationContent");
+      if (course.plainMcqExplanations) {
+        $("explanationBlock").classList.toggle("hidden", q.type !== "mcq");
+        explanation.textContent = (q.answerRecovered ? "原书此处缺印，以下为推断补答。 " : "") + (q.explanation || "");
+      } else {
+        $("explanationBlock").classList.toggle("hidden", !course.richEnglish && !q.explanation);
+        explanation.innerHTML = course.richEnglish
+          ? sanitizeRichHtml(q.explanation || "暂无解析。")
+          : renderRich(q.explanation);
+      }
       const schedHint = $("reviewScheduleHint");
       const hintText = (!isStudy && !examReview && rec.lastReviewedAt) ? formatRelativeReview(rec) : "";
       if (hintText) {
@@ -1665,6 +1699,8 @@
       }
     } else {
       panel.classList.add("hidden");
+      $("refAnswerContent").replaceChildren();
+      $("explanationContent").replaceChildren();
     }
 
   // Personal Note (strictly escaped / Markdown + KaTeX preview)
@@ -1684,8 +1720,20 @@
     if (persist) persistLastSession();
   }
 
-  function handleSelectOption(q, optKey) {
-    if (state.mode === "study") return;
+  function handleSelectOption(q, optKey, submit = false) {
+    if (state.mode === "study" || !optKey) return;
+    if (q.subType === "X" && !submit) {
+      const exam = state.mode === "exam";
+      if (exam ? !state.exam.active : state.sessionAnswers[q.id] || state.revealed) return;
+      const answers = exam ? state.exam.answers : state.multiDrafts;
+      const selected = answers[q.id] || "";
+      const next = selected.includes(optKey) ? selected.replace(optKey, "") : [...selected, optKey].sort().join("");
+      if (next) answers[q.id] = next;
+      else delete answers[q.id];
+      renderQuizView(false);
+      renderRightSheet(state.list);
+      return;
+    }
     if (state.mode === "exam") {
       if (!state.exam.active) return;
       state.exam.answers[q.id] = optKey;
@@ -1906,6 +1954,7 @@
       if (mode === "excluded") state.excludedFilter = "all";
     }
     state.statusFilter = "all";
+    state.multiDrafts = {};
     state.sessionAnswers = {};
     closeMobileDrawers();
     rebuildListAndRender(true);
@@ -2201,6 +2250,13 @@
       else render();
     });
 
+    $("btnSubmitMulti").addEventListener("click", () => {
+      const q = state.list[state.index];
+      if (q?.subType === "X" && state.mode !== "exam" && !state.revealed) {
+        handleSelectOption(q, state.multiDrafts[q.id], true);
+      }
+    });
+
     function revealSubjective() {
       const q = state.list[state.index];
       if (!q || q.type === "mcq" || $("subjectiveArea").classList.contains("hidden")) return;
@@ -2284,12 +2340,12 @@
 
     // Backup actions
     $("btnExportJson").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify({ ...memory, course: "biochem" }, null, 2)], { type: "application/json;charset=utf-8" });
+      const blob = new Blob([JSON.stringify({ ...memory, course: courseId }, null, 2)], { type: "application/json;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       const stamp = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `biochem-quiz-memory-${stamp}.json`;
+      a.download = `${courseId}-quiz-memory-${stamp}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -2307,7 +2363,7 @@
           if (!parsed || typeof parsed.records !== "object") {
             throw new Error("格式无效");
           }
-          if ((parsed.course || "biochem") !== "biochem") {
+          if ((parsed.course || "biochem") !== courseId) {
             throw new Error("请选择本科目的进度备份");
           }
           const base = defaultMemory();
@@ -2326,6 +2382,8 @@
             lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
             examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
           };
+          state.multiDrafts = {};
+          state.sessionAnswers = {};
           saveMemory(true, { sync: "force" });
           applyPrefs();
           rebuildListAndRender(false);
@@ -2350,6 +2408,7 @@
       QUESTIONS.forEach(q => {
         if (q.chapter === state.chapter) {
           delete memory.records[q.id];
+          delete state.multiDrafts[q.id];
           delete state.sessionAnswers[q.id];
         }
       });
@@ -2360,10 +2419,11 @@
     });
 
     $("btnResetAll").addEventListener("click", () => {
-      if (!window.confirm("确定清空全部 27 章的做题记录、错题本、收藏和笔记吗？此操作无法撤销。")) return;
+      if (!window.confirm("确定清空本课程的全部做题记录、错题本、收藏和笔记吗？此操作无法撤销。")) return;
       const prefs = memory.prefs;
       memory = defaultMemory();
       memory.prefs = prefs;
+      state.multiDrafts = {};
       state.sessionAnswers = {};
       saveMemory(true, { sync: "force" });
       rebuildListAndRender(true);
@@ -2425,8 +2485,8 @@
     applyPrefs();
     if (window.QuizAiTutor) {
       aiTutor = window.QuizAiTutor.mount({
-        course: "biochem",
-        portalSyncHref: "index.html?sync=1",
+        course: courseId,
+        portalSyncHref: courseRoot + "index.html?sync=1",
         showToast,
         onVisibilityChange: showPanel => {
           if (!showPanel) flushRightSheetIfDirty();
@@ -2475,6 +2535,9 @@
         },
       });
     }
+    $("typeFilters").innerHTML = Object.entries({ all: "全部", ...course.filters }).map(([type, label]) =>
+      `<button type="button" class="chip" data-type="${escapeHtml(type)}">${escapeHtml(label)}</button>`
+    ).join("");
     bindEvents();
     updateSyncUI();
     // Restore previous session automatically (resume where user left off!)
@@ -2577,8 +2640,8 @@
 
   if (window.CourseLoader && typeof window.CourseLoader.createLoader === "function") {
     const loader = window.CourseLoader.createLoader({
-      storageKey: "biochem_quiz_memory_v1",
-      globalKey: "BIOCHEM_DATA",
+      storageKey: STORAGE_KEY,
+      globalKey: course.globalKey,
     });
     loader.loadInitial()
       .then(data => boot(data, loader))
@@ -2586,6 +2649,6 @@
         document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;text-align:center;"><h2>题库加载失败</h2><p>' + String(err && err.message ? err.message : err) + '</p></div>';
       });
   } else {
-    boot(window.BIOCHEM_DATA, null);
+    boot(window[course.globalKey], null);
   }
 })();

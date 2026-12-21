@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light" data-font="md">
+<html data-course="biochem" lang="zh-CN" data-theme="light" data-font="md">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>生化与分子生物学 · 记忆型答题库</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=shared-courses" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -155,15 +155,7 @@
               <button class="chip" data-ex-tag="outOfScope">仅看超纲</button>
               <button class="chip" data-ex-tag="poop">仅看 💩</button>
             </div>
-            <div class="filter-group" id="typeFilters" role="group" aria-label="题型筛选">
-              <button class="chip active" data-type="all">全部</button>
-              <button class="chip" data-type="mcq">选择题</button>
-              <button class="chip" data-type="A1">A1</button>
-              <button class="chip" data-type="A2">A2</button>
-              <button class="chip" data-type="B1">B1</button>
-              <button class="chip" data-type="term">名词解释</button>
-              <button class="chip" data-type="short">简答题</button>
-            </div>
+            <div class="filter-group" id="typeFilters" role="group" aria-label="题型筛选"></div>
             <div class="filter-group" id="statusFilters" role="group" aria-label="状态筛选">
               <select id="statusSelect" class="compact-select" aria-label="按掌握状态筛选">
                 <option value="all">全部状态</option>
@@ -237,6 +229,11 @@
             <!-- MCQ Options -->
             <div id="mcqOptions" class="options-list"></div>
 
+            <div id="multiBar" class="multi-bar hidden">
+              <span id="multiCount" class="muted-small" aria-live="polite"></span>
+              <button id="btnSubmitMulti" class="btn-primary" disabled>提交答案</button>
+            </div>
+
             <!-- Subjective Recall Area (名词解释 / 简答题) -->
             <div id="subjectiveArea" class="subjective-area hidden">
               <div class="reveal-bar">
@@ -254,7 +251,7 @@
                 <div class="section-subtitle">参考答案</div>
                 <div id="refAnswerContent" class="rich-content"></div>
               </div>
-              <div class="explanation-block">
+              <div id="explanationBlock" class="explanation-block">
                 <div class="section-subtitle">考点解析</div>
                 <div id="explanationContent" class="rich-content"></div>
               </div>
@@ -401,6 +398,7 @@
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
   <script src="course-loader.js"></script>
   <script src="ai-tutor.js"></script>
-  <script src="app.js"></script>
+  <script src="course-config.js"></script>
+  <script src="app.js?v=shared-courses"></script>
 </body>
 </html>
