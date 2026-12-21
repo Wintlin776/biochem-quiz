@@ -1327,6 +1327,9 @@ kbd {
   flex-wrap: wrap;
   gap: 10px;
 }
+.home-header h1 + .home-cta-row {
+  margin-top: 16px;
+}
 
 .home-metrics {
   display: grid;

@@ -1125,7 +1125,7 @@
           : `<a href="${escapeHtml(courseHref(id))}">${escapeHtml(item.name)}</a>`).join("")}</nav>
       <div class="home-header">
         <h1>${escapeHtml(DATA.meta.title)}</h1>
-        <p class="home-sub">${escapeHtml(course.summary(DATA.meta))}${st.excluded > 0 ? ` · 已排除 ${st.excluded} 道超纲 / 💩 题` : ""}</p>
+        ${st.excluded > 0 ? `<p class="home-sub">已排除 ${st.excluded} 道超纲 / 💩 题</p>` : ""}
         ${course.bilingual ? '<div class="lang-switch" id="homeLanguage" role="group" aria-label="题目语言"></div>' : ""}
         ${course.notice ? `<p class="home-sub">${escapeHtml(course.notice(DATA.meta))}</p>` : ""}
         <div class="home-cta-row">
