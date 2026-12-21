@@ -1,4 +1,5 @@
 # Cloudflare Pages caching & security headers for static assets.
+# Explicit paths are used instead of /*.js / /*.css so Cloudflare Pages does not merge duplicate Cache-Control headers.
 # Dynamic API Functions under /api/*, /histology/api/*, /immunology/api/* set their own headers.
 
 /vendor/katex/*
@@ -45,26 +46,42 @@
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
 
-/*.css
+/portal.css
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
 
-/*.js
+/styles.css
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
 
-/histology/*.css
+/app.js
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
 
-/histology/*.js
+/admin.js
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
 
-/immunology/*.css
+/ai-tutor.js
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
 
-/immunology/*.js
+/course-loader.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  X-Content-Type-Options: nosniff
+
+/histology/styles.css
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  X-Content-Type-Options: nosniff
+
+/histology/app.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  X-Content-Type-Options: nosniff
+
+/immunology/styles.css
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  X-Content-Type-Options: nosniff
+
+/immunology/app.js
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
