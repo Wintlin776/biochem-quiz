@@ -6,6 +6,69 @@
   const MAX_ATTACHMENTS = 2;
   const MAX_IMAGE_DIM = 1400;
 
+  // Derive self-hosted KaTeX base path from this script tag (works on root, subdirs, and file://)
+  const KATEX_BASE = (() => {
+    try {
+      const s = document.currentScript && document.currentScript.src;
+      if (s) return new URL("vendor/katex/", s).href;
+    } catch {}
+    return "vendor/katex/";
+  })();
+
+  let katexLoadPromise = null;
+  const katexReadyListeners = new Set();
+
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      const el = document.createElement("script");
+      el.src = src;
+      el.async = true;
+      el.onload = () => resolve();
+      el.onerror = () => reject(new Error("Failed to load " + src));
+      document.head.appendChild(el);
+    });
+  }
+
+  function ensureKatexLoaded() {
+    if (typeof globalThis !== "undefined" && globalThis.katex && typeof globalThis.katex.renderToString === "function") {
+      return Promise.resolve(true);
+    }
+    if (katexLoadPromise) return katexLoadPromise;
+    katexLoadPromise = new Promise(resolve => {
+      try {
+        if (!document.querySelector('link[data-katex-css="1"]')) {
+          const link = document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = KATEX_BASE + "katex.min.css";
+          link.setAttribute("data-katex-css", "1");
+          document.head.appendChild(link);
+        }
+        loadScriptOnce(KATEX_BASE + "katex.min.js")
+          .then(() => loadScriptOnce(KATEX_BASE + "contrib/mhchem.min.js").catch(() => {}))
+          .then(() => {
+            if (typeof KATEX_CACHE !== "undefined") KATEX_CACHE.clear();
+            katexReadyListeners.forEach(fn => {
+              try { fn(); } catch {}
+            });
+            resolve(true);
+          })
+          .catch(() => {
+            katexLoadPromise = null;
+            resolve(false);
+          });
+      } catch {
+        katexLoadPromise = null;
+        resolve(false);
+      }
+    });
+    return katexLoadPromise;
+  }
+
+  function onKatexReady(fn) {
+    if (typeof fn === "function") katexReadyListeners.add(fn);
+    return () => katexReadyListeners.delete(fn);
+  }
+
   const MODELS = [
     { id: "gemini-helium", label: "Gemini Helium（推荐）" },
     { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
@@ -95,6 +158,7 @@
       } catch {}
     }
     if (!out) {
+      ensureKatexLoaded();
       out = displayMode
         ? `<div class="math-fallback-block"><code>${escapeHtml(clean)}</code></div>`
         : `<span class="math-fallback"><code>${escapeHtml(clean)}</code></span>`;
@@ -926,6 +990,7 @@
       if (ws) ws.classList.toggle("ai-open", showPanel);
       reconcileBackdrop(showPanel);
       if (showPanel) {
+        ensureKatexLoaded();
         renderContent(opts);
       }
       config.onVisibilityChange?.(showPanel);
@@ -1089,6 +1154,12 @@
       reconcileBackdrop(showPanel);
     });
 
+    onKatexReady(() => {
+      if (open && currentCtx && currentCtx.q && !streaming) {
+        renderMessages();
+      }
+    });
+
     return {
       toggle() {
         open = !open;
@@ -1121,5 +1192,5 @@
     };
   }
 
-  window.QuizAiTutor = { mount, htmlToReadableText, renderMarkdown: renderSafeMarkdown };
+  window.QuizAiTutor = { mount, htmlToReadableText, renderMarkdown: renderSafeMarkdown, ensureKatexLoaded, onKatexReady };
 })();

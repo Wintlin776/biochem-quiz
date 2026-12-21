@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "include": [
+    "/api/*",
+    "/histology/api/*",
+    "/immunology/api/*",
+    "/scripts/*",
+    "/data/raw/*",
+    "/functions/*",
+    "/AGENTS.md",
+    "/agents.md",
+    "/README.md",
+    "/readme.md",
+    "/DESIGN.md",
+    "/design.md",
+    "/PRODUCT.md",
+    "/product.md",
+    "/CLAUDE.md",
+    "/claude.md",
+    "/.git/*",
+    "/.gitignore",
+    "/.impeccable/*"
+  ],
+  "exclude": []
+}

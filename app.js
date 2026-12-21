@@ -18,8 +18,7 @@
   ]);
   const ALLOWED_SPAN_CLASSES = new Set(["math", "frac", "num", "den"]);
 
-  // Guard against missing data
-  const DATA = window.BIOCHEM_DATA;
+  function boot(DATA, loader) {
   if (!DATA || !Array.isArray(DATA.questions) || !Array.isArray(DATA.chapters)) {
     document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;text-align:center;"><h2>题库数据未加载</h2><p>请确认 <code>data/questions.js</code> 文件位于与 <code>index.html</code> 相同的目录下。</p></div>';
     return;
@@ -812,6 +811,10 @@
 
   function computeChapterStats(chNum) {
     const list = CHAPTER_QUESTIONS.get(chNum) || [];
+    if (!list.length && loader && !loader.isChapterLoaded(chNum)) {
+      const metaCh = CHAPTER_MAP.get(chNum);
+      return { total: metaCh && metaCh.counts ? metaCh.counts.total : 0, done: 0, good: 0, bad: 0, excluded: 0 };
+    }
     let total = 0, done = 0, good = 0, bad = 0, excluded = 0;
     for (let i = 0; i < list.length; i++) {
       const q = list[i];
@@ -1103,6 +1106,11 @@
 
   // Render Exam Setup
   function openExamSetup() {
+    if (loader && !loader.isAllLoaded()) {
+      showToast("正在载入完整题库…");
+      loader.ensureAll().then(() => openExamSetup());
+      return;
+    }
     stopExamTimer();
     state.mode = "exam";
     state.view = "examSetup";
@@ -1820,6 +1828,19 @@
       closeMobileDrawers();
       return;
     }
+    if (loader && !loader.isAllLoaded()) {
+      const targetCh = chapterOverride !== undefined ? chapterOverride : state.chapter;
+      const needAll = mode === "wrong" || mode === "bookmark" || mode === "review" || mode === "excluded" || targetCh === 0;
+      if (needAll) {
+        showToast("正在载入完整题库…");
+        loader.ensureAll().then(() => switchMode(mode, chapterOverride));
+        return;
+      }
+      if (targetCh > 0 && !loader.isChapterLoaded(targetCh)) {
+        loader.ensureChapter(targetCh).then(() => switchMode(mode, chapterOverride));
+        return;
+      }
+    }
     if (state.exam.active) {
       stopExamTimer();
       state.exam.active = false;
@@ -2006,6 +2027,16 @@
       $("btnClearSearch").classList.toggle("hidden", !v);
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
+        if (v.trim() && loader && !loader.isAllLoaded()) {
+          showToast("正在载入完整题库以进行全书搜索…");
+          loader.ensureAll().then(() => {
+            if ($("globalSearch").value === v) {
+              state.searchQuery = v;
+              rebuildListAndRender(true);
+            }
+          });
+          return;
+        }
         state.searchQuery = v;
         if (v.trim()) {
           state.view = "quiz";
@@ -2430,5 +2461,67 @@
     });
   }
 
+  // Hook progressive background shards cleanly without resetting active question
+  let chunkRefreshTimer = null;
+  function scheduleChunkRefresh() {
+    if (chunkRefreshTimer !== null) return;
+    chunkRefreshTimer = setTimeout(() => {
+      chunkRefreshTimer = null;
+      updateSidebarCounters();
+      if (state.view === "home") renderHome();
+      else renderChapterTree();
+    }, 120);
+  }
+
+  if (loader && typeof loader.onChunk === "function") {
+    loader.onChunk((chNum, qs) => {
+      if (!Array.isArray(qs) || !qs.length) return;
+      const bucket = CHAPTER_QUESTIONS.get(chNum) || [];
+      let added = 0;
+      for (let i = 0; i < qs.length; i++) {
+        const q = qs[i];
+        if (!QUESTION_MAP.has(q.id)) {
+          QUESTION_MAP.set(q.id, q);
+          QUESTIONS.push(q);
+          bucket.push(q);
+          added++;
+        }
+      }
+      if (added > 0) {
+        CHAPTER_QUESTIONS.set(chNum, bucket);
+        searchIndexCache = null;
+        scheduleChunkRefresh();
+      }
+    });
+  }
+
+  if (window.QuizAiTutor && typeof window.QuizAiTutor.onKatexReady === "function") {
+    window.QuizAiTutor.onKatexReady(() => {
+      const preview = $("notePreview");
+      const input = $("noteInput");
+      if (preview && input && !preview.classList.contains("hidden") && input.value.trim()) {
+        preview.innerHTML = window.QuizAiTutor.renderMarkdown(input.value);
+      }
+    });
+  }
+
   init();
+  if (loader && typeof loader.startBackgroundPrefetch === "function") {
+    loader.startBackgroundPrefetch();
+  }
+  } // end boot()
+
+  if (window.CourseLoader && typeof window.CourseLoader.createLoader === "function") {
+    const loader = window.CourseLoader.createLoader({
+      storageKey: "biochem_quiz_memory_v1",
+      globalKey: "BIOCHEM_DATA",
+    });
+    loader.loadInitial()
+      .then(data => boot(data, loader))
+      .catch(err => {
+        document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;text-align:center;"><h2>题库加载失败</h2><p>' + String(err && err.message ? err.message : err) + '</p></div>';
+      });
+  } else {
+    boot(window.BIOCHEM_DATA, null);
+  }
 })();
