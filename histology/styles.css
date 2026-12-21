@@ -1440,7 +1440,7 @@ kbd {
 /* Course Switcher */
 .course-switch {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   background: var(--surface-2);
   padding: 4px;
   border-radius: 12px;
@@ -2340,4 +2340,8 @@ html[data-theme="dark"] .excluded-note {
     width: min(420px, 90vw);
   }
   .ai-input { font-size: 16px; }
+}
+
+@media (max-width: 520px) {
+  .course-switch { grid-template-columns: 1fr; }
 }

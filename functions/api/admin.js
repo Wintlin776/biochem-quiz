@@ -181,6 +181,7 @@ export async function onRequestGet(context) {
     const accounts = (acctRes.results || []).map(row => serializeAccount(row, {
       biochemDone: recordCounts.get(`sync:v1:${row.key_hash}`) || 0,
       histologyDone: recordCounts.get(`histology:v1:${row.key_hash}`) || 0,
+      immunologyDone: recordCounts.get(`immunology:v1:${row.key_hash}`) || 0,
       todayAiCount: todayAiCounts.get(row.key_hash) || 0,
     }));
 
@@ -468,8 +469,8 @@ export async function onRequestDelete(context) {
 
     await db.prepare("DELETE FROM passphrase_accounts WHERE key_hash = ?").bind(keyHash).run();
     if (body?.deleteSyncData === true) {
-      await db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`).run();
-      await db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`).run();
+      await db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`).run();
+      await db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`).run();
       await db.prepare("DELETE FROM activity_logs WHERE key_hash = ?").bind(keyHash).run();
     }
 

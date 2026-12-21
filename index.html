@@ -20,7 +20,7 @@
         <span>医学基础题库 · 刷题工作台</span>
       </a>
       <div class="portal-header-right">
-        <span id="headerTotalPill" class="total-pill">共 55 章 · 3,186 题</span>
+        <span id="headerTotalPill" class="total-pill">共 78 章/套 · 4,971 题</span>
         <a id="btnPortalAdmin" class="sync-pill-btn hidden" href="admin.html" title="管理成员口令与 Gemini 权限">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>管理后台</span>
@@ -42,7 +42,7 @@
     <section class="portal-intro">
       <div>
         <h1>选择学科，继续今天的学习</h1>
-        <p>两门课程各自保存独立进度、错题本、收藏、笔记与 Cloudflare D1 多端云同步，手机与电脑随时衔接。</p>
+        <p>三门课程各自保存独立进度、错题本、收藏、笔记与 Cloudflare D1 多端云同步，手机与电脑随时衔接。</p>
       </div>
       <a id="resumePrimaryBtn" class="resume-btn" href="biochem.html">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
@@ -52,8 +52,8 @@
 
     <section class="portal-stats" aria-label="全站学习统计">
       <div class="stat-card accent">
-        <strong id="statTotalDone">0 / 3,186</strong>
-        <span>两科总完成进度</span>
+        <strong id="statTotalDone">0 / 4,971</strong>
+        <span>三科总完成进度</span>
       </div>
       <div class="stat-card">
         <strong id="statTotalAcc">—</strong>
@@ -165,12 +165,61 @@
           </a>
         </div>
       </article>
+
+      <!-- Immunology Card -->
+      <article class="course-card immunology">
+        <div class="course-top">
+          <div class="course-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="M12 8v5M12 13l-3.5-3M12 13l3.5-3"/>
+            </svg>
+          </div>
+          <button id="immunoSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+        </div>
+
+        <div class="course-title">
+          <h2>医学免疫学</h2>
+          <p>学习指导与习题集（精校版）· 含 20 章习题与 3 套模拟试题，支持多选与全部题型</p>
+        </div>
+
+        <div class="course-breakdown">
+          <span class="meta-tag">20 章 + 3 套模拟</span>
+          <span class="meta-tag">1,785 题</span>
+          <span class="meta-tag">选择 865（含多选 314）</span>
+          <span class="meta-tag">填空 315</span>
+          <span class="meta-tag">判断 261</span>
+          <span class="meta-tag">名解 187</span>
+          <span class="meta-tag">简答/论述 157</span>
+        </div>
+
+        <div class="course-progress">
+          <div class="course-progress-top">
+            <span id="immunoProgressText">已完成 0 / 1,785</span>
+            <span id="immunoProgressPct">0%</span>
+          </div>
+          <div class="progress-track"><div id="immunoProgressFill" class="progress-fill" style="width: 0%"></div></div>
+        </div>
+
+        <div class="course-mini-stats">
+          <div class="mini-stat"><b id="immunoAcc">—</b><span>正确率</span></div>
+          <div class="mini-stat"><b id="immunoDue">0</b><span>待复习</span></div>
+          <div class="mini-stat"><b id="immunoWrong">0</b><span>错题本</span></div>
+        </div>
+
+        <div class="course-actions">
+          <a id="immunoEnterLink" class="btn-enter" href="immunology/">
+            <span>进入免疫题库</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+        </div>
+      </article>
     </section>
 
     <section class="portal-tips" aria-label="使用说明">
       <div class="tip-item">
         <strong>统一口令，全部科目自动同步</strong>
-        <p>仅需在首页点击顶栏「云同步口令」设置一次，生化、组胚及后续科目自动共用；云端通过 Cloudflare D1 按学科隔离存储。</p>
+        <p>仅需在首页点击顶栏「云同步口令」设置一次，生化、组胚、免疫及后续科目自动共用；云端通过 Cloudflare D1 按学科隔离存储。</p>
       </div>
       <div class="tip-item">
         <strong>快捷键高效刷题</strong>
@@ -193,7 +242,7 @@
         </button>
       </div>
       <div class="modal-body">
-        <p class="modal-desc">全部科目共用此同步口令，只需在此设置一次即可自动开启多端同步；云端在 Cloudflare D1 中按学科命名空间（<code>sync:v1</code> / <code>histology:v1</code>）独立隔离，互不覆盖。</p>
+        <p class="modal-desc">全部科目共用此同步口令，只需在此设置一次即可自动开启多端同步；云端在 Cloudflare D1 中按学科命名空间（<code>sync:v1</code> / <code>histology:v1</code> / <code>immunology:v1</code>）独立隔离，互不覆盖。</p>
         <div class="sync-input-row">
           <input id="portalSyncInput" type="password" class="sync-input" placeholder="输入 6 位以上同步口令" autocomplete="off" spellcheck="false" />
           <button id="btnPortalSyncVis" class="icon-btn sync-vis-btn" type="button" title="显示/隐藏口令" aria-label="显示/隐藏口令">
@@ -227,8 +276,9 @@
       const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
       const CLOUD_SUPPORTED = location.protocol === "http:" || location.protocol === "https:";
       const COURSES = [
-        { key: "biochem", memKey: "biochem_quiz_memory_v1", syncKey: "biochem_quiz_sync_cfg_v1", total: 2174, label: "生化与分子生物学", href: "biochem.html", api: "/api/sync" },
-        { key: "histology", memKey: "histology_quiz_memory_v1", syncKey: "histology_quiz_sync_cfg_v1", total: 1012, label: "组织学与胚胎学", href: location.protocol === "file:" ? "histology/index.html" : "histology/", api: "/histology/api/sync" }
+        { key: "biochem", pfx: "bio", memKey: "biochem_quiz_memory_v1", syncKey: "biochem_quiz_sync_cfg_v1", total: 2174, label: "生化与分子生物学", href: "biochem.html", api: "/api/sync", btnClass: "" },
+        { key: "histology", pfx: "histo", memKey: "histology_quiz_memory_v1", syncKey: "histology_quiz_sync_cfg_v1", total: 1012, label: "组织学与胚胎学", href: location.protocol === "file:" ? "histology/index.html" : "histology/", api: "/histology/api/sync", btnClass: "coral" },
+        { key: "immunology", pfx: "immuno", memKey: "immunology_quiz_memory_v1", syncKey: "immunology_quiz_sync_cfg_v1", total: 1785, label: "医学免疫学", href: location.protocol === "file:" ? "immunology/index.html" : "immunology/", api: "/immunology/api/sync", btnClass: "plum" }
       ];
 
       function readJson(k) {
@@ -266,11 +316,9 @@
       }
 
       // Sync theme with saved quiz prefs
-      const bioMem = readJson(COURSES[0].memKey);
-      const histoMem = readJson(COURSES[1].memKey);
+      const courseMems = COURSES.map(c => readJson(c.memKey));
       const savedTheme = localStorage.getItem("portal_theme")
-        || (bioMem && bioMem.prefs && bioMem.prefs.theme)
-        || (histoMem && histoMem.prefs && histoMem.prefs.theme)
+        || courseMems.map(m => m && m.prefs && m.prefs.theme).find(Boolean)
         || "light";
       applyTheme(savedTheme);
 
@@ -279,27 +327,28 @@
         applyTheme(next);
         try { localStorage.setItem("portal_theme", next); } catch (e) {}
         // Propagate theme preference gently if records already exist
-        [COURSES[0].memKey, COURSES[1].memKey].forEach(k => {
-          const m = readJson(k);
+        COURSES.forEach(c => {
+          const m = readJson(c.memKey);
           if (m && m.prefs && typeof m.prefs === "object") {
             m.prefs.theme = next;
             m.prefsUpdatedAt = Date.now();
-            try { localStorage.setItem(k, JSON.stringify(m)); } catch (e) {}
+            try { localStorage.setItem(c.memKey, JSON.stringify(m)); } catch (e) {}
           }
         });
       });
 
       // Populate live stats
       document.getElementById("histoEnterLink").href = COURSES[1].href;
+      document.getElementById("immunoEnterLink").href = COURSES[2].href;
       let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0;
       let resumeCourse = null;
 
       COURSES.forEach((c, idx) => {
-        const mem = idx === 0 ? bioMem : histoMem;
+        const mem = courseMems[idx];
         const st = computeStats(mem);
         const pct = c.total ? Math.round((st.done / c.total) * 100) : 0;
         const acc = (st.good + st.bad) > 0 ? Math.round((st.good / (st.good + st.bad)) * 100) + "%" : "—";
-        const pfx = idx === 0 ? "bio" : "histo";
+        const pfx = c.pfx;
 
         document.getElementById(pfx + "ProgressText").textContent = `已完成 ${st.done.toLocaleString()} / ${c.total.toLocaleString()}`;
         document.getElementById(pfx + "ProgressPct").textContent = `${pct}%`;
@@ -318,7 +367,7 @@
         totalWrong += st.wrongBook;
 
         if (st.done > 0 && (!resumeCourse || st.latestTs > resumeCourse.ts)) {
-          resumeCourse = { c, ts: st.latestTs, isCoral: idx === 1 };
+          resumeCourse = { c, ts: st.latestTs };
         }
       });
 
@@ -332,7 +381,7 @@
         try {
           const raw = localStorage.getItem(SHARED_SYNC_KEY);
           if (raw !== null) return raw.trim();
-          const found = readLegacyKey(COURSES[0].syncKey) || readLegacyKey(COURSES[1].syncKey);
+          const found = COURSES.map(c => readLegacyKey(c.syncKey)).find(Boolean);
           if (found) {
             localStorage.setItem(SHARED_SYNC_KEY, found);
             return found;
@@ -372,8 +421,9 @@
         document.getElementById("portalSyncBtnLabel").textContent = active ? "云同步 · 已开启" : "云同步口令";
         document.getElementById("btnPortalSyncSave").textContent = active ? "更换口令并校验" : "开启并校验";
         document.getElementById("btnPortalSyncDisconnect").classList.toggle("hidden", !active);
-        ["bio", "histo"].forEach(pfx => {
-          const pill = document.getElementById(pfx + "SyncPill");
+        COURSES.forEach(c => {
+          const pill = document.getElementById(c.pfx + "SyncPill");
+          if (!pill) return;
           pill.classList.toggle("on", active);
           pill.querySelector("span").textContent = active ? "已开启云同步" : "未开启同步";
         });
@@ -409,7 +459,7 @@
         keyInput.value = activeSharedKey;
         keyInput.type = "password";
         if (activeSharedKey.length >= 6) {
-          setSyncStatus("当前状态：已开启双科共用口令，进入任一题库后会自动合并云端进度。", "good");
+          setSyncStatus("当前状态：已开启全部科目共用口令，进入任一题库后会自动合并云端进度。", "good");
         } else {
           setSyncStatus("当前状态：未开启云同步（仅保存在本机浏览器）", "");
         }
@@ -422,8 +472,10 @@
       }
 
       document.getElementById("btnPortalSync").addEventListener("click", openSyncModal);
-      document.getElementById("bioSyncPill").addEventListener("click", openSyncModal);
-      document.getElementById("histoSyncPill").addEventListener("click", openSyncModal);
+      COURSES.forEach(c => {
+        const pill = document.getElementById(c.pfx + "SyncPill");
+        if (pill) pill.addEventListener("click", openSyncModal);
+      });
       document.getElementById("btnClosePortalSync").addEventListener("click", closeSyncModal);
       if (new URLSearchParams(location.search).get("sync") === "1") {
         openSyncModal();
@@ -496,14 +548,14 @@
       });
 
       document.getElementById("btnPortalSyncDisconnect").addEventListener("click", () => {
-        if (!window.confirm("确定断开当前设备的云同步吗？（生化与组胚共用同一口令，断开后两科在本机均停止同步，本地与云端已保存的进度都不会被删除）")) return;
+        if (!window.confirm("确定断开当前设备的云同步吗？（生化、组胚与免疫共用同一口令，断开后三科在本机均停止同步，本地与云端已保存的进度都不会被删除）")) return;
         try { localStorage.setItem(SHARED_SYNC_KEY, ""); } catch (e) {}
         activeSharedKey = "";
         applySharedKeyToCourseCfgs("");
         keyInput.value = "";
         refreshSyncIndicators("");
         document.getElementById("btnPortalAdmin").classList.add("hidden");
-        setSyncStatus("已断开两科云同步（本地与云端记录均已保留）。", "");
+        setSyncStatus("已断开全部科目云同步（本地与云端记录均已保留）。", "");
       });
 
       async function checkAdminBadge(key) {
@@ -583,7 +635,7 @@
         refreshSyncIndicators(activeSharedKey);
       });
 
-      const grandTotal = 2174 + 1012;
+      const grandTotal = COURSES.reduce((s, c) => s + c.total, 0);
       document.getElementById("statTotalDone").textContent = `${totalDone.toLocaleString()} / ${grandTotal.toLocaleString()}`;
       document.getElementById("statTotalAcc").textContent = (totalGood + totalBad) > 0 ? Math.round((totalGood / (totalGood + totalBad)) * 100) + "%" : "—";
       document.getElementById("statTotalDue").textContent = totalDue;
@@ -592,7 +644,8 @@
       if (resumeCourse) {
         const btn = document.getElementById("resumePrimaryBtn");
         btn.href = resumeCourse.c.href;
-        btn.classList.toggle("coral", resumeCourse.isCoral);
+        btn.classList.remove("coral", "plum");
+        if (resumeCourse.c.btnClass) btn.classList.add(resumeCourse.c.btnClass);
         document.getElementById("resumePrimaryLabel").textContent = `继续上次学习 · ${resumeCourse.c.label}`;
       }
     })();

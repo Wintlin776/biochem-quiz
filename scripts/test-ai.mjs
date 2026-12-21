@@ -380,7 +380,19 @@ try {
   assert.equal(adminOk.status, 200);
   await adminOk.text();
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny");
+  // 12. Immunology course context routes to 《医学免疫学》 system instruction
+  capturedUpstream = [];
+  const immunoRes = await callAi({
+    course: "immunology",
+    language: "zh",
+    prompt: "解释克隆选择学说",
+    question: { chapter: 1, num: 1, stem: "Burnet提出的著名学说是" },
+  }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.72" });
+  assert.equal(immunoRes.status, 200);
+  await immunoRes.text();
+  assert(capturedUpstream[0].body.system_instruction.includes("医学免疫学"));
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology prompt");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

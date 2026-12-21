@@ -1043,7 +1043,7 @@
     });
 
     $("homeView").innerHTML = `
-      <nav class="course-switch" aria-label="切换题库"><span aria-current="page">生化与分子生物学</span><a href="${location.protocol === 'file:' ? './histology/index.html' : './histology/'}">组织学与胚胎学</a></nav>
+      <nav class="course-switch" aria-label="切换题库"><span aria-current="page">生化与分子生物学</span><a href="${location.protocol === 'file:' ? './histology/index.html' : './histology/'}">组织学与胚胎学</a><a href="${location.protocol === 'file:' ? './immunology/index.html' : './immunology/'}">医学免疫学</a></nav>
       <div class="home-header">
         <h1>${escapeHtml(DATA.meta.title)}</h1>
         <p class="home-sub">共 ${DATA.meta.totalChapters} 章、${DATA.meta.totalQuestions} 道习题（名词解释 ${DATA.meta.counts.term} · 选择题 ${DATA.meta.counts.mcq} · 简答题 ${DATA.meta.counts.short}），支持中英双语切换、全题精析与云端同步。${st.excluded > 0 ? `已排除 ${st.excluded} 道超纲 / 💩 题。` : ""}</p>

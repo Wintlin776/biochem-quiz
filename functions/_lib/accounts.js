@@ -225,6 +225,7 @@ export function serializeAccount(row, extras = {}) {
     updatedAt: Number(row.updated_at || 0),
     biochemDone: Number(extras.biochemDone || 0),
     histologyDone: Number(extras.histologyDone || 0),
+    immunologyDone: Number(extras.immunologyDone || 0),
     todayAiCount: Number(extras.todayAiCount || 0),
   };
 }

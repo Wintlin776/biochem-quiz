@@ -19,6 +19,11 @@ A calm, modern, rounded medical-academy workbench tailored for high-frequency ex
 - **Dark**: `--bg: #161210`, `--surface: #201A17`, `--surface-2: #2B231F`, `--surface-3: #362C27`, `--rail-bg: #1A1512`, `--ink: #F5EFEA`, `--ink-2: #D4C5BB`, `--muted: #A39084`, `--border: #332A24`, `--border-strong: #4A3D35`, `--accent: #F48C6B`, `--accent-hover: #F7A58A`, `--accent-soft: rgba(244,140,107,0.14)`, `--accent-border: rgba(244,140,107,0.38)`, `--accent-ink: #F9B199`, `--on-accent: #24100A`.
 - **Radii**: `--radius: 20px`, nav dock `16px`, option card `14px`, answer panel & stat cell `14px`, `--radius-sm: 12px`, option key / badge / grid cell `10px`.
 
+### Medical Immunology — Module D: Royal Plum (`immunology/index.html`, `immunology/styles.css`)
+- **Light**: `--bg: #F6F4FA`, `--surface: #FFFFFF`, `--surface-2: #EFEBF5`, `--surface-3: #E5DFEE`, `--rail-bg: #FAF8FD`, `--ink: #1D1726`, `--ink-2: #433754`, `--muted: #655878`, `--border: #E4DDEC`, `--border-strong: #CEC3DC`, `--accent: #6D28D9`, `--accent-hover: #5B21B6`, `--accent-soft: #F3EEFC`, `--accent-border: #CEBBF2`, `--accent-ink: #5B21B6`, `--on-accent: #FFFFFF`.
+- **Dark**: `--bg: #110E18`, `--surface: #1A1525`, `--surface-2: #241D33`, `--surface-3: #2E2542`, `--rail-bg: #14101D`, `--ink: #F3EFF9`, `--ink-2: #D3C9E2`, `--muted: #A193B8`, `--border: #2F2640`, `--border-strong: #46395F`, `--accent: #C4B5FD`, `--accent-hover: #DDD6FE`, `--accent-soft: rgba(196,181,253,0.14)`, `--accent-border: rgba(196,181,253,0.38)`, `--accent-ink: #DDD6FE`, `--on-accent: #1A0F2E`.
+- **Radii**: `--radius: 18px`, nav dock `15px`, option card `12px`, `--radius-sm: 11px`, option key / badge / grid cell `9px`.
+
 ### Semantic States (Shared)
 - **Light**: `--good: #15803D` / `#ECFDF3`, `--bad: #B91C1C` / `#FEF2F2`, `--mid: #B45309` / `#FFFBEB`.
 - **Dark**: `--good: #4ADE80`, `--bad: #F87171`, `--mid: #FBBF24`.
