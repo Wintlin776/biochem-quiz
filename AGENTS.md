@@ -21,7 +21,7 @@ Agents do not share live chat transcripts, so coordinate strictly through GitHub
 
 - **Portal & Admin Console**: `index.html`, `admin.html`, `admin.js`, `portal.css`
 - **Shared quiz frontend** — `app.js` handles practice, exams, local progress, and sync. `styles.css` provides shared layout and the default theme. `course-config.js` registers course metadata and presentation options. `course-loader.js` loads manifests, chapter shards, and the offline bundle.
-- **Course entry pages** — `biochem.html`, `histology/index.html`, and `immunology/index.html` retain course titles, metadata, and branding. Histology and Immunology each load a small theme stylesheet after the shared stylesheet.
+- **Course entry pages** — `biochem.html`, `histology/index.html`, and `immunology/index.html` retain course titles, metadata, and branding. All three entry pages load the same navy theme from the shared stylesheet.
 - **Shared AI Tutor & Vendored KaTeX**: `ai-tutor.js`, `vendor/katex/` (self-hosted KaTeX + `mhchem` with `woff2` fonts — **keep self-hosted/offline, do not swap to a CDN**)
 - **Cloudflare Pages Functions**:
   - `functions/_middleware.js` (returns `404` on the public site for internal repo docs, `scripts/`, `data/raw/`, `functions/`, and dotfiles except `/.well-known/`)
@@ -41,12 +41,12 @@ Agents do not share live chat transcripts, so coordinate strictly through GitHub
 
 ## 5. Technical Invariants & Known Pitfalls (Do Not Regress)
 
-- **Design Tokens**: Follow `DESIGN.md` — Biochem navy (`16px` radius), Histology coral-orange (`20px` radius), zero green chrome accents, WCAG AA contrast in both light and dark modes.
+- **Design Tokens** — Follow `DESIGN.md` for the shared navy palette, flat layout, and WCAG AA contrast in light and dark modes.
 - **Responsive Layout**:
   - Zero horizontal overflow on mobile `390×844` (`scrollWidth <= innerWidth`).
   - Keep mobile inputs at `font-size: 16px` to prevent iOS Safari auto-zoom on focus.
   - Keep bottom safe-area padding (`env(safe-area-inset-bottom)`) on mobile screens for iOS Safari's floating bar.
-  - In `admin.html`, keep the 2-column vertical card layout for `#accountsTbody tr` on `<= 760px` and keep desktop `.admin-main` aligned with `.portal-header-inner` (`max-width: 1060px`).
+  - In `admin.html`, keep the 2-column mobile account row layout for `#accountsTbody tr` on `<= 760px` and keep desktop `.admin-main` aligned with `.portal-header-inner` (`max-width: 1060px`).
 - **Text Selection & Copying**: Keep MCQ options as `<div class="option-btn" role="button">` (not `<button>`) with drag-selection guards and `user-select: text` so Safari/mobile users can select and copy question text.
 - **AI Tutor (`ai-tutor.js`, `functions/api/ai.js`)**:
   - Collapsible right sidebar (`<aside class="sidebar-ai">`), hidden during mock exams, spoiler-free guidance before answer reveal.
@@ -80,7 +80,7 @@ node scripts/test-admin.mjs
 ## 7. Add a Course
 
 1. **Choose a permanent course ID.** Use a lowercase slug such as `pathology` for `pathology/`, `data-course="pathology"`, the config key, and the sync adapter. Progress, sync configuration, and question language use `<id>_quiz_memory_v1`, `<id>_quiz_sync_cfg_v1`, and `<id>_question_language`. Backups store the same course ID. Keep IDs stable after release.
-2. **Reuse a course entry page.** Start with `histology/index.html`. Set its `data-course`, title, metadata, favicon, and visible branding. Keep the shared quiz elements and IDs. Load `../styles.css` before local theme overrides and load `../course-loader.js`, `../ai-tutor.js`, `../course-config.js`, and `../app.js` in that order. Use local light and dark theme variables for a new palette. Keep quiz behavior and layout in the shared files.
+2. **Reuse a course entry page.** Start with `histology/index.html`. Set its `data-course`, title, metadata, favicon, and visible branding. Keep the shared quiz elements and IDs. Load the shared `../styles.css` and load `../course-loader.js`, `../ai-tutor.js`, `../course-config.js`, and `../app.js` in that order. Use the shared palette for new courses. Keep quiz behavior and layout in the shared files.
 3. **Register presentation in `course-config.js`.** Supply `name`, `globalKey`, `filters`, `parts`, and `summary(meta)`. The filter keys match question `type` or `subType`. The `parts` array follows one-based chapter part numbers for exam scopes. Enable `bilingual` and `showSourcePage` only when the dataset and page support them. Set `multiSelectLabel` for exams with X-type questions. The course switcher reads the registry automatically.
 4. **Build and verify the question bank.** Add `<id>/data/questions.js` assigning the configured global key to an object containing `meta`, `chapters`, and `questions`. Use stable question IDs, matching chapter numbers, and the existing question fields. Store X-type answers as sorted option letters, such as `AC`. Register the directory in `scripts/build_shards.py` and run `python3 scripts/build_shards.py`. Review the generated manifest and shards. Keep the bundle for `file://` mode.
 5. **Wire the portal and Cloudflare routes.** Add the course card and its entry in the portal registry in `index.html`. Copy a thin sync adapter from `functions/histology/api/sync.js` into `functions/<id>/api/sync.js`, setting the course ID. The default D1 owner prefix is `<id>:v1:`; keep the existing Biochemistry `sync:v1:` namespace and its legacy KV migration. Register `/<id>/api/*` in `_routes.json` and apply the course asset cache rules in `_headers`. Keep raw source files out of public paths.

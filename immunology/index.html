@@ -4,9 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>医学免疫学 · 记忆型答题库</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236D28D9'/%3E%3Cpath d='M16 6l8 3v6c0 5-3.4 9-8 11-4.6-2-8-6-8-11V9l8-3z' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="../styles.css?v=mobile-switch" />
-  <link rel="stylesheet" href="styles.css?v=mobile-switch" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M16 6l8 3v6c0 5-3.4 9-8 11-4.6-2-8-6-8-11V9l8-3z' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="../styles.css?v=flat-layout" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -150,6 +149,10 @@
           </div>
 
           <div id="filterBar" class="filter-bar">
+            <div class="mobile-filters">
+              <select id="chapterSelect" class="compact-select" aria-label="选择章节"></select>
+              <select id="typeSelect" class="compact-select" aria-label="题型筛选"></select>
+            </div>
             <div class="filter-group hidden" id="excludedTagFilters" role="group" aria-label="标签筛选">
               <button class="chip active" data-ex-tag="all">全部已排除</button>
               <button class="chip" data-ex-tag="outOfScope">仅看超纲</button>
@@ -404,6 +407,6 @@
   <script src="../course-loader.js"></script>
   <script src="../ai-tutor.js"></script>
   <script src="../course-config.js"></script>
-  <script src="../app.js?v=shared-courses"></script>
+  <script src="../app.js?v=flat-layout"></script>
 </body>
 </html>

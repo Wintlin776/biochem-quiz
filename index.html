@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>医学基础题库 · 刷题工作台</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="portal.css?v=shortcuts" />
+  <link rel="stylesheet" href="portal.css?v=flat-layout" />
 </head>
 <body>
   <header class="portal-header">
@@ -88,13 +88,7 @@
           <h2>生物化学与分子生物学（中英双语）</h2>
         </div>
 
-        <div class="course-breakdown">
-          <span class="meta-tag">27 章</span>
-          <span class="meta-tag">2,174 题</span>
-          <span class="meta-tag">选择 1,695</span>
-          <span class="meta-tag">名解 241</span>
-          <span class="meta-tag">简答 238</span>
-        </div>
+        <p class="course-breakdown">27 章 · 2,174 题 · 选择 1,695 · 名解 241 · 简答 238</p>
 
         <div class="course-progress">
           <div class="course-progress-top">
@@ -134,13 +128,7 @@
           <h2>组织学与胚胎学（中英双语）</h2>
         </div>
 
-        <div class="course-breakdown">
-          <span class="meta-tag">28 章</span>
-          <span class="meta-tag">1,012 题</span>
-          <span class="meta-tag">选择 797（含多选 192）</span>
-          <span class="meta-tag">名解 85</span>
-          <span class="meta-tag">简答/论述 130</span>
-        </div>
+        <p class="course-breakdown">28 章 · 1,012 题 · 选择 797（含多选 192） · 名解 85 · 简答/论述 130</p>
 
         <div class="course-progress">
           <div class="course-progress-top">
@@ -180,15 +168,7 @@
           <h2>医学免疫学</h2>
         </div>
 
-        <div class="course-breakdown">
-          <span class="meta-tag">20 章 + 3 套模拟</span>
-          <span class="meta-tag">1,785 题</span>
-          <span class="meta-tag">选择 865（含多选 314）</span>
-          <span class="meta-tag">填空 315</span>
-          <span class="meta-tag">判断 261</span>
-          <span class="meta-tag">名解 187</span>
-          <span class="meta-tag">简答/论述 157</span>
-        </div>
+        <p class="course-breakdown">20 章 + 3 套模拟 · 1,785 题 · 选择 865（含多选 314） · 填空 315 · 判断 261 · 名解 187 · 简答/论述 157</p>
 
         <div class="course-progress">
           <div class="course-progress-top">
@@ -264,8 +244,8 @@
       const CLOUD_SUPPORTED = location.protocol === "http:" || location.protocol === "https:";
       const COURSES = [
         { key: "biochem", pfx: "bio", memKey: "biochem_quiz_memory_v1", syncKey: "biochem_quiz_sync_cfg_v1", total: 2174, label: "生化与分子生物学", href: "biochem.html", api: "/api/sync", btnClass: "" },
-        { key: "histology", pfx: "histo", memKey: "histology_quiz_memory_v1", syncKey: "histology_quiz_sync_cfg_v1", total: 1012, label: "组织学与胚胎学", href: location.protocol === "file:" ? "histology/index.html" : "histology/", api: "/histology/api/sync", btnClass: "coral" },
-        { key: "immunology", pfx: "immuno", memKey: "immunology_quiz_memory_v1", syncKey: "immunology_quiz_sync_cfg_v1", total: 1785, label: "医学免疫学", href: location.protocol === "file:" ? "immunology/index.html" : "immunology/", api: "/immunology/api/sync", btnClass: "plum" }
+        { key: "histology", pfx: "histo", memKey: "histology_quiz_memory_v1", syncKey: "histology_quiz_sync_cfg_v1", total: 1012, label: "组织学与胚胎学", href: location.protocol === "file:" ? "histology/index.html" : "histology/", api: "/histology/api/sync" },
+        { key: "immunology", pfx: "immuno", memKey: "immunology_quiz_memory_v1", syncKey: "immunology_quiz_sync_cfg_v1", total: 1785, label: "医学免疫学", href: location.protocol === "file:" ? "immunology/index.html" : "immunology/", api: "/immunology/api/sync" }
       ];
 
       function readJson(k) {
@@ -631,8 +611,6 @@
       if (resumeCourse) {
         const btn = document.getElementById("resumePrimaryBtn");
         btn.href = resumeCourse.c.href;
-        btn.classList.remove("coral", "plum");
-        if (resumeCourse.c.btnClass) btn.classList.add(resumeCourse.c.btnClass);
         document.getElementById("resumePrimaryLabel").textContent = `继续上次学习 · ${resumeCourse.c.label}`;
       }
 
