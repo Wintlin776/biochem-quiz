@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>医学基础题库 · 刷题工作台</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="portal.css" />
+  <link rel="stylesheet" href="portal.css?v=shortcuts" />
 </head>
 <body>
   <header class="portal-header">
@@ -43,7 +43,6 @@
     <section class="portal-intro">
       <div>
         <h1>选择学科，继续今天的学习</h1>
-        <p>三门课程各自保存独立进度、错题本、收藏、笔记与 Cloudflare D1 多端云同步，手机与电脑随时衔接。</p>
       </div>
       <a id="resumePrimaryBtn" class="resume-btn" href="biochem.html">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
@@ -87,7 +86,6 @@
 
         <div class="course-title">
           <h2>生物化学与分子生物学（中英双语）</h2>
-          <p>学习指导与习题集（第 2 版）· 支持中文 / English / 中英对照切换，附精析、表格、分式与配图</p>
         </div>
 
         <div class="course-breakdown">
@@ -134,7 +132,6 @@
 
         <div class="course-title">
           <h2>组织学与胚胎学（中英双语）</h2>
-          <p>学习指导与习题集 · 支持中文 / English / 中英对照实时切换、多选题与独立进度</p>
         </div>
 
         <div class="course-breakdown">
@@ -181,7 +178,6 @@
 
         <div class="course-title">
           <h2>医学免疫学</h2>
-          <p>学习指导与习题集（精校版）· 含 20 章习题与 3 套模拟试题，支持多选与全部题型</p>
         </div>
 
         <div class="course-breakdown">
@@ -217,19 +213,9 @@
       </article>
     </section>
 
-    <section class="portal-tips" aria-label="使用说明">
-      <div class="tip-item">
-        <strong>统一口令，全部科目自动同步</strong>
-        <p>仅需在首页点击顶栏「云同步口令」设置一次，生化、组胚、免疫及后续科目自动共用；云端通过 Cloudflare D1 按学科隔离存储。</p>
-      </div>
-      <div class="tip-item">
-        <strong>快捷键高效刷题</strong>
-        <p>桌面端支持 <kbd>A–H</kbd> / <kbd>1–8</kbd> 选答案、<kbd>Space</kbd> 看解析、<kbd>←</kbd> <kbd>→</kbd> 切题、<kbd>F</kbd> 收藏。</p>
-      </div>
-      <div class="tip-item">
-        <strong>离线同样可用</strong>
-        <p>进度实时写入浏览器 <code>localStorage</code>，无网络也能正常刷题；支持随时导出与导入 JSON 备份。</p>
-      </div>
+    <section class="portal-shortcuts" aria-label="快捷键">
+      <strong>桌面快捷键</strong>
+      <p><kbd>A–H</kbd> / <kbd>1–8</kbd> 选答案、<kbd>Space</kbd> 看解析、<kbd>←</kbd> <kbd>→</kbd> 切题、<kbd>F</kbd> 收藏。</p>
     </section>
   </main>
 

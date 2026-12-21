@@ -187,24 +187,18 @@ html[data-theme="dark"] .icon-moon { display: none; }
   padding: 28px 30px;
   box-shadow: var(--shadow-sm);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 20px;
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
 .portal-intro h1 {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 1.75rem;
   font-weight: 760;
   letter-spacing: -0.025em;
   line-height: 1.25;
-}
-.portal-intro p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.95rem;
-  max-width: 60ch;
 }
 .resume-btn {
   display: inline-flex;
@@ -354,15 +348,10 @@ button.sync-pill:hover { filter: brightness(0.95); }
 }
 
 .course-title h2 {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 1.24rem;
   font-weight: 740;
   letter-spacing: -0.015em;
-}
-.course-title p {
-  margin: 0;
-  font-size: 0.87rem;
-  color: var(--muted);
 }
 
 .course-breakdown {
@@ -476,23 +465,20 @@ html[data-theme="dark"] .resume-btn.plum { color: #1A0F2E; }
 
 .btn-enter svg { width: 16px; height: 16px; }
 
-/* Tips Strip */
-.portal-tips {
+/* Keyboard shortcuts */
+.portal-shortcuts {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px 22px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
 }
-.tip-item strong {
+.portal-shortcuts strong {
   display: block;
   font-size: 0.88rem;
   font-weight: 700;
   margin-bottom: 3px;
 }
-.tip-item p {
+.portal-shortcuts p {
   margin: 0;
   font-size: 0.82rem;
   color: var(--muted);
@@ -519,7 +505,6 @@ kbd {
   .resume-btn { width: 100%; justify-content: center; }
   .portal-stats { grid-template-columns: repeat(2, 1fr); gap: 9px; }
   .course-grid { grid-template-columns: 1fr; }
-  .portal-tips { grid-template-columns: 1fr; gap: 12px; }
 }
 @media (max-width: 480px) {
   .portal-header-inner { padding: 0 14px; }
