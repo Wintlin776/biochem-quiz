@@ -409,12 +409,16 @@
   }
 
   function mount(config) {
-    const course = config.course === "histology" ? "histology" : "biochem";
+    const course = config.course === "histology"
+      ? "histology"
+      : config.course === "immunology"
+        ? "immunology"
+        : "biochem";
     const toggleBtn = document.getElementById(config.toggleBtnId || "btnToggleAi");
     const container = document.getElementById(config.containerId || "aiTutorSection");
     if (!toggleBtn || !container) return null;
 
-    const portalSyncHref = config.portalSyncHref || (course === "histology" ? "../index.html?sync=1" : "index.html?sync=1");
+    const portalSyncHref = config.portalSyncHref || (course === "biochem" ? "index.html?sync=1" : "../index.html?sync=1");
     const cloudSupported = location.protocol === "http:" || location.protocol === "https:";
     const threads = new Map(); // qid -> { interactionId, spoilerFreeAtStart, messages: [] }
     let open = false;
@@ -452,8 +456,8 @@
     function normalizeAssetPath(src) {
       const clean = String(src || "").trim().replace(/^\.?\//, "");
       if (!clean || /^https?:\/\//i.test(clean) || /^data:/i.test(clean)) return "";
-      if (course === "histology" && !clean.startsWith("histology/")) {
-        return `histology/${clean}`;
+      if (course !== "biochem" && !clean.startsWith(`${course}/`)) {
+        return `${course}/${clean}`;
       }
       return clean;
     }
@@ -495,7 +499,7 @@
         hasTable,
         assetImages,
         payload: {
-          courseLabel: course === "histology" ? "组织学与胚胎学" : "生物化学与分子生物学",
+          courseLabel: course === "histology" ? "组织学与胚胎学" : course === "immunology" ? "医学免疫学" : "生物化学与分子生物学",
           chapter: q.chapter,
           chapterTitle: ctx.chapterTitle || "",
           type: q.type,

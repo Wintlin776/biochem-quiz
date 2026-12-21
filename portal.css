@@ -21,6 +21,12 @@
   --coral-border: #F2C3B2;
   --coral-ink: #A63D1D;
 
+  --plum: #6D28D9;
+  --plum-hover: #5B21B6;
+  --plum-soft: #F3EEFC;
+  --plum-border: #CEBBF2;
+  --plum-ink: #5B21B6;
+
   --good: #15803D;
   --good-soft: #ECFDF3;
   --bad: #B91C1C;
@@ -58,6 +64,12 @@ html[data-theme="dark"] {
   --coral-soft: rgba(244, 140, 107, 0.14);
   --coral-border: rgba(244, 140, 107, 0.38);
   --coral-ink: #F9B199;
+
+  --plum: #C4B5FD;
+  --plum-hover: #DDD6FE;
+  --plum-soft: rgba(196, 181, 253, 0.14);
+  --plum-border: rgba(196, 181, 253, 0.38);
+  --plum-ink: #DDD6FE;
 
   --good: #4ADE80;
   --good-soft: rgba(74, 222, 128, 0.13);
@@ -255,7 +267,7 @@ html[data-theme="dark"] .resume-btn.coral { color: #24100A; }
 }
 .course-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 24px;
 }
@@ -263,11 +275,11 @@ html[data-theme="dark"] .resume-btn.coral { color: #24100A; }
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 24px;
+  padding: 22px;
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease), transform 160ms var(--ease);
 }
 .course-card:hover {
@@ -277,6 +289,8 @@ html[data-theme="dark"] .resume-btn.coral { color: #24100A; }
 .course-card.biochem:hover { border-color: var(--navy-border); }
 .course-card.histology { border-radius: 20px; }
 .course-card.histology:hover { border-color: var(--coral-border); }
+.course-card.immunology { border-radius: 18px; }
+.course-card.immunology:hover { border-color: var(--plum-border); }
 
 .course-top {
   display: flex;
@@ -303,6 +317,12 @@ html[data-theme="dark"] .resume-btn.coral { color: #24100A; }
   border: 1px solid var(--coral-border);
   color: var(--coral);
   border-radius: 14px;
+}
+.course-card.immunology .course-icon {
+  background: var(--plum-soft);
+  border: 1px solid var(--plum-border);
+  color: var(--plum);
+  border-radius: 13px;
 }
 button.sync-pill {
   border: 0;
@@ -388,6 +408,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
 }
 .course-card.biochem .progress-fill { background: var(--navy); }
 .course-card.histology .progress-fill { background: var(--coral); }
+.course-card.immunology .progress-fill { background: var(--plum); }
 
 .course-mini-stats {
   display: grid;
@@ -441,6 +462,18 @@ html[data-theme="dark"] .course-card.biochem .btn-enter { color: #0B152B; }
 .course-card.histology .btn-enter:hover { background: var(--coral-hover); }
 html[data-theme="dark"] .course-card.histology .btn-enter { color: #24100A; }
 
+.course-card.immunology .btn-enter {
+  background: var(--plum);
+  color: #FFFFFF;
+  border-radius: 13px;
+}
+.course-card.immunology .btn-enter:hover { background: var(--plum-hover); }
+html[data-theme="dark"] .course-card.immunology .btn-enter { color: #1A0F2E; }
+
+.resume-btn.plum { background: var(--plum); color: #FFFFFF; }
+.resume-btn.plum:hover { background: var(--plum-hover); }
+html[data-theme="dark"] .resume-btn.plum { color: #1A0F2E; }
+
 .btn-enter svg { width: 16px; height: 16px; }
 
 /* Tips Strip */
@@ -476,6 +509,9 @@ kbd {
   color: var(--ink-2);
 }
 
+@media (max-width: 980px) {
+  .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 820px) {
   .portal-main { padding: 18px 14px 40px; }
   .portal-intro { padding: 20px 18px; }
