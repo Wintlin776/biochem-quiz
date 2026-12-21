@@ -2377,14 +2377,18 @@ html[data-theme="dark"] .excluded-note {
   }
 }
 
-/* Header controls show their outline on hover without shifting layout. */
-.topbar :is(.portal-back, .icon-btn, .pill-btn) {
+/* Toolbar controls show their outline on hover without shifting layout. */
+.topbar :is(.portal-back, .brand, .icon-btn, .pill-btn),
+.chapter-tag-bar .ch-tag-btn:not(.active),
+.q-actions .tool-btn:not(.active) {
   background: transparent;
   border: 1px solid transparent;
   box-shadow: none;
 }
 @media (hover: hover) {
-  .topbar :is(.portal-back, .icon-btn, .pill-btn):hover {
+  .topbar :is(.portal-back, .brand, .icon-btn, .pill-btn):hover,
+  .chapter-tag-bar .ch-tag-btn:not(.active):hover,
+  .q-actions .tool-btn:not(.active):hover {
     background: var(--surface);
     border-color: var(--border-strong);
     box-shadow: var(--shadow-sm);
