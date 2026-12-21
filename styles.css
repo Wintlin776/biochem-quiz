@@ -2338,3 +2338,28 @@ html[data-theme="dark"] .excluded-note {
 @media (max-width: 520px) {
   .course-switch { grid-template-columns: 1fr; }
 }
+
+/* Auto-advance toggle chip */
+.auto-next-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.auto-next-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+  transition: background 140ms var(--ease);
+}
+.auto-next-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+.auto-next-chip.active .auto-next-dot {
+  background: var(--accent);
+}

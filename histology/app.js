@@ -158,6 +158,7 @@
         fontSize: "md",
         collapsedParts: {},
         chapterTags: {},
+        autoNext: false,
         leftCollapsed: false,
         rightCollapsed: false,
       },
@@ -763,8 +764,50 @@
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2200);
   }
 
+  let autoNextTimer = null;
+  function cancelAutoNext() {
+    if (autoNextTimer !== null) {
+      clearTimeout(autoNextTimer);
+      autoNextTimer = null;
+    }
+  }
+  function scheduleAutoNext(expectedQid, delayMs) {
+    cancelAutoNext();
+    if (!memory.prefs.autoNext) return;
+    if (state.mode === "exam" || state.mode === "study" || state.view !== "quiz") return;
+    if (aiTutor && aiTutor.isOpen()) return;
+    if (state.index >= state.list.length - 1) {
+      showToast("已是最后一题");
+      return;
+    }
+    autoNextTimer = setTimeout(() => {
+      autoNextTimer = null;
+      if (!memory.prefs.autoNext || state.view !== "quiz") return;
+      if (state.mode === "exam" || state.mode === "study") return;
+      if (aiTutor && aiTutor.isOpen()) return;
+      const cur = state.list[state.index];
+      if (!cur || cur.id !== expectedQid) return;
+      if (state.index < state.list.length - 1) {
+        state.index++;
+        state.revealed = false;
+        state.noteOpen = false;
+        renderQuizView();
+        renderRightSheet(state.list, { onlyCurrent: true });
+        $("mainStage").scrollTop = 0;
+      }
+    }, delayMs);
+  }
+  function syncAutoNextUI() {
+    const btn = $("btnAutoNext");
+    if (!btn) return;
+    const on = !!memory.prefs.autoNext;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+
   // Apply theme & font size
   function applyPrefs() {
+    syncAutoNextUI();
     document.documentElement.setAttribute("data-theme", memory.prefs.theme || "light");
     document.documentElement.setAttribute("data-font", memory.prefs.fontSize || "md");
     const ws = document.querySelector(".workspace");
@@ -1095,6 +1138,7 @@
 
   // Render Exam Setup
   function openExamSetup() {
+    cancelAutoNext();
     if (loader && !loader.isAllLoaded()) {
       showToast("正在载入完整题库…");
       loader.ensureAll().then(() => openExamSetup());
@@ -1658,6 +1702,9 @@
     renderChapterTree();
     renderQuizView();
     renderRightSheet(state.list, { updatedIndex: state.index });
+    if (optKey === q.answer) {
+      scheduleAutoNext(q.id, 650);
+    }
   }
 
   function handleSelfGrade(grade) {
@@ -1676,6 +1723,9 @@
     renderRightSheet(state.list, { updatedIndex: state.index });
     const label = grade === "mastered" ? "已标记为掌握" : grade === "fuzzy" ? "已标记为模糊（1 天后复习）" : "已加入错题本并安排立即复习";
     showToast(label);
+    if (grade === "mastered") {
+      scheduleAutoNext(q.id, 450);
+    }
   }
 
   function isRightSheetVisible() {
@@ -1809,6 +1859,7 @@
 
   // Mode switching
   function switchMode(mode, chapterOverride) {
+    cancelAutoNext();
     if (mode === "exam") {
       openExamSetup();
       closeMobileDrawers();
@@ -1931,6 +1982,18 @@
 
   // Event Binding
   function bindEvents() {
+    const autoNextBtn = $("btnAutoNext");
+    if (autoNextBtn) {
+      autoNextBtn.addEventListener("click", () => {
+        const next = !memory.prefs.autoNext;
+        memory.prefs.autoNext = next;
+        memory.prefsUpdatedAt = Date.now();
+        if (!next) cancelAutoNext();
+        syncAutoNextUI();
+        saveMemory(false, { sync: "scheduled" });
+        showToast(next ? "已开启：答对/已掌握自动跳下一题" : "已关闭自动下一题");
+      });
+    }
     $("btnToggleNav").addEventListener("click", toggleLeftNav);
     $("btnToggleSheet").addEventListener("click", toggleRightSheet);
     $("navProgress").addEventListener("click", toggleRightSheet);
@@ -2097,7 +2160,7 @@
     // Question actions
     if ($("btnToggleAi")) {
       $("btnToggleAi").addEventListener("click", () => {
-        if (aiTutor) aiTutor.toggle();
+        cancelAutoNext(); if (aiTutor) aiTutor.toggle();
       });
     }
     $("btnTagOutOfScope").addEventListener("click", () => toggleQuestionTag(state.list[state.index], "outOfScope"));
@@ -2185,6 +2248,7 @@
 
     // Prev / Next
     $("btnPrev").addEventListener("click", () => {
+      cancelAutoNext();
       if (state.index > 0) {
         state.index--;
         state.revealed = false;
@@ -2195,6 +2259,7 @@
       }
     });
     $("btnNext").addEventListener("click", () => {
+      cancelAutoNext();
       if (state.index < state.list.length - 1) {
         state.index++;
         state.revealed = false;
