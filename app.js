@@ -901,6 +901,16 @@
     $("btnAllChapters").classList.toggle("active", state.chapter === 0);
   }
 
+  const openChapterParts = new Set();
+
+  function selectChapter(chapter) {
+    state.chapter = chapter;
+    if (state.mode === "exam") state.mode = "practice";
+    state.view = "quiz";
+    closeMobileDrawers();
+    rebuildListAndRender(true);
+  }
+
   // Render chapter tree in left sidebar
   function renderChapterTree() {
     const container = $("chapterTree");
@@ -912,12 +922,15 @@
 
     let html = "";
     byPart.forEach((group, partNum) => {
-      const collapsed = !!memory.prefs.collapsedParts[partNum];
+      const collapsed = !openChapterParts.has(String(partNum));
+      const containsCurrent = state.view === "quiz" && state.mode !== "exam" &&
+        group.items.some(chapter => chapter.chapter === state.chapter);
       html += `<div class="part-group${collapsed ? " collapsed" : ""}" data-part="${partNum}">`;
-      html += `<button class="part-toggle" data-part-toggle="${partNum}">`;
+      html += `<button class="part-toggle" type="button" data-part-toggle="${partNum}" aria-expanded="${!collapsed}" aria-controls="chapter-part-${partNum}">`;
       html += `<svg class="part-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
       html += `<span>${escapeHtml(group.title)}</span>`;
-      html += `</button><div class="part-items">`;
+      if (containsCurrent) html += '<span class="part-current">当前章节</span>';
+      html += `</button><div class="part-items" id="chapter-part-${partNum}">`;
       group.items.forEach(c => {
         const cs = computeChapterStats(c.chapter);
         const ct = getChapterTag(c.chapter);
@@ -928,7 +941,7 @@
           ? c.title.replace(/（难度指数([^）]+)）/, " · $1")
           : c.title.replace(/^第([一二三四五六七八九十百]+)章\s*/, `${c.chapter}. `);
         const badges = (ct.outOfScope ? `<span class="ch-mini-tag oos">超纲</span>` : "") + (ct.poop ? `<span class="ch-mini-tag poop">💩</span>` : "");
-        html += `<button class="ch-item${active ? " active" : ""}${chEx ? " ch-excluded" : ""}" data-chapter="${c.chapter}">`;
+        html += `<button class="ch-item${active ? " active" : ""}${chEx ? " ch-excluded" : ""}" data-chapter="${c.chapter}"${active ? ' aria-current="true"' : ""}>`;
         html += `<div class="ch-item-top"><span class="ch-title" title="${escapeHtml(c.title)}">${escapeHtml(shortTitle)}</span>${badges ? `<span class="ch-mini-tags">${badges}</span>` : `<span class="ch-ratio">${cs.done}/${cs.total}</span>`}</div>`;
         html += `<div class="ch-bar"><div class="ch-bar-fill" style="width:${pct}%"></div></div>`;
         html += `</button>`;
@@ -1074,9 +1087,12 @@
       byPart.get(c.part).items.push(c);
     });
 
+    const expanded = new Set([...$("homeView").querySelectorAll(".home-part-panel[open]")]
+      .map(part => part.dataset.homePart));
     let partsHtml = "";
-    byPart.forEach(g => {
-      partsHtml += `<div class="home-part-panel"><h3>${escapeHtml(g.title)}</h3><div class="home-ch-table">`;
+    byPart.forEach((g, number) => {
+      partsHtml += `<details class="home-part-panel" data-home-part="${number}"${expanded.has(String(number)) ? " open" : ""}>
+        <summary>${escapeHtml(g.title)}</summary><div class="home-ch-table">`;
       g.items.forEach(c => {
         const cs = computeChapterStats(c.chapter);
         const ct = getChapterTag(c.chapter);
@@ -1096,7 +1112,7 @@
           </div>
         </div>`;
       });
-      partsHtml += `</div></div>`;
+      partsHtml += `</div></details>`;
     });
 
     const resumeChapter = lastCh?.title.split(lastCh.part === course.mockExamPart ? "（" : " ")[0] || "";
@@ -1412,7 +1428,9 @@
 
   function syncFilterUI() {
     document.querySelectorAll("#typeFilters .chip").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.type === state.typeFilter);
+      const active = btn.dataset.type === state.typeFilter;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
     });
     const exGroup = $("excludedTagFilters");
     if (exGroup) {
@@ -1421,6 +1439,8 @@
         btn.classList.toggle("active", btn.dataset.exTag === state.excludedFilter);
       });
     }
+    $("typeSelect").value = state.typeFilter;
+    $("chapterSelect").value = String(state.chapter);
     $("statusSelect").value = state.statusFilter;
   }
 
@@ -2064,21 +2084,16 @@
     $("chapterTree").addEventListener("click", e => {
       const partBtn = e.target.closest("[data-part-toggle]");
       if (partBtn) {
-        const p = partBtn.dataset.partToggle;
-        memory.prefs.collapsedParts[p] = !memory.prefs.collapsedParts[p];
-        partBtn.closest(".part-group").classList.toggle("collapsed");
-        saveMemory();
+        const part = partBtn.dataset.partToggle;
+        const open = !openChapterParts.has(part);
+        if (open) openChapterParts.add(part);
+        else openChapterParts.delete(part);
+        partBtn.closest(".part-group").classList.toggle("collapsed", !open);
+        partBtn.setAttribute("aria-expanded", String(open));
         return;
       }
       const chBtn = e.target.closest("[data-chapter]");
-      if (chBtn) {
-        const ch = parseInt(chBtn.dataset.chapter, 10);
-        state.chapter = ch;
-        if (state.mode === "exam") state.mode = "practice";
-        state.view = "quiz";
-        closeMobileDrawers();
-        rebuildListAndRender(true);
-      }
+      if (chBtn) selectChapter(Number(chBtn.dataset.chapter));
     });
 
     $("questionGrid").addEventListener("click", e => {
@@ -2171,21 +2186,17 @@
       btn.addEventListener("click", () => switchMode(btn.dataset.mode));
     });
 
-    $("btnAllChapters").addEventListener("click", () => {
-      state.chapter = 0;
-      if (state.mode === "exam") state.mode = "practice";
-      state.view = "quiz";
-      closeMobileDrawers();
-      rebuildListAndRender(true);
-    });
+    $("btnAllChapters").addEventListener("click", () => selectChapter(0));
+    $("chapterSelect").addEventListener("change", e => selectChapter(Number(e.target.value)));
 
-    // Filters
+    function selectType(type) {
+      state.typeFilter = type;
+      rebuildListAndRender(true);
+    }
     document.querySelectorAll("#typeFilters .chip").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.typeFilter = btn.dataset.type;
-        rebuildListAndRender(true);
-      });
+      btn.addEventListener("click", () => selectType(btn.dataset.type));
     });
+    $("typeSelect").addEventListener("change", e => selectType(e.target.value));
     $("statusSelect").addEventListener("change", e => {
       state.statusFilter = e.target.value;
       rebuildListAndRender(true);
@@ -2535,8 +2546,15 @@
         },
       });
     }
-    $("typeFilters").innerHTML = Object.entries({ all: "全部", ...course.filters }).map(([type, label]) =>
-      `<button type="button" class="chip" data-type="${escapeHtml(type)}">${escapeHtml(label)}</button>`
+    const typeOptions = Object.entries({ all: "全部题型", ...course.filters });
+    $("typeFilters").innerHTML = typeOptions.map(([type, label]) =>
+      `<button type="button" class="chip" data-type="${escapeHtml(type)}">${type === "all" ? "全部" : escapeHtml(label)}</button>`
+    ).join("");
+    $("typeSelect").innerHTML = typeOptions.map(([type, label]) =>
+      `<option value="${escapeHtml(type)}">${escapeHtml(label)}</option>`
+    ).join("");
+    $("chapterSelect").innerHTML = '<option value="0">全部章节</option>' + CHAPTERS.map(chapter =>
+      `<option value="${chapter.chapter}">${escapeHtml(chapter.title)}</option>`
     ).join("");
     bindEvents();
     updateSyncUI();
