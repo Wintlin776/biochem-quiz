@@ -38,6 +38,50 @@ SUBSCRIPT_TOKENS = [
     (r"(?<![A-Za-z0-9_])β_2m(?![A-Za-z0-9_])", "β<sub>2</sub>m"),
 ]
 
+# Standard textbook English equivalents for the 13 term items without parenthesized English
+TERM_ENGLISH_FALLBACK = {
+    "ch08-term-005": ("CD4+CD25+ regulatory T cell (CD4+CD25+ Tr cell)", "CD4+CD25+Tr细胞"),
+    "ch09-term-010": ("exogenous antigen presentation pathway", "外源性抗原提呈途径"),
+    "ch09-term-011": ("endogenous antigen presentation pathway", "内源性抗原提呈途径"),
+    "mock2-term-001": ("epitope", "表位"),
+    "mock2-term-002": ("cytokine", "细胞因子"),
+    "mock2-term-003": ("pathogen-associated molecular pattern (PAMP)", "病原相关分子模式"),
+    "mock2-term-004": ("internal image of antigen", "抗原内影像"),
+    "mock2-term-005": ("hypersensitivity", "超敏反应"),
+    "mock3-term-001": ("antigen", "抗原"),
+    "mock3-term-002": ("complement", "补体"),
+    "mock3-term-003": ("cytokine", "细胞因子"),
+    "mock3-term-005": ("TCR-CD3 complex", "TCR-CD3复合物"),
+    "mock3-term-006": ("hypersensitivity", "超敏反应"),
+}
+
+TERM_PAREN_EN_RE = re.compile(r"^(.*?)\s*[（(]([A-Za-z][^）)]*)[）)]\s*$")
+
+
+def convert_term_to_english(rec_id: str, stem: str, answer: str, missing_answer: bool):
+    """Use the English term as the stem, and preserve the Chinese term name in the answer."""
+    s = stem.strip()
+    en_term = ""
+    zh_term = ""
+    m = TERM_PAREN_EN_RE.match(s)
+    if m:
+        zh_term = m.group(1).strip()
+        en_term = m.group(2).strip()
+    elif rec_id in TERM_ENGLISH_FALLBACK:
+        en_term, zh_term = TERM_ENGLISH_FALLBACK[rec_id]
+    elif not re.search(r"[\u4e00-\u9fff]", s):
+        en_term = s
+    else:
+        return stem, answer
+
+    new_answer = answer
+    if zh_term:
+        if missing_answer:
+            new_answer = f"{zh_term}（原书未提供参考答案）"
+        elif not answer.startswith(zh_term):
+            new_answer = f"{zh_term}：{answer}"
+    return en_term, new_answer
+
 
 def normalize_text(text: str) -> str:
     s = text.replace("\u3000", " ").strip()
@@ -236,6 +280,8 @@ def parse_block_items(lines, q_type, sub_type, ch_num, id_prefix, section_note="
         else:
             stem = "\n".join(x.replace("\u3000", " ").strip() for x in q_lines).strip()
             stem = re.sub(r"\n{2,}", "\n", stem)
+            if q_type == "term":
+                stem, answer_raw = convert_term_to_english(record["id"], stem, answer_raw, missing_answer)
             # Clean trailing/leading redundant whitespace around blanks
             record["stem"] = format_rich_text(stem)
             record["answer"] = format_rich_text(answer_raw)

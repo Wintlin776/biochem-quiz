@@ -1539,7 +1539,7 @@
         header.classList.add("neutral");
         header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></svg><span>参考答案与记忆要点</span>`;
         $("refAnswerBlock").classList.remove("hidden");
-        $("refAnswerContent").innerHTML = q.missingAnswer ? `<span class="muted-small">原书未提供参考答案</span><div class="missing-ans-hint">可点击右上角「AI 助教」获取基于教材口径的参考解答与知识点梳理。</div>` : renderRich(q.answer);
+        $("refAnswerContent").innerHTML = q.missingAnswer ? `<span class="muted-small">${renderRich(q.answer)}</span><div class="missing-ans-hint">可点击右上角「AI 助教」获取基于教材口径的参考解答与知识点梳理。</div>` : renderRich(q.answer);
         $("selfGradeBar").classList.remove("hidden");
         $("selfGradeBar").querySelectorAll("[data-grade]").forEach(b => {
           b.classList.toggle("active", rec.status === b.dataset.grade);
