@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>医学基础题库 · 刷题工作台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="portal.css" />
 </head>
 <body>
@@ -647,6 +648,29 @@
         btn.classList.remove("coral", "plum");
         if (resumeCourse.c.btnClass) btn.classList.add(resumeCourse.c.btnClass);
         document.getElementById("resumePrimaryLabel").textContent = `继续上次学习 · ${resumeCourse.c.label}`;
+      }
+
+      // Intent prefetch: warm tiny manifest.json (~1.5 KB br) when hovering/touching a course entry
+      if (CLOUD_SUPPORTED) {
+        const prefetched = new Set();
+        const prefetchManifest = href => {
+          const base = href.endsWith("/") ? href : href.replace(/[^/]*$/, "");
+          const url = (base || "./") + "data/manifest.json";
+          if (prefetched.has(url)) return;
+          prefetched.add(url);
+          const link = document.createElement("link");
+          link.rel = "prefetch";
+          link.as = "fetch";
+          link.href = url;
+          document.head.appendChild(link);
+        };
+        ["bioEnterLink", "histoEnterLink", "immunoEnterLink", "resumePrimaryBtn"].forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          const go = () => prefetchManifest(el.getAttribute("href") || "");
+          el.addEventListener("pointerenter", go, { once: true, passive: true });
+          el.addEventListener("touchstart", go, { once: true, passive: true });
+        });
       }
     })();
   </script>
