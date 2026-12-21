@@ -801,8 +801,7 @@
     const btn = $("btnAutoNext");
     if (!btn) return;
     const on = !!memory.prefs.autoNext;
-    btn.classList.toggle("active", on);
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.setAttribute("aria-checked", String(on));
   }
 
   // Apply theme & font size
