@@ -1,4 +1,4 @@
-/* Module B: Midnight Navy Academy — Biochemistry Edition */
+/* Shared quiz layout and default course theme. */
 :root {
   /* Light Theme — Crisp Academic Navy & Soft Rounded Paper */
   --bg: #F4F5F8;
@@ -749,7 +749,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   display: inline-flex;
   align-items: center;
   padding: 3px 10px;
-  border-radius: 8px;
+  border-radius: var(--control-radius, 8px);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   color: var(--accent-ink);
@@ -862,7 +862,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 }
 .q-img-fig figcaption {
   font-size: 0.78rem;
-  color: #5B6472;
+  color: var(--image-caption-color, #5B6472);
 }
 
 /* Tables inside stems / answers */
@@ -911,7 +911,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   gap: 12px;
   padding: 12px 15px;
   border: 1.5px solid var(--border);
-  border-radius: 11px;
+  border-radius: var(--card-detail-radius, 11px);
   background: var(--surface);
   color: var(--ink);
   font-size: var(--body-font-size);
@@ -939,7 +939,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--control-radius, 8px);
   background: var(--surface-2);
   color: var(--ink-2);
   font-size: 0.82rem;
@@ -1009,7 +1009,7 @@ html[data-theme="dark"] .option-btn.wrong .opt-key { color: #240909; }
 .answer-panel {
   margin-top: 18px;
   padding: 18px 20px;
-  border-radius: 12px;
+  border-radius: var(--answer-radius, 12px);
   background: var(--bg);
   border: 1px solid var(--border);
   animation: fadeSlide 200ms var(--ease);
@@ -1177,7 +1177,7 @@ button:disabled { opacity: 0.44; cursor: not-allowed; }
   padding: 10px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--action-bar-radius, 14px);
   box-shadow: var(--shadow-md);
   display: flex;
   align-items: center;
@@ -1225,7 +1225,7 @@ kbd {
 }
 .stat-cell {
   padding: 9px 11px;
-  border-radius: 11px;
+  border-radius: var(--card-detail-radius, 11px);
   background: var(--bg);
   border: 1px solid var(--border);
   display: flex;
@@ -1287,7 +1287,7 @@ kbd {
 .grid-cell {
   height: 35px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--control-radius, 8px);
   background: var(--bg);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
@@ -1440,7 +1440,7 @@ kbd {
 /* Course Switcher */
 .course-switch {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   background: var(--surface-2);
   padding: 4px;
   border-radius: 12px;
@@ -1833,14 +1833,19 @@ kbd {
   .chapter-tree, .question-grid { min-height: 120px; }
 }
 
-/* Biochemistry Bilingual Controls */
-.lang-row {
+/* Bilingual and multi-select controls */
+.lang-row, .multi-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
   margin: 0 0 16px;
+}
+.multi-bar {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 .lang-switch {
   display: inline-flex;
@@ -1870,8 +1875,15 @@ kbd {
 .translation + .translation { margin-top: 0.35em; color: var(--ink-2); font-weight: 450; font-size: 0.94em; }
 .q-stem, .opt-text, .rich-content { overflow-wrap: anywhere; }
 .rich-content { overflow-x: auto; }
+.rich-content table { min-width: var(--answer-table-min-width, 0); }
+.missing-ans-hint {
+  margin-top: 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
 @media (max-width: 400px) {
   .lang-switch button { padding-inline: 10px; font-size: 0.82rem; }
+  #sourcePage { font-size: 0.75rem; }
 }
 
 /* Out-of-Scope & Poop Exclusion Tags */
