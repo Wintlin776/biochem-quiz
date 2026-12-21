@@ -2,7 +2,7 @@
 
 ## Layout
 
-- The portal course entries are the site's cards. Use a consistent surface, corner radius, icon treatment, and primary action across subjects.
+- The portal course entries are the site's cards. Use a consistent surface, corner radius, and primary action across subjects.
 - Display headings, statistics, chapter lists, questions, explanations, and exam results directly on the page. Use spacing and dividers to separate sections.
 - Preserve clear interactive boundaries for inputs, switches, dialogs, and question states. Header actions share the background at rest and gain a border and subtle shadow on pointer hover. Keep a visible keyboard focus ring.
 - Chapter groups start collapsed. Show the current chapter's group in the desktop sidebar. Use native chapter and question-type selects in the mobile quiz.
@@ -13,5 +13,5 @@
 - All courses share the navy theme in `styles.css`. The portal and admin use the corresponding navy tokens in `portal.css`.
 - The light palette uses `#F4F5F8` for the page, `#111827` for primary text, and `#1E3A8A` for the accent.
 - The dark palette uses `#0C1018` for the page, `#F3F4F6` for primary text, and `#93B4F8` for the accent.
-- Distinguish subjects by name and icon. Use the semantic colors for progress status, warnings, and answer feedback.
+- Distinguish subjects by name only, without discipline icons. Use the semantic colors for progress status, warnings, and answer feedback.
 - Use the shared Chinese system font stack. Set progress counts and percentages in tabular figures.

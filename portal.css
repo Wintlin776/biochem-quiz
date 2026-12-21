@@ -252,25 +252,15 @@ html[data-theme="dark"] .resume-btn { color: #0B152B; }
 
 .course-top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
-.course-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-.course-icon svg { width: 22px; height: 22px; }
-.course-card .course-icon {
-  background: var(--navy-soft);
-  border: 1px solid var(--navy-border);
-  color: var(--navy);
+.course-title {
+  min-width: 0;
 }
 button.sync-pill {
+  flex-shrink: 0;
   border: 0;
   cursor: pointer;
   transition: filter 140ms var(--ease);

@@ -251,12 +251,6 @@ sub { bottom: -0.22em; }
   transition: background 140ms var(--ease);
 }
 .brand:hover { background: var(--surface-2); }
-.brand-mark {
-  width: 22px;
-  height: 22px;
-  color: var(--accent);
-  flex-shrink: 0;
-}
 .brand-text strong {
   font-size: 0.94rem;
   font-weight: 700;
