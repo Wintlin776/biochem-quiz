@@ -126,13 +126,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
   align-items: center;
   gap: 10px;
 }
-.total-pill {
-  color: var(--ink-2);
-  font-size: 0.8rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .icon-btn {
   display: inline-flex;
   align-items: center;
@@ -412,7 +405,6 @@ kbd {
 }
 @media (max-width: 480px) {
   .portal-header-inner { padding: 0 14px; }
-  .total-pill { display: none; }
   .course-card { padding: 18px; }
 }
 
