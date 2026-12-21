@@ -4,6 +4,7 @@
     "/api/*",
     "/histology/api/*",
     "/immunology/api/*",
+    "/mayuan/api/*",
     "/scripts/*",
     "/data/raw/*",
     "/functions/*",

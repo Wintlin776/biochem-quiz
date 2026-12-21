@@ -44,4 +44,21 @@ window.QuizCourses = {
     chapterBadge: n => n <= 20 ? `第 ${n} 章` : `模拟试题 ${["Ⅰ", "Ⅱ", "Ⅲ"][n - 21] || n - 20}`,
     mockExamPart: 2,
   },
+  mayuan: {
+    filters: { A1: "单选", X: "多选" },
+    name: "马克思主义基本原理",
+    globalKey: "MAYUAN_DATA",
+    parts: ["教材章节 · 导论–第 7 章", "附录 · 2025 考研真题"],
+    summary: ({ totalQuestions, counts }) =>
+      `共 8 章 + 2025 考研真题（${totalQuestions} 题：单选 ${counts.a1} · 多选 ${counts.x}）`,
+    multiSelectLabel: "多项选择题",
+    singleSelectLabel: "单项选择题",
+    resumeTypeLabels: { A1: "单选", X: "多选" },
+    chapterBadge: n => n === 1 ? "导论" : n <= 8 ? `第 ${n - 1} 章` : "2025 真题",
+    chapterShortTitle: c => c.chapter === 1
+      ? "导论"
+      : c.chapter <= 8
+        ? c.title.replace(/^第([一二三四五六七八九十]+)章\s*/, `${c.chapter - 1}. `)
+        : "2025 考研真题",
+  },
 };

@@ -937,9 +937,11 @@
         const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
         const active = state.view === "quiz" && state.chapter === c.chapter && state.mode !== "exam";
-        const shortTitle = c.part === course.mockExamPart
-          ? c.title.replace(/（难度指数([^）]+)）/, " · $1")
-          : c.title.replace(/^第([一二三四五六七八九十百]+)章\s*/, `${c.chapter}. `);
+        const shortTitle = course.chapterShortTitle
+          ? course.chapterShortTitle(c)
+          : c.part === course.mockExamPart
+            ? c.title.replace(/（难度指数([^）]+)）/, " · $1")
+            : c.title.replace(/^第([一二三四五六七八九十百]+)章\s*/, `${c.chapter}. `);
         const badges = (ct.outOfScope ? `<span class="ch-mini-tag oos">超纲</span>` : "") + (ct.poop ? `<span class="ch-mini-tag poop">💩</span>` : "");
         html += `<button class="ch-item${active ? " active" : ""}${chEx ? " ch-excluded" : ""}" data-chapter="${c.chapter}"${active ? ' aria-current="true"' : ""}>`;
         html += `<div class="ch-item-top"><span class="ch-title" title="${escapeHtml(c.title)}">${escapeHtml(shortTitle)}</span>${badges ? `<span class="ch-mini-tags">${badges}</span>` : `<span class="ch-ratio">${cs.done}/${cs.total}</span>`}</div>`;

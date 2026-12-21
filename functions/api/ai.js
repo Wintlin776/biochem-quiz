@@ -25,7 +25,7 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
   "image/gif",
 ]);
-const SAFE_ASSET_PATH_RE = /^(?:(?:histology|immunology)\/)?assets\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
+const SAFE_ASSET_PATH_RE = /^(?:(?:histology|immunology|mayuan)\/)?assets\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
 const SAFE_ID_RE = /^[a-zA-Z0-9._:-]{1,256}$/;
 
 const DEFAULT_IP_RPM_LIMIT = 30;
@@ -253,8 +253,8 @@ async function authorizeRequest(request, env) {
   }
 
   const row = await env.SYNC_DB.prepare(
-    "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?) LIMIT 1"
-  ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`, `immunology:v1:${hex}`).first();
+    "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?, ?) LIMIT 1"
+  ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`, `immunology:v1:${hex}`, `mayuan:v1:${hex}`).first();
   if (row) return { ok: true, hex, account: null };
 
   if (env.SYNC_KV) {
@@ -340,7 +340,9 @@ function buildSystemInstruction({ course, language, spoilerFree }) {
     ? "《组织学与胚胎学》（人民卫生出版社教材口径）"
     : course === "immunology"
       ? "《医学免疫学》（人民卫生出版社教材口径）"
-      : "《生物化学与分子生物学》（人民卫生出版社教材口径）";
+      : course === "mayuan"
+        ? "《马克思主义基本原理》（高等教育出版社统编教材口径）"
+        : "《生物化学与分子生物学》（人民卫生出版社教材口径）";
   const langRule = language === "en"
     ? "优先使用准确、自然的英文（English）作答；必要时在括号内补充关键中文术语。"
     : language === "both"
@@ -562,7 +564,9 @@ export async function onRequestPost(context) {
       ? "histology"
       : body?.course === "immunology"
         ? "immunology"
-        : "biochem";
+        : body?.course === "mayuan"
+          ? "mayuan"
+          : "biochem";
     const language = body?.language === "en" || body?.language === "both" ? body.language : "zh";
     const spoilerFree = body?.spoilerFree === true;
     const question = body?.question && typeof body.question === "object" ? body.question : null;

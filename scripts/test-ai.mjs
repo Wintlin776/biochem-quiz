@@ -392,7 +392,19 @@ try {
   await immunoRes.text();
   assert(capturedUpstream[0].body.system_instruction.includes("医学免疫学"));
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology prompt");
+  // 13. MaoYuan course context routes to 《马克思主义基本原理》 system instruction
+  capturedUpstream = [];
+  const mayuanRes = await callAi({
+    course: "mayuan",
+    language: "zh",
+    prompt: "解释价值规律",
+    question: { chapter: 1, num: 1, stem: "马克思主义理论从狭义上说是" },
+  }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.73" });
+  assert.equal(mayuanRes.status, 200);
+  await mayuanRes.text();
+  assert(capturedUpstream[0].body.system_instruction.includes("马克思主义基本原理"));
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology & mayuan prompts");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

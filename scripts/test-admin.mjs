@@ -257,6 +257,7 @@ try {
   const xm = dash.accounts.find(a => a.keyHash === memberHash);
   assert.equal(xm.biochemDone, 1);
   assert.equal(xm.immunologyDone, 0);
+  assert.equal(xm.mayuanDone, 0);
   assert.equal(xm.todayAiCount, 1);
   assert.equal(xm.aiRequestsTotal, 1);
   assert.equal(xm.aiTokensTotal, 321);

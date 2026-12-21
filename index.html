@@ -21,7 +21,7 @@
         <span>医学基础题库 · 刷题工作台</span>
       </a>
       <div class="portal-header-right">
-        <span id="headerTotalPill" class="total-pill">共 78 章/套 · 4,971 题</span>
+        <span id="headerTotalPill" class="total-pill">共 87 章/套 · 5,297 题</span>
         <a id="btnPortalAdmin" class="sync-pill-btn hidden" href="admin.html" title="管理成员口令与 Gemini 权限">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>管理后台</span>
@@ -52,8 +52,8 @@
 
     <section class="portal-stats" aria-label="全站学习统计">
       <div class="stat-card accent">
-        <strong id="statTotalDone">0 / 4,971</strong>
-        <span>三科总完成进度</span>
+        <strong id="statTotalDone">0 / 5,297</strong>
+        <span>四科总完成进度</span>
       </div>
       <div class="stat-card">
         <strong id="statTotalAcc">—</strong>
@@ -191,6 +191,45 @@
           </a>
         </div>
       </article>
+
+      <!-- MaoYuan Card -->
+      <article class="course-card mayuan">
+        <div class="course-top">
+          <div class="course-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l2.4 5 5.6.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.6-.8z"/>
+            </svg>
+          </div>
+          <button id="mayuanSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+        </div>
+
+        <div class="course-title">
+          <h2>马克思主义基本原理</h2>
+        </div>
+
+        <p class="course-breakdown">8 章 + 2025 考研真题 · 326 题 · 单选 309 · 多选 17</p>
+
+        <div class="course-progress">
+          <div class="course-progress-top">
+            <span id="mayuanProgressText">已完成 0 / 326</span>
+            <span id="mayuanProgressPct">0%</span>
+          </div>
+          <div class="progress-track"><div id="mayuanProgressFill" class="progress-fill" style="width: 0%"></div></div>
+        </div>
+
+        <div class="course-mini-stats">
+          <div class="mini-stat"><b id="mayuanAcc">—</b><span>正确率</span></div>
+          <div class="mini-stat"><b id="mayuanDue">0</b><span>待复习</span></div>
+          <div class="mini-stat"><b id="mayuanWrong">0</b><span>错题本</span></div>
+        </div>
+
+        <div class="course-actions">
+          <a id="mayuanEnterLink" class="btn-enter" href="mayuan/">
+            <span>进入马原题库</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+        </div>
+      </article>
     </section>
 
     <section class="portal-shortcuts" aria-label="快捷键">
@@ -209,7 +248,7 @@
         </button>
       </div>
       <div class="modal-body">
-        <p class="modal-desc">全部科目共用此同步口令，只需在此设置一次即可自动开启多端同步；云端在 Cloudflare D1 中按学科命名空间（<code>sync:v1</code> / <code>histology:v1</code> / <code>immunology:v1</code>）独立隔离，互不覆盖。</p>
+        <p class="modal-desc">全部科目共用此同步口令，只需在此设置一次即可自动开启多端同步；云端在 Cloudflare D1 中按学科命名空间（<code>sync:v1</code> / <code>histology:v1</code> / <code>immunology:v1</code> / <code>mayuan:v1</code>）独立隔离，互不覆盖。</p>
         <div class="sync-input-row">
           <input id="portalSyncInput" type="password" class="sync-input" placeholder="输入 6 位以上同步口令" autocomplete="off" spellcheck="false" />
           <button id="btnPortalSyncVis" class="icon-btn sync-vis-btn" type="button" title="显示/隐藏口令" aria-label="显示/隐藏口令">
@@ -245,7 +284,8 @@
       const COURSES = [
         { key: "biochem", pfx: "bio", memKey: "biochem_quiz_memory_v1", syncKey: "biochem_quiz_sync_cfg_v1", total: 2174, label: "生化与分子生物学", href: "biochem.html", api: "/api/sync", btnClass: "" },
         { key: "histology", pfx: "histo", memKey: "histology_quiz_memory_v1", syncKey: "histology_quiz_sync_cfg_v1", total: 1012, label: "组织学与胚胎学", href: location.protocol === "file:" ? "histology/index.html" : "histology/", api: "/histology/api/sync" },
-        { key: "immunology", pfx: "immuno", memKey: "immunology_quiz_memory_v1", syncKey: "immunology_quiz_sync_cfg_v1", total: 1785, label: "医学免疫学", href: location.protocol === "file:" ? "immunology/index.html" : "immunology/", api: "/immunology/api/sync" }
+        { key: "immunology", pfx: "immuno", memKey: "immunology_quiz_memory_v1", syncKey: "immunology_quiz_sync_cfg_v1", total: 1785, label: "医学免疫学", href: location.protocol === "file:" ? "immunology/index.html" : "immunology/", api: "/immunology/api/sync" },
+        { key: "mayuan", pfx: "mayuan", memKey: "mayuan_quiz_memory_v1", syncKey: "mayuan_quiz_sync_cfg_v1", total: 326, label: "马克思主义基本原理", href: location.protocol === "file:" ? "mayuan/index.html" : "mayuan/", api: "/mayuan/api/sync" }
       ];
 
       function readJson(k) {
@@ -307,6 +347,7 @@
       // Populate live stats
       document.getElementById("histoEnterLink").href = COURSES[1].href;
       document.getElementById("immunoEnterLink").href = COURSES[2].href;
+      document.getElementById("mayuanEnterLink").href = COURSES[3].href;
       let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0;
       let resumeCourse = null;
 
@@ -515,7 +556,7 @@
       });
 
       document.getElementById("btnPortalSyncDisconnect").addEventListener("click", () => {
-        if (!window.confirm("确定断开当前设备的云同步吗？（生化、组胚与免疫共用同一口令，断开后三科在本机均停止同步，本地与云端已保存的进度都不会被删除）")) return;
+        if (!window.confirm("确定断开当前设备的云同步吗？（生化、组胚、免疫与马原共用同一口令，断开后四科在本机均停止同步，本地与云端已保存的进度都不会被删除）")) return;
         try { localStorage.setItem(SHARED_SYNC_KEY, ""); } catch (e) {}
         activeSharedKey = "";
         applySharedKeyToCourseCfgs("");
@@ -628,7 +669,7 @@
           link.href = url;
           document.head.appendChild(link);
         };
-        ["bioEnterLink", "histoEnterLink", "immunoEnterLink", "resumePrimaryBtn"].forEach(id => {
+        ["bioEnterLink", "histoEnterLink", "immunoEnterLink", "mayuanEnterLink", "resumePrimaryBtn"].forEach(id => {
           const el = document.getElementById(id);
           if (!el) return;
           const go = () => prefetchManifest(el.getAttribute("href") || "");

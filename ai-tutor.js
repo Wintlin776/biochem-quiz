@@ -477,7 +477,9 @@
       ? "histology"
       : config.course === "immunology"
         ? "immunology"
-        : "biochem";
+        : config.course === "mayuan"
+          ? "mayuan"
+          : "biochem";
     const toggleBtn = document.getElementById(config.toggleBtnId || "btnToggleAi");
     const container = document.getElementById(config.containerId || "aiTutorSection");
     if (!toggleBtn || !container) return null;
@@ -563,7 +565,13 @@
         hasTable,
         assetImages,
         payload: {
-          courseLabel: course === "histology" ? "组织学与胚胎学" : course === "immunology" ? "医学免疫学" : "生物化学与分子生物学",
+          courseLabel: course === "histology"
+            ? "组织学与胚胎学"
+            : course === "immunology"
+              ? "医学免疫学"
+              : course === "mayuan"
+                ? "马克思主义基本原理"
+                : "生物化学与分子生物学",
           chapter: q.chapter,
           chapterTitle: ctx.chapterTitle || "",
           type: q.type,

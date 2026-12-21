@@ -59,8 +59,8 @@ function isRegistrationPaused(env) {
 
 async function hasRegisteredPassphrase(env, hex) {
   const row = await env.SYNC_DB.prepare(
-    "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?) LIMIT 1"
-  ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`, `immunology:v1:${hex}`).first();
+    "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?, ?) LIMIT 1"
+  ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`, `immunology:v1:${hex}`, `mayuan:v1:${hex}`).first();
   if (row) return true;
   if (env.SYNC_KV) {
     const legacy = await env.SYNC_KV.get(`sync:v1:${hex}`, "text");

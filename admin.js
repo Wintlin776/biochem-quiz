@@ -173,6 +173,8 @@
               <span>组胚 <b>${a.histologyDone}</b></span>
               <span class="admin-sep">·</span>
               <span>免疫 <b>${a.immunologyDone || 0}</b></span>
+              <span class="admin-sep">·</span>
+              <span>马原 <b>${a.mayuanDone || 0}</b></span>
             </div>
           </td>
           <td class="admin-num-cell col-usage" data-label="AI 用量">
@@ -218,7 +220,7 @@
     };
     wrap.innerHTML = activities.map(act => {
       const meta = labels[act.action] || { text: act.action, cls: "" };
-      const courseName = act.course === "histology" ? "组胚" : (act.course === "immunology" ? "免疫" : (act.course === "biochem" ? "生化" : ""));
+      const courseName = act.course === "histology" ? "组胚" : (act.course === "immunology" ? "免疫" : (act.course === "mayuan" ? "马原" : (act.course === "biochem" ? "生化" : "")));
       const d = act.detail || {};
       let desc = "";
       if (act.action === "ai_ask") {
