@@ -185,6 +185,50 @@ html[data-theme="dark"] .resume-btn { color: #0B152B; }
 .resume-btn svg { width: 17px; height: 17px; }
 
 /* Summary Row */
+.portal-stats-details {
+  border-block: 1px solid var(--border);
+  margin-bottom: 28px;
+}
+.portal-stats-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 2px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  color: var(--ink-2);
+  transition: color 140ms var(--ease);
+}
+.portal-stats-summary::-webkit-details-marker { display: none; }
+.portal-stats-summary:hover { color: var(--ink); }
+.portal-stats-summary-label {
+  font-size: 0.9rem;
+  font-weight: 660;
+}
+.portal-stats-summary-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.portal-stats-summary-hint svg {
+  width: 15px;
+  height: 15px;
+  transition: transform 180ms var(--ease);
+}
+.portal-stats-details .hint-open { display: none; }
+.portal-stats-details[open] .hint-closed { display: none; }
+.portal-stats-details[open] .hint-open { display: inline; }
+.portal-stats-details[open] .portal-stats-summary-hint svg { transform: rotate(180deg); }
+.portal-stats-details .portal-stats {
+  border-block: 0;
+  border-top: 1px solid var(--border);
+  padding: 16px 0 18px;
+  margin-bottom: 0;
+}
 .portal-stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -320,6 +364,24 @@ button.sync-pill:hover { filter: brightness(0.95); }
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+  margin-block: -4px;
+  opacity: 0;
+  transform: translateY(3px);
+  pointer-events: none;
+  transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+}
+.course-card:hover .course-mini-stats,
+.course-card:focus-within .course-mini-stats {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-stats-summary-hint svg,
+  .course-mini-stats {
+    transition: none;
+    transform: none;
+  }
 }
 .mini-stat {
   display: flex;
@@ -397,7 +459,7 @@ kbd {
   .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 820px) {
-  .portal-main { padding: 18px 14px 40px; }
+  .portal-main { padding: 18px 14px calc(40px + env(safe-area-inset-bottom, 0px)); }
   .portal-intro h1 { font-size: 1.42rem; }
   .resume-btn { width: 100%; justify-content: center; }
   .portal-stats { grid-template-columns: repeat(2, 1fr); gap: 9px; }

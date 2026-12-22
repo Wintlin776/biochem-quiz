@@ -210,9 +210,31 @@ sub { bottom: -0.22em; }
 }
 
 .topbar-center {
+  display: none;
   flex: 1;
   max-width: 460px;
   min-width: 0;
+}
+.topbar.search-open .topbar-center {
+  display: block;
+}
+
+.search-toggle-btn {
+  position: relative;
+}
+.search-active-dot {
+  display: none;
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--accent);
+  border: 1.5px solid var(--surface);
+}
+.search-toggle-btn.has-query .search-active-dot {
+  display: block;
 }
 
 .portal-back {
@@ -1712,7 +1734,7 @@ kbd {
     box-shadow: var(--shadow-lg);
   }
   .workspace.left-open .sidebar-left { transform: translateX(0); visibility: visible; transition-delay: 0s; }
-  .brand-text strong { display: none; }
+  .brand { display: none; }
   .portal-back span { display: none; }
   .portal-back { padding: 0 8px; }
   .pill-label { display: none; }
@@ -1756,27 +1778,32 @@ kbd {
 
 @media (max-width: 680px) {
   .topbar {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .topbar-right { gap: 2px; }
+  .topbar.search-open {
     height: auto;
     min-height: var(--topbar-h);
     flex-wrap: wrap;
     padding: 8px 10px 9px;
     gap: 8px;
   }
-  .topbar-left { order: 1; }
-  .topbar-right { order: 2; gap: 3px; }
-  .topbar-center {
+  .topbar.search-open .topbar-left { order: 1; }
+  .topbar.search-open .topbar-right { order: 2; }
+  .topbar.search-open .topbar-center {
     order: 3;
     flex: 1 0 100%;
     max-width: none;
   }
   #globalSearch { height: 36px; font-size: 16px; }
-  .toast { top: 108px; }
+  .app-shell:has(.topbar.search-open) .toast { top: 108px; }
 }
 
 @media (max-width: 380px) {
   .topbar { padding-inline: 6px; gap: 4px; }
   .topbar-left, .topbar-right { gap: 1px; }
-  .brand { padding-inline: 4px; gap: 0; }
+  .topbar .icon-btn { width: 32px; height: 32px; }
   .pill-btn { padding-inline: 6px; gap: 3px; }
   .nav-progress { min-width: 76px; font-size: 0.8rem; }
   .nav-progress svg { display: none; }
@@ -2435,6 +2462,11 @@ html[data-theme="dark"] .excluded-note {
   border: 1px solid transparent;
   box-shadow: none;
 }
+.topbar .search-toggle-btn[aria-expanded="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
 @media (hover: hover) {
   .topbar :is(.portal-back, .brand, .icon-btn, .pill-btn):hover,
   .chapter-tag-bar .ch-tag-btn:not(.active):hover,
@@ -2442,5 +2474,10 @@ html[data-theme="dark"] .excluded-note {
     background: var(--surface);
     border-color: var(--border-strong);
     box-shadow: var(--shadow-sm);
+  }
+  .topbar .search-toggle-btn[aria-expanded="true"]:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent-ink);
   }
 }
