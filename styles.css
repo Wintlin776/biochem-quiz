@@ -2273,6 +2273,7 @@ html[data-theme="dark"] .excluded-note {
 .ai-input:focus { outline: none; border-color: var(--accent); }
 .ai-send-btn { flex-shrink: 0; height: 38px; min-width: 68px; }
 .ai-send-btn.is-stop { background: var(--bad); color: #FFFFFF; }
+.mobile-ai-launcher, .ai-close-icon { display: none; }
 @media (max-width: 1120px) {
   .workspace.ai-open,
   .workspace.right-collapsed.ai-open {
@@ -2299,10 +2300,62 @@ html[data-theme="dark"] .excluded-note {
   .workspace.left-collapsed.right-collapsed.ai-open {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sidebar-ai {
-    width: min(420px, 90vw);
+  .q-actions #btnToggleAi { display: none; }
+  .mobile-ai-launcher {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    flex: none;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    background: var(--surface);
+    color: var(--accent-ink);
+    font-size: 0.82rem;
+    font-weight: 680;
+    white-space: nowrap;
+    touch-action: manipulation;
   }
+  .mobile-ai-launcher svg { width: 16px; height: 16px; }
+  .workspace.ai-open .drawer-backdrop { position: fixed; }
+  .sidebar-ai {
+    position: fixed;
+    top: auto;
+    right: max(8px, env(safe-area-inset-right, 0px));
+    left: max(8px, env(safe-area-inset-left, 0px));
+    bottom: calc(8px + var(--ai-covered-bottom, 0px));
+    width: auto;
+    height: 56vh;
+    height: min(max(56dvh, 300px), calc(var(--ai-visible-height, 100dvh) - 16px));
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    animation: ai-sheet-enter 220ms var(--ease);
+  }
+  .ai-header { gap: 5px; padding-block: 6px; }
+  .ai-close-label { display: none; }
+  .ai-close-icon { display: block; width: 20px; height: 20px; }
+  #aiCloseBtn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .ai-messages { overscroll-behavior: contain; }
   .ai-input { font-size: 16px; }
+  .ai-composer-wrap {
+    padding-bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px));
+  }
+}
+@keyframes ai-sheet-enter {
+  from { transform: translateY(calc(100% + 8px)); }
+  to { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-ai { animation: none; }
 }
 
 .auto-next-switch {

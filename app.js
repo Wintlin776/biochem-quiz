@@ -2231,9 +2231,10 @@
     });
 
     // Question actions
-    if ($("btnToggleAi")) {
-      $("btnToggleAi").addEventListener("click", () => {
-        cancelAutoNext(); if (aiTutor) aiTutor.toggle();
+    for (const id of ["btnToggleAi", "btnMobileAi"]) {
+      $(id)?.addEventListener("click", () => {
+        cancelAutoNext();
+        aiTutor?.toggle();
       });
     }
     $("btnTagOutOfScope").addEventListener("click", () => toggleQuestionTag(state.list[state.index], "outOfScope"));
