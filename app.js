@@ -1692,7 +1692,7 @@
         $("refAnswerBlock").classList.remove("hidden");
         const answer = bilingual(q.answer, q.answerEn);
         $("refAnswerContent").innerHTML = q.missingAnswer
-          ? `<span class="muted-small">${answer}</span><div class="missing-ans-hint">可点击右上角「AI 助教」获取基于教材口径的参考解答与知识点梳理。</div>`
+          ? `<span class="muted-small">${answer}</span><div class="missing-ans-hint">可打开「AI 助教」获取基于教材口径的参考解答与知识点梳理。</div>`
           : answer;
         $("selfGradeBar").classList.remove("hidden");
         $("selfGradeBar").querySelectorAll("[data-grade]").forEach(b => {

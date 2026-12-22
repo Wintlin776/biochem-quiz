@@ -493,6 +493,7 @@
     const topbar = workspace?.parentElement.querySelector(".topbar");
     if (topbar) inertRegions.push(topbar);
     let mobileModalOpen = false;
+    const desktopPromptHint = "针对本题提问（Ctrl/Cmd+V 粘贴截图，Enter 发送）";
 
     const portalSyncHref = config.portalSyncHref || (course === "biochem" ? "index.html?sync=1" : "../index.html?sync=1");
     const cloudSupported = location.protocol === "http:" || location.protocol === "https:";
@@ -658,7 +659,7 @@
             <button id="aiAttachBtn" class="icon-btn ai-attach-btn" type="button" title="上传或直接粘贴截图" aria-label="添加图片">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
             </button>
-            <textarea id="aiPromptInput" class="ai-input" rows="2" placeholder="针对本题提问（Ctrl/Cmd+V 粘贴截图，Enter 发送）"></textarea>
+            <textarea id="aiPromptInput" class="ai-input" rows="2" placeholder="${desktopPromptHint}"></textarea>
             <button id="aiSendBtn" class="btn-primary ai-send-btn" type="button">发送</button>
           </div>
         </div>
@@ -994,6 +995,7 @@
       if (next === mobileModalOpen) return;
       const restoreFocus = mobileModalOpen && !showPanel;
       mobileModalOpen = next;
+      container.querySelector("#aiPromptInput").placeholder = next ? "针对本题提问…" : desktopPromptHint;
       if (next) {
         container.setAttribute("role", "dialog");
         container.setAttribute("aria-modal", "true");
