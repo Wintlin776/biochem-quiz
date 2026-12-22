@@ -1127,7 +1127,6 @@
         <h1>${escapeHtml(DATA.meta.title)}</h1>
         ${st.excluded > 0 ? `<p class="home-sub">已排除 ${st.excluded} 道超纲 / 💩 题</p>` : ""}
         ${course.bilingual ? '<div class="lang-switch" id="homeLanguage" role="group" aria-label="题目语言"></div>' : ""}
-        ${course.notice ? `<p class="home-sub">${escapeHtml(course.notice(DATA.meta))}</p>` : ""}
         <div class="home-cta-row">
           <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续上次学习（${escapeHtml(resumeChapter)} · ${escapeHtml(resumeType)} 第${lastQ.num}题）` : "开始刷题"}</button>
           <button id="homeReviewBtn" class="btn-secondary">今日待复习（${st.due}）</button>

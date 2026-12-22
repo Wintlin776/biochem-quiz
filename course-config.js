@@ -25,7 +25,6 @@ window.QuizCourses = {
     parts: ["组织学 · 第 1–19 章", "胚胎学 · 第 20–28 章"],
     summary: ({ totalChapters, totalQuestions, counts }) =>
       `共 ${totalChapters} 章、${totalQuestions} 道习题（名词解释 ${counts.term} · 选择题 ${counts.mcq} · 简答题 ${counts.short} · 论述题 ${counts.essay}）`,
-    notice: () => "英文题目、英文答案要点与中文简析由 AI 辅助整理。原页缺印的 26 道选择题已标注补答。",
     multiSelectLabel: "X 多选题",
     plainMcqExplanations: true,
   },
@@ -36,7 +35,6 @@ window.QuizCourses = {
     parts: ["章节习题 · 第 1–20 章", "模拟试题 · Ⅰ–Ⅲ 套"],
     summary: ({ totalQuestions, counts }) =>
       `共 20 章 + 3 套模拟试题（${totalQuestions} 题：单选 ${counts.a1} · 多选 ${counts.x} · 填空 ${counts.blank} · 判断改错 ${counts.judge} · 名解 ${counts.term} · 简答 ${counts.short} · 论述 ${counts.essay}）`,
-    notice: ({ counts }) => `含原书全部 13 条精校说明；模拟试题中 ${counts.missing} 道主观题原书未提供参考答案，可搭配 Gemini AI 助教解析。`,
     multiSelectLabel: "多项选择题",
     singleSelectLabel: "单项选择题",
     resumeTypeLabels: { A1: "单选", X: "多选" },
