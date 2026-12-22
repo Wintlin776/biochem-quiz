@@ -992,7 +992,7 @@
     function reconcileMobileModal(showPanel) {
       const next = showPanel && mobileLayout.matches;
       if (next === mobileModalOpen) return;
-      const restoreFocus = mobileModalOpen && container.contains(document.activeElement);
+      const restoreFocus = mobileModalOpen && !showPanel;
       mobileModalOpen = next;
       if (next) {
         container.setAttribute("role", "dialog");
