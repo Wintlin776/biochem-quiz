@@ -2149,9 +2149,37 @@
 
     // Search
     let searchTimer = null;
+    const topbarEl = document.querySelector(".topbar");
+    const searchToggleBtn = $("btnToggleSearch");
+    function syncSearchIndicator() {
+      if (!searchToggleBtn) return;
+      searchToggleBtn.classList.toggle("has-query", Boolean($("globalSearch").value.trim()));
+    }
+    function setSearchOpen(open, { focus = false } = {}) {
+      if (!topbarEl) return;
+      topbarEl.classList.toggle("search-open", open);
+      if (searchToggleBtn) searchToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open && focus) {
+        const input = $("globalSearch");
+        input.focus();
+        if (input.value) input.select();
+      }
+    }
+    if (searchToggleBtn) {
+      searchToggleBtn.addEventListener("click", () => {
+        const nextOpen = !topbarEl.classList.contains("search-open");
+        setSearchOpen(nextOpen, { focus: nextOpen });
+      });
+    }
+    document.addEventListener("click", e => {
+      if (!topbarEl || !topbarEl.classList.contains("search-open")) return;
+      if (topbarEl.contains(e.target)) return;
+      if (!$("globalSearch").value.trim()) setSearchOpen(false);
+    });
     $("globalSearch").addEventListener("input", e => {
       const v = e.target.value;
       $("btnClearSearch").classList.toggle("hidden", !v);
+      syncSearchIndicator();
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         if (v.trim() && loader && !loader.isAllLoaded()) {
@@ -2178,8 +2206,10 @@
     $("btnClearSearch").addEventListener("click", () => {
       $("globalSearch").value = "";
       $("btnClearSearch").classList.add("hidden");
+      syncSearchIndicator();
       state.searchQuery = "";
       rebuildListAndRender(true);
+      $("globalSearch").focus();
     });
 
     // Modes
@@ -2227,6 +2257,8 @@
       }
       $("globalSearch").value = "";
       $("btnClearSearch").classList.add("hidden");
+      syncSearchIndicator();
+      setSearchOpen(false);
       rebuildListAndRender(true);
     });
 
@@ -2448,6 +2480,11 @@
     document.addEventListener("keydown", e => {
       const tag = (e.target.tagName || "").toUpperCase();
       if (e.key === "Escape") {
+        if (topbarEl && topbarEl.classList.contains("search-open")) {
+          const wasInSearch = document.activeElement === $("globalSearch");
+          setSearchOpen(false);
+          if (wasInSearch && searchToggleBtn) searchToggleBtn.focus();
+        }
         closeLightbox();
         closeDataModal();
         closeMobileDrawers();
@@ -2458,7 +2495,7 @@
 
       if (e.key === "/") {
         e.preventDefault();
-        $("globalSearch").focus();
+        setSearchOpen(true, { focus: true });
         return;
       }
       if (state.view !== "quiz" || !state.list.length) return;

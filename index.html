@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>医学基础题库 · 刷题工作台</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="portal.css?v=flat-layout" />
+  <link rel="stylesheet" href="portal.css?v=portal-clean" />
 </head>
 <body>
   <header class="portal-header">
@@ -49,24 +49,34 @@
       </a>
     </section>
 
-    <section class="portal-stats" aria-label="全站学习统计">
-      <div class="stat-card accent">
-        <strong id="statTotalDone">0 / 5,297</strong>
-        <span>四科总完成进度</span>
-      </div>
-      <div class="stat-card">
-        <strong id="statTotalAcc">—</strong>
-        <span>综合正确率</span>
-      </div>
-      <div class="stat-card warn">
-        <strong id="statTotalDue">0</strong>
-        <span>今日待复习</span>
-      </div>
-      <div class="stat-card danger">
-        <strong id="statTotalWrong">0</strong>
-        <span>待巩固错题</span>
-      </div>
-    </section>
+    <details class="portal-stats-details">
+      <summary class="portal-stats-summary">
+        <span class="portal-stats-summary-label">全站学习统计</span>
+        <span class="portal-stats-summary-hint">
+          <span class="hint-closed">展开查看</span>
+          <span class="hint-open">收起</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </span>
+      </summary>
+      <section class="portal-stats" aria-label="全站学习统计">
+        <div class="stat-card accent">
+          <strong id="statTotalDone">0 / 5,297</strong>
+          <span>四科总完成进度</span>
+        </div>
+        <div class="stat-card">
+          <strong id="statTotalAcc">—</strong>
+          <span>综合正确率</span>
+        </div>
+        <div class="stat-card warn">
+          <strong id="statTotalDue">0</strong>
+          <span>今日待复习</span>
+        </div>
+        <div class="stat-card danger">
+          <strong id="statTotalWrong">0</strong>
+          <span>待巩固错题</span>
+        </div>
+      </section>
+    </details>
 
     <h2 class="section-head">全部课程题库</h2>
     <section class="course-grid">
