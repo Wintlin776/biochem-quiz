@@ -16,6 +16,7 @@ Agents do not share live chat transcripts, so coordinate strictly through GitHub
 1. **Use branches + PRs for non-trivial changes**: Avoid concurrent direct pushes to `main`. Open a feature branch/PR when running parallel tasks across Antigravity and Codex.
 2. **Divide by file boundaries**: Avoid having two agents simultaneously edit the same large file (`portal.css`, `app.js`, `course-config.js`, `ai-tutor.js`, or `functions/api/ai.js`).
 3. **Document handoffs in PR/commit messages**: Include changed files, exact verification commands run (with results), and any required env vars or D1 schema migrations.
+4. **Antigravity mandatory rule (`in-your-own-words`)**: Before acting on any non-trivial request, Antigravity must first restate in its own words what it understands the user's goals are and what problem they are trying to solve.
 
 ## 3. Repository Map
 
