@@ -484,6 +484,17 @@
     const container = document.getElementById(config.containerId || "aiTutorSection");
     if (!toggleBtn || !container) return null;
 
+    const mobileToggle = document.getElementById("btnMobileAi");
+    const mobileLayout = window.matchMedia("(max-width: 820px)");
+    const viewport = window.visualViewport;
+    const workspace = container.closest(".workspace");
+    const backdrop = document.getElementById("drawerBackdrop");
+    const inertRegions = [...(workspace?.children || [])].filter(node => node !== container && node !== backdrop);
+    const topbar = workspace?.parentElement.querySelector(".topbar");
+    if (topbar) inertRegions.push(topbar);
+    let mobileModalOpen = false;
+    const desktopPromptHint = "针对本题提问（Ctrl/Cmd+V 粘贴截图，Enter 发送）";
+
     const portalSyncHref = config.portalSyncHref || (course === "biochem" ? "index.html?sync=1" : "../index.html?sync=1");
     const cloudSupported = location.protocol === "http:" || location.protocol === "https:";
     const threads = new Map(); // qid -> { interactionId, spoilerFreeAtStart, messages: [] }
@@ -625,7 +636,10 @@
             </span>
             <div class="ai-header-actions">
               <button id="aiClearBtn" class="ai-mini-btn" type="button" title="清空本题对话">清空</button>
-              <button id="aiCloseBtn" class="ai-mini-btn" type="button" title="收起助教">收起</button>
+              <button id="aiCloseBtn" class="ai-mini-btn" type="button" title="收起助教" aria-label="收起助教">
+                <span class="ai-close-label">收起</span>
+                <svg class="ai-close-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+              </button>
             </div>
           </div>
           <div class="ai-subbar">
@@ -645,7 +659,7 @@
             <button id="aiAttachBtn" class="icon-btn ai-attach-btn" type="button" title="上传或直接粘贴截图" aria-label="添加图片">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
             </button>
-            <textarea id="aiPromptInput" class="ai-input" rows="2" placeholder="针对本题提问（Ctrl/Cmd+V 粘贴截图，Enter 发送）"></textarea>
+            <textarea id="aiPromptInput" class="ai-input" rows="2" placeholder="${desktopPromptHint}"></textarea>
             <button id="aiSendBtn" class="btn-primary ai-send-btn" type="button">发送</button>
           </div>
         </div>
@@ -969,6 +983,37 @@
       updateSendButton();
     }
 
+    function updateSheetViewport() {
+      if (!mobileModalOpen || !viewport) return;
+      const coveredBottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      container.style.setProperty("--ai-visible-height", `${viewport.height}px`);
+      container.style.setProperty("--ai-covered-bottom", `${coveredBottom}px`);
+    }
+
+    function reconcileMobileModal(showPanel) {
+      const next = showPanel && mobileLayout.matches;
+      if (next === mobileModalOpen) return;
+      const restoreFocus = mobileModalOpen && !showPanel;
+      mobileModalOpen = next;
+      container.querySelector("#aiPromptInput").placeholder = next ? "针对本题提问…" : desktopPromptHint;
+      if (next) {
+        container.setAttribute("role", "dialog");
+        container.setAttribute("aria-modal", "true");
+        container.querySelector("#aiCloseBtn").focus({ preventScroll: true });
+        updateSheetViewport();
+      } else {
+        container.removeAttribute("role");
+        container.removeAttribute("aria-modal");
+        container.style.removeProperty("--ai-visible-height");
+        container.style.removeProperty("--ai-covered-bottom");
+      }
+      inertRegions.forEach(region => { region.inert = next; });
+      if (restoreFocus && !next) {
+        const launcher = mobileLayout.matches ? mobileToggle : toggleBtn;
+        if (launcher?.getClientRects().length) launcher.focus({ preventScroll: true });
+      }
+    }
+
     function reconcileBackdrop(showPanel) {
       const ws = document.querySelector(".workspace");
       const backdrop = document.getElementById("drawerBackdrop");
@@ -992,11 +1037,17 @@
       const hiddenByExam = !!(currentCtx && currentCtx.isExamActive);
       toggleBtn.classList.toggle("hidden", hiddenByExam);
       const showPanel = open && !hiddenByExam && !!(currentCtx && currentCtx.q);
+      if (mobileToggle) {
+        mobileToggle.classList.toggle("hidden", hiddenByExam || !currentCtx?.q);
+        mobileToggle.setAttribute("aria-expanded", String(showPanel));
+      }
+      if (!showPanel) reconcileMobileModal(false);
       container.classList.toggle("hidden", !showPanel);
       toggleBtn.classList.toggle("active", showPanel);
       toggleBtn.setAttribute("aria-expanded", showPanel ? "true" : "false");
       if (ws) ws.classList.toggle("ai-open", showPanel);
       reconcileBackdrop(showPanel);
+      reconcileMobileModal(showPanel);
       if (showPanel) {
         ensureKatexLoaded();
         renderContent(opts);
@@ -1156,10 +1207,27 @@
     }
 
     buildShell();
+    container.addEventListener("keydown", event => {
+      if (!mobileModalOpen || event.key === "Escape") return;
+      event.stopPropagation();
+      if (event.key !== "Tab") return;
+      const controls = [...container.querySelectorAll("button, select, textarea, a[href]")]
+        .filter(element => !element.disabled && element.getClientRects().length);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    });
+    viewport?.addEventListener("resize", updateSheetViewport);
+    viewport?.addEventListener("scroll", updateSheetViewport);
     window.addEventListener("resize", () => {
       const hiddenByExam = !!(currentCtx && currentCtx.isExamActive);
       const showPanel = open && !hiddenByExam && !!(currentCtx && currentCtx.q);
       reconcileBackdrop(showPanel);
+      reconcileMobileModal(showPanel);
+      updateSheetViewport();
     });
 
     onKatexReady(() => {
