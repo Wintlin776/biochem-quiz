@@ -1175,3 +1175,17 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
     box-shadow: var(--shadow-sm);
   }
 }
+
+.subject-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+
+.subject-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.subject-card .course-actions { margin-top: auto; }

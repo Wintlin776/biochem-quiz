@@ -60,8 +60,8 @@
       </summary>
       <section class="portal-stats" aria-label="全站学习统计">
         <div class="stat-card accent">
-          <strong id="statTotalDone">0 / 5,297</strong>
-          <span>四科总完成进度</span>
+          <strong id="statTotalDone">0 / 6,213</strong>
+          <span>全科总完成进度</span>
         </div>
         <div class="stat-card">
           <strong id="statTotalAcc">—</strong>
@@ -78,7 +78,7 @@
       </section>
     </details>
 
-    <h2 class="section-head">全部课程题库</h2>
+    <h2 class="section-head">全部学科</h2>
     <section class="course-grid">
       <!-- Biochemistry Card -->
       <article class="course-card biochem">
@@ -103,7 +103,7 @@
 
         <div class="course-actions">
           <a id="bioEnterLink" class="btn-enter" href="biochem.html">
-            <span>进入生化题库</span>
+            <span>进入生化学科</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </a>
         </div>
@@ -131,8 +131,8 @@
         </div>
 
         <div class="course-actions">
-          <a id="histoEnterLink" class="btn-enter" href="histology/">
-            <span>进入组胚题库</span>
+          <a id="histoEnterLink" class="btn-enter" href="histology/subject.html">
+            <span>进入组胚学科</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </a>
         </div>
@@ -161,7 +161,7 @@
 
         <div class="course-actions">
           <a id="immunoEnterLink" class="btn-enter" href="immunology/">
-            <span>进入免疫题库</span>
+            <span>进入免疫学科</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </a>
         </div>
@@ -190,7 +190,7 @@
 
         <div class="course-actions">
           <a id="mayuanEnterLink" class="btn-enter" href="mayuan/">
-            <span>进入马原题库</span>
+            <span>进入马原学科</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </a>
         </div>
@@ -219,7 +219,7 @@
 
         <div class="course-actions">
           <a id="anaEnterLink" class="btn-enter" href="anatomy/">
-            <span>进入解剖题库</span>
+            <span>进入解剖学科</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </a>
         </div>
@@ -340,7 +340,6 @@
       });
 
       // Populate live stats
-      document.getElementById("histoEnterLink").href = COURSES[1].href;
       document.getElementById("immunoEnterLink").href = COURSES[2].href;
       document.getElementById("mayuanEnterLink").href = COURSES[3].href;
       document.getElementById("anaEnterLink").href = COURSES[4].href;
@@ -665,7 +664,7 @@
           link.href = url;
           document.head.appendChild(link);
         };
-        ["bioEnterLink", "histoEnterLink", "immunoEnterLink", "mayuanEnterLink", "anaEnterLink", "resumePrimaryBtn"].forEach(id => {
+        ["bioEnterLink", "immunoEnterLink", "mayuanEnterLink", "anaEnterLink", "resumePrimaryBtn"].forEach(id => {
           const el = document.getElementById(id);
           if (!el) return;
           const go = () => prefetchManifest(el.getAttribute("href") || "");
