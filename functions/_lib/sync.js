@@ -61,7 +61,7 @@ function isFalsyFlag(val) {
 
 function isRegistrationPaused(env) {
   if (isTruthyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return true;
-  if (isTruthyFlag(env?.ALLOW_OPEN_SYNC_REGISTRATION)) return false;
+  if (isTruthyFlag(env?.ALLOW_NEW_SYNC_KEYS) || isTruthyFlag(env?.ALLOW_OPEN_SYNC_REGISTRATION)) return false;
   if (isFalsyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return false;
   return true;
 }
