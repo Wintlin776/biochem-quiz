@@ -49,3 +49,17 @@ CREATE TABLE IF NOT EXISTS activity_logs (
 );
 CREATE INDEX IF NOT EXISTS activity_logs_time ON activity_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS activity_logs_key ON activity_logs(key_hash, created_at DESC);
+CREATE TABLE IF NOT EXISTS course_reactions (
+  course TEXT PRIMARY KEY,
+  thumbs_down INTEGER NOT NULL DEFAULT 0,
+  poop INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS user_reactions (
+  key_hash TEXT NOT NULL,
+  course TEXT NOT NULL,
+  thumbs_down INTEGER NOT NULL DEFAULT 0,
+  poop INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (key_hash, course)
+) WITHOUT ROWID;

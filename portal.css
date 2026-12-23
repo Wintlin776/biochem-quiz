@@ -397,6 +397,43 @@ button.sync-pill:hover { filter: brightness(0.95); }
 }
 .mini-stat span { font-size: 0.72rem; color: var(--muted); }
 
+.course-vent-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.course-vent-label {
+  font-size: 0.78rem;
+  font-weight: 620;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.course-vent-counts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.course-vent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.78rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.course-vent-pill b {
+  font-weight: 700;
+  color: var(--ink);
+}
+
 .course-actions {
   display: flex;
   gap: 8px;
@@ -1039,6 +1076,7 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
     color: var(--ink-2);
   }
   .admin-table tbody td.col-progress,
+  .admin-table tbody td.col-vent,
   .admin-table tbody td.col-usage,
   .admin-table tbody td.col-limit,
   .admin-table tbody td.col-seen {
@@ -1050,7 +1088,11 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
     background: var(--surface);
     border: 1px solid var(--border);
   }
+  .admin-table tbody td.col-vent {
+    grid-column: 1 / -1;
+  }
   .admin-table tbody td.col-progress::before,
+  .admin-table tbody td.col-vent::before,
   .admin-table tbody td.col-usage::before,
   .admin-table tbody td.col-limit::before,
   .admin-table tbody td.col-seen::before {
@@ -1059,6 +1101,7 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
     color: var(--muted);
   }
   .admin-table tbody td.col-progress .admin-metric-val,
+  .admin-table tbody td.col-vent .admin-metric-val,
   .admin-table tbody td.col-usage .admin-metric-val,
   .admin-table tbody td.col-seen .admin-metric-val {
     font-size: 0.82rem;

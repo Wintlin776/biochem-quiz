@@ -2779,7 +2779,198 @@
     $("chapterSelect").innerHTML = '<option value="0">全部章节</option>' + CHAPTERS.map(chapter =>
       `<option value="${chapter.chapter}">${escapeHtml(chapter.title)}</option>`
     ).join("");
+  // ---- Course Vent Reactions ("科目拉" 👎 / 💩) ----
+  const REACTIONS_ENDPOINT = "/api/reactions";
+  const VENT_MAX_BATCH = 50;
+  const ventState = {
+    serverThumbsDown: 0,
+    serverPoop: 0,
+    pendingThumbsDown: 0,
+    pendingPoop: 0,
+    inFlightThumbsDown: 0,
+    inFlightPoop: 0,
+    localOnlyThumbsDown: 0,
+    localOnlyPoop: 0,
+    flushTimer: null,
+    lastFetchAt: 0,
+    hintShown: false,
+  };
+
+  function updateVentDisplay() {
+    const downEl = $("ventDownCount");
+    const poopEl = $("ventPoopCount");
+    const downTotal = ventState.serverThumbsDown + ventState.inFlightThumbsDown + ventState.pendingThumbsDown + ventState.localOnlyThumbsDown;
+    const poopTotal = ventState.serverPoop + ventState.inFlightPoop + ventState.pendingPoop + ventState.localOnlyPoop;
+    if (downEl) downEl.textContent = downTotal.toLocaleString();
+    if (poopEl) poopEl.textContent = poopTotal.toLocaleString();
+  }
+
+  function mountVentSection() {
+    const card = $("questionCard");
+    if (!card || $("ventSection")) return;
+    const sec = document.createElement("div");
+    sec.id = "ventSection";
+    sec.className = "vent-section";
+    sec.setAttribute("aria-label", "科目情绪发泄");
+    sec.innerHTML =
+      '<div class="vent-label">' +
+        '<span class="vent-title">科目拉 · 发泄一下</span>' +
+        '<span class="vent-hint">每题点击均汇总至本学科入口</span>' +
+      '</div>' +
+      '<div class="vent-actions">' +
+        '<button id="btnVentDown" class="vent-btn vent-down" type="button" title="给本学科点个倒赞（可反复点击）">' +
+          '<span class="vent-emoji" aria-hidden="true">👎</span>' +
+          '<span class="vent-text">倒赞</span>' +
+          '<span id="ventDownCount" class="vent-count">0</span>' +
+        '</button>' +
+        '<button id="btnVentPoop" class="vent-btn vent-poop" type="button" title="给本学科扔个 💩（可反复点击）">' +
+          '<span class="vent-emoji" aria-hidden="true">💩</span>' +
+          '<span class="vent-text">拉完了</span>' +
+          '<span id="ventPoopCount" class="vent-count">0</span>' +
+        '</button>' +
+      '</div>';
+    card.appendChild(sec);
+
+    $("btnVentDown")?.addEventListener("click", () => triggerVent("thumbsDown", $("btnVentDown")));
+    $("btnVentPoop")?.addEventListener("click", () => triggerVent("poop", $("btnVentPoop")));
+    updateVentDisplay();
+  }
+
+  function spawnVentPop(btn, emoji) {
+    if (!btn) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    btn.classList.remove("is-popping");
+    void btn.offsetWidth;
+    btn.classList.add("is-popping");
+    const floater = document.createElement("span");
+    floater.className = "vent-floater";
+    floater.setAttribute("aria-hidden", "true");
+    floater.textContent = `${emoji} +1`;
+    btn.appendChild(floater);
+    setTimeout(() => floater.remove(), 580);
+  }
+
+  async function fetchReactions({ force = false } = {}) {
+    if (!CLOUD_SUPPORTED) return;
+    const now = Date.now();
+    if (!force && now - ventState.lastFetchAt < 15000) return;
+    ventState.lastFetchAt = now;
+    try {
+      const res = await fetch(`${REACTIONS_ENDPOINT}?course=${encodeURIComponent(courseId)}`, {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && typeof data === "object") {
+        ventState.serverThumbsDown = Math.max(0, Number(data.thumbsDown) || 0);
+        ventState.serverPoop = Math.max(0, Number(data.poop) || 0);
+        updateVentDisplay();
+      }
+    } catch {
+      // Non-blocking: ignore transient offline errors
+    }
+  }
+
+  async function flushReactions({ leaving = false } = {}) {
+    if (ventState.flushTimer !== null) {
+      clearTimeout(ventState.flushTimer);
+      ventState.flushTimer = null;
+    }
+    if (!CLOUD_SUPPORTED || !syncCfg.key || syncCfg.key.length < 6) return;
+    if (!leaving && (ventState.inFlightThumbsDown > 0 || ventState.inFlightPoop > 0)) return;
+    if (ventState.pendingThumbsDown <= 0 && ventState.pendingPoop <= 0) return;
+
+    const sendDown = Math.min(VENT_MAX_BATCH, ventState.pendingThumbsDown);
+    const sendPoop = Math.min(VENT_MAX_BATCH, ventState.pendingPoop);
+    ventState.pendingThumbsDown -= sendDown;
+    ventState.pendingPoop -= sendPoop;
+    ventState.inFlightThumbsDown += sendDown;
+    ventState.inFlightPoop += sendPoop;
+
+    const currentQ = state.list && state.list[state.index] ? state.list[state.index].id : "";
+    try {
+      const res = await fetch(REACTIONS_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Sync-Key": syncCfg.key,
+        },
+        body: JSON.stringify({
+          course: courseId,
+          thumbsDown: sendDown,
+          poop: sendPoop,
+          questionId: currentQ,
+        }),
+        keepalive: !!leaving,
+        cache: "no-store",
+      });
+      const json = await res.json().catch(() => ({}));
+      ventState.inFlightThumbsDown = Math.max(0, ventState.inFlightThumbsDown - sendDown);
+      ventState.inFlightPoop = Math.max(0, ventState.inFlightPoop - sendPoop);
+
+      if (res.ok) {
+        ventState.serverThumbsDown = Math.max(ventState.serverThumbsDown, Number(json.thumbsDown) || 0);
+        ventState.serverPoop = Math.max(ventState.serverPoop, Number(json.poop) || 0);
+        updateVentDisplay();
+        if (!leaving && (ventState.pendingThumbsDown > 0 || ventState.pendingPoop > 0)) {
+          ventState.flushTimer = setTimeout(() => flushReactions(), 250);
+        }
+        return;
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        ventState.pendingThumbsDown = 0;
+        ventState.pendingPoop = 0;
+        updateVentDisplay();
+        if (!leaving && !ventState.hintShown) {
+          ventState.hintShown = true;
+          showToast(json.error || "仅已注册口令用户的发泄计数会累计到全站");
+        }
+        return;
+      }
+
+      // Transient error (429 / 5xx): re-queue so user clicks aren't lost
+      ventState.pendingThumbsDown += sendDown;
+      ventState.pendingPoop += sendPoop;
+      updateVentDisplay();
+    } catch {
+      ventState.inFlightThumbsDown = Math.max(0, ventState.inFlightThumbsDown - sendDown);
+      ventState.inFlightPoop = Math.max(0, ventState.inFlightPoop - sendPoop);
+      ventState.pendingThumbsDown += sendDown;
+      ventState.pendingPoop += sendPoop;
+      updateVentDisplay();
+    }
+  }
+
+  function triggerVent(kind, btn) {
+    spawnVentPop(btn, kind === "poop" ? "💩" : "👎");
+    const hasKey = CLOUD_SUPPORTED && syncCfg.key && syncCfg.key.length >= 6;
+    if (hasKey) {
+      if (kind === "poop") ventState.pendingPoop += 1;
+      else ventState.pendingThumbsDown += 1;
+      updateVentDisplay();
+      if (ventState.pendingThumbsDown + ventState.pendingPoop >= 20) {
+        flushReactions();
+      } else {
+        if (ventState.flushTimer !== null) clearTimeout(ventState.flushTimer);
+        ventState.flushTimer = setTimeout(() => flushReactions(), 500);
+      }
+    } else {
+      if (kind === "poop") ventState.localOnlyPoop += 1;
+      else ventState.localOnlyThumbsDown += 1;
+      updateVentDisplay();
+      if (!ventState.hintShown) {
+        ventState.hintShown = true;
+        showToast(CLOUD_SUPPORTED
+          ? "未设置已注册口令，本次仅本机发泄；在首页设置口令后将计入全站累计"
+          : "本地离线预览，仅本机发泄");
+      }
+    }
+  }
+
     bindEvents();
+    mountVentSection();
     updateSyncUI();
     // Restore previous session automatically (resume where user left off!)
     if (state.mode === "exam") state.mode = "practice";
@@ -2790,32 +2981,49 @@
       state.view = "home";
       render();
     }
-    if (!document.hidden) syncCloud();
+    if (!document.hidden) {
+      syncCloud();
+      fetchReactions({ force: true });
+    }
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         clearTimeout(syncTimer);
         if (saveTimer !== null) saveMemory(true);
         if (syncCfg.pending && !retryAt) syncCloud({ leaving: true });
-      } else if (syncCfg.pending || Date.now() - lastCheck >= 5000) {
-        syncCloud();
+        flushReactions({ leaving: true });
       } else {
-        scheduleSync();
+        if (syncCfg.pending || Date.now() - lastCheck >= 5000) {
+          syncCloud();
+        } else {
+          scheduleSync();
+        }
+        if (Date.now() - ventState.lastFetchAt >= 30000) {
+          fetchReactions();
+        }
       }
+    });
+    window.addEventListener("pagehide", () => {
+      flushReactions({ leaving: true });
     });
     window.addEventListener("online", () => {
       if (!document.hidden && (syncCfg.pending || syncUiState === "error")) syncCloud();
+      if (!document.hidden && (ventState.pendingThumbsDown > 0 || ventState.pendingPoop > 0)) flushReactions();
     });
     window.addEventListener("storage", e => {
       if (e.key !== SHARED_SYNC_KEY) return;
       const nextKey = (e.newValue || "").trim();
       if (nextKey === (syncCfg.key || "")) return;
       resetSyncSession();
+      ventState.hintShown = false;
+      ventState.localOnlyThumbsDown = 0;
+      ventState.localOnlyPoop = 0;
       if (!nextKey) {
         syncCfg = { key: "", lastSyncedAt: 0 };
         syncUiState = "idle";
         syncStatusMessage = "";
         saveSyncConfig();
         updateSyncUI();
+        updateVentDisplay();
       } else {
         syncCfg = {
           key: nextKey,
@@ -2824,7 +3032,10 @@
         };
         saveSyncConfig();
         updateSyncUI();
-        if (CLOUD_SUPPORTED) syncCloud({ silent: true });
+        if (CLOUD_SUPPORTED) {
+          syncCloud({ silent: true });
+          fetchReactions({ force: true });
+        }
       }
     });
   }

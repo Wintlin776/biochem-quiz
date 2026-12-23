@@ -145,6 +145,15 @@
              <button type="button" class="admin-mini-btn danger" data-delete="${escapeHtml(a.keyHash)}">删除</button>
            </div>`;
 
+      const ventDown = Number(a.ventThumbsDown || 0);
+      const ventPoop = Number(a.ventPoop || 0);
+      const ventTotal = ventDown + ventPoop;
+      const ventCourseLabels = { biochem: "生化", histology: "组胚", immunology: "免疫", mayuan: "马原", anatomy: "解剖" };
+      const ventBreakdown = Object.entries(a.ventByCourse || {})
+        .filter(([, c]) => (Number(c?.thumbsDown) || 0) + (Number(c?.poop) || 0) > 0)
+        .map(([id, c]) => `${ventCourseLabels[id] || id} 👎${Number(c.thumbsDown) || 0} 💩${Number(c.poop) || 0}`)
+        .join(" · ");
+
       return `
         <tr data-key-hash="${escapeHtml(a.keyHash)}">
           <td class="col-name">
@@ -177,6 +186,14 @@
               <span>马原 <b>${a.mayuanDone || 0}</b></span>
               <span class="admin-sep">·</span>
               <span>解剖 <b>${a.anatomyDone || 0}</b></span>
+            </div>
+          </td>
+          <td class="admin-num-cell col-vent" data-label="发泄计数" title="${escapeHtml(ventBreakdown || "暂无发泄记录")}">
+            <div class="admin-metric-val">
+              <span>👎 <b>${ventDown.toLocaleString()}</b></span>
+              <span class="admin-sep">·</span>
+              <span>💩 <b>${ventPoop.toLocaleString()}</b></span>
+              <div class="admin-sub-num">共 ${ventTotal.toLocaleString()} 次</div>
             </div>
           </td>
           <td class="admin-num-cell col-usage" data-label="AI 用量">

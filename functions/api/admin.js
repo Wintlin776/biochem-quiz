@@ -146,7 +146,7 @@ export async function onRequestGet(context) {
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const todayKey = getUtcDateKey(nowMs);
 
-    const [acctRes, recordRes, rateRes] = await Promise.all([
+    const [acctRes, recordRes, rateRes, ventRes] = await Promise.all([
       db.prepare(
         `SELECT key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
                 ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
@@ -160,6 +160,9 @@ export async function onRequestGet(context) {
       db.prepare(
         "SELECT bucket, count FROM rate_limits WHERE bucket LIKE ? AND expires_at > ?"
       ).bind(`ai:day:%:${todayKey}`, nowMs).all().catch(() => ({ results: [] })),
+      db.prepare(
+        "SELECT key_hash, course, thumbs_down, poop FROM user_reactions"
+      ).all().catch(() => ({ results: [] })),
     ]);
 
     const recordCounts = new Map();
@@ -178,14 +181,37 @@ export async function onRequestGet(context) {
       }
     }
 
-    const accounts = (acctRes.results || []).map(row => serializeAccount(row, {
-      biochemDone: recordCounts.get(`sync:v1:${row.key_hash}`) || 0,
-      histologyDone: recordCounts.get(`histology:v1:${row.key_hash}`) || 0,
-      immunologyDone: recordCounts.get(`immunology:v1:${row.key_hash}`) || 0,
-      mayuanDone: recordCounts.get(`mayuan:v1:${row.key_hash}`) || 0,
-      anatomyDone: recordCounts.get(`anatomy:v1:${row.key_hash}`) || 0,
-      todayAiCount: todayAiCounts.get(row.key_hash) || 0,
-    }));
+    const userVents = new Map();
+    for (const r of (ventRes.results || [])) {
+      const hash = String(r.key_hash || "");
+      const course = String(r.course || "");
+      if (!hash || !course) continue;
+      const down = Math.max(0, Number(r.thumbs_down) || 0);
+      const poop = Math.max(0, Number(r.poop) || 0);
+      let entry = userVents.get(hash);
+      if (!entry) {
+        entry = { thumbsDown: 0, poop: 0, byCourse: {} };
+        userVents.set(hash, entry);
+      }
+      entry.thumbsDown += down;
+      entry.poop += poop;
+      entry.byCourse[course] = { thumbsDown: down, poop };
+    }
+
+    const accounts = (acctRes.results || []).map(row => {
+      const v = userVents.get(row.key_hash);
+      return serializeAccount(row, {
+        biochemDone: recordCounts.get(`sync:v1:${row.key_hash}`) || 0,
+        histologyDone: recordCounts.get(`histology:v1:${row.key_hash}`) || 0,
+        immunologyDone: recordCounts.get(`immunology:v1:${row.key_hash}`) || 0,
+        mayuanDone: recordCounts.get(`mayuan:v1:${row.key_hash}`) || 0,
+        anatomyDone: recordCounts.get(`anatomy:v1:${row.key_hash}`) || 0,
+        todayAiCount: todayAiCounts.get(row.key_hash) || 0,
+        ventThumbsDown: v ? v.thumbsDown : 0,
+        ventPoop: v ? v.poop : 0,
+        ventByCourse: v ? v.byCourse : {},
+      });
+    });
 
     const labelMap = new Map(accounts.map(a => [a.keyHash, a.label]));
     const filterKey = (url.searchParams.get("keyHash") || "").trim();
@@ -474,6 +500,7 @@ export async function onRequestDelete(context) {
       await db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).run();
       await db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).run();
       await db.prepare("DELETE FROM activity_logs WHERE key_hash = ?").bind(keyHash).run();
+      await db.prepare("DELETE FROM user_reactions WHERE key_hash = ?").bind(keyHash).run().catch(() => {});
     }
 
     return jsonWithSecurity({ ok: true }, 200, request, METHODS);
