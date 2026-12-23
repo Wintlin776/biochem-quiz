@@ -91,10 +91,10 @@
     }
   }
 
-  function openCreatedModal(items) {
+  function openCreatedModal(items, trigger) {
     const lines = items.map(it => `${it.label}：${it.passphrase}（同步：${it.syncEnabled ? "开" : "关"}，Gemini：${it.aiEnabled ? "开" : "关"}）`);
     $("createdKeysOutput").value = lines.join("\n");
-    $("createdModal").classList.remove("hidden");
+    window.FocusManager.openModalDialog($("createdModal"), trigger, $("btnCopyCreatedKeys"));
   }
 
   function renderPending(accounts) {
@@ -401,7 +401,7 @@
         });
         $("newLabelInput").value = "";
         $("newPassInput").value = "";
-        openCreatedModal(res.created || []);
+        openCreatedModal(res.created || [], btn);
         await loadDashboard();
       } catch (err) {
         showToast(err.message || "创建失败", true);
@@ -421,7 +421,7 @@
           syncEnabled: $("batchSyncChk").checked,
           aiEnabled: $("batchAiChk").checked,
         });
-        openCreatedModal(res.created || []);
+        openCreatedModal(res.created || [], btn);
         await loadDashboard();
       } catch (err) {
         showToast(err.message || "批量生成失败", true);
@@ -495,7 +495,7 @@
     $("filterMemberSelect").addEventListener("change", loadDashboard);
     $("filterActionSelect").addEventListener("change", loadDashboard);
 
-    const closeModal = () => $("createdModal").classList.add("hidden");
+    const closeModal = () => window.FocusManager.closeModalDialog($("createdModal"));
     $("btnCloseCreatedModal").addEventListener("click", closeModal);
     $("btnDoneCreatedModal").addEventListener("click", closeModal);
     $("btnCopyCreatedKeys").addEventListener("click", async () => {
