@@ -6,6 +6,7 @@ import { onRequestGet, onRequestPut } from "../functions/api/sync.js";
 import { onRequestGet as histoGet, onRequestPut as histoPut } from "../functions/histology/api/sync.js";
 import { onRequestGet as immunoGet, onRequestPut as immunoPut } from "../functions/immunology/api/sync.js";
 import { onRequestGet as mayuanGet, onRequestPut as mayuanPut } from "../functions/mayuan/api/sync.js";
+import { onRequestGet as anatomyGet, onRequestPut as anatomyPut } from "../functions/anatomy/api/sync.js";
 
 // Exercise the production SQL and handlers without touching remote bindings.
 const sql = new DatabaseSync(":memory:");
@@ -36,7 +37,7 @@ const db = {
   },
 };
 const kv = new Map();
-const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) } };
+const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "40" };
 
 async function rawApiWith(getFn, putFn, targetEnv, key, url = "/api/sync", body) {
   const request = new Request(new URL(url, "https://quiz.test"), {
@@ -57,6 +58,7 @@ const api = (key, url, body) => apiWith(onRequestGet, onRequestPut, key, url, bo
 const histoApi = (key, url, body) => apiWith(histoGet, histoPut, key, url, body);
 const immunoApi = (key, url, body) => apiWith(immunoGet, immunoPut, key, url, body);
 const mayuanApi = (key, url, body) => apiWith(mayuanGet, mayuanPut, key, url, body);
+const anatomyApi = (key, url, body) => apiWith(anatomyGet, anatomyPut, key, url, body);
 
 const key = "legacy-test";
 const hash = "sync:v1:" + createHash("sha256").update(key).digest("hex");
@@ -99,21 +101,24 @@ assert.equal((await api("other-test")).exists, false);
 const records = Object.fromEntries(Array.from({ length: 2174 }, (_, i) => ["ch-" + i, rec(i)]));
 assert.equal(Object.keys((await api("bulk-test", "/", { records })).data.records).length, 2174);
 
-// Shared passphrase isolation across biochemistry, histology, immunology, and mayuan in the same D1 DB
+// Shared passphrase isolation across biochemistry, histology, immunology, mayuan, and anatomy in the same D1 DB
 const sharedKey = "shared-pass-123";
 const sharedHex = createHash("sha256").update(sharedKey).digest("hex");
 await api(sharedKey, "/api/sync", { records: { "ch01-a1-001": rec(100) } });
 await histoApi(sharedKey, "/histology/api/sync", { records: { "h01-a1-001": rec(200) } });
 await immunoApi(sharedKey, "/immunology/api/sync", { records: { "ch01-mcq-001": rec(300) } });
 await mayuanApi(sharedKey, "/mayuan/api/sync", { records: { "intro-mcq-001": rec(400) } });
+await anatomyApi(sharedKey, "/anatomy/api/sync", { records: { "ana-c1613e2681-0": rec(500) } });
 const bioShared = await api(sharedKey, "/api/sync");
 const histoShared = await histoApi(sharedKey, "/histology/api/sync");
 const immunoShared = await immunoApi(sharedKey, "/immunology/api/sync");
 const mayuanShared = await mayuanApi(sharedKey, "/mayuan/api/sync");
+const anatomyShared = await anatomyApi(sharedKey, "/anatomy/api/sync");
 assert.deepEqual(Object.keys(bioShared.data.records), ["ch01-a1-001"]);
 assert.deepEqual(Object.keys(histoShared.data.records), ["h01-a1-001"]);
 assert.deepEqual(Object.keys(immunoShared.data.records), ["ch01-mcq-001"]);
 assert.deepEqual(Object.keys(mayuanShared.data.records), ["intro-mcq-001"]);
+assert.deepEqual(Object.keys(anatomyShared.data.records), ["ana-c1613e2681-0"]);
 
 // Force-resetting one course must not affect the others sharing the same passphrase
 await api(sharedKey, "/api/sync?force=1", { records: {} });
@@ -121,19 +126,21 @@ assert.equal(Object.keys((await api(sharedKey, "/api/sync")).data.records).lengt
 assert.deepEqual(Object.keys((await histoApi(sharedKey, "/histology/api/sync")).data.records), ["h01-a1-001"]);
 assert.deepEqual(Object.keys((await immunoApi(sharedKey, "/immunology/api/sync")).data.records), ["ch01-mcq-001"]);
 assert.deepEqual(Object.keys((await mayuanApi(sharedKey, "/mayuan/api/sync")).data.records), ["intro-mcq-001"]);
+assert.deepEqual(Object.keys((await anatomyApi(sharedKey, "/anatomy/api/sync")).data.records), ["ana-c1613e2681-0"]);
 
 const owners = sql.prepare("SELECT owner FROM sync_users WHERE owner LIKE ? ORDER BY owner").all("%:" + sharedHex).map(r => r.owner);
-assert.deepEqual(owners, ["histology:v1:" + sharedHex, "immunology:v1:" + sharedHex, "mayuan:v1:" + sharedHex, "sync:v1:" + sharedHex]);
-assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, 6);
+assert.deepEqual(owners, ["anatomy:v1:" + sharedHex, "histology:v1:" + sharedHex, "immunology:v1:" + sharedHex, "mayuan:v1:" + sharedHex, "sync:v1:" + sharedHex]);
+assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, 7);
 
 // Registration pause enforced at Cloudflare env level (DISABLE_NEW_SYNC_KEYS=1)
-const pausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1" };
+const pausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1", SYNC_AUTH_FAIL_LIMIT: "20" };
 const usersBeforePause = sql.prepare("SELECT count(*) AS n FROM sync_users").get().n;
 for (const [getFn, putFn, path] of [
   [onRequestGet, onRequestPut, "/api/sync"],
   [histoGet, histoPut, "/histology/api/sync"],
   [immunoGet, immunoPut, "/immunology/api/sync"],
   [mayuanGet, mayuanPut, "/mayuan/api/sync"],
+  [anatomyGet, anatomyPut, "/anatomy/api/sync"],
 ]) {
   const g = await rawApiWith(getFn, putFn, pausedEnv, "brand-new-key", path);
   assert.equal(g.status, 403);
@@ -144,7 +151,7 @@ for (const [getFn, putFn, path] of [
 }
 assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, usersBeforePause);
 
-// Existing biochem-only passphrase in D1 can still initialize and use histology, immunology & mayuan while paused
+// Existing biochem-only passphrase in D1 can still initialize and use histology, immunology, mayuan & anatomy while paused
 await api("bio-only-key", "/api/sync", { records: { "ch01-a1-002": rec(10) } });
 const bioOnlyPaused = await rawApiWith(onRequestGet, onRequestPut, pausedEnv, "bio-only-key", "/api/sync");
 assert.equal(bioOnlyPaused.status, 200);
@@ -157,6 +164,9 @@ assert.deepEqual(Object.keys(bioOnlyImmuno.body.data.records), ["ch01-x-001"]);
 const bioOnlyMayuan = await rawApiWith(mayuanGet, mayuanPut, pausedEnv, "bio-only-key", "/mayuan/api/sync", { records: { "intro-mcq-002": rec(13) } });
 assert.equal(bioOnlyMayuan.status, 200);
 assert.deepEqual(Object.keys(bioOnlyMayuan.body.data.records), ["intro-mcq-002"]);
+const bioOnlyAnatomy = await rawApiWith(anatomyGet, anatomyPut, pausedEnv, "bio-only-key", "/anatomy/api/sync", { records: { "ana-6ded421435-0": rec(14) } });
+assert.equal(bioOnlyAnatomy.status, 200);
+assert.deepEqual(Object.keys(bioOnlyAnatomy.body.data.records), ["ana-6ded421435-0"]);
 
 // Legacy KV-only passphrase can still migrate on biochem and initialize histology while paused
 const kvOnlyKey = "kv-only-key-123";
@@ -168,7 +178,7 @@ const kvOnlyBio = await rawApiWith(onRequestGet, onRequestPut, pausedEnv, kvOnly
 assert.equal(kvOnlyBio.status, 200);
 assert.equal(kvOnlyBio.body.data.records.q1.note, "test1");
 
-// Out-of-scope / poop question tags and chapterTags prefs sync accurately across all four endpoints
+// Out-of-scope / poop question tags and chapterTags prefs sync accurately across all five endpoints
 const tagPayload = {
   records: { "ch01-a1-009": { status: "unseen", outOfScope: true, poop: false, updatedAt: 500 } },
   prefs: { theme: "dark", chapterTags: { "27": { outOfScope: true, poop: true } } },
@@ -179,6 +189,7 @@ for (const [getFn, putFn, path, k] of [
   [histoGet, histoPut, "/histology/api/sync", "tag-histo-key"],
   [immunoGet, immunoPut, "/immunology/api/sync", "tag-immuno-key"],
   [mayuanGet, mayuanPut, "/mayuan/api/sync", "tag-mayuan-key"],
+  [anatomyGet, anatomyPut, "/anatomy/api/sync", "tag-anatomy-key"],
 ]) {
   await apiWith(getFn, putFn, k, path, tagPayload);
   const fetched = await apiWith(getFn, putFn, k, path);

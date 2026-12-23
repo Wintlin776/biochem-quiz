@@ -227,6 +227,7 @@ export function serializeAccount(row, extras = {}) {
     histologyDone: Number(extras.histologyDone || 0),
     immunologyDone: Number(extras.immunologyDone || 0),
     mayuanDone: Number(extras.mayuanDone || 0),
+    anatomyDone: Number(extras.anatomyDone || 0),
     todayAiCount: Number(extras.todayAiCount || 0),
   };
 }

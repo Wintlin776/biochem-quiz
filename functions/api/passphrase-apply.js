@@ -111,8 +111,8 @@ export async function onRequestPost(context) {
     if (existingAcct) return accepted();
 
     const existingSync = await db.prepare(
-      "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?, ?) LIMIT 1"
-    ).bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`).first();
+      "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?, ?, ?) LIMIT 1"
+    ).bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).first();
     if (existingSync) return accepted();
 
     await db.prepare(

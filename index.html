@@ -60,8 +60,8 @@
       </summary>
       <section class="portal-stats" aria-label="全站学习统计">
         <div class="stat-card accent">
-          <strong id="statTotalDone">0 / 5,297</strong>
-          <span>四科总完成进度</span>
+          <strong id="statTotalDone">0 / 6,213</strong>
+          <span>全科总完成进度</span>
         </div>
         <div class="stat-card">
           <strong id="statTotalAcc">—</strong>
@@ -195,6 +195,35 @@
           </a>
         </div>
       </article>
+
+      <!-- Anatomy Card -->
+      <article class="course-card anatomy">
+        <div class="course-top">
+          <div class="course-title"><h2>人体解剖学（全英）</h2></div>
+          <button id="anaSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+        </div>
+
+        <div class="course-progress">
+          <div class="course-progress-top">
+            <span id="anaProgressText">已完成 0 / 916</span>
+            <span id="anaProgressPct">0%</span>
+          </div>
+          <div class="progress-track"><div id="anaProgressFill" class="progress-fill" style="width: 0%"></div></div>
+        </div>
+
+        <div class="course-mini-stats">
+          <div class="mini-stat"><b id="anaAcc">—</b><span>正确率</span></div>
+          <div class="mini-stat"><b id="anaDue">0</b><span>待复习</span></div>
+          <div class="mini-stat"><b id="anaWrong">0</b><span>错题本</span></div>
+        </div>
+
+        <div class="course-actions">
+          <a id="anaEnterLink" class="btn-enter" href="anatomy/">
+            <span>进入解剖学科</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+        </div>
+      </article>
     </section>
 
     <section class="portal-shortcuts" aria-label="快捷键">
@@ -213,7 +242,7 @@
         </button>
       </div>
       <div class="modal-body">
-        <p class="modal-desc">全部科目共用此同步口令，只需在此设置一次即可自动开启多端同步；云端在 Cloudflare D1 中按学科命名空间（<code>sync:v1</code> / <code>histology:v1</code> / <code>immunology:v1</code> / <code>mayuan:v1</code>）独立隔离，互不覆盖。</p>
+        <p class="modal-desc">全部科目共用此同步口令，只需在此设置一次即可自动开启多端同步；云端在 Cloudflare D1 中按学科命名空间（<code>sync:v1</code> / <code>histology:v1</code> / <code>immunology:v1</code> / <code>mayuan:v1</code> / <code>anatomy:v1</code>）独立隔离，互不覆盖。</p>
         <div class="sync-input-row">
           <input id="portalSyncInput" type="password" class="sync-input" placeholder="输入 6 位以上同步口令" autocomplete="off" spellcheck="false" />
           <button id="btnPortalSyncVis" class="icon-btn sync-vis-btn" type="button" title="显示/隐藏口令" aria-label="显示/隐藏口令">
@@ -250,7 +279,8 @@
         { key: "biochem", pfx: "bio", memKey: "biochem_quiz_memory_v1", syncKey: "biochem_quiz_sync_cfg_v1", total: 2174, label: "生化与分子生物学", href: "biochem.html", api: "/api/sync", btnClass: "" },
         { key: "histology", pfx: "histo", memKey: "histology_quiz_memory_v1", syncKey: "histology_quiz_sync_cfg_v1", total: 1012, label: "组织学与胚胎学", href: location.protocol === "file:" ? "histology/index.html" : "histology/", api: "/histology/api/sync" },
         { key: "immunology", pfx: "immuno", memKey: "immunology_quiz_memory_v1", syncKey: "immunology_quiz_sync_cfg_v1", total: 1785, label: "医学免疫学", href: location.protocol === "file:" ? "immunology/index.html" : "immunology/", api: "/immunology/api/sync" },
-        { key: "mayuan", pfx: "mayuan", memKey: "mayuan_quiz_memory_v1", syncKey: "mayuan_quiz_sync_cfg_v1", total: 326, label: "马克思主义基本原理", href: location.protocol === "file:" ? "mayuan/index.html" : "mayuan/", api: "/mayuan/api/sync" }
+        { key: "mayuan", pfx: "mayuan", memKey: "mayuan_quiz_memory_v1", syncKey: "mayuan_quiz_sync_cfg_v1", total: 326, label: "马克思主义基本原理", href: location.protocol === "file:" ? "mayuan/index.html" : "mayuan/", api: "/mayuan/api/sync" },
+        { key: "anatomy", pfx: "ana", memKey: "anatomy_quiz_memory_v1", syncKey: "anatomy_quiz_sync_cfg_v1", total: 916, label: "人体解剖学（全英）", href: location.protocol === "file:" ? "anatomy/index.html" : "anatomy/", api: "/anatomy/api/sync" }
       ];
 
       function readJson(k) {
@@ -312,6 +342,7 @@
       // Populate live stats
       document.getElementById("immunoEnterLink").href = COURSES[2].href;
       document.getElementById("mayuanEnterLink").href = COURSES[3].href;
+      document.getElementById("anaEnterLink").href = COURSES[4].href;
       let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0;
       let resumeCourse = null;
 
@@ -633,7 +664,7 @@
           link.href = url;
           document.head.appendChild(link);
         };
-        ["bioEnterLink", "immunoEnterLink", "mayuanEnterLink", "resumePrimaryBtn"].forEach(id => {
+        ["bioEnterLink", "immunoEnterLink", "mayuanEnterLink", "anaEnterLink", "resumePrimaryBtn"].forEach(id => {
           const el = document.getElementById(id);
           if (!el) return;
           const go = () => prefetchManifest(el.getAttribute("href") || "");

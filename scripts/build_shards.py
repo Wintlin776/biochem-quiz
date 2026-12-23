@@ -15,6 +15,7 @@ COURSES = [
     ("histology", ROOT / "histology/data/questions.js", ROOT / "histology/data"),
     ("immunology", ROOT / "immunology/data/questions.js", ROOT / "immunology/data"),
     ("mayuan", ROOT / "mayuan/data/questions.js", ROOT / "mayuan/data"),
+    ("anatomy", ROOT / "anatomy/data/questions.js", ROOT / "anatomy/data"),
 ]
 
 

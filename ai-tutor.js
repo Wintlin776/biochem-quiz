@@ -479,7 +479,9 @@
         ? "immunology"
         : config.course === "mayuan"
           ? "mayuan"
-          : "biochem";
+          : config.course === "anatomy"
+            ? "anatomy"
+            : "biochem";
     const toggleBtn = document.getElementById(config.toggleBtnId || "btnToggleAi");
     const container = document.getElementById(config.containerId || "aiTutorSection");
     if (!toggleBtn || !container) return null;
@@ -582,7 +584,9 @@
               ? "医学免疫学"
               : course === "mayuan"
                 ? "马克思主义基本原理"
-                : "生物化学与分子生物学",
+                : course === "anatomy"
+                  ? "人体解剖学（全英）"
+                  : "生物化学与分子生物学",
           chapter: q.chapter,
           chapterTitle: ctx.chapterTitle || "",
           type: q.type,

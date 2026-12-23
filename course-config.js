@@ -59,4 +59,16 @@ window.QuizCourses = {
         ? c.title.replace(/^第([一二三四五六七八九十]+)章\s*/, `${c.chapter - 1}. `)
         : "2025 考研真题",
   },
+  anatomy: {
+    filters: { mcq: "选择题", A1: "单选", X: "多选", 判断题: "判断题", blank: "填空题", short: "简答题" },
+    name: "人体解剖学（全英）",
+    globalKey: "ANATOMY_DATA",
+    parts: ["Unit 1 · 绪论与骨关节", "Unit 2 · 下肢", "Unit 3 · 上肢与乳腺", "Unit 4 · 胸部", "Unit 5 · 腹部", "Unit 6 · 盆部与会阴", "综合 · 病例与跨区整合"],
+    summary: ({ totalChapters, totalQuestions, counts }) =>
+      `共 ${totalChapters} 章、${totalQuestions} 道全英习题（单选 ${counts.a1} · 多选 ${counts.x} · 判断 ${counts.judge} · 填空 ${counts.blank} · 简答 ${counts.short}）`,
+    multiSelectLabel: "多项选择题",
+    singleSelectLabel: "单项选择题",
+    resumeTypeLabels: { A1: "单选", X: "多选", 判断题: "判断题" },
+    chapterShortTitle: c => `${c.chapter}. ${c.title}`,
+  },
 };
