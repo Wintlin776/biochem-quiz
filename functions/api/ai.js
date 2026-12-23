@@ -3,7 +3,14 @@
 // tables, formulas, built-in page images (env.ASSETS), and user-attached images.
 // Protected by the existing Cloudflare D1 passphrase (X-Sync-Key) and per-account ai_enabled flag.
 
-import { getPassphraseAccount, isAdminAccount, isTruthyFlag, recordActivity } from "../_lib/accounts.js";
+import {
+  consumeRateLimit,
+  getPassphraseAccount,
+  isAdminAccount,
+  isTruthyFlag,
+  peekRateLimit,
+  recordActivity,
+} from "../_lib/accounts.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB
 const MAX_PROMPT_CHARS = 2000;
@@ -136,64 +143,6 @@ async function getClientIpHash(request) {
     || (xff && xff.split(",")[0].trim())
     || "local";
   return (await sha256Hex(ip)).slice(0, 24);
-}
-
-function isMissingRateLimitTableError(err) {
-  return /no such table.*rate_limits/i.test(String(err?.message || err || ""));
-}
-
-async function peekRateLimit(db, bucket, limit, nowMs) {
-  if (!db) return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
-  try {
-    const row = await db.prepare(
-      "SELECT count, expires_at FROM rate_limits WHERE bucket = ? LIMIT 1"
-    ).bind(bucket).first();
-    if (!row || Number(row.expires_at) <= nowMs) {
-      return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
-    }
-    const count = Number(row.count || 0);
-    const expiresAt = Number(row.expires_at);
-    return {
-      allowed: count < limit,
-      count,
-      remaining: Math.max(0, limit - count),
-      retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
-    };
-  } catch (err) {
-    if (isMissingRateLimitTableError(err)) {
-      logError("rate_limit_table_missing", err, { op: "peek" });
-      return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
-    }
-    throw err;
-  }
-}
-
-async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs) {
-  if (!db) return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
-  try {
-    const row = await db.prepare(
-      `INSERT INTO rate_limits(bucket, count, expires_at)
-       VALUES(?, 1, ?)
-       ON CONFLICT(bucket) DO UPDATE SET
-         count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
-         expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
-       RETURNING count, expires_at`
-    ).bind(bucket, expiresAtMs, nowMs, nowMs, expiresAtMs).first();
-    const count = Number(row?.count || 1);
-    const expiresAt = Number(row?.expires_at || expiresAtMs);
-    return {
-      allowed: count <= limit,
-      count,
-      remaining: Math.max(0, limit - count),
-      retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
-    };
-  } catch (err) {
-    if (isMissingRateLimitTableError(err)) {
-      logError("rate_limit_table_missing", err, { op: "consume" });
-      return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
-    }
-    throw err;
-  }
 }
 
 function maybeCleanupRateLimits(db, context, nowMs) {
@@ -852,6 +801,10 @@ export async function onRequestPost(context) {
     });
   } catch (err) {
     logError("ai_handler_failed", err, undefined, apiKey);
-    return jsonResponse({ error: "AI 助教服务暂不可用，请稍后重试" }, 500, request);
+    const status = err?.status === 503 ? 503 : 500;
+    return jsonResponse({
+      error: "AI 助教服务暂不可用，请稍后重试",
+      ...(err?.code ? { code: err.code } : {}),
+    }, status, request);
   }
 }

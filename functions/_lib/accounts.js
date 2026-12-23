@@ -116,60 +116,111 @@ export function jsonWithSecurity(payload, status = 200, request = null, methods 
   });
 }
 
+const CREATE_RATE_LIMITS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS rate_limits (
+    bucket TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  )
+`;
+const CREATE_RATE_LIMITS_INDEX_SQL =
+  "CREATE INDEX IF NOT EXISTS rate_limits_expires ON rate_limits(expires_at)";
+
 function isMissingTableError(err) {
   return /no such table/i.test(String(err?.message || err || ""));
 }
 
-export async function peekRateLimit(db, bucket, limit, nowMs) {
-  if (!db) return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
+async function runDdl(db, sql) {
+  const stmt = db.prepare(sql);
+  if (typeof stmt.run === "function") {
+    return stmt.run();
+  }
+  return stmt.bind().run();
+}
+
+export async function ensureRateLimitsTable(db) {
+  await runDdl(db, CREATE_RATE_LIMITS_TABLE_SQL);
+  await runDdl(db, CREATE_RATE_LIMITS_INDEX_SQL);
+}
+
+function makeRateLimitUnavailableError(cause) {
+  const err = new Error("Rate limit storage unavailable");
+  err.status = 503;
+  err.code = "rate_limit_unavailable";
+  err.cause = cause;
+  return err;
+}
+
+async function runRateLimitQuery(db, op, fn) {
   try {
-    const row = await db.prepare(
-      "SELECT count, expires_at FROM rate_limits WHERE bucket = ? LIMIT 1"
-    ).bind(bucket).first();
-    if (!row || Number(row.expires_at) <= nowMs) {
-      return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
-    }
-    const count = Number(row.count || 0);
-    const expiresAt = Number(row.expires_at);
-    return {
-      allowed: count < limit,
-      count,
-      remaining: Math.max(0, limit - count),
-      retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
-    };
+    return await fn();
   } catch (err) {
     if (isMissingTableError(err)) {
-      return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
+      try {
+        await ensureRateLimitsTable(db);
+        return await fn();
+      } catch (retryErr) {
+        console.error(JSON.stringify({
+          level: "error",
+          event: "rate_limit_table_init_failed",
+          op,
+          message: String(retryErr?.message || retryErr),
+          ts: new Date().toISOString(),
+        }));
+        throw makeRateLimitUnavailableError(retryErr);
+      }
     }
-    throw err;
+    console.error(JSON.stringify({
+      level: "error",
+      event: "rate_limit_query_failed",
+      op,
+      message: String(err?.message || err),
+      ts: new Date().toISOString(),
+    }));
+    throw makeRateLimitUnavailableError(err);
   }
+}
+
+export async function peekRateLimit(db, bucket, limit, nowMs) {
+  if (!db) return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
+  const row = await runRateLimitQuery(db, "peek", () =>
+    db.prepare(
+      "SELECT count, expires_at FROM rate_limits WHERE bucket = ? LIMIT 1"
+    ).bind(bucket).first()
+  );
+  if (!row || Number(row.expires_at) <= nowMs) {
+    return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
+  }
+  const count = Number(row.count || 0);
+  const expiresAt = Number(row.expires_at);
+  return {
+    allowed: count < limit,
+    count,
+    remaining: Math.max(0, limit - count),
+    retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
+  };
 }
 
 export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs) {
   if (!db) return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
-  try {
-    const row = await db.prepare(
+  const row = await runRateLimitQuery(db, "consume", () =>
+    db.prepare(
       `INSERT INTO rate_limits(bucket, count, expires_at)
        VALUES(?, 1, ?)
        ON CONFLICT(bucket) DO UPDATE SET
          count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
          expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
        RETURNING count, expires_at`
-    ).bind(bucket, expiresAtMs, nowMs, nowMs, expiresAtMs).first();
-    const count = Number(row?.count || 1);
-    const expiresAt = Number(row?.expires_at || expiresAtMs);
-    return {
-      allowed: count <= limit,
-      count,
-      remaining: Math.max(0, limit - count),
-      retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
-    };
-  } catch (err) {
-    if (isMissingTableError(err)) {
-      return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
-    }
-    throw err;
-  }
+    ).bind(bucket, expiresAtMs, nowMs, nowMs, expiresAtMs).first()
+  );
+  const count = Number(row?.count || 1);
+  const expiresAt = Number(row?.expires_at || expiresAtMs);
+  return {
+    allowed: count <= limit,
+    count,
+    remaining: Math.max(0, limit - count),
+    retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
+  };
 }
 
 export async function getPassphraseAccount(db, keyHash) {

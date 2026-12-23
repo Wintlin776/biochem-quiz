@@ -139,6 +139,10 @@ export async function onRequestPost(context) {
       message: String(err?.message || err),
       ts: new Date().toISOString(),
     }));
-    return jsonWithSecurity({ error: "提交申请失败，请稍后重试" }, 500, request, METHODS);
+    const status = err?.status === 503 ? 503 : 500;
+    return jsonWithSecurity({
+      error: status === 503 ? "限流存储暂不可用，请稍后重试" : "提交申请失败，请稍后重试",
+      ...(err?.code ? { code: err.code } : {}),
+    }, status, request, METHODS);
   }
 }
