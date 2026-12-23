@@ -75,16 +75,20 @@ export function isAllowedOrigin(origin, requestUrl) {
   } catch {
     return false;
   }
+  let requestOrigin = null;
   if (requestUrl) {
     try {
-      if (parsed.origin === new URL(requestUrl).origin) return true;
+      requestOrigin = new URL(requestUrl).origin;
+      if (parsed.origin === requestOrigin) return true;
     } catch {}
   }
   if (parsed.origin === "https://biochem-quiz-alo.pages.dev") return true;
   if (parsed.protocol === "https:" && ALLOWED_PREVIEW_HOST_RE.test(parsed.hostname) && !parsed.port) {
     return true;
   }
-  if (LOCAL_DEV_ORIGIN_RE.test(parsed.origin)) return true;
+  if (requestOrigin && LOCAL_DEV_ORIGIN_RE.test(requestOrigin) && LOCAL_DEV_ORIGIN_RE.test(parsed.origin)) {
+    return true;
+  }
   return false;
 }
 
@@ -279,12 +283,11 @@ export function recordActivity(db, context, opts) {
     }
   })();
 
-  const hasWaitUntil = !!(context && typeof context.waitUntil === "function");
+  const deferToBackground = !!(context && typeof context.waitUntil === "function");
   const task = (async () => {
     try {
-      if (hasWaitUntil) {
-        await Promise.resolve();
-        await Promise.resolve();
+      if (deferToBackground) {
+        await new Promise(resolve => setTimeout(resolve, 0));
       }
       const stmts = [];
       if (action) {

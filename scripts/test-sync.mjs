@@ -11,37 +11,52 @@ import { onRequestGet as anatomyGet, onRequestPut as anatomyPut } from "../funct
 // Exercise the production SQL and handlers without touching remote bindings.
 const sql = new DatabaseSync(":memory:");
 sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-const db = {
-  prepare(text) {
-    const statement = sql.prepare(text);
-    const returnsRows = /^\s*(?:SELECT|WITH|PRAGMA)\b|\bRETURNING\b/i.test(text);
-    return {
-      bind(...args) {
-        return {
-          first: async () => statement.get(...args),
-          all: async () => ({ results: statement.all(...args) }),
-          run: () => ({ results: [], meta: statement.run(...args) }),
-          _batchRun: () => returnsRows
-            ? { results: statement.all(...args), meta: { changes: 0 } }
-            : { results: [], meta: statement.run(...args) },
-        };
-      },
-    };
-  },
-  async batch(queries) {
-    sql.exec("BEGIN");
-    try {
-      const results = queries.map(q => (q._batchRun ? q._batchRun() : q.run()));
-      sql.exec("COMMIT");
-      return results;
-    } catch (err) {
-      sql.exec("ROLLBACK");
-      throw err;
-    }
-  },
-};
+const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
+function createMockDb(sqliteDb, onRoundTrip = null) {
+  return {
+    prepare(text) {
+      const statement = sqliteDb.prepare(text);
+      const returnsRows = RETURNS_ROWS_RE.test(text);
+      return {
+        bind(...args) {
+          return {
+            first: async () => {
+              onRoundTrip?.("first", text);
+              return statement.get(...args);
+            },
+            all: async () => {
+              onRoundTrip?.("all", text);
+              return { results: statement.all(...args) };
+            },
+            run: () => {
+              onRoundTrip?.("run", text);
+              return { meta: statement.run(...args) };
+            },
+            _batchExec: () => returnsRows
+              ? { results: statement.all(...args), success: true, meta: { changes: 0 } }
+              : { results: [], success: true, meta: statement.run(...args) },
+          };
+        },
+      };
+    },
+    async batch(queries) {
+      onRoundTrip?.("batch", queries.length);
+      sqliteDb.exec("BEGIN");
+      try {
+        const results = queries.map(q => q._batchExec());
+        sqliteDb.exec("COMMIT");
+        return results;
+      } catch (err) {
+        sqliteDb.exec("ROLLBACK");
+        throw err;
+      }
+    },
+  };
+}
+const db = createMockDb(sql);
 const kv = new Map();
-const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "40" };
+const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "100" };
+const openEnv = { ...env, ALLOW_NEW_SYNC_KEYS: "1" };
 
 async function rawApiWith(getFn, putFn, targetEnv, key, url = "/api/sync", body) {
   const request = new Request(new URL(url, "https://quiz.test"), {
@@ -53,16 +68,19 @@ async function rawApiWith(getFn, putFn, targetEnv, key, url = "/api/sync", body)
   const result = await response.json();
   return { ok: response.ok, status: response.status, body: result };
 }
-async function apiWith(getFn, putFn, key, url = "/api/sync", body) {
-  const res = await rawApiWith(getFn, putFn, env, key, url, body);
+async function apiWithEnv(getFn, putFn, targetEnv, key, url = "/api/sync", body) {
+  const res = await rawApiWith(getFn, putFn, targetEnv, key, url, body);
   assert(res.ok, JSON.stringify(res.body));
   return res.body;
 }
+const apiWith = (getFn, putFn, key, url, body) => apiWithEnv(getFn, putFn, env, key, url, body);
+const openApiWith = (getFn, putFn, key, url, body) => apiWithEnv(getFn, putFn, openEnv, key, url, body);
 const api = (key, url, body) => apiWith(onRequestGet, onRequestPut, key, url, body);
-const histoApi = (key, url, body) => apiWith(histoGet, histoPut, key, url, body);
-const immunoApi = (key, url, body) => apiWith(immunoGet, immunoPut, key, url, body);
-const mayuanApi = (key, url, body) => apiWith(mayuanGet, mayuanPut, key, url, body);
-const anatomyApi = (key, url, body) => apiWith(anatomyGet, anatomyPut, key, url, body);
+const openApi = (key, url, body) => openApiWith(onRequestGet, onRequestPut, key, url, body);
+const openHistoApi = (key, url, body) => openApiWith(histoGet, histoPut, key, url, body);
+const openImmunoApi = (key, url, body) => openApiWith(immunoGet, immunoPut, key, url, body);
+const openMayuanApi = (key, url, body) => openApiWith(mayuanGet, mayuanPut, key, url, body);
+const openAnatomyApi = (key, url, body) => openApiWith(anatomyGet, anatomyPut, key, url, body);
 
 const key = "legacy-test";
 const hash = "sync:v1:" + createHash("sha256").update(key).digest("hex");
@@ -74,7 +92,11 @@ const legacy = {
   examHistory: [{ date: 20 }], updatedAt: 5,
 };
 kv.set(hash, JSON.stringify(legacy));
-assert.equal((await api("other-test")).exists, false);
+// Default fail-closed: unknown key is rejected with 403 registration_paused; explicit opt-in allows it
+const unapprovedDefault = await rawApiWith(onRequestGet, onRequestPut, env, "other-test", "/api/sync");
+assert.equal(unapprovedDefault.status, 403);
+assert.equal(unapprovedDefault.body.code, "registration_paused");
+assert.equal((await openApi("other-test")).exists, false);
 const [a, b] = await Promise.all([api(key), api(key)]);
 assert.deepEqual(a, b);
 assert.equal(a.data.records.q1.note, "test1");
@@ -100,24 +122,24 @@ assert(stale.reset);
 assert.equal(Object.keys(stale.data.records).length, 0);
 assert.equal(kv.get(hash), JSON.stringify(legacy));
 assert.equal((await api(key)).data.examHistory.length, 0);
-assert.equal((await api("other-test")).exists, false);
+assert.equal((await openApi("other-test")).exists, false);
 
 const records = Object.fromEntries(Array.from({ length: 2174 }, (_, i) => ["ch-" + i, rec(i)]));
-assert.equal(Object.keys((await api("bulk-test", "/", { records })).data.records).length, 2174);
+assert.equal(Object.keys((await openApi("bulk-test", "/", { records })).data.records).length, 2174);
 
 // Shared passphrase isolation across biochemistry, histology, immunology, mayuan, and anatomy in the same D1 DB
 const sharedKey = "shared-pass-123";
 const sharedHex = createHash("sha256").update(sharedKey).digest("hex");
-await api(sharedKey, "/api/sync", { records: { "ch01-a1-001": rec(100) } });
-await histoApi(sharedKey, "/histology/api/sync", { records: { "h01-a1-001": rec(200) } });
-await immunoApi(sharedKey, "/immunology/api/sync", { records: { "ch01-mcq-001": rec(300) } });
-await mayuanApi(sharedKey, "/mayuan/api/sync", { records: { "intro-mcq-001": rec(400) } });
-await anatomyApi(sharedKey, "/anatomy/api/sync", { records: { "ana-c1613e2681-0": rec(500) } });
+await openApi(sharedKey, "/api/sync", { records: { "ch01-a1-001": rec(100) } });
+await openHistoApi(sharedKey, "/histology/api/sync", { records: { "h01-a1-001": rec(200) } });
+await openImmunoApi(sharedKey, "/immunology/api/sync", { records: { "ch01-mcq-001": rec(300) } });
+await openMayuanApi(sharedKey, "/mayuan/api/sync", { records: { "intro-mcq-001": rec(400) } });
+await openAnatomyApi(sharedKey, "/anatomy/api/sync", { records: { "ana-c1613e2681-0": rec(500) } });
 const bioShared = await api(sharedKey, "/api/sync");
-const histoShared = await histoApi(sharedKey, "/histology/api/sync");
-const immunoShared = await immunoApi(sharedKey, "/immunology/api/sync");
-const mayuanShared = await mayuanApi(sharedKey, "/mayuan/api/sync");
-const anatomyShared = await anatomyApi(sharedKey, "/anatomy/api/sync");
+const histoShared = await apiWith(histoGet, histoPut, sharedKey, "/histology/api/sync");
+const immunoShared = await apiWith(immunoGet, immunoPut, sharedKey, "/immunology/api/sync");
+const mayuanShared = await apiWith(mayuanGet, mayuanPut, sharedKey, "/mayuan/api/sync");
+const anatomyShared = await apiWith(anatomyGet, anatomyPut, sharedKey, "/anatomy/api/sync");
 assert.deepEqual(Object.keys(bioShared.data.records), ["ch01-a1-001"]);
 assert.deepEqual(Object.keys(histoShared.data.records), ["h01-a1-001"]);
 assert.deepEqual(Object.keys(immunoShared.data.records), ["ch01-mcq-001"]);
@@ -127,39 +149,75 @@ assert.deepEqual(Object.keys(anatomyShared.data.records), ["ana-c1613e2681-0"]);
 // Force-resetting one course must not affect the others sharing the same passphrase
 await api(sharedKey, "/api/sync?force=1", { records: {} });
 assert.equal(Object.keys((await api(sharedKey, "/api/sync")).data.records).length, 0);
-assert.deepEqual(Object.keys((await histoApi(sharedKey, "/histology/api/sync")).data.records), ["h01-a1-001"]);
-assert.deepEqual(Object.keys((await immunoApi(sharedKey, "/immunology/api/sync")).data.records), ["ch01-mcq-001"]);
-assert.deepEqual(Object.keys((await mayuanApi(sharedKey, "/mayuan/api/sync")).data.records), ["intro-mcq-001"]);
-assert.deepEqual(Object.keys((await anatomyApi(sharedKey, "/anatomy/api/sync")).data.records), ["ana-c1613e2681-0"]);
+assert.deepEqual(Object.keys((await apiWith(histoGet, histoPut, sharedKey, "/histology/api/sync")).data.records), ["h01-a1-001"]);
+assert.deepEqual(Object.keys((await apiWith(immunoGet, immunoPut, sharedKey, "/immunology/api/sync")).data.records), ["ch01-mcq-001"]);
+assert.deepEqual(Object.keys((await apiWith(mayuanGet, mayuanPut, sharedKey, "/mayuan/api/sync")).data.records), ["intro-mcq-001"]);
+assert.deepEqual(Object.keys((await apiWith(anatomyGet, anatomyPut, sharedKey, "/anatomy/api/sync")).data.records), ["ana-c1613e2681-0"]);
 
 const owners = sql.prepare("SELECT owner FROM sync_users WHERE owner LIKE ? ORDER BY owner").all("%:" + sharedHex).map(r => r.owner);
 assert.deepEqual(owners, ["anatomy:v1:" + sharedHex, "histology:v1:" + sharedHex, "immunology:v1:" + sharedHex, "mayuan:v1:" + sharedHex, "sync:v1:" + sharedHex]);
 assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, 7);
 
-// Registration pause enforced at Cloudflare env level (DISABLE_NEW_SYNC_KEYS=1)
-const pausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1", SYNC_AUTH_FAIL_LIMIT: "20" };
+// Fail-closed registration enforced by default (no env flags) AND with DISABLE_NEW_SYNC_KEYS=1
+const pausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1" };
+const overridePausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1", ALLOW_NEW_SYNC_KEYS: "1" };
 const usersBeforePause = sql.prepare("SELECT count(*) AS n FROM sync_users").get().n;
-for (const [getFn, putFn, path] of [
-  [onRequestGet, onRequestPut, "/api/sync"],
-  [histoGet, histoPut, "/histology/api/sync"],
-  [immunoGet, immunoPut, "/immunology/api/sync"],
-  [mayuanGet, mayuanPut, "/mayuan/api/sync"],
-  [anatomyGet, anatomyPut, "/anatomy/api/sync"],
-]) {
-  const g = await rawApiWith(getFn, putFn, pausedEnv, "brand-new-key", path);
-  assert.equal(g.status, 403);
-  assert.equal(g.body.code, "registration_paused");
-  const p = await rawApiWith(getFn, putFn, pausedEnv, "brand-new-key", path, { records: { q9: rec(9) } });
-  assert.equal(p.status, 403);
-  assert.equal(p.body.code, "registration_paused");
+const recordsBeforePause = sql.prepare("SELECT count(*) AS n FROM sync_records").get().n;
+for (const targetEnv of [env, pausedEnv, overridePausedEnv]) {
+  for (const [getFn, putFn, path] of [
+    [onRequestGet, onRequestPut, "/api/sync"],
+    [histoGet, histoPut, "/histology/api/sync"],
+    [immunoGet, immunoPut, "/immunology/api/sync"],
+    [mayuanGet, mayuanPut, "/mayuan/api/sync"],
+    [anatomyGet, anatomyPut, "/anatomy/api/sync"],
+  ]) {
+    const g = await rawApiWith(getFn, putFn, targetEnv, "brand-new-key", path);
+    assert.equal(g.status, 403);
+    assert.equal(g.body.code, "registration_paused");
+    const p = await rawApiWith(getFn, putFn, targetEnv, "brand-new-key", path, { records: { q9: rec(9) } });
+    assert.equal(p.status, 403);
+    assert.equal(p.body.code, "registration_paused");
+  }
 }
 assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, usersBeforePause);
+assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_records").get().n, recordsBeforePause);
+
+// Explicit opt-in aliases DISABLE_NEW_SYNC_KEYS=0 and ALLOW_OPEN_SYNC_REGISTRATION=1 also restore open registration
+const legacyOpenEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "0" };
+assert.equal((await rawApiWith(onRequestGet, onRequestPut, legacyOpenEnv, "brand-new-key", "/api/sync")).status, 200);
+const aliasOpenEnv = { ...env, ALLOW_OPEN_SYNC_REGISTRATION: "1" };
+assert.equal((await rawApiWith(onRequestGet, onRequestPut, aliasOpenEnv, "brand-new-key", "/api/sync")).status, 200);
+
+// Env-configured admin without a passphrase_accounts row can sync when registration is closed by default
+const envAdminKey = "env-admin-sync-key";
+const envAdminHex = createHash("sha256").update(envAdminKey).digest("hex");
+const adminDefaultEnv = { ...env, ADMIN_PASSPHRASE_HASH: envAdminHex };
+const adminGetRes = await rawApiWith(onRequestGet, onRequestPut, adminDefaultEnv, envAdminKey, "/api/sync");
+assert.equal(adminGetRes.status, 200);
+assert.equal(adminGetRes.body.exists, false);
+const adminPutRes = await rawApiWith(histoGet, histoPut, adminDefaultEnv, envAdminKey, "/histology/api/sync", { records: { "h01-admin-1": rec(50) } });
+assert.equal(adminPutRes.status, 200);
+assert.deepEqual(Object.keys(adminPutRes.body.data.records), ["h01-admin-1"]);
+
+// Active passphrase_accounts user can sync under default fail-closed env without pre-existing sync_users row
+const approvedKey = "approved-member-key";
+const approvedHex = createHash("sha256").update(approvedKey).digest("hex");
+sql.prepare(
+  `INSERT INTO passphrase_accounts
+   (key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+   VALUES (?, 'Approved', 'ap****ey', 'active', 0, 1, 0, 1, 1)`
+).run(approvedHex);
+const approvedPut = await rawApiWith(onRequestGet, onRequestPut, env, approvedKey, "/api/sync", { records: { "ch01-app-1": rec(60) } });
+assert.equal(approvedPut.status, 200);
+assert.deepEqual(Object.keys(approvedPut.body.data.records), ["ch01-app-1"]);
 
 // Existing biochem-only passphrase in D1 can still initialize and use histology, immunology, mayuan & anatomy while paused
-await api("bio-only-key", "/api/sync", { records: { "ch01-a1-002": rec(10) } });
+await openApi("bio-only-key", "/api/sync", { records: { "ch01-a1-002": rec(10) } });
+const bioOnlyDefault = await rawApiWith(onRequestGet, onRequestPut, env, "bio-only-key", "/api/sync");
+assert.equal(bioOnlyDefault.status, 200);
 const bioOnlyPaused = await rawApiWith(onRequestGet, onRequestPut, pausedEnv, "bio-only-key", "/api/sync");
 assert.equal(bioOnlyPaused.status, 200);
-const bioOnlyHisto = await rawApiWith(histoGet, histoPut, pausedEnv, "bio-only-key", "/histology/api/sync", { records: { "h01-a1-002": rec(11) } });
+const bioOnlyHisto = await rawApiWith(histoGet, histoPut, env, "bio-only-key", "/histology/api/sync", { records: { "h01-a1-002": rec(11) } });
 assert.equal(bioOnlyHisto.status, 200);
 assert.deepEqual(Object.keys(bioOnlyHisto.body.data.records), ["h01-a1-002"]);
 const bioOnlyImmuno = await rawApiWith(immunoGet, immunoPut, pausedEnv, "bio-only-key", "/immunology/api/sync", { records: { "ch01-x-001": rec(12) } });
@@ -176,7 +234,7 @@ assert.deepEqual(Object.keys(bioOnlyAnatomy.body.data.records), ["ana-6ded421435
 const kvOnlyKey = "kv-only-key-123";
 const kvOnlyHash = "sync:v1:" + createHash("sha256").update(kvOnlyKey).digest("hex");
 kv.set(kvOnlyHash, JSON.stringify(legacy));
-const kvOnlyHisto = await rawApiWith(histoGet, histoPut, pausedEnv, kvOnlyKey, "/histology/api/sync");
+const kvOnlyHisto = await rawApiWith(histoGet, histoPut, env, kvOnlyKey, "/histology/api/sync");
 assert.equal(kvOnlyHisto.status, 200);
 const kvOnlyBio = await rawApiWith(onRequestGet, onRequestPut, pausedEnv, kvOnlyKey, "/api/sync");
 assert.equal(kvOnlyBio.status, 200);
@@ -195,7 +253,7 @@ for (const [getFn, putFn, path, k] of [
   [mayuanGet, mayuanPut, "/mayuan/api/sync", "tag-mayuan-key"],
   [anatomyGet, anatomyPut, "/anatomy/api/sync", "tag-anatomy-key"],
 ]) {
-  await apiWith(getFn, putFn, k, path, tagPayload);
+  await openApiWith(getFn, putFn, k, path, tagPayload);
   const fetched = await apiWith(getFn, putFn, k, path);
   assert.equal(fetched.data.records["ch01-a1-009"].outOfScope, true);
   assert.equal(fetched.data.records["ch01-a1-009"].poop, false);
@@ -214,6 +272,46 @@ assert.equal(sameGet.status, 200);
 assert.equal(sameGet.headers.get("Access-Control-Allow-Origin"), "https://quiz.test");
 assert.equal(sameGet.headers.get("X-Content-Type-Options"), "nosniff");
 
+// Loopback origins are rejected on production URLs and allowed on local target URLs
+for (const localOrigin of ["http://localhost:9999", "http://127.0.0.1:9999"]) {
+  const prodLocalOpt = await onRequestOptions({
+    request: new Request("https://biochem-quiz-alo.pages.dev/api/sync", {
+      method: "OPTIONS",
+      headers: { Origin: localOrigin },
+    }),
+  });
+  assert.equal(prodLocalOpt.headers.get("Access-Control-Allow-Origin"), null);
+
+  const prodLocalGet = await onRequestGet({
+    env,
+    request: new Request("https://biochem-quiz-alo.pages.dev/api/sync", {
+      headers: { "X-Sync-Key": key, Origin: localOrigin },
+    }),
+  });
+  assert.equal(prodLocalGet.status, 403);
+  assert.equal(prodLocalGet.headers.get("Access-Control-Allow-Origin"), null);
+  assert.equal((await prodLocalGet.json()).code, "forbidden_origin");
+
+  for (const localTarget of ["http://localhost:8788/api/sync", "http://127.0.0.1:8788/api/sync"]) {
+    const localOpt = await onRequestOptions({
+      request: new Request(localTarget, {
+        method: "OPTIONS",
+        headers: { Origin: localOrigin },
+      }),
+    });
+    assert.equal(localOpt.headers.get("Access-Control-Allow-Origin"), localOrigin);
+
+    const localGet = await onRequestGet({
+      env,
+      request: new Request(localTarget, {
+        headers: { "X-Sync-Key": key, Origin: localOrigin },
+      }),
+    });
+    assert.equal(localGet.status, 200);
+    assert.equal(localGet.headers.get("Access-Control-Allow-Origin"), localOrigin);
+  }
+}
+
 // Brute force: unknown keys from one IP trip the auth-fail lock (SYNC_AUTH_FAIL_LIMIT=3) on both courses
 const bruteEnv = { ...env, SYNC_AUTH_FAIL_LIMIT: "3" };
 const guess = (getFn, k, ip) => getFn({ env: bruteEnv, request: new Request("https://quiz.test/api/sync", { headers: { "X-Sync-Key": k, "CF-Connecting-IP": ip } }) });
@@ -221,7 +319,9 @@ const guess = (getFn, k, ip) => getFn({ env: bruteEnv, request: new Request("htt
 for (let i = 0; i < 5; i++) assert.equal((await guess(onRequestGet, key, "203.0.113.7")).status, 200);
 assert.equal((await guess(histoGet, "bio-only-key", "203.0.113.7")).status, 200);
 for (const k of ["guess-0001", "guess-0002", "guess-0003"]) {
-  assert.equal((await guess(onRequestGet, k, "203.0.113.7")).status, 200);
+  const res = await guess(onRequestGet, k, "203.0.113.7");
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).code, "registration_paused");
 }
 const locked = await guess(histoGet, "guess-0004", "203.0.113.7");
 assert.equal(locked.status, 429);
@@ -229,195 +329,129 @@ assert(Number(locked.headers.get("Retry-After")) >= 1);
 assert.equal((await guess(onRequestGet, key, "203.0.113.7")).status, 429);
 assert.equal((await guess(onRequestGet, key, "203.0.113.8")).status, 200);
 
-// Per-IP request rate limit (SYNC_IP_RPM_LIMIT=2)
+// Per-IP request rate limit (SYNC_IP_RPM_LIMIT=2) + 429 precedence over 400 validation errors
 const rpmEnv = { ...env, SYNC_IP_RPM_LIMIT: "2" };
 const rpmCall = () => onRequestGet({ env: rpmEnv, request: new Request("https://quiz.test/api/sync", { headers: { "X-Sync-Key": key, "CF-Connecting-IP": "203.0.113.9" } }) });
 assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 429);
+const rpmBadKey = await onRequestPut({
+  env: rpmEnv,
+  request: new Request("https://quiz.test/api/sync", {
+    method: "PUT",
+    headers: { "CF-Connecting-IP": "203.0.113.9" },
+    body: "{not-json",
+  }),
+});
+assert.equal(rpmBadKey.status, 429);
 
-// D1 round-trip regression & background waitUntil batching test
+// D1 round-trip regression test: PUT <= 3 RTs, no-op GET <= 1 RT, waitUntil activity in 1 batch
 {
-  let rtCount = 0;
-  let batchSizes = [];
-  const countedDb = {
-    prepare(text) {
-      const statement = sql.prepare(text);
-      const returnsRows = /^\s*(?:SELECT|WITH|PRAGMA)\b|\bRETURNING\b/i.test(text);
-      return {
-        bind(...args) {
-          return {
-            first: async () => { rtCount++; return statement.get(...args); },
-            all: async () => { rtCount++; return { results: statement.all(...args) }; },
-            run: async () => { rtCount++; return { results: [], meta: statement.run(...args) }; },
-            _batchRun: () => returnsRows
-              ? { results: statement.all(...args), meta: { changes: 0 } }
-              : { results: [], meta: statement.run(...args) },
-          };
-        },
-      };
-    },
-    async batch(queries) {
-      rtCount++;
-      batchSizes.push(queries.length);
-      sql.exec("BEGIN");
-      try {
-        const results = queries.map(q => (q._batchRun ? q._batchRun() : q.run()));
-        sql.exec("COMMIT");
-        return results;
-      } catch (err) {
-        sql.exec("ROLLBACK");
-        throw err;
-      }
-    },
-  };
-
-  const rtKey = "rt-regression-key";
-  const rtHex = createHash("sha256").update(rtKey).digest("hex");
+  const perfKey = "perf-roundtrip-key";
+  const perfHex = createHash("sha256").update(perfKey).digest("hex");
   const now = Date.now();
   sql.prepare(
     `INSERT INTO passphrase_accounts (
       key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
       ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
       last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
-    ) VALUES (?, 'RT User', 'rt****ey', 'active', 0, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
-  ).run(rtHex, now, now);
+    ) VALUES (?, 'Perf', 'pe****ey', 'active', 0, 1, 0, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+  ).run(perfHex, now, now);
+  const seed = await api(perfKey, "/api/sync", { records: { q1: rec(100) } });
 
-  const rtEnv = { SYNC_DB: countedDb, SYNC_AUTH_FAIL_LIMIT: "40" };
-  const makeCtx = (url, method, body, ip = "203.0.113.50", hdrKey = rtKey) => {
-    const waitUntilPromises = [];
-    const headers = { "CF-Connecting-IP": ip };
-    if (hdrKey !== null) headers["X-Sync-Key"] = hdrKey;
-    return {
-      ctx: {
-        env: rtEnv,
-        request: new Request(new URL(url, "https://quiz.test"), {
-          method,
-          headers,
-          body: body ? JSON.stringify(body) : undefined,
-        }),
-        waitUntil: p => waitUntilPromises.push(p),
-      },
-      waitUntilPromises,
-    };
-  };
+  let rts = [];
+  const countedDb = createMockDb(sql, kind => rts.push(kind));
+  const perfEnv = { ...env, SYNC_DB: countedDb };
 
-  // Seed initial profile
-  const seed = makeCtx("/api/sync", "PUT", { records: { "ch01-rt-1": rec(1000) } });
-  const seedRes = await onRequestPut(seed.ctx);
-  assert.equal(seedRes.status, 200);
-  const seedBody = await seedRes.json();
-  await Promise.all(seed.waitUntilPromises);
-
-  // 1) Delta PUT /api/sync?since=<rev> must take at most 4 D1 round trips before returning
-  rtCount = 0;
-  batchSizes = [];
-  const beforeLastSync = sql.prepare("SELECT last_sync_at, sync_pushes_total FROM passphrase_accounts WHERE key_hash = ?").get(rtHex);
-  const putCall = makeCtx(`/api/sync?since=${seedBody.rev}`, "PUT", { records: { "ch01-rt-2": rec(2000) } });
-  const putRes = await onRequestPut(putCall.ctx);
-  const putRTsBeforeReturn = rtCount;
-  rtCount = 0;
-  batchSizes = [];
+  // PUT /api/sync?since=<rev> should take <= 3 D1 round trips before returning
+  const putBg = [];
+  rts = [];
+  const putRes = await onRequestPut({
+    env: perfEnv,
+    request: new Request(`https://quiz.test/api/sync?since=${seed.rev}`, {
+      method: "PUT",
+      headers: { "X-Sync-Key": perfKey, "CF-Connecting-IP": "203.0.113.20" },
+      body: JSON.stringify({ records: { q1: rec(200), q2: rec(201) } }),
+    }),
+    waitUntil: p => putBg.push(p),
+  });
   assert.equal(putRes.status, 200);
-  assert(putRTsBeforeReturn <= 4, `Expected PUT RTs <= 4, got ${putRTsBeforeReturn}`);
-  assert.equal(putCall.waitUntilPromises.length, 1);
+  assert(rts.length <= 3, `Expected PUT <= 3 D1 round trips before return, got ${rts.length}: ${rts.join(",")}`);
   const putBody = await putRes.json();
-  assert.deepEqual(Object.keys(putBody.data.records), ["ch01-rt-2"]);
+  assert.deepEqual(Object.keys(putBody.data.records).sort(), ["q1", "q2"]);
+  assert.equal(putBg.length, 1);
 
-  // Background waitUntil executes activity_logs + passphrase_accounts update in 1 batched D1 call
-  await Promise.all(putCall.waitUntilPromises);
-  assert.equal(rtCount, 1, `Expected 1 background D1 batch call for PUT, got ${rtCount}`);
-  assert.equal(batchSizes.length, 1);
-  assert(batchSizes[0] >= 2 && batchSizes[0] <= 3);
-  const afterPutAcct = sql.prepare("SELECT last_sync_at, sync_pushes_total FROM passphrase_accounts WHERE key_hash = ?").get(rtHex);
-  assert(afterPutAcct.last_sync_at >= beforeLastSync.last_sync_at);
-  assert.equal(afterPutAcct.sync_pushes_total, beforeLastSync.sync_pushes_total + 1);
-  const putLogCount = sql.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE key_hash = ? AND action = 'sync_push'").get(rtHex).n;
-  assert(putLogCount >= 2);
+  rts = [];
+  await Promise.all(putBg);
+  assert.equal(rts.length, 1, `Expected 1 background D1 batch for PUT recordActivity, got ${rts.length}`);
+  assert.equal(rts[0], "batch");
+  const acctAfterPut = sql.prepare("SELECT last_sync_at, sync_pushes_total FROM passphrase_accounts WHERE key_hash = ?").get(perfHex);
+  assert(acctAfterPut.last_sync_at > 0);
+  assert.equal(acctAfterPut.sync_pushes_total, 2);
+  const logCount = sql.prepare("SELECT count(*) AS n FROM activity_logs WHERE key_hash = ? AND action = 'sync_push'").get(perfHex).n;
+  assert(logCount >= 2);
 
-  // 2) No-op GET /api/sync?since=<rev> must take at most 1 D1 round trip before returning
-  rtCount = 0;
-  batchSizes = [];
-  const getCall = makeCtx(`/api/sync?since=${putBody.rev}`, "GET");
-  const getRes = await onRequestGet(getCall.ctx);
-  const getNoopRTsBeforeReturn = rtCount;
-  rtCount = 0;
-  batchSizes = [];
+  // No-op GET /api/sync?since=<rev> should take <= 1 D1 round trip before returning
+  const getBg = [];
+  rts = [];
+  const getRes = await onRequestGet({
+    env: perfEnv,
+    request: new Request(`https://quiz.test/api/sync?since=${putBody.rev}`, {
+      headers: { "X-Sync-Key": perfKey, "CF-Connecting-IP": "203.0.113.20" },
+    }),
+    waitUntil: p => getBg.push(p),
+  });
   assert.equal(getRes.status, 200);
-  assert(getNoopRTsBeforeReturn <= 1, `Expected no-op GET RTs <= 1, got ${getNoopRTsBeforeReturn}`);
-  assert.equal((await getRes.json()).data, null);
-  assert.equal(getCall.waitUntilPromises.length, 1);
+  assert(rts.length <= 1, `Expected no-op GET <= 1 D1 round trip before return, got ${rts.length}: ${rts.join(",")}`);
+  const getBody = await getRes.json();
+  assert.equal(getBody.data, null);
+  assert.equal(getBody.rev, putBody.rev);
+  assert.equal(getBg.length, 1);
 
-  await Promise.all(getCall.waitUntilPromises);
-  assert.equal(rtCount, 1, `Expected 1 background D1 batch call for no-op GET, got ${rtCount}`);
-  assert.equal(batchSizes.length, 1);
+  rts = [];
+  await Promise.all(getBg);
+  assert.equal(rts.length, 1, `Expected 1 background D1 batch for GET recordActivity, got ${rts.length}`);
+  assert.equal(rts[0], "batch");
+}
 
-  // 3) Invalid/missing X-Sync-Key runs 2-statement rate-limit batch and returns 429 before 400 when rate-limited
+// Missing-table fallback: DB with only sync_users and sync_records still serves PUT and GET
+{
+  const minimalSql = new DatabaseSync(":memory:");
+  minimalSql.exec(`
+    CREATE TABLE sync_users (owner TEXT PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, meta TEXT NOT NULL, token TEXT NOT NULL);
+    CREATE TABLE sync_records (owner TEXT NOT NULL, qid TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (owner, qid)) WITHOUT ROWID;
+  `);
+  const minimalEnv = { SYNC_DB: createMockDb(minimalSql), ALLOW_OPEN_SYNC_REGISTRATION: "1" };
+  const minPut = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", "/api/sync", { records: { q1: rec(50) } });
+  assert.equal(minPut.status, 200);
+  assert.equal(minPut.body.data.records.q1.note, "test50");
+  const minGet = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", `/api/sync?since=${minPut.body.rev}`);
+  assert.equal(minGet.status, 200);
+  assert.equal(minGet.body.data, null);
+  minimalSql.close();
+}
+
+// Invalid/missing X-Sync-Key runs 2-statement rate-limit batch and returns 429 before 400 when rate-limited
+{
+  const batchSizes = [];
+  const countedDb = createMockDb(sql, (kind, info) => {
+    if (kind === "batch") batchSizes.push(info);
+  });
   const limitedEnv = { SYNC_DB: countedDb, SYNC_IP_RPM_LIMIT: "1" };
-  rtCount = 0;
-  batchSizes = [];
   const badKey1 = await onRequestGet({
     env: limitedEnv,
     request: new Request("https://quiz.test/api/sync", { headers: { "CF-Connecting-IP": "203.0.113.51" } }),
   });
   assert.equal(badKey1.status, 400);
   assert.deepEqual(batchSizes, [2]);
-  batchSizes = [];
+  batchSizes.length = 0;
   const badKey2 = await onRequestGet({
     env: limitedEnv,
     request: new Request("https://quiz.test/api/sync", { headers: { "CF-Connecting-IP": "203.0.113.51" } }),
   });
   assert.equal(badKey2.status, 429);
   assert.deepEqual(batchSizes, [2]);
-
-  // 4) Missing optional tables (rate_limits, passphrase_accounts) gracefully fall back to sequential calls
-  const minimalSql = new DatabaseSync(":memory:");
-  minimalSql.exec(`
-    CREATE TABLE sync_users (owner TEXT PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL DEFAULT 0, meta TEXT NOT NULL, token TEXT NOT NULL);
-    CREATE TABLE sync_records (owner TEXT NOT NULL, qid TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (owner, qid));
-  `);
-  const minimalDb = {
-    prepare(text) {
-      const statement = minimalSql.prepare(text);
-      const returnsRows = /^\s*(?:SELECT|WITH|PRAGMA)\b|\bRETURNING\b/i.test(text);
-      return {
-        bind(...args) {
-          return {
-            first: async () => statement.get(...args),
-            all: async () => ({ results: statement.all(...args) }),
-            run: () => ({ results: [], meta: statement.run(...args) }),
-            _batchRun: () => returnsRows
-              ? { results: statement.all(...args), meta: { changes: 0 } }
-              : { results: [], meta: statement.run(...args) },
-          };
-        },
-      };
-    },
-    async batch(queries) {
-      minimalSql.exec("BEGIN");
-      try {
-        const results = queries.map(q => (q._batchRun ? q._batchRun() : q.run()));
-        minimalSql.exec("COMMIT");
-        return results;
-      } catch (err) {
-        minimalSql.exec("ROLLBACK");
-        throw err;
-      }
-    },
-  };
-  const fallbackRes = await onRequestPut({
-    env: { SYNC_DB: minimalDb },
-    request: new Request("https://quiz.test/api/sync", {
-      method: "PUT",
-      headers: { "X-Sync-Key": "fallback-key-123" },
-      body: JSON.stringify({ records: { "ch01-fb-1": rec(3000) } }),
-    }),
-  });
-  assert.equal(fallbackRes.status, 200);
-  const fallbackBody = await fallbackRes.json();
-  assert.deepEqual(Object.keys(fallbackBody.data.records), ["ch01-fb-1"]);
-  minimalSql.close();
 }
 
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 batch round-trip budget, waitUntil offload, missing-table fallback");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback");
