@@ -14,12 +14,16 @@ sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
 const db = {
   prepare(text) {
     const statement = sql.prepare(text);
+    const returnsRows = /^\s*(?:SELECT|WITH|PRAGMA)\b|\bRETURNING\b/i.test(text);
     return {
       bind(...args) {
         return {
           first: async () => statement.get(...args),
           all: async () => ({ results: statement.all(...args) }),
-          run: () => ({ meta: statement.run(...args) }),
+          run: () => ({ results: [], meta: statement.run(...args) }),
+          _batchRun: () => returnsRows
+            ? { results: statement.all(...args), meta: { changes: 0 } }
+            : { results: [], meta: statement.run(...args) },
         };
       },
     };
@@ -27,7 +31,7 @@ const db = {
   async batch(queries) {
     sql.exec("BEGIN");
     try {
-      const results = queries.map(q => q.run());
+      const results = queries.map(q => (q._batchRun ? q._batchRun() : q.run()));
       sql.exec("COMMIT");
       return results;
     } catch (err) {
@@ -232,5 +236,188 @@ assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 429);
 
+// D1 round-trip regression & background waitUntil batching test
+{
+  let rtCount = 0;
+  let batchSizes = [];
+  const countedDb = {
+    prepare(text) {
+      const statement = sql.prepare(text);
+      const returnsRows = /^\s*(?:SELECT|WITH|PRAGMA)\b|\bRETURNING\b/i.test(text);
+      return {
+        bind(...args) {
+          return {
+            first: async () => { rtCount++; return statement.get(...args); },
+            all: async () => { rtCount++; return { results: statement.all(...args) }; },
+            run: async () => { rtCount++; return { results: [], meta: statement.run(...args) }; },
+            _batchRun: () => returnsRows
+              ? { results: statement.all(...args), meta: { changes: 0 } }
+              : { results: [], meta: statement.run(...args) },
+          };
+        },
+      };
+    },
+    async batch(queries) {
+      rtCount++;
+      batchSizes.push(queries.length);
+      sql.exec("BEGIN");
+      try {
+        const results = queries.map(q => (q._batchRun ? q._batchRun() : q.run()));
+        sql.exec("COMMIT");
+        return results;
+      } catch (err) {
+        sql.exec("ROLLBACK");
+        throw err;
+      }
+    },
+  };
+
+  const rtKey = "rt-regression-key";
+  const rtHex = createHash("sha256").update(rtKey).digest("hex");
+  const now = Date.now();
+  sql.prepare(
+    `INSERT INTO passphrase_accounts (
+      key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+      ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+      last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+    ) VALUES (?, 'RT User', 'rt****ey', 'active', 0, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+  ).run(rtHex, now, now);
+
+  const rtEnv = { SYNC_DB: countedDb, SYNC_AUTH_FAIL_LIMIT: "40" };
+  const makeCtx = (url, method, body, ip = "203.0.113.50", hdrKey = rtKey) => {
+    const waitUntilPromises = [];
+    const headers = { "CF-Connecting-IP": ip };
+    if (hdrKey !== null) headers["X-Sync-Key"] = hdrKey;
+    return {
+      ctx: {
+        env: rtEnv,
+        request: new Request(new URL(url, "https://quiz.test"), {
+          method,
+          headers,
+          body: body ? JSON.stringify(body) : undefined,
+        }),
+        waitUntil: p => waitUntilPromises.push(p),
+      },
+      waitUntilPromises,
+    };
+  };
+
+  // Seed initial profile
+  const seed = makeCtx("/api/sync", "PUT", { records: { "ch01-rt-1": rec(1000) } });
+  const seedRes = await onRequestPut(seed.ctx);
+  assert.equal(seedRes.status, 200);
+  const seedBody = await seedRes.json();
+  await Promise.all(seed.waitUntilPromises);
+
+  // 1) Delta PUT /api/sync?since=<rev> must take at most 4 D1 round trips before returning
+  rtCount = 0;
+  batchSizes = [];
+  const beforeLastSync = sql.prepare("SELECT last_sync_at, sync_pushes_total FROM passphrase_accounts WHERE key_hash = ?").get(rtHex);
+  const putCall = makeCtx(`/api/sync?since=${seedBody.rev}`, "PUT", { records: { "ch01-rt-2": rec(2000) } });
+  const putRes = await onRequestPut(putCall.ctx);
+  const putRTsBeforeReturn = rtCount;
+  rtCount = 0;
+  batchSizes = [];
+  assert.equal(putRes.status, 200);
+  assert(putRTsBeforeReturn <= 4, `Expected PUT RTs <= 4, got ${putRTsBeforeReturn}`);
+  assert.equal(putCall.waitUntilPromises.length, 1);
+  const putBody = await putRes.json();
+  assert.deepEqual(Object.keys(putBody.data.records), ["ch01-rt-2"]);
+
+  // Background waitUntil executes activity_logs + passphrase_accounts update in 1 batched D1 call
+  await Promise.all(putCall.waitUntilPromises);
+  assert.equal(rtCount, 1, `Expected 1 background D1 batch call for PUT, got ${rtCount}`);
+  assert.equal(batchSizes.length, 1);
+  assert(batchSizes[0] >= 2 && batchSizes[0] <= 3);
+  const afterPutAcct = sql.prepare("SELECT last_sync_at, sync_pushes_total FROM passphrase_accounts WHERE key_hash = ?").get(rtHex);
+  assert(afterPutAcct.last_sync_at >= beforeLastSync.last_sync_at);
+  assert.equal(afterPutAcct.sync_pushes_total, beforeLastSync.sync_pushes_total + 1);
+  const putLogCount = sql.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE key_hash = ? AND action = 'sync_push'").get(rtHex).n;
+  assert(putLogCount >= 2);
+
+  // 2) No-op GET /api/sync?since=<rev> must take at most 1 D1 round trip before returning
+  rtCount = 0;
+  batchSizes = [];
+  const getCall = makeCtx(`/api/sync?since=${putBody.rev}`, "GET");
+  const getRes = await onRequestGet(getCall.ctx);
+  const getNoopRTsBeforeReturn = rtCount;
+  rtCount = 0;
+  batchSizes = [];
+  assert.equal(getRes.status, 200);
+  assert(getNoopRTsBeforeReturn <= 1, `Expected no-op GET RTs <= 1, got ${getNoopRTsBeforeReturn}`);
+  assert.equal((await getRes.json()).data, null);
+  assert.equal(getCall.waitUntilPromises.length, 1);
+
+  await Promise.all(getCall.waitUntilPromises);
+  assert.equal(rtCount, 1, `Expected 1 background D1 batch call for no-op GET, got ${rtCount}`);
+  assert.equal(batchSizes.length, 1);
+
+  // 3) Invalid/missing X-Sync-Key runs 2-statement rate-limit batch and returns 429 before 400 when rate-limited
+  const limitedEnv = { SYNC_DB: countedDb, SYNC_IP_RPM_LIMIT: "1" };
+  rtCount = 0;
+  batchSizes = [];
+  const badKey1 = await onRequestGet({
+    env: limitedEnv,
+    request: new Request("https://quiz.test/api/sync", { headers: { "CF-Connecting-IP": "203.0.113.51" } }),
+  });
+  assert.equal(badKey1.status, 400);
+  assert.deepEqual(batchSizes, [2]);
+  batchSizes = [];
+  const badKey2 = await onRequestGet({
+    env: limitedEnv,
+    request: new Request("https://quiz.test/api/sync", { headers: { "CF-Connecting-IP": "203.0.113.51" } }),
+  });
+  assert.equal(badKey2.status, 429);
+  assert.deepEqual(batchSizes, [2]);
+
+  // 4) Missing optional tables (rate_limits, passphrase_accounts) gracefully fall back to sequential calls
+  const minimalSql = new DatabaseSync(":memory:");
+  minimalSql.exec(`
+    CREATE TABLE sync_users (owner TEXT PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL DEFAULT 0, meta TEXT NOT NULL, token TEXT NOT NULL);
+    CREATE TABLE sync_records (owner TEXT NOT NULL, qid TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (owner, qid));
+  `);
+  const minimalDb = {
+    prepare(text) {
+      const statement = minimalSql.prepare(text);
+      const returnsRows = /^\s*(?:SELECT|WITH|PRAGMA)\b|\bRETURNING\b/i.test(text);
+      return {
+        bind(...args) {
+          return {
+            first: async () => statement.get(...args),
+            all: async () => ({ results: statement.all(...args) }),
+            run: () => ({ results: [], meta: statement.run(...args) }),
+            _batchRun: () => returnsRows
+              ? { results: statement.all(...args), meta: { changes: 0 } }
+              : { results: [], meta: statement.run(...args) },
+          };
+        },
+      };
+    },
+    async batch(queries) {
+      minimalSql.exec("BEGIN");
+      try {
+        const results = queries.map(q => (q._batchRun ? q._batchRun() : q.run()));
+        minimalSql.exec("COMMIT");
+        return results;
+      } catch (err) {
+        minimalSql.exec("ROLLBACK");
+        throw err;
+      }
+    },
+  };
+  const fallbackRes = await onRequestPut({
+    env: { SYNC_DB: minimalDb },
+    request: new Request("https://quiz.test/api/sync", {
+      method: "PUT",
+      headers: { "X-Sync-Key": "fallback-key-123" },
+      body: JSON.stringify({ records: { "ch01-fb-1": rec(3000) } }),
+    }),
+  });
+  assert.equal(fallbackRes.status, 200);
+  const fallbackBody = await fallbackRes.json();
+  assert.deepEqual(Object.keys(fallbackBody.data.records), ["ch01-fb-1"]);
+  minimalSql.close();
+}
+
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 batch round-trip budget, waitUntil offload, missing-table fallback");

@@ -13,15 +13,21 @@ sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
 const db = {
   prepare(text) {
     const stmt = sql.prepare(text);
+    const returnsRows = /^\s*(?:SELECT|WITH|PRAGMA)\b|\bRETURNING\b/i.test(text);
+    const execBatchItem = args => returnsRows
+      ? { results: stmt.all(...args), meta: { changes: 0 } }
+      : { results: [], meta: stmt.run(...args) };
     const makeRunner = args => ({
       first: async () => stmt.get(...args),
       all: async () => ({ results: stmt.all(...args) }),
       run: async () => ({ meta: stmt.run(...args) }),
+      _batchRun: () => execBatchItem(args),
     });
     return {
       first: async () => stmt.get(),
       all: async () => ({ results: stmt.all() }),
       run: async () => ({ meta: stmt.run() }),
+      _batchRun: () => execBatchItem([]),
       bind: (...args) => makeRunner(args),
       _raw: stmt,
     };
@@ -30,7 +36,7 @@ const db = {
     sql.exec("BEGIN");
     try {
       const out = [];
-      for (const it of items) out.push(await it.run());
+      for (const it of items) out.push(it._batchRun ? it._batchRun() : await it.run());
       sql.exec("COMMIT");
       return out;
     } catch (err) {
