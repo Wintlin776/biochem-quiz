@@ -320,10 +320,10 @@
   }
 
   async function deleteAccount(keyHash, label) {
-    if (!window.confirm(`确定删除成员「${label}」的口令吗？删除后对方将立即无法同步或使用 Gemini（名额会立即释放）。`)) return;
+    if (!window.confirm(`确定删除成员「${label}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，对方将立即无法同步、提交发泄计数或使用 Gemini（名额会立即释放）。`)) return;
     try {
       await apiFetch("DELETE", "/api/admin", { keyHash });
-      showToast("已删除口令并释放名额");
+      showToast("已删除口令、清除云端进度并释放名额");
       await loadDashboard();
     } catch (err) {
       showToast(err.message || "删除失败", true);

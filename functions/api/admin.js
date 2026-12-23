@@ -472,7 +472,7 @@ export async function onRequestDelete(context) {
   try {
     const auth = await authorizeAdmin(context);
     if (auth.errorResponse) return auth.errorResponse;
-    const { request } = context;
+    const { request, env } = context;
     const { db } = auth;
 
     let body;
@@ -495,12 +495,42 @@ export async function onRequestDelete(context) {
       return jsonWithSecurity({ error: "不能删除管理员主口令" }, 400, request, METHODS);
     }
 
-    await db.prepare("DELETE FROM passphrase_accounts WHERE key_hash = ?").bind(keyHash).run();
-    if (body?.deleteSyncData === true) {
-      await db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).run();
-      await db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).run();
-      await db.prepare("DELETE FROM activity_logs WHERE key_hash = ?").bind(keyHash).run();
-      await db.prepare("DELETE FROM user_reactions WHERE key_hash = ?").bind(keyHash).run().catch(() => {});
+    const owners = [
+      `sync:v1:${keyHash}`,
+      `histology:v1:${keyHash}`,
+      `immunology:v1:${keyHash}`,
+      `mayuan:v1:${keyHash}`,
+      `anatomy:v1:${keyHash}`,
+    ];
+    const purgeActivityLogs = body?.deleteActivityLogs === true || body?.deleteSyncData === true;
+
+    if (env?.SYNC_KV && typeof env.SYNC_KV.delete === "function") {
+      await env.SYNC_KV.delete(`sync:v1:${keyHash}`);
+    }
+
+    const buildDeleteBatch = includeUserReactions => {
+      const statements = [
+        db.prepare("DELETE FROM passphrase_accounts WHERE key_hash = ?").bind(keyHash),
+        db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").bind(...owners),
+        db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").bind(...owners),
+      ];
+      if (includeUserReactions) {
+        statements.push(db.prepare("DELETE FROM user_reactions WHERE key_hash = ?").bind(keyHash));
+      }
+      if (purgeActivityLogs) {
+        statements.push(db.prepare("DELETE FROM activity_logs WHERE key_hash = ?").bind(keyHash));
+      }
+      return statements;
+    };
+
+    try {
+      await db.batch(buildDeleteBatch(true));
+    } catch (batchErr) {
+      if (/no such table.*user_reactions/i.test(String(batchErr?.message || batchErr || ""))) {
+        await db.batch(buildDeleteBatch(false));
+      } else {
+        throw batchErr;
+      }
     }
 
     return jsonWithSecurity({ ok: true }, 200, request, METHODS);
