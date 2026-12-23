@@ -1317,8 +1317,8 @@
           <select id="examScopeSelect" class="form-select">${scopeOpts}</select>
         </div>
 
-        <div class="form-row">
-          <div class="form-group-label" id="examChaptersLabel">自选章节（可多选，勾选后优先于上方范围）</div>
+        <fieldset class="form-row">
+          <legend>自选章节（可多选，勾选后优先于上方范围）</legend>
           <div class="exam-picks-head">
             <span class="muted-small">${state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "未勾选则采用上方抽题范围"}</span>
             <div class="exam-picks-actions">
@@ -1326,17 +1326,17 @@
               <button type="button" class="chip" id="btnExamChNone">清空</button>
             </div>
           </div>
-          <div id="examChapterPicks" class="exam-picks" role="group" aria-labelledby="examChaptersLabel">${chapterPicks}</div>
-        </div>
+          <div id="examChapterPicks" class="exam-picks">${chapterPicks}</div>
+        </fieldset>
 
-        <div class="form-row">
-          <div class="form-group-label" id="examTypeLabel">题型（可多选）</div>
-          <div class="option-pills" id="examTypePills" role="group" aria-labelledby="examTypeLabel">${typePills}</div>
-        </div>
+        <fieldset class="form-row">
+          <legend>题型（可多选）</legend>
+          <div class="option-pills" id="examTypePills">${typePills}</div>
+        </fieldset>
 
-        <div class="form-row">
-          <div class="form-group-label" id="examSizeLabel">题目数量</div>
-          <div class="option-pills" id="examSizePills" role="group" aria-labelledby="examSizeLabel">
+        <fieldset class="form-row">
+          <legend>题目数量</legend>
+          <div class="option-pills" id="examSizePills">
             <button type="button" class="chip${!customActive && state.exam.size === 20 ? " active" : ""}" data-size="20">20 题</button>
             <button type="button" class="chip${!customActive && state.exam.size === 50 ? " active" : ""}" data-size="50">50 题</button>
             <button type="button" class="chip${!customActive && state.exam.size === 100 ? " active" : ""}" data-size="100">100 题</button>
@@ -1346,7 +1346,7 @@
             <input id="examSizeInput" type="number" min="1" max="999" inputmode="numeric" value="${escapeHtml(state.exam.customSize)}" placeholder="自定义题数" aria-label="自定义题目数量" />
             <span id="examSizeHint" class="muted-small">可输入 1–${pool.length} 之间的题数，留空则使用上方预设</span>
           </div>
-        </div>
+        </fieldset>
 
         <p id="examPoolInfo" class="exam-pool-info">当前条件可用 <b>${pool.length}</b> 题，将抽取 <b>${targetSize}</b> 题${pool.length > targetSize ? "（随机抽取）" : ""}</p>
         <button id="btnStartExam" class="btn-primary">开始模拟自测</button>

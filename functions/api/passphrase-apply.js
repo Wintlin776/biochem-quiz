@@ -79,7 +79,7 @@ export async function onRequestPost(context) {
     const countRow = await db.prepare(
       `SELECT COUNT(*) AS cnt,
               SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending
-       FROM passphrase_accounts WHERE is_admin = 0`
+       FROM passphrase_accounts WHERE is_admin = 0 AND status <> 'deleted'`
     ).first();
     if (Number(countRow?.cnt || 0) >= memberLimit) {
       return jsonWithSecurity({

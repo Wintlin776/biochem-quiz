@@ -408,6 +408,162 @@
     return html;
   }
 
+  // Scan from startOffset (at a top-level boundary) for the latest blank-line
+  // boundary (\n\n or \r\n\r\n) outside open fenced code blocks, inline code,
+  // display math ($$...$$), and bracket math (\[...\]).
+  function findCommittedBoundary(text, startOffset) {
+    const len = text.length;
+    let i = startOffset;
+    let lastBoundary = startOffset;
+    let inFence = false;
+    let inDollarMath = false;
+    let dollarMathStart = -1;
+    let inBracketMath = false;
+    let bracketMathStart = -1;
+
+    while (i < len) {
+      if (inFence) {
+        if (text[i] === "`" && text[i + 1] === "`" && text[i + 2] === "`") {
+          inFence = false;
+          i += 3;
+          continue;
+        }
+        i++;
+        continue;
+      }
+
+      if (inDollarMath) {
+        if (text[i] === "$" && text[i + 1] === "$" && i > dollarMathStart) {
+          inDollarMath = false;
+          dollarMathStart = -1;
+          i += 2;
+          continue;
+        }
+        i++;
+        continue;
+      }
+
+      if (inBracketMath) {
+        if (text[i] === "\\" && text[i + 1] === "]" && i > bracketMathStart) {
+          inBracketMath = false;
+          bracketMathStart = -1;
+          i += 2;
+          continue;
+        }
+        i++;
+        continue;
+      }
+
+      const ch = text[i];
+
+      // Fenced code block start: ```[a-zA-Z0-9_+-]*\r?\n
+      if (ch === "`" && text[i + 1] === "`" && text[i + 2] === "`") {
+        let j = i + 3;
+        while (j < len && /[a-zA-Z0-9_+-]/.test(text[j])) j++;
+        if (j < len && text[j] === "\r" && text[j + 1] === "\n") {
+          inFence = true;
+          i = j + 2;
+          continue;
+        }
+        if (j < len && text[j] === "\n") {
+          inFence = true;
+          i = j + 1;
+          continue;
+        }
+      }
+
+      // Single-line inline code span: `([^`\n]+)`
+      if (ch === "`") {
+        let j = i + 1;
+        while (j < len && text[j] !== "`" && text[j] !== "\n" && text[j] !== "\r") {
+          j++;
+        }
+        if (j > i + 1 && j < len && text[j] === "`") {
+          i = j + 1;
+          continue;
+        }
+      }
+
+      // Display math start: $$
+      if (ch === "$" && text[i + 1] === "$") {
+        inDollarMath = true;
+        dollarMathStart = i + 2;
+        i += 2;
+        continue;
+      }
+
+      // Bracket display math start: \[
+      if (ch === "\\" && text[i + 1] === "[") {
+        inBracketMath = true;
+        bracketMathStart = i + 2;
+        i += 2;
+        continue;
+      }
+
+      // Blank-line boundary: \n[ \t]*\n or \r\n[ \t]*\r\n
+      if (ch === "\n" || (ch === "\r" && text[i + 1] === "\n")) {
+        const firstEnd = ch === "\r" ? i + 2 : i + 1;
+        let j = firstEnd;
+        while (j < len && (text[j] === " " || text[j] === "\t")) j++;
+        if (j < len && (text[j] === "\n" || (text[j] === "\r" && text[j + 1] === "\n"))) {
+          let boundary = text[j] === "\r" ? j + 2 : j + 1;
+          while (boundary < len) {
+            let k = boundary;
+            while (k < len && (text[k] === " " || text[k] === "\t")) k++;
+            if (k < len && text[k] === "\n") {
+              boundary = k + 1;
+            } else if (k + 1 < len && text[k] === "\r" && text[k + 1] === "\n") {
+              boundary = k + 2;
+            } else {
+              break;
+            }
+          }
+          lastBoundary = boundary;
+          i = boundary;
+          continue;
+        }
+        i = firstEnd;
+        continue;
+      }
+
+      i++;
+    }
+
+    return lastBoundary;
+  }
+
+  function createIncrementalMarkdownRenderer() {
+    let committedOffset = 0;
+    return {
+      get committedOffset() {
+        return committedOffset;
+      },
+      reset() {
+        committedOffset = 0;
+      },
+      update(fullText) {
+        const text = String(fullText || "");
+        if (text.length < committedOffset) {
+          committedOffset = 0;
+        }
+        const nextBoundary = findCommittedBoundary(text, committedOffset);
+        let committedHtml = "";
+        if (nextBoundary > committedOffset) {
+          committedHtml = renderSafeMarkdown(text.slice(committedOffset, nextBoundary));
+          committedOffset = nextBoundary;
+        }
+        const trailingText = text.slice(committedOffset);
+        const trailingHtml = trailingText ? renderSafeMarkdown(trailingText) : "";
+        return {
+          committedHtml,
+          trailingHtml,
+          committedOffset,
+          hasNewCommitted: committedHtml.length > 0,
+        };
+      },
+    };
+  }
+
   async function copyTextToClipboard(text) {
     const str = String(text || "");
     if (!str) return false;
@@ -507,6 +663,10 @@
     let streaming = false;
     let streamRafId = null;
     let streamDelayTimer = null;
+    let scrollRafId = null;
+    let scrollTimerId = null;
+    let stickyBottom = true;
+    let streamState = null;
     let lastStreamRenderAt = 0;
     let pendingStreamUpdate = null;
     let cooldownUntil = 0;
@@ -663,12 +823,19 @@
             <button id="aiAttachBtn" class="icon-btn ai-attach-btn" type="button" title="上传或直接粘贴截图" aria-label="添加图片">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
             </button>
-            <label class="sr-only" for="aiPromptInput">向 Gemini AI 助教提问</label>
+            <label for="aiPromptInput" class="sr-only">向 AI 助教提问</label>
             <textarea id="aiPromptInput" class="ai-input" rows="2" placeholder="${desktopPromptHint}"></textarea>
             <button id="aiSendBtn" class="btn-primary ai-send-btn" type="button">发送</button>
           </div>
         </div>
       `;
+
+      const messagesWrap = container.querySelector("#aiMessages");
+      if (messagesWrap) {
+        messagesWrap.addEventListener("scroll", () => {
+          stickyBottom = messagesWrap.scrollHeight - messagesWrap.scrollTop - messagesWrap.clientHeight < 90;
+        }, { passive: true });
+      }
 
       const modelSelect = container.querySelector("#aiModelSelect");
       modelSelect.value = selectedModel;
@@ -767,6 +934,39 @@
       });
     }
 
+    function cancelPendingScroll() {
+      if (scrollRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(scrollRafId);
+        scrollRafId = null;
+      }
+      if (scrollTimerId !== null) {
+        clearTimeout(scrollTimerId);
+        scrollTimerId = null;
+      }
+    }
+
+    function scheduleScrollToBottom(wrap) {
+      if (!stickyBottom || !wrap || scrollRafId !== null || scrollTimerId !== null) return;
+      const doScroll = () => {
+        scrollRafId = null;
+        scrollTimerId = null;
+        if (!stickyBottom) return;
+        wrap.scrollTop = wrap.scrollHeight;
+      };
+      if (typeof requestAnimationFrame === "function") {
+        scrollRafId = requestAnimationFrame(doScroll);
+      } else {
+        scrollTimerId = setTimeout(doScroll, 0);
+      }
+    }
+
+    function resetStreamState() {
+      if (streamState && streamState.renderer) {
+        streamState.renderer.reset();
+      }
+      streamState = null;
+    }
+
     function clearPendingStreamRender() {
       if (streamRafId !== null && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(streamRafId);
@@ -776,7 +976,9 @@
         clearTimeout(streamDelayTimer);
         streamDelayTimer = null;
       }
+      cancelPendingScroll();
       pendingStreamUpdate = null;
+      resetStreamState();
     }
 
     function stopStreaming() {
@@ -839,16 +1041,62 @@
         renderMessages();
         return;
       }
-      const nearBottom = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 90;
-      const bodyHtml = msg.text
-        ? renderSafeMarkdown(msg.text)
-        : (msg.streaming ? '<span class="ai-thinking">正在思考并解析当前题目…</span>' : "");
-      const errorHtml = msg.error ? `<div class="ai-msg-error">${escapeHtml(msg.error)}</div>` : "";
-      bodyEl.innerHTML = `${bodyHtml}${errorHtml}`;
-      lastStreamRenderAt = Date.now();
-      if (nearBottom) {
-        wrap.scrollTop = wrap.scrollHeight;
+      if (
+        !streamState ||
+        streamState.idx !== idx ||
+        streamState.msg !== msg ||
+        streamState.bodyEl !== bodyEl ||
+        !bodyEl.contains(streamState.committedEl) ||
+        !bodyEl.contains(streamState.trailingEl)
+      ) {
+        bodyEl.textContent = "";
+        const committedEl = document.createElement("div");
+        committedEl.className = "ai-stream-committed";
+        const trailingEl = document.createElement("div");
+        trailingEl.className = "ai-stream-trailing";
+        bodyEl.appendChild(committedEl);
+        bodyEl.appendChild(trailingEl);
+        streamState = {
+          idx,
+          msg,
+          renderer: createIncrementalMarkdownRenderer(),
+          bodyEl,
+          committedEl,
+          trailingEl,
+          errorEl: null,
+        };
       }
+
+      if (msg.text) {
+        if (msg.text.length < streamState.renderer.committedOffset) {
+          streamState.committedEl.textContent = "";
+        }
+        const { committedHtml, trailingHtml, hasNewCommitted } = streamState.renderer.update(msg.text);
+        if (hasNewCommitted) {
+          streamState.committedEl.insertAdjacentHTML("beforeend", committedHtml);
+        }
+        streamState.trailingEl.innerHTML = trailingHtml;
+      } else {
+        streamState.trailingEl.innerHTML = msg.streaming
+          ? '<span class="ai-thinking">正在思考并解析当前题目…</span>'
+          : "";
+      }
+
+      if (msg.error) {
+        if (!streamState.errorEl || !bodyEl.contains(streamState.errorEl)) {
+          const errorEl = document.createElement("div");
+          errorEl.className = "ai-msg-error";
+          bodyEl.appendChild(errorEl);
+          streamState.errorEl = errorEl;
+        }
+        streamState.errorEl.textContent = msg.error;
+      } else if (streamState.errorEl) {
+        streamState.errorEl.remove();
+        streamState.errorEl = null;
+      }
+
+      lastStreamRenderAt = Date.now();
+      scheduleScrollToBottom(wrap);
     }
 
     function scheduleStreamingUpdate(idx, msg) {
@@ -880,6 +1128,8 @@
     }
 
     function renderMessages() {
+      cancelPendingScroll();
+      resetStreamState();
       const wrap = container.querySelector("#aiMessages");
       if (!wrap || !currentCtx?.q) return;
       const thread = getThread(currentCtx.q.id);
@@ -935,6 +1185,7 @@
       });
 
       wrap.scrollTop = wrap.scrollHeight;
+      stickyBottom = true;
     }
 
     function renderContent(opts) {
@@ -1099,7 +1350,7 @@
 
       thread.messages.push({ role: "user", text: prompt, attachmentsCount: sentAttachments.length });
       const assistantMsg = { role: "assistant", text: "", model: selectedModel, streaming: true, truncated: false, error: "" };
-      thread.messages.push(assistantMsg);
+      const assistantIdx = thread.messages.push(assistantMsg) - 1;
       streaming = true;
       updateSendButton();
       renderMessages();
@@ -1167,7 +1418,7 @@
             if (parsed.model) assistantMsg.model = parsed.model;
           } else if (ev === "delta" && typeof parsed.text === "string") {
             assistantMsg.text += parsed.text;
-            scheduleStreamingUpdate(thread.messages.indexOf(assistantMsg), assistantMsg);
+            scheduleStreamingUpdate(assistantIdx, assistantMsg);
           } else if (ev === "done") {
             if (parsed.interactionId) thread.interactionId = parsed.interactionId;
             if (parsed.truncated === true || parsed.status === "incomplete") {
@@ -1273,5 +1524,12 @@
     };
   }
 
-  window.QuizAiTutor = { mount, htmlToReadableText, renderMarkdown: renderSafeMarkdown, ensureKatexLoaded, onKatexReady };
+  window.QuizAiTutor = {
+    mount,
+    htmlToReadableText,
+    renderMarkdown: renderSafeMarkdown,
+    createIncrementalRenderer: createIncrementalMarkdownRenderer,
+    ensureKatexLoaded,
+    onKatexReady,
+  };
 })();

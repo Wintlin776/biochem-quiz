@@ -283,13 +283,15 @@
       </div>
       <div class="modal-body">
         <p class="modal-desc">全部科目共用此同步口令，只需在此设置一次即可自动开启多端同步；云端在 Cloudflare D1 中按学科命名空间（<code>sync:v1</code> / <code>histology:v1</code> / <code>immunology:v1</code> / <code>mayuan:v1</code> / <code>anatomy:v1</code>）独立隔离，互不覆盖。</p>
-        <div class="sync-input-row">
-          <label class="sr-only" for="portalSyncInput">统一云同步口令</label>
-          <input id="portalSyncInput" type="password" class="sync-input" placeholder="输入 6 位以上同步口令" autocomplete="off" spellcheck="false" />
-          <button id="btnPortalSyncVis" class="icon-btn sync-vis-btn" type="button" title="显示/隐藏口令" aria-label="显示/隐藏口令">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
-          <button id="btnPortalSyncGen" class="btn-secondary btn-sm-rect" type="button">随机生成</button>
+        <div class="form-field">
+          <label for="portalSyncInput" class="form-label">云同步口令</label>
+          <div class="sync-input-row">
+            <input id="portalSyncInput" type="password" class="sync-input" placeholder="输入 6 位以上同步口令" autocomplete="off" spellcheck="false" />
+            <button id="btnPortalSyncVis" class="icon-btn sync-vis-btn" type="button" title="显示/隐藏口令" aria-label="显示/隐藏口令">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+            <button id="btnPortalSyncGen" class="btn-secondary btn-sm-rect" type="button">随机生成</button>
+          </div>
         </div>
         <div class="sync-actions">
           <button id="btnPortalSyncSave" class="btn-primary" type="button">开启并校验</button>
@@ -299,12 +301,16 @@
         <details id="applyPassphraseDetails" class="apply-box">
           <summary>没有口令？提交新口令申请（需管理员批准，上限 10 个）</summary>
           <div class="apply-form">
-            <label class="sr-only" for="applyLabelInput">申请昵称或备注</label>
-            <input id="applyLabelInput" type="text" maxlength="30" class="sync-input" placeholder="你的昵称或备注（如：张三）" autocomplete="off" />
-            <div class="sync-input-row">
-              <label class="sr-only" for="applyKeyInput">自定义同步口令</label>
-              <input id="applyKeyInput" type="text" maxlength="128" class="sync-input" placeholder="自定义 6 位以上口令或点随机生成" autocomplete="off" spellcheck="false" />
-              <button id="btnApplyGen" class="btn-secondary btn-sm-rect" type="button">随机生成</button>
+            <div class="form-field">
+              <label for="applyLabelInput" class="form-label">昵称或备注</label>
+              <input id="applyLabelInput" type="text" maxlength="30" class="sync-input" placeholder="你的昵称或备注（如：张三）" autocomplete="off" />
+            </div>
+            <div class="form-field">
+              <label for="applyKeyInput" class="form-label">申请口令</label>
+              <div class="sync-input-row">
+                <input id="applyKeyInput" type="text" maxlength="128" class="sync-input" placeholder="自定义 6 位以上口令或点随机生成" autocomplete="off" spellcheck="false" />
+                <button id="btnApplyGen" class="btn-secondary btn-sm-rect" type="button">随机生成</button>
+              </div>
             </div>
             <button id="btnApplySubmit" class="btn-primary" type="button">提交申请</button>
             <div id="applyStatusText" class="sync-status-text hidden"></div>
