@@ -5,6 +5,7 @@ import {
   consumeRateLimit,
   getClientIpHash,
   getPassphraseAccount,
+  isAdminAccount,
   isAllowedOrigin,
   isTruthyFlag,
   jsonWithSecurity,
@@ -53,8 +54,16 @@ async function resolveStorageKey(request, namespace) {
   return { owner: `${namespace}:v1:${hex}`, hex };
 }
 
+function isFalsyFlag(val) {
+  const v = String(val ?? "").trim().toLowerCase();
+  return v === "0" || v === "false" || v === "no" || v === "off";
+}
+
 function isRegistrationPaused(env) {
-  return isTruthyFlag(env?.DISABLE_NEW_SYNC_KEYS);
+  if (isTruthyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return true;
+  if (isTruthyFlag(env?.ALLOW_OPEN_SYNC_REGISTRATION)) return false;
+  if (isFalsyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return false;
+  return true;
 }
 
 async function hasRegisteredPassphrase(env, hex) {
@@ -312,11 +321,11 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
       }
     }
     let head = migrateLegacyKv ? await loadProfile(env, owner) : await profile(env.SYNC_DB, owner);
-    if (!account && !head) {
+    if (!account && !head && !isAdminAccount(env, account, hex)) {
       const registered = await hasRegisteredPassphrase(env, hex);
       if (!registered) await noteAuthFailure();
       if (!registered && isRegistrationPaused(env)) {
-        return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步", code: "registration_paused" }, 403, request);
+        return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步，请先在首页提交口令申请并等待管理员批准", code: "registration_paused" }, 403, request);
       }
     }
     const replace = !!input && url.searchParams.get("force") === "1";
