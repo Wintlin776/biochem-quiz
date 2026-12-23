@@ -53,6 +53,39 @@ TYPE_FIXES = {
     "ana-3eb6720121-0": "multi",
 }
 
+# Head & neck questions excluded per the 2026 autumn syllabus (which removed
+# the spine/back, neck and head units). These were mixed into other chapters
+# by the legacy dual-language question bank.
+HEAD_NECK_EXCLUDE = {
+    # Chapter 1: skull, cranial fossae, cervical vertebrae, neck vessels/nerves,
+    # ear, eye, nasal/oral cavity, salivary glands, meninges
+    "ana-e31a4d6f9d-0", "ana-7e8a5d3042-0", "ana-4ed750c187-0",
+    "ana-4e3e8d66d0-0", "ana-90c137fdb2-0", "ana-4e28426607-0",
+    "ana-08d2a08b80-0", "ana-0260e15e82-0", "ana-e335cf1577-0",
+    "ana-2513bceecb-0", "ana-474660be05-0", "ana-34a4b1545c-0",
+    "ana-880e74b661-0", "ana-804d0f4515-0", "ana-e24e4d7e8c-0",
+    "ana-76a4667dc0-0", "ana-6f224bd870-0", "ana-ea34deb639-0",
+    "ana-0f633c6f33-0", "ana-fcaa1ad010-0", "ana-7054743693-0",
+    "ana-1c3302491c-0", "ana-eeeb8636d3-0", "ana-32ccb5e710-0",
+    "ana-1ed3f53650-0",
+    # Chapter 2: temporomandibular joint, laryngeal cartilages
+    "ana-f728fc10c1-0", "ana-d3ea89b2cb-0",
+    # Chapter 9: masticatory muscles
+    "ana-0104e1bf17-0", "ana-60ee5fc8c7-0", "ana-de09c8609c-0",
+    # Chapter 11: paranasal sinuses, nasal meatuses, larynx
+    "ana-801d7be612-0", "ana-8e8b731cf8-0", "ana-1584c00c63-0",
+    "ana-7bb0409044-0", "ana-900cb8c0ca-0", "ana-81c0ac7642-0",
+    "ana-e36f7dcfac-0", "ana-56aaaca02e-0", "ana-1966469b94-0",
+    "ana-0bf829300a-0", "ana-c8c62a6485-0", "ana-b79b5cdddd-0",
+    "ana-6a5aec47fb-0", "ana-8141da1fe7-0", "ana-1cf374d26b-0",
+    "ana-26019d0df9-0", "ana-38ba6d2e65-0", "ana-35884777db-0",
+    # Chapter 15: oral cavity, tongue, pharynx, salivary glands, teeth
+    "ana-f47d6775f0-0", "ana-2848c7e993-0", "ana-e7c720eca0-0",
+    "ana-438dc2f2c9-0", "ana-0164a51802-0", "ana-47e4eb5dc0-0",
+    "ana-3838b64ce1-0", "ana-69ff1a45df-0", "ana-7c714652cf-0",
+    "ana-b1780dc7ad-0",
+}
+
 
 def load_bank(path: Path):
     text = path.read_text(encoding="utf-8")
@@ -132,7 +165,7 @@ def main():
     bank = load_bank(src_path)
     anatomy = next(s for s in bank["subjects"] if s["subject"] == "anatomy")
 
-    questions = [convert(q) for q in anatomy["questions"]]
+    questions = [convert(q) for q in anatomy["questions"] if q["id"] not in HEAD_NECK_EXCLUDE]
     counters = Counter()
     for q in questions:
         counters[q["type"]] += 1
