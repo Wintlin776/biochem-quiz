@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  ALLOWLISTED_DATA_FILES,
+  ALLOWLISTED_ROOT_FILES,
+  DEFAULT_ROOT_DIR,
+  buildDist,
+  verifyDist,
+} from "./build-dist.mjs";
+
+const tmpBase = mkdtempSync(path.join(os.tmpdir(), "biochem-dist-test-"));
+
+try {
+  // 1. Build real repository into a temporary dist directory and verify output
+  const realOut = path.join(tmpBase, "dist-real");
+  mkdirSync(realOut, { recursive: true });
+  writeFileSync(path.join(realOut, "stale-leftover.txt"), "should be deleted");
+
+  const result = buildDist({
+    rootDir: DEFAULT_ROOT_DIR,
+    outDir: realOut,
+    verify: true,
+  });
+
+  assert.equal(result.verification.ok, true);
+  assert.ok(result.copiedFiles.length > 50, "Expected public files to be copied");
+  assert.equal(
+    existsSync(path.join(realOut, "stale-leftover.txt")),
+    false,
+    "Stale files in dist/ must be cleaned on rebuild",
+  );
+
+  // Verify every allowlisted root and data file exists and matches source bytes
+  for (const rel of [...ALLOWLISTED_ROOT_FILES, ...ALLOWLISTED_DATA_FILES]) {
+    const srcBuf = readFileSync(path.join(DEFAULT_ROOT_DIR, rel));
+    const dstBuf = readFileSync(path.join(realOut, rel));
+    assert.ok(srcBuf.equals(dstBuf), `Copied file mismatch: ${rel}`);
+  }
+
+  // Verify key public course and asset files exist
+  for (const rel of [
+    "assets/fig15_1.png",
+    "assets/fig17_2.png",
+    "vendor/katex/katex.min.js",
+    "vendor/katex/katex.min.css",
+    "data/shards/ch01.json",
+    "anatomy/index.html",
+    "anatomy/data/manifest.json",
+    "anatomy/data/questions.js",
+    "histology/index.html",
+    "histology/subject.html",
+    "histology/subject-theme.js",
+    "histology/microscopy/index.html",
+    "histology/microscopy/microscopy.js",
+    "immunology/index.html",
+    "immunology/data/manifest.json",
+    "mayuan/index.html",
+    "mayuan/data/manifest.json",
+  ]) {
+    assert.equal(
+      existsSync(path.join(realOut, rel)),
+      true,
+      `Expected public file in dist: ${rel}`,
+    );
+  }
+
+  // Verify internal files, dotfiles, scripts, functions, and data/chapters are excluded
+  for (const blocked of [
+    "scripts",
+    "scripts/d1-schema.sql",
+    "functions",
+    "functions/_middleware.js",
+    "AGENTS.md",
+    "README.md",
+    "DESIGN.md",
+    "PRODUCT.md",
+    ".git",
+    ".gitignore",
+    ".impeccable",
+    "data/raw",
+    "data/chapters",
+  ]) {
+    assert.equal(
+      existsSync(path.join(realOut, blocked)),
+      false,
+      `Internal path must not exist in dist: ${blocked}`,
+    );
+  }
+
+  // 2. Verify verifyDist() rejects injected blocked files, dotfiles, and raw/ directories
+  const injectedCases = [
+    { rel: "AGENTS.md", content: "internal" },
+    { rel: ".dev.vars", content: "SECRET=1" },
+    { rel: "scripts/d1-schema.sql", content: "CREATE TABLE t (id INT);" },
+    { rel: "histology/data/raw/inert-canary.txt", content: "canary" },
+    { rel: "anatomy/.DS_Store", content: "mac" },
+  ];
+
+  for (const testCase of injectedCases) {
+    const target = path.join(realOut, testCase.rel);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, testCase.content);
+    assert.throws(
+      () => verifyDist(realOut),
+      /dist verification failed/,
+      `verifyDist must reject injected ${testCase.rel}`,
+    );
+    rmSync(target, { force: true });
+    if (testCase.rel.includes("/")) {
+      const topSegment = testCase.rel.split("/")[0];
+      if (topSegment === "scripts") {
+        rmSync(path.join(realOut, "scripts"), { recursive: true, force: true });
+      } else if (testCase.rel.includes("/raw/")) {
+        rmSync(path.join(realOut, "histology/data/raw"), {
+          recursive: true,
+          force: true,
+        });
+      }
+    }
+  }
+  assert.equal(verifyDist(realOut).ok, true);
+
+  // 3. Isolated fixture test with synthetic raw/ and dotfile canaries in course dirs
+  const fixtureRoot = path.join(tmpBase, "fixture-root");
+  const fixtureOut = path.join(tmpBase, "fixture-dist");
+
+  for (const rel of [...ALLOWLISTED_ROOT_FILES, ...ALLOWLISTED_DATA_FILES]) {
+    const full = path.join(fixtureRoot, rel);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, `content:${rel}`);
+  }
+  for (const rel of [
+    "assets/fig.png",
+    "vendor/katex/katex.min.js",
+    "data/shards/ch01.json",
+    "data/raw/inert-canary.txt",
+    "data/chapters/ch01.json",
+    "anatomy/index.html",
+    "anatomy/data/raw/canary.pdf",
+    "anatomy/.env",
+    "histology/index.html",
+    "histology/subject.html",
+    "histology/data/raw/canary.txt",
+    "immunology/index.html",
+    "mayuan/index.html",
+    "scripts/d1-schema.sql",
+    "functions/_middleware.js",
+    "AGENTS.md",
+    "README.md",
+    ".dev.vars",
+    ".impeccable/design.json",
+  ]) {
+    const full = path.join(fixtureRoot, rel);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, `fixture:${rel}`);
+  }
+
+  const fixtureResult = buildDist({
+    rootDir: fixtureRoot,
+    outDir: fixtureOut,
+    verify: true,
+  });
+  assert.equal(fixtureResult.verification.ok, true);
+  assert.equal(existsSync(path.join(fixtureOut, "data/raw/inert-canary.txt")), false);
+  assert.equal(existsSync(path.join(fixtureOut, "anatomy/data/raw/canary.pdf")), false);
+  assert.equal(existsSync(path.join(fixtureOut, "anatomy/.env")), false);
+  assert.equal(existsSync(path.join(fixtureOut, "histology/data/raw/canary.txt")), false);
+  assert.equal(existsSync(path.join(fixtureOut, "scripts/d1-schema.sql")), false);
+  assert.equal(existsSync(path.join(fixtureOut, ".dev.vars")), false);
+  assert.equal(existsSync(path.join(fixtureOut, "AGENTS.md")), false);
+  assert.equal(existsSync(path.join(fixtureOut, "anatomy/index.html")), true);
+
+  console.log(
+    `OK: dist build allowlist, stale-file cleanup, canary exclusion, and verifyDist checks (${result.copiedFiles.length} public files)`,
+  );
+} finally {
+  rmSync(tmpBase, { recursive: true, force: true });
+}
