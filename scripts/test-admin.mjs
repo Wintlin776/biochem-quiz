@@ -202,20 +202,71 @@ try {
   assert.equal((await aiRevoked.json()).code, "ai_disabled");
   await flush();
 
-  // 6a. Pending queue is capped (MAX_PENDING_APPLICATIONS default 3) and does not occupy member slots
+  // 6a. Per-IP pending cap prevents one IP from locking out others, and global pending cap
+  //     returns uniform 201 responses without creating a passphrase existence oracle.
   const pendingKeys = ["pending-a-key-1", "pending-b-key-2", "pending-c-key-3"];
   for (const [i, k] of pendingKeys.entries()) {
-    assert.equal((await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    const res = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
       body: { label: `待审${i}`, passphrase: k },
       ip: "198.51.100.3",
-    }))).status, 201);
+    }));
+    assert.equal(res.status, 201);
+    assert.equal((await res.json()).status, "pending");
   }
-  const pendingFull = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+  // Only 1 pending row was created by 198.51.100.3
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 1);
+
+  // Another IP is not locked out and its pending application is persisted
+  const otherIpRes = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
     body: { label: "待审4", passphrase: "pending-d-key-4" },
     ip: "198.51.100.4",
   }));
-  assert.equal(pendingFull.status, 403);
-  assert.equal((await pendingFull.json()).code, "pending_full");
+  assert.equal(otherIpRes.status, 201);
+  assert.equal((await otherIpRes.json()).status, "pending");
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 2);
+
+  // Existence oracle check near MAX_PENDING_APPLICATIONS - 1 (currently 2 pending, limit 3):
+  // Probing after an existing admin passphrase vs an unknown passphrase yields identical status & body.
+  const applyAdminRes = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "探测管理员", passphrase: adminKey },
+    ip: "198.51.100.5",
+    envOverrides: { MAX_PENDING_APPLICATIONS: "3" },
+  }));
+  assert.equal(applyAdminRes.status, 201);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 2);
+  assert.equal(sql.prepare("SELECT is_admin, status FROM passphrase_accounts WHERE key_hash = ?").get(adminHash).status, "active");
+
+  const probeAfterExisting = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "探针", passphrase: "oracle-probe-key-a" },
+    ip: "198.51.100.6",
+    envOverrides: { MAX_PENDING_APPLICATIONS: "3" },
+  }));
+  const probeAfterExistingBody = await probeAfterExisting.json();
+  assert.equal(probeAfterExisting.status, 201);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 3);
+
+  // Now prime limit=4 (3 pending = 4 - 1), submit an unknown passphrase (fills queue to 4), then probe
+  const applyUnknownRes = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "探测未知", passphrase: "oracle-unknown-candidate-key" },
+    ip: "198.51.100.7",
+    envOverrides: { MAX_PENDING_APPLICATIONS: "4" },
+  }));
+  assert.equal(applyUnknownRes.status, 201);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 4);
+
+  const probeAfterMissing = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "探针", passphrase: "oracle-probe-key-b" },
+    ip: "198.51.100.8",
+    envOverrides: { MAX_PENDING_APPLICATIONS: "4" },
+  }));
+  const probeAfterMissingBody = await probeAfterMissing.json();
+  assert.equal(probeAfterMissing.status, probeAfterExisting.status);
+  assert.equal(probeAfterMissingBody.ok, probeAfterExistingBody.ok);
+  assert.equal(probeAfterMissingBody.status, probeAfterExistingBody.status);
+  assert.equal(probeAfterMissingBody.code, probeAfterExistingBody.code);
+  assert.equal(probeAfterMissingBody.message, probeAfterExistingBody.message);
+  // Queue remains capped at 4 (probe when full did not insert a 5th pending row)
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 4);
 
   // 6b. Batch create 9 more members (total 10) even with 3 pending, 11th rejected (quota_full)
   const batchRes = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
@@ -260,6 +311,34 @@ try {
     key: adminKey,
     body: { keyHash: delTarget },
   }))).status, 200);
+
+  // With memberCount == memberLimit - 1 (9 of 10), pending submissions do not trigger quota_full
+  // or leak passphrase existence between existing admin and unknown passphrases.
+  const quotaOracleAdmin = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "名额探测1", passphrase: adminKey },
+    ip: "198.51.100.11",
+  }));
+  assert.equal(quotaOracleAdmin.status, 201);
+  const quotaProbeAfterAdmin = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "名额探针1", passphrase: "quota-probe-key-a" },
+    ip: "198.51.100.12",
+  }));
+  const quotaProbeAfterAdminBody = await quotaProbeAfterAdmin.json();
+  assert.equal(quotaProbeAfterAdmin.status, 201);
+
+  const quotaOracleUnknown = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "名额探测2", passphrase: "quota-unknown-candidate-key" },
+    ip: "198.51.100.13",
+  }));
+  assert.equal(quotaOracleUnknown.status, 201);
+  const quotaProbeAfterUnknown = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "名额探针2", passphrase: "quota-probe-key-b" },
+    ip: "198.51.100.14",
+  }));
+  const quotaProbeAfterUnknownBody = await quotaProbeAfterUnknown.json();
+  assert.equal(quotaProbeAfterUnknown.status, quotaProbeAfterAdmin.status);
+  assert.equal(quotaProbeAfterUnknownBody.code, quotaProbeAfterAdminBody.code);
+  assert.equal(quotaProbeAfterUnknownBody.status, quotaProbeAfterAdminBody.status);
 
   const refill = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
     key: adminKey,

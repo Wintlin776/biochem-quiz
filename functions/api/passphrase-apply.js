@@ -20,7 +20,8 @@ const APPLY_IP_LIMIT = 5;
 const APPLY_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 const MIN_KEY_LEN = 6;
 const MAX_KEY_LEN = 128;
-const DEFAULT_MAX_PENDING = 3;
+const DEFAULT_MAX_PENDING = 10;
+const DEFAULT_MAX_PENDING_PER_IP = 1;
 
 export async function onRequestOptions(context) {
   return new Response(null, {
@@ -76,21 +77,16 @@ export async function onRequestPost(context) {
 
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const pendingLimit = parsePositiveInt(env?.MAX_PENDING_APPLICATIONS, DEFAULT_MAX_PENDING);
+    const perIpPendingLimit = parsePositiveInt(env?.MAX_PENDING_PER_IP, DEFAULT_MAX_PENDING_PER_IP);
     const countRow = await db.prepare(
-      `SELECT COUNT(*) AS cnt,
+      `SELECT SUM(CASE WHEN status <> 'pending' THEN 1 ELSE 0 END) AS members,
               SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending
        FROM passphrase_accounts WHERE is_admin = 0`
     ).first();
-    if (Number(countRow?.cnt || 0) >= memberLimit) {
+    if (Number(countRow?.members || 0) >= memberLimit) {
       return jsonWithSecurity({
         error: `成员口令名额已满（上限 ${memberLimit} 个），请联系管理员释放名额`,
         code: "quota_full",
-      }, 403, request, METHODS);
-    }
-    if (Number(countRow?.pending || 0) >= pendingLimit) {
-      return jsonWithSecurity({
-        error: "待审核申请已达上限，请等待管理员处理后再提交",
-        code: "pending_full",
       }, 403, request, METHODS);
     }
 
@@ -101,6 +97,20 @@ export async function onRequestPost(context) {
       keyHint,
       message: "申请已提交，请等待管理员批准后使用",
     }, 201, request, METHODS);
+
+    // Consume the per-IP pending budget uniformly before checking passphrase existence
+    // or global pending capacity so a single IP cannot exhaust the global queue and
+    // queue fullness cannot be used as a passphrase existence oracle.
+    const perIpPending = await consumeRateLimit(
+      db,
+      `apply:pending:ip:${ipHash}`,
+      perIpPendingLimit,
+      nowMs + APPLY_WINDOW_MS,
+      nowMs
+    );
+    if (!perIpPending.allowed) return accepted();
+
+    if (Number(countRow?.pending || 0) >= pendingLimit) return accepted();
 
     // Existing keys get the same response as a fresh application so this endpoint
     // cannot be used to probe which passphrases are already in use.
