@@ -116,6 +116,81 @@ export function jsonWithSecurity(payload, status = 200, request = null, methods 
   });
 }
 
+export async function readJsonBody(request, maxBytes) {
+  const limit = parsePositiveInt(maxBytes, 8 * 1024);
+  const tooLarge = () => ({
+    ok: false,
+    status: 413,
+    error: "请求体过大，请精简后重试",
+    code: "payload_too_large",
+  });
+  const invalidJson = () => ({
+    ok: false,
+    status: 400,
+    error: "JSON 请求格式无效",
+    code: "invalid_json",
+  });
+
+  const contentLengthHeader = request?.headers?.get?.("Content-Length");
+  if (typeof contentLengthHeader === "string") {
+    const trimmed = contentLengthHeader.trim();
+    if (/^\d+$/.test(trimmed) && Number(trimmed) > limit) {
+      return tooLarge();
+    }
+  }
+
+  let rawText = "";
+  if (request?.body && typeof request.body.getReader === "function") {
+    const reader = request.body.getReader();
+    const chunks = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = value instanceof Uint8Array
+          ? value
+          : (value instanceof ArrayBuffer ? new Uint8Array(value) : new TextEncoder().encode(String(value)));
+        totalBytes += chunk.byteLength;
+        if (totalBytes > limit) {
+          try { await reader.cancel(); } catch {}
+          return tooLarge();
+        }
+        chunks.push(chunk);
+      }
+    } catch {
+      return invalidJson();
+    } finally {
+      try { reader.releaseLock(); } catch {}
+    }
+
+    const merged = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    rawText = new TextDecoder("utf-8").decode(merged);
+  } else if (request?.body === null) {
+    rawText = "";
+  } else if (typeof request?.text === "function") {
+    try {
+      rawText = await request.text();
+    } catch {
+      return invalidJson();
+    }
+    if (new TextEncoder().encode(rawText).byteLength > limit) {
+      return tooLarge();
+    }
+  }
+
+  try {
+    return { ok: true, data: JSON.parse(rawText) };
+  } catch {
+    return invalidJson();
+  }
+}
+
 export function isMissingTableError(err) {
   return /no such table/i.test(String(err?.message || err || ""));
 }
