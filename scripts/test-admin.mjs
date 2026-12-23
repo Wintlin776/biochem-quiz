@@ -5,9 +5,12 @@ import { DatabaseSync } from "node:sqlite";
 import * as adminFn from "../functions/api/admin.js";
 import * as applyFn from "../functions/api/passphrase-apply.js";
 import * as aiFn from "../functions/api/ai.js";
+import * as reactionsFn from "../functions/api/reactions.js";
 import * as syncFn from "../functions/api/sync.js";
 import * as histologySyncFn from "../functions/histology/api/sync.js";
-import * as reactionsFn from "../functions/api/reactions.js";
+import * as immunologySyncFn from "../functions/immunology/api/sync.js";
+import * as mayuanSyncFn from "../functions/mayuan/api/sync.js";
+import * as anatomySyncFn from "../functions/anatomy/api/sync.js";
 
 const sql = new DatabaseSync(":memory:");
 sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
@@ -54,8 +57,22 @@ sql.prepare(
   ) VALUES (?, '管理员', '主口令', 'active', 1, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
 ).run(adminHash, now, now);
 
+const kvStore = new Map();
+const syncKv = {
+  async get(key) {
+    return kvStore.has(key) ? kvStore.get(key) : null;
+  },
+  async put(key, val) {
+    kvStore.set(key, String(val));
+  },
+  async delete(key) {
+    kvStore.delete(key);
+  },
+};
+
 const env = {
   SYNC_DB: db,
+  SYNC_KV: syncKv,
   GEMINI_API_KEY: "mock-gemini-key",
   DISABLE_NEW_SYNC_KEYS: "1",
   MAX_MEMBER_KEYS: "10",
@@ -76,7 +93,7 @@ globalThis.fetch = async () => {
 };
 
 const waitUntilPromises = [];
-const ctxFor = (path, method, { key, body, ip = "198.51.100.1" } = {}) => {
+const ctxFor = (path, method, { key, body, ip = "198.51.100.1", envOverrides = null } = {}) => {
   const headers = { "Content-Type": "application/json", "CF-Connecting-IP": ip };
   if (key) headers["X-Sync-Key"] = key;
   return {
@@ -85,7 +102,7 @@ const ctxFor = (path, method, { key, body, ip = "198.51.100.1" } = {}) => {
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     }),
-    env,
+    env: envOverrides ? { ...env, ...envOverrides } : env,
     waitUntil: p => waitUntilPromises.push(p),
   };
 };
@@ -270,7 +287,15 @@ try {
   assert(dash.activities.some(a => a.action === "sync_push"));
   assert(dash.activities.some(a => a.action === "apply"));
 
-  // 9. Account deletion records a revoked tombstone, blocks sync/reactions/AI, and releases quota
+  // 9. Regression: DELETE /api/admin records a revoked tombstone AND purges sync_users,
+  //    sync_records, user_reactions, and SYNC_KV by default, blocking sync/reactions/AI and releasing quota.
+  // Seed an unrelated legacy unmanaged sync_users profile to verify it is preserved.
+  const legacyKey = "legacy-unmanaged-user-2026";
+  const legacyHash = sha256(legacyKey);
+  sql.prepare(
+    "INSERT INTO sync_users (owner, rev, epoch, meta, token) VALUES (?, 1, 1, '{}', 'tok-legacy')"
+  ).run(`sync:v1:${legacyHash}`);
+
   // Free one slot from the full 10/10 roster and create a member who syncs & reacts
   assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
     key: adminKey,
@@ -286,30 +311,56 @@ try {
   assert.equal(createRevokedRes.status, 201);
   assert.equal((await createRevokedRes.json()).remainingSlots, 0);
 
-  // Member syncs once to biochem and posts a reaction
-  const preDelSync = await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
+  // Seed legacy KV entry as well as D1 sync_users/sync_records across all 5 courses and user_reactions
+  await syncKv.put(`sync:v1:${revokedHash}`, JSON.stringify({ records: { q0: { status: "correct", updatedAt: 1 } } }));
+  assert.equal((await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
     key: revokedKey,
     ip: "198.51.100.20",
     body: { data: { records: { q1: { status: "correct", updatedAt: 1 } } } },
-  }));
-  assert.equal(preDelSync.status, 200);
-  await flush();
-
-  const preDelReact = await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", {
+  }))).status, 200);
+  assert.equal((await histologySyncFn.onRequestPut(ctxFor("/histology/api/sync", "PUT", {
+    key: revokedKey,
+    ip: "198.51.100.20",
+    body: { data: { records: { h0: { status: "correct", updatedAt: 1 } } } },
+  }))).status, 200);
+  assert.equal((await immunologySyncFn.onRequestPut(ctxFor("/immunology/api/sync", "PUT", {
+    key: revokedKey,
+    ip: "198.51.100.20",
+    body: { data: { records: { i0: { status: "correct", updatedAt: 1 } } } },
+  }))).status, 200);
+  assert.equal((await mayuanSyncFn.onRequestPut(ctxFor("/mayuan/api/sync", "PUT", {
+    key: revokedKey,
+    ip: "198.51.100.20",
+    body: { data: { records: { m0: { status: "correct", updatedAt: 1 } } } },
+  }))).status, 200);
+  assert.equal((await anatomySyncFn.onRequestPut(ctxFor("/anatomy/api/sync", "PUT", {
+    key: revokedKey,
+    ip: "198.51.100.20",
+    body: { data: { records: { a0: { status: "correct", updatedAt: 1 } } } },
+  }))).status, 200);
+  assert.equal((await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", {
     key: revokedKey,
     ip: "198.51.100.20",
     body: { course: "biochem", thumbsDown: 1 },
-  }));
-  assert.equal(preDelReact.status, 200);
+  }))).status, 200);
+  await flush();
 
-  // Admin deletes account with { keyHash } (exact Admin Console payload, preserving archived sync_records)
+  // Admin deletes account with { keyHash } (exact Admin Console payload)
   const delRevokedRes = await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
     key: adminKey,
     body: { keyHash: revokedHash },
   }));
   assert.equal(delRevokedRes.status, 200);
 
-  // Tombstone row persists with status='deleted', sync_enabled=0, ai_enabled=0; sync_records preserved
+  // Tombstone row persists with status='deleted', sync_enabled=0, ai_enabled=0;
+  // D1 sync_users/sync_records/user_reactions and SYNC_KV are purged, while activity_logs remain for auditability
+  const revokedOwners = [
+    `sync:v1:${revokedHash}`,
+    `histology:v1:${revokedHash}`,
+    `immunology:v1:${revokedHash}`,
+    `mayuan:v1:${revokedHash}`,
+    `anatomy:v1:${revokedHash}`,
+  ];
   const tombstone = sql.prepare(
     "SELECT status, sync_enabled, ai_enabled, updated_at FROM passphrase_accounts WHERE key_hash = ?"
   ).get(revokedHash);
@@ -317,7 +368,11 @@ try {
   assert.equal(tombstone.sync_enabled, 0);
   assert.equal(tombstone.ai_enabled, 0);
   assert(tombstone.updated_at >= now);
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sync_records WHERE owner = ?").get(`sync:v1:${revokedHash}`).n, 1);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").get(...revokedOwners).n, 0);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").get(...revokedOwners).n, 0);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM user_reactions WHERE key_hash = ?").get(revokedHash).n, 0);
+  assert.equal(await syncKv.get(`sync:v1:${revokedHash}`), null);
+  assert(sql.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE key_hash = ?").get(revokedHash).n > 0);
 
   // Dashboard hides deleted tombstone and reflects freed quota slot (9/10)
   const postDelDash = await (await adminFn.onRequestGet(ctxFor("/api/admin", "GET", { key: adminKey }))).json();
@@ -325,7 +380,7 @@ try {
   assert.equal(postDelDash.summary.remainingSlots, 1);
   assert.equal(postDelDash.accounts.some(a => a.keyHash === revokedHash), false);
 
-  // Deleting again without deleteSyncData returns 404; PATCH on deleted returns 404
+  // Deleting again without deleteSyncData/deleteActivityLogs returns 404; PATCH on deleted returns 404
   assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
     key: adminKey,
     body: { keyHash: revokedHash },
@@ -335,7 +390,7 @@ try {
     body: { keyHash: revokedHash, status: "active", syncEnabled: true },
   }))).status, 404);
 
-  // Verify immediate HTTP 403 revocation under DISABLE_NEW_SYNC_KEYS=1
+  // Verify immediate HTTP 403 revocation under DISABLE_NEW_SYNC_KEYS=1 across all 5 courses, reactions, and AI
   const postDelSync = await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
     key: revokedKey,
     ip: "198.51.100.21",
@@ -357,6 +412,27 @@ try {
   }));
   assert.equal(postDelHistology.status, 403);
   assert.equal((await postDelHistology.json()).code, "sync_disabled");
+
+  const postDelImmunology = await immunologySyncFn.onRequestPut(ctxFor("/immunology/api/sync", "PUT", {
+    key: revokedKey,
+    ip: "198.51.100.53",
+    body: { data: { records: { i1: { status: "correct", updatedAt: 4 } } } },
+  }));
+  assert.equal(postDelImmunology.status, 403);
+
+  const postDelMayuan = await mayuanSyncFn.onRequestPut(ctxFor("/mayuan/api/sync", "PUT", {
+    key: revokedKey,
+    ip: "198.51.100.54",
+    body: { data: { records: { m1: { status: "correct", updatedAt: 5 } } } },
+  }));
+  assert.equal(postDelMayuan.status, 403);
+
+  const postDelAnatomy = await anatomySyncFn.onRequestPut(ctxFor("/anatomy/api/sync", "PUT", {
+    key: revokedKey,
+    ip: "198.51.100.55",
+    body: { data: { records: { a1: { status: "correct", updatedAt: 6 } } } },
+  }));
+  assert.equal(postDelAnatomy.status, 403);
 
   const postDelReactions = await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", {
     key: revokedKey,
@@ -432,7 +508,7 @@ try {
     "pending"
   );
 
-  // Admin can explicitly restore/re-create a deleted passphrase and archived sync_records are preserved
+  // Admin can explicitly restore/re-create a deleted passphrase
   const restoreRes = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
     key: adminKey,
     body: { action: "create", label: "Restored Member", passphrase: revokedKey, syncEnabled: true, aiEnabled: false },
@@ -444,9 +520,8 @@ try {
     ip: "198.51.100.25",
   }));
   assert.equal(restoredSync.status, 200);
-  assert.equal((await restoredSync.json()).data.records.q1.status, "correct");
 
-  // Permanent purge with deleteSyncData: true deletes sync/activity/reaction data while retaining tombstone
+  // Explicit deleteSyncData: true / deleteActivityLogs: true also purges activity_logs while retaining tombstone
   const purgeRes = await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
     key: adminKey,
     body: { keyHash: revokedHash, deleteSyncData: true },
@@ -466,7 +541,25 @@ try {
     body: { data: { records: { q4: { status: "correct", updatedAt: 6 } } } },
   }))).status, 403);
 
-  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & quota release");
+  assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
+    key: adminKey,
+    body: { keyHash: memberHash, deleteActivityLogs: true },
+  }))).status, 200);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE key_hash = ?").get(memberHash).n, 0);
+
+  // Unrelated legacy unmanaged sync_users profile remains intact and authorized
+  assert.equal((await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
+    key: legacyKey,
+    ip: "198.51.100.59",
+    body: { data: { records: { q9: { status: "correct", updatedAt: 9 } } } },
+  }))).status, 200);
+  assert.equal((await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", {
+    key: legacyKey,
+    ip: "198.51.100.60",
+    body: { course: "biochem", poop: 1 },
+  }))).status, 200);
+
+  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

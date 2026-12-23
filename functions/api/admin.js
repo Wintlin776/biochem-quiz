@@ -484,7 +484,7 @@ export async function onRequestDelete(context) {
   try {
     const auth = await authorizeAdmin(context);
     if (auth.errorResponse) return auth.errorResponse;
-    const { request } = context;
+    const { request, env } = context;
     const { db, nowMs } = auth;
 
     let body;
@@ -499,24 +499,54 @@ export async function onRequestDelete(context) {
       return jsonWithSecurity({ error: "无效的口令 ID" }, 400, request, METHODS);
     }
 
+    const purgeActivityLogs = body?.deleteActivityLogs === true || body?.deleteSyncData === true;
     const target = await getPassphraseAccount(db, keyHash);
-    if (!target || (target.status === "deleted" && body?.deleteSyncData !== true)) {
+    if (!target || (target.status === "deleted" && !purgeActivityLogs)) {
       return jsonWithSecurity({ error: "未找到该口令记录" }, 404, request, METHODS);
     }
     if (Number(target.is_admin) === 1) {
       return jsonWithSecurity({ error: "不能删除管理员主口令" }, 400, request, METHODS);
     }
 
-    await db.prepare(
-      `UPDATE passphrase_accounts
-       SET status = 'deleted', sync_enabled = 0, ai_enabled = 0, updated_at = ?
-       WHERE key_hash = ?`
-    ).bind(nowMs, keyHash).run();
-    if (body?.deleteSyncData === true) {
-      await db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).run();
-      await db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).run();
-      await db.prepare("DELETE FROM activity_logs WHERE key_hash = ?").bind(keyHash).run();
-      await db.prepare("DELETE FROM user_reactions WHERE key_hash = ?").bind(keyHash).run().catch(() => {});
+    const owners = [
+      `sync:v1:${keyHash}`,
+      `histology:v1:${keyHash}`,
+      `immunology:v1:${keyHash}`,
+      `mayuan:v1:${keyHash}`,
+      `anatomy:v1:${keyHash}`,
+    ];
+
+    if (env?.SYNC_KV && typeof env.SYNC_KV.delete === "function") {
+      await env.SYNC_KV.delete(`sync:v1:${keyHash}`);
+    }
+
+    const buildDeleteBatch = includeUserReactions => {
+      const statements = [
+        db.prepare(
+          `UPDATE passphrase_accounts
+           SET status = 'deleted', sync_enabled = 0, ai_enabled = 0, updated_at = ?
+           WHERE key_hash = ?`
+        ).bind(nowMs, keyHash),
+        db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").bind(...owners),
+        db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").bind(...owners),
+      ];
+      if (includeUserReactions) {
+        statements.push(db.prepare("DELETE FROM user_reactions WHERE key_hash = ?").bind(keyHash));
+      }
+      if (purgeActivityLogs) {
+        statements.push(db.prepare("DELETE FROM activity_logs WHERE key_hash = ?").bind(keyHash));
+      }
+      return statements;
+    };
+
+    try {
+      await db.batch(buildDeleteBatch(true));
+    } catch (batchErr) {
+      if (/no such table.*user_reactions/i.test(String(batchErr?.message || batchErr || ""))) {
+        await db.batch(buildDeleteBatch(false));
+      } else {
+        throw batchErr;
+      }
     }
 
     return jsonWithSecurity({ ok: true }, 200, request, METHODS);

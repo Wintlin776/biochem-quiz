@@ -40,6 +40,18 @@ function makeDb(loadFullSchema = true) {
         run: async () => ({ meta: statement.run() }),
       };
     },
+    async batch(items) {
+      sql.exec("BEGIN");
+      try {
+        const out = [];
+        for (const it of items) out.push(await it.run());
+        sql.exec("COMMIT");
+        return out;
+      } catch (err) {
+        sql.exec("ROLLBACK");
+        throw err;
+      }
+    },
   };
   return { sql, db };
 }
