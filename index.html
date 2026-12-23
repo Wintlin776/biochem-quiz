@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>医学基础题库 · 刷题工作台</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="portal.css?v=portal-clean" />
+  <link rel="stylesheet" href="portal.css?v=vent-reactions" />
 </head>
 <body>
   <header class="portal-header">
@@ -101,6 +101,14 @@
           <div class="mini-stat"><b id="bioWrong">0</b><span>错题本</span></div>
         </div>
 
+        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+          <span class="course-vent-label">科目拉</span>
+          <div class="course-vent-counts">
+            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="bioVentDown">0</b></span>
+            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="bioVentPoop">0</b></span>
+          </div>
+        </div>
+
         <div class="course-actions">
           <a id="bioEnterLink" class="btn-enter" href="biochem.html">
             <span>进入生化学科</span>
@@ -128,6 +136,14 @@
           <div class="mini-stat"><b id="histoAcc">—</b><span>正确率</span></div>
           <div class="mini-stat"><b id="histoDue">0</b><span>待复习</span></div>
           <div class="mini-stat"><b id="histoWrong">0</b><span>错题本</span></div>
+        </div>
+
+        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+          <span class="course-vent-label">科目拉</span>
+          <div class="course-vent-counts">
+            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="histoVentDown">0</b></span>
+            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="histoVentPoop">0</b></span>
+          </div>
         </div>
 
         <div class="course-actions">
@@ -159,6 +175,14 @@
           <div class="mini-stat"><b id="immunoWrong">0</b><span>错题本</span></div>
         </div>
 
+        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+          <span class="course-vent-label">科目拉</span>
+          <div class="course-vent-counts">
+            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="immunoVentDown">0</b></span>
+            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="immunoVentPoop">0</b></span>
+          </div>
+        </div>
+
         <div class="course-actions">
           <a id="immunoEnterLink" class="btn-enter" href="immunology/">
             <span>进入免疫学科</span>
@@ -188,6 +212,14 @@
           <div class="mini-stat"><b id="mayuanWrong">0</b><span>错题本</span></div>
         </div>
 
+        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+          <span class="course-vent-label">科目拉</span>
+          <div class="course-vent-counts">
+            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="mayuanVentDown">0</b></span>
+            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="mayuanVentPoop">0</b></span>
+          </div>
+        </div>
+
         <div class="course-actions">
           <a id="mayuanEnterLink" class="btn-enter" href="mayuan/">
             <span>进入马原学科</span>
@@ -215,6 +247,14 @@
           <div class="mini-stat"><b id="anaAcc">—</b><span>正确率</span></div>
           <div class="mini-stat"><b id="anaDue">0</b><span>待复习</span></div>
           <div class="mini-stat"><b id="anaWrong">0</b><span>错题本</span></div>
+        </div>
+
+        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+          <span class="course-vent-label">科目拉</span>
+          <div class="course-vent-counts">
+            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="anaVentDown">0</b></span>
+            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="anaVentPoop">0</b></span>
+          </div>
         </div>
 
         <div class="course-actions">
@@ -649,6 +689,25 @@
         btn.href = resumeCourse.c.href;
         document.getElementById("resumePrimaryLabel").textContent = `继续上次学习 · ${resumeCourse.c.label}`;
       }
+
+      async function loadCourseReactions() {
+        if (!CLOUD_SUPPORTED) return;
+        try {
+          const res = await fetch("/api/reactions", { method: "GET", cache: "no-store" });
+          if (!res.ok) return;
+          const data = await res.json();
+          const map = data && data.courses && typeof data.courses === "object" ? data.courses : {};
+          COURSES.forEach(c => {
+            const entry = map[c.key] || {};
+            const downEl = document.getElementById(c.pfx + "VentDown");
+            const poopEl = document.getElementById(c.pfx + "VentPoop");
+            if (downEl) downEl.textContent = Math.max(0, Number(entry.thumbsDown) || 0).toLocaleString();
+            if (poopEl) poopEl.textContent = Math.max(0, Number(entry.poop) || 0).toLocaleString();
+          });
+        } catch {}
+      }
+      loadCourseReactions();
+      window.addEventListener("pageshow", () => { loadCourseReactions(); });
 
       // Intent prefetch: warm tiny manifest.json (~1.5 KB br) when hovering/touching a course entry
       if (CLOUD_SUPPORTED) {

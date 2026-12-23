@@ -229,6 +229,9 @@ export function serializeAccount(row, extras = {}) {
     mayuanDone: Number(extras.mayuanDone || 0),
     anatomyDone: Number(extras.anatomyDone || 0),
     todayAiCount: Number(extras.todayAiCount || 0),
+    ventThumbsDown: Number(extras.ventThumbsDown || 0),
+    ventPoop: Number(extras.ventPoop || 0),
+    ventByCourse: extras.ventByCourse || {},
   };
 }
 
