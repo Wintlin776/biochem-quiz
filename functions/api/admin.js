@@ -86,10 +86,10 @@ async function authorizeAdmin(context) {
   return { db, keyHash, account, nowMs };
 }
 
-// Pending applications do not occupy member slots; quota is enforced on approval.
+// Pending and revoked accounts do not occupy member slots; quota is enforced on approval.
 async function getMemberCount(db) {
   const row = await db.prepare(
-    "SELECT COUNT(*) AS cnt FROM passphrase_accounts WHERE is_admin = 0 AND status <> 'pending'"
+    "SELECT COUNT(*) AS cnt FROM passphrase_accounts WHERE is_admin = 0 AND status NOT IN ('pending', 'revoked')"
   ).first();
   return Number(row?.cnt || 0);
 }
@@ -152,6 +152,7 @@ export async function onRequestGet(context) {
                 ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
                 last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
          FROM passphrase_accounts
+         WHERE status <> 'revoked'
          ORDER BY is_admin DESC,
                   CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
                   created_at DESC`
@@ -252,7 +253,7 @@ export async function onRequestGet(context) {
     });
 
     const members = accounts.filter(a => !a.isAdmin);
-    const approvedCount = members.filter(a => a.status !== "pending").length;
+    const approvedCount = members.filter(a => a.status !== "pending" && a.status !== "revoked").length;
     const summary = {
       memberCount: approvedCount,
       memberLimit,
@@ -388,7 +389,7 @@ export async function onRequestPatch(context) {
     }
 
     const target = await getPassphraseAccount(db, keyHash);
-    if (!target) {
+    if (!target || target.status === "revoked") {
       return jsonWithSecurity({ error: "未找到该口令记录" }, 404, request, METHODS);
     }
 
@@ -473,7 +474,7 @@ export async function onRequestDelete(context) {
     const auth = await authorizeAdmin(context);
     if (auth.errorResponse) return auth.errorResponse;
     const { request } = context;
-    const { db } = auth;
+    const { db, nowMs } = auth;
 
     let body;
     try {
@@ -495,7 +496,9 @@ export async function onRequestDelete(context) {
       return jsonWithSecurity({ error: "不能删除管理员主口令" }, 400, request, METHODS);
     }
 
-    await db.prepare("DELETE FROM passphrase_accounts WHERE key_hash = ?").bind(keyHash).run();
+    await db.prepare(
+      "UPDATE passphrase_accounts SET status = 'revoked', sync_enabled = 0, ai_enabled = 0, updated_at = ? WHERE key_hash = ?"
+    ).bind(nowMs, keyHash).run();
     if (body?.deleteSyncData === true) {
       await db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).run();
       await db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).run();

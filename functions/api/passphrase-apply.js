@@ -77,9 +77,9 @@ export async function onRequestPost(context) {
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const pendingLimit = parsePositiveInt(env?.MAX_PENDING_APPLICATIONS, DEFAULT_MAX_PENDING);
     const countRow = await db.prepare(
-      `SELECT COUNT(*) AS cnt,
+      `SELECT SUM(CASE WHEN status <> 'pending' THEN 1 ELSE 0 END) AS cnt,
               SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending
-       FROM passphrase_accounts WHERE is_admin = 0`
+       FROM passphrase_accounts WHERE is_admin = 0 AND status <> 'revoked'`
     ).first();
     if (Number(countRow?.cnt || 0) >= memberLimit) {
       return jsonWithSecurity({

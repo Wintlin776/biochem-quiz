@@ -244,7 +244,7 @@ export async function onRequestPost(context) {
           code: "passphrase_pending",
         }, 403, request);
       }
-      if (account.status !== "active") {
+      if (account.status === "revoked" || account.status !== "active") {
         await noteAuthFailure();
         return jsonResponse({
           error: "该口令已被停用，无法计入全站累计",

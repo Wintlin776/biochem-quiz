@@ -273,7 +273,7 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
         code: "rate_limited",
       }, 429, request, { "Retry-After": String(failLock.retryAfterSec) });
     }
-    // Unknown, pending or disabled keys count as failed guesses to slow down online brute force.
+    // Unknown, pending, disabled or revoked keys count as failed guesses to slow down online brute force.
     const noteAuthFailure = () => consumeRateLimit(env.SYNC_DB, failBucket, authFailLimit, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
     const { owner, hex, error } = await resolveStorageKey(request, namespace);
     if (error) return jsonResponse({ error }, 400, request);
@@ -306,7 +306,7 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
         await noteAuthFailure();
         return jsonResponse({ error: "该口令正在等待管理员审核批准，批准后即可开启云同步", code: "passphrase_pending" }, 403, request);
       }
-      if (account.status !== "active" || !Number(account.sync_enabled)) {
+      if (account.status === "revoked" || account.status !== "active" || !Number(account.sync_enabled)) {
         await noteAuthFailure();
         return jsonResponse({ error: "该口令的云同步权限已被管理员停用", code: "sync_disabled" }, 403, request);
       }

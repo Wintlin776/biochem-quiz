@@ -232,7 +232,7 @@ async function authorizeRequest(request, env) {
     if (account.status === "pending") {
       return { status: 403, code: "passphrase_pending", error: "该口令正在等待管理员审核批准", hex, deniedAi: true };
     }
-    if (account.status !== "active") {
+    if (account.status === "revoked" || account.status !== "active") {
       return { status: 403, code: "passphrase_disabled", error: "该口令已被管理员停用", hex, deniedAi: true };
     }
     if (!Number(account.ai_enabled)) {
