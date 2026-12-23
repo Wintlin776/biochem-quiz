@@ -36,6 +36,7 @@
       <h1>验证管理员主口令</h1>
       <p>直接使用你在首页设置的管理员主口令登录。成员口令无法访问此页面。</p>
       <div class="sync-input-row">
+        <label class="sr-only" for="adminKeyInput">管理员主口令</label>
         <input id="adminKeyInput" type="password" class="sync-input" placeholder="输入管理员主口令" autocomplete="off" spellcheck="false" />
         <button id="btnAdminLogin" class="btn-enter admin-btn-primary" type="button">登录后台</button>
       </div>
@@ -82,7 +83,9 @@
           <div class="admin-create-card">
             <h3>新建单个口令</h3>
             <div class="admin-form-row">
+              <label class="sr-only" for="newLabelInput">新成员备注名</label>
               <input id="newLabelInput" type="text" maxlength="30" class="sync-input" placeholder="备注名（如：小明）" />
+              <label class="sr-only" for="newPassInput">新成员口令</label>
               <input id="newPassInput" type="text" maxlength="128" class="sync-input" placeholder="留空自动生成随机口令" autocomplete="off" spellcheck="false" />
             </div>
             <div class="admin-check-row">
@@ -95,6 +98,7 @@
           <div class="admin-create-card">
             <h3>批量生成口令</h3>
             <div class="admin-form-row admin-form-row-batch">
+              <label class="sr-only" for="batchPrefixInput">批量生成备注前缀</label>
               <input id="batchPrefixInput" type="text" maxlength="20" class="sync-input" value="同学" placeholder="备注前缀" />
               <input id="batchCountInput" type="number" min="1" max="10" value="10" class="sync-input admin-num-input" aria-label="生成数量" />
             </div>
@@ -119,12 +123,12 @@
               <tr>
                 <th>备注 / 状态</th>
                 <th>口令掩码</th>
-                <th>云同步</th>
-                <th>Gemini AI</th>
+                <th id="colHeaderSync">云同步</th>
+                <th id="colHeaderAi">Gemini AI</th>
                 <th>刷题进度</th>
                 <th>发泄计数</th>
                 <th>AI 用量（今日/累计）</th>
-                <th>每日 AI 上限</th>
+                <th id="colHeaderDailyLimit">每日 AI 上限</th>
                 <th>最近活跃</th>
                 <th>操作</th>
               </tr>
@@ -167,6 +171,7 @@
       </div>
       <div class="modal-body">
         <p class="modal-desc">服务端仅保存口令的 SHA-256 摘要，关闭弹窗后无法再次查看明文。请先复制发给对应成员。</p>
+        <label class="sr-only" for="createdKeysOutput">新生成的成员口令列表</label>
         <textarea id="createdKeysOutput" class="admin-keys-textarea" readonly rows="8"></textarea>
         <div class="sync-actions">
           <button id="btnCopyCreatedKeys" class="sync-pill-btn admin-action-btn" type="button">一键全部复制</button>

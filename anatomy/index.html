@@ -29,6 +29,7 @@
       <div id="topbarSearch" class="topbar-center">
         <div class="search-wrap">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <label class="sr-only" for="globalSearch">搜索题目</label>
           <input id="globalSearch" type="search" placeholder="搜索英文题干、选项或答案" autocomplete="off" />
           <button id="btnClearSearch" class="search-clear hidden" title="清除搜索" aria-label="清除搜索">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -283,6 +284,7 @@
                 <span id="noteSavedTag" class="saved-tag hidden">已自动保存</span>
               </button>
               <div id="noteEditorWrap" class="note-editor-wrap hidden">
+                <label class="sr-only" for="noteInput">个人笔记</label>
                 <textarea id="noteInput" class="note-input" rows="3" placeholder="记录易错点、记忆口诀或教材页码（实时保存在浏览器本地）"></textarea>
                 <div id="notePreview" class="note-preview hidden"></div>
               </div>

@@ -126,7 +126,9 @@
   function renderAccounts(accounts) {
     latestAccounts = accounts;
     const tbody = $("accountsTbody");
-    tbody.innerHTML = accounts.map(a => {
+    tbody.innerHTML = accounts.map((a, idx) => {
+      const safeRowId = `member-${idx}-${String(a.keyHash || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16) || "row"}`;
+      const nameId = `${safeRowId}-name`;
       const statusBadge = a.isAdmin
         ? `<span class="admin-badge accent">管理员</span>`
         : a.status === "active"
@@ -158,20 +160,20 @@
         <tr data-key-hash="${escapeHtml(a.keyHash)}">
           <td class="col-name">
             <div class="admin-name-cell">
-              <button type="button" class="admin-rename-btn" data-rename="${escapeHtml(a.keyHash)}" title="点击修改备注名">${escapeHtml(a.label)}</button>
+              <button type="button" id="${nameId}" class="admin-rename-btn" data-rename="${escapeHtml(a.keyHash)}" title="点击修改备注名">${escapeHtml(a.label)}</button>
               ${statusBadge}
             </div>
           </td>
           <td class="col-mask" data-label="口令掩码"><code class="admin-code">${escapeHtml(a.keyHint || "****")}</code></td>
           <td class="col-sync" data-label="云同步">
             <label class="admin-switch" title="开关云同步">
-              <input type="checkbox" data-toggle-sync="${escapeHtml(a.keyHash)}" ${syncChecked} ${disableSync} />
+              <input type="checkbox" data-toggle-sync="${escapeHtml(a.keyHash)}" aria-labelledby="${nameId} colHeaderSync" ${syncChecked} ${disableSync} />
               <span class="admin-slider"></span>
             </label>
           </td>
           <td class="col-ai" data-label="Gemini AI">
             <label class="admin-switch" title="开关 Gemini AI 助教">
-              <input type="checkbox" data-toggle-ai="${escapeHtml(a.keyHash)}" ${aiChecked} />
+              <input type="checkbox" data-toggle-ai="${escapeHtml(a.keyHash)}" aria-labelledby="${nameId} colHeaderAi" ${aiChecked} />
               <span class="admin-slider"></span>
             </label>
           </td>
@@ -203,7 +205,7 @@
             </div>
           </td>
           <td class="col-limit" data-label="每日上限">
-            <input type="number" inputmode="numeric" min="1" max="5000" class="admin-limit-input" data-limit-input="${escapeHtml(a.keyHash)}" value="${escapeHtml(aiLimitVal)}" placeholder="默认" title="留空使用全局默认每日上限，修改后失焦保存" />
+            <input type="number" inputmode="numeric" min="1" max="5000" class="admin-limit-input" data-limit-input="${escapeHtml(a.keyHash)}" aria-labelledby="${nameId} colHeaderDailyLimit" value="${escapeHtml(aiLimitVal)}" placeholder="默认" title="留空使用全局默认每日上限，修改后失焦保存" />
           </td>
           <td class="col-seen" data-label="最近活跃" title="${escapeHtml(formatExactTime(a.lastSeenAt))}">
             <div class="admin-metric-val">

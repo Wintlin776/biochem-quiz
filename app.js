@@ -1318,7 +1318,7 @@
         </div>
 
         <div class="form-row">
-          <label>自选章节（可多选，勾选后优先于上方范围）</label>
+          <div class="form-group-label" id="examChaptersLabel">自选章节（可多选，勾选后优先于上方范围）</div>
           <div class="exam-picks-head">
             <span class="muted-small">${state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "未勾选则采用上方抽题范围"}</span>
             <div class="exam-picks-actions">
@@ -1326,17 +1326,17 @@
               <button type="button" class="chip" id="btnExamChNone">清空</button>
             </div>
           </div>
-          <div id="examChapterPicks" class="exam-picks">${chapterPicks}</div>
+          <div id="examChapterPicks" class="exam-picks" role="group" aria-labelledby="examChaptersLabel">${chapterPicks}</div>
         </div>
 
         <div class="form-row">
-          <label>题型（可多选）</label>
-          <div class="option-pills" id="examTypePills">${typePills}</div>
+          <div class="form-group-label" id="examTypeLabel">题型（可多选）</div>
+          <div class="option-pills" id="examTypePills" role="group" aria-labelledby="examTypeLabel">${typePills}</div>
         </div>
 
         <div class="form-row">
-          <label>题目数量</label>
-          <div class="option-pills" id="examSizePills">
+          <div class="form-group-label" id="examSizeLabel">题目数量</div>
+          <div class="option-pills" id="examSizePills" role="group" aria-labelledby="examSizeLabel">
             <button type="button" class="chip${!customActive && state.exam.size === 20 ? " active" : ""}" data-size="20">20 题</button>
             <button type="button" class="chip${!customActive && state.exam.size === 50 ? " active" : ""}" data-size="50">50 题</button>
             <button type="button" class="chip${!customActive && state.exam.size === 100 ? " active" : ""}" data-size="100">100 题</button>
