@@ -404,7 +404,19 @@ try {
   await mayuanRes.text();
   assert(capturedUpstream[0].body.system_instruction.includes("马克思主义基本原理"));
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology & mayuan prompts");
+  // 14. Anatomy course context routes to 《人体解剖学（全英）》 system instruction
+  capturedUpstream = [];
+  const anatomyRes = await callAi({
+    course: "anatomy",
+    language: "en",
+    prompt: "Explain the brachial plexus",
+    question: { chapter: 8, num: 1, stem: "Regarding axillary nerve, which is true" },
+  }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.74" });
+  assert.equal(anatomyRes.status, 200);
+  await anatomyRes.text();
+  assert(capturedUpstream[0].body.system_instruction.includes("人体解剖学（全英）"));
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();
