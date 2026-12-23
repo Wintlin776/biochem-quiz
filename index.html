@@ -199,7 +199,7 @@
       <!-- Anatomy Card -->
       <article class="course-card anatomy">
         <div class="course-top">
-          <div class="course-title"><h2>人体解剖学（全英）</h2></div>
+          <div class="course-title"><h2>人体解剖学（中英双语）</h2></div>
           <button id="anaSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
         </div>
 
@@ -280,7 +280,7 @@
         { key: "histology", pfx: "histo", memKey: "histology_quiz_memory_v1", syncKey: "histology_quiz_sync_cfg_v1", total: 1012, label: "组织学与胚胎学", href: location.protocol === "file:" ? "histology/index.html" : "histology/", api: "/histology/api/sync" },
         { key: "immunology", pfx: "immuno", memKey: "immunology_quiz_memory_v1", syncKey: "immunology_quiz_sync_cfg_v1", total: 1785, label: "医学免疫学", href: location.protocol === "file:" ? "immunology/index.html" : "immunology/", api: "/immunology/api/sync" },
         { key: "mayuan", pfx: "mayuan", memKey: "mayuan_quiz_memory_v1", syncKey: "mayuan_quiz_sync_cfg_v1", total: 326, label: "马克思主义基本原理", href: location.protocol === "file:" ? "mayuan/index.html" : "mayuan/", api: "/mayuan/api/sync" },
-        { key: "anatomy", pfx: "ana", memKey: "anatomy_quiz_memory_v1", syncKey: "anatomy_quiz_sync_cfg_v1", total: 916, label: "人体解剖学（全英）", href: location.protocol === "file:" ? "anatomy/index.html" : "anatomy/", api: "/anatomy/api/sync" }
+        { key: "anatomy", pfx: "ana", memKey: "anatomy_quiz_memory_v1", syncKey: "anatomy_quiz_sync_cfg_v1", total: 916, label: "人体解剖学", href: location.protocol === "file:" ? "anatomy/index.html" : "anatomy/", api: "/anatomy/api/sync" }
       ];
 
       function readJson(k) {
@@ -655,7 +655,8 @@
         const prefetched = new Set();
         const prefetchManifest = href => {
           const base = href.endsWith("/") ? href : href.replace(/[^/]*$/, "");
-          const url = (base || "./") + "data/manifest.json";
+          const version = base === "anatomy/" ? "?v=bilingual" : "";
+          const url = (base || "./") + "data/manifest.json" + version;
           if (prefetched.has(url)) return;
           prefetched.add(url);
           const link = document.createElement("link");
