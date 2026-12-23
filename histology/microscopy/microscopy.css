@@ -1,0 +1,233 @@
+[hidden] { display: none !important; }
+
+.microscopy-intro p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.microscopy-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+
+.microscopy-tabs a {
+  padding: 5px 16px;
+  border-radius: 7px;
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 650;
+}
+
+.microscopy-tabs a[aria-current] {
+  color: var(--navy-ink);
+  background: var(--surface);
+}
+
+.microscopy-layout,
+.microscopy-question {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.microscopy-question { grid-template-columns: minmax(0, 1fr) minmax(215px, 34%); }
+
+.microscopy-workspace {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.microscopy-workspace button,
+.microscopy-filters select,
+.microscopy-panel input,
+.microscopy-chapters button,
+#zoom button {
+  min-height: 36px;
+  padding: 6px 10px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.microscopy-layout button,
+#zoom button { cursor: pointer; }
+.microscopy-workspace button:disabled { opacity: 0.55; cursor: default; }
+.microscopy-layout button:not(:disabled):hover,
+#zoom button:hover { border-color: var(--navy); }
+
+.microscopy-filters {
+  display: grid;
+  gap: 8px;
+}
+
+.microscopy-filters label,
+.microscopy-panel label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.microscopy-filters select,
+.microscopy-panel input { width: 100%; min-width: 0; }
+
+.microscopy-chapters {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.microscopy-chapters button {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  text-align: left;
+  font-size: 0.88rem;
+  background: transparent;
+  border-color: transparent;
+}
+
+.microscopy-chapters span { color: var(--muted); }
+.microscopy-chapters button[aria-current="true"] {
+  color: var(--navy-ink);
+  background: var(--navy-soft);
+  border-color: var(--navy-border);
+}
+
+.microscopy-toolbar,
+.microscopy-dialog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+#progress, .microscopy-chapters span { font-variant-numeric: tabular-nums; }
+.microscopy-figure { min-width: 0; padding: 12px 0 12px 12px; }
+
+.microscopy-workspace button.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 235px;
+  padding: 12px;
+  background: #141a26;
+  color: #fff;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.microscopy-workspace button.stage:disabled { opacity: 1; }
+.stage:disabled .expand { visibility: hidden; }
+.expand {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  background: #141a26;
+  border: 1px solid #9ca3af;
+  border-radius: 6px;
+}
+
+.frame {
+  position: relative;
+  display: block;
+  width: min(calc(var(--ratio, 1) * 65vh), 100%);
+  aspect-ratio: var(--ratio, 1);
+}
+
+.frame img { display: block; width: 100%; height: auto; }
+.frame[data-loading] > * { visibility: hidden; }
+
+.frame svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.frame .conceal {
+  position: absolute;
+  background: #17181a;
+}
+
+#image-status { margin: 6px 0; font-size: 0.88rem; color: var(--muted); }
+#image-status:empty { display: none; }
+.microscopy-panel { min-width: 0; padding: 12px 14px 14px 0; }
+.microscopy-panel h2 { margin: 0 0 12px; font-size: 1.1rem; }
+.microscopy-panel input { margin: 4px 0 8px; font-size: 16px; }
+
+.microscopy-workspace button.microscopy-primary {
+  width: 100%;
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+  font-weight: 650;
+}
+
+[data-theme="dark"] .microscopy-workspace button.microscopy-primary { color: #0b152b; }
+.microscopy-workspace button.microscopy-primary:hover { background: var(--navy-hover); }
+.microscopy-answer { margin-top: 12px; border-top: 1px solid var(--border); }
+.microscopy-answer ol { padding: 0; margin: 0; list-style: none; }
+.microscopy-answer li { padding: 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.microscopy-answer li span { margin-right: 6px; color: var(--navy-ink); font-weight: 650; }
+.microscopy-answer small { display: block; color: var(--muted); }
+#source { color: var(--muted); font-size: 0.83rem; overflow-wrap: anywhere; }
+.microscopy-grade { display: flex; flex-wrap: wrap; gap: 6px; }
+#right[aria-pressed="true"] { color: var(--good); background: var(--good-soft); border-color: currentColor; }
+#wrong[aria-pressed="true"] { color: var(--bad); background: var(--bad-soft); border-color: currentColor; }
+
+.microscopy-shortcuts {
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+#empty { padding: 16px; }
+#empty p { margin: 0 0 8px; }
+
+#zoom {
+  width: min(92vw, calc(var(--zoom-ratio, 1) * 80vh + 24px));
+  max-height: 92dvh;
+  padding: 0 10px 10px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+#zoom::backdrop { background: rgb(12 16 24 / 80%); }
+#zoom .frame { width: 100%; }
+.microscopy-dialog-toolbar { justify-content: flex-end; margin-bottom: 8px; padding: 8px 0; }
+
+@media (min-width: 901px) {
+  .microscopy-filters .chapter-select { display: none; }
+}
+
+@media (max-width: 900px) {
+  .microscopy-layout { grid-template-columns: minmax(0, 1fr); }
+  .microscopy-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .microscopy-filters select { font-size: 16px; }
+  .microscopy-chapters { display: none; }
+}
+
+@media (max-width: 640px) {
+  .microscopy-question { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .microscopy-figure, .microscopy-panel { padding: 10px; }
+  .microscopy-intro { gap: 10px; }
+  .microscopy-shortcuts { display: none; }
+}
