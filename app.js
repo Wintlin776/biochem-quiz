@@ -41,7 +41,7 @@
 
   const languageKey = `${courseId}_question_language`;
   const languages = { zh: "中文", en: "English", both: "中英对照" };
-  let language = "zh";
+  let language = course.defaultLanguage || "zh";
   try {
     const saved = localStorage.getItem(languageKey);
     if (course.bilingual && Object.hasOwn(languages, saved)) language = saved;
@@ -89,7 +89,7 @@
     for (let i = 0; i < QUESTIONS.length; i++) {
       const q = QUESTIONS[i];
       const optsText = q.options ? Object.values(q.options).join(" ") : "";
-      const raw = [q.stem, q.stemEn, optsText, ...Object.values(q.optionsEn || {}), q.answer, q.answerEn, q.explanation, q.groupPrompt || ""].join(" ");
+      const raw = [q.stem, q.stemEn, optsText, ...Object.values(q.optionsEn || {}), q.answer, q.answerEn, q.explanation, q.explanationEn, q.groupPrompt || ""].join(" ");
       searchIndexCache.set(q.id, stripHtml(raw).toLowerCase());
     }
     return searchIndexCache;
@@ -1706,9 +1706,11 @@
         explanation.textContent = (q.answerRecovered ? "原书此处缺印，以下为推断补答。 " : "") + (q.explanation || "");
       } else {
         $("explanationBlock").classList.toggle("hidden", !course.richEnglish && !q.explanation);
-        explanation.innerHTML = course.richEnglish
-          ? sanitizeRichHtml(q.explanation || "暂无解析。")
-          : renderRich(q.explanation);
+        explanation.innerHTML = q.explanationEn
+          ? bilingual(q.explanation, q.explanationEn)
+          : course.richEnglish
+            ? sanitizeRichHtml(q.explanation || "暂无解析。")
+            : renderRich(q.explanation);
       }
       const schedHint = $("reviewScheduleHint");
       const hintText = (!isStudy && !examReview && rec.lastReviewedAt) ? formatRelativeReview(rec) : "";
@@ -2699,6 +2701,7 @@
     const loader = window.CourseLoader.createLoader({
       storageKey: STORAGE_KEY,
       globalKey: course.globalKey,
+      dataVersion: course.dataVersion,
     });
     loader.loadInitial()
       .then(data => boot(data, loader))

@@ -34,7 +34,11 @@
       globalKey,
       manifestUrl = "data/manifest.json",
       bundleUrl = "data/questions.js",
+      dataVersion,
     } = cfg;
+    const versioned = url => dataVersion
+      ? url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(dataVersion)
+      : url;
 
     const loadedChapters = new Set();
     const pendingChapters = new Map();
@@ -82,7 +86,7 @@
     function fetchShard(chNum) {
       if (usedFallback || loadedChapters.has(chNum)) return Promise.resolve([]);
       if (pendingChapters.has(chNum)) return pendingChapters.get(chNum);
-      const p = fetch(shardUrlFor(chNum))
+      const p = fetch(versioned(shardUrlFor(chNum)))
         .then(res => {
           if (!res.ok) throw new Error("HTTP " + res.status);
           return res.json();
@@ -150,14 +154,14 @@
       const canFetch = location.protocol === "http:" || location.protocol === "https:";
       if (!canFetch) {
         usedFallback = true;
-        const full = await loadFallbackBundle(bundleUrl, globalKey);
+        const full = await loadFallbackBundle(versioned(bundleUrl), globalKey);
         allDone = true;
         full.chapters.forEach(c => loadedChapters.add(c.chapter));
         return full;
       }
 
       try {
-        const manRes = await fetch(manifestUrl);
+        const manRes = await fetch(versioned(manifestUrl));
         if (!manRes.ok) throw new Error("HTTP " + manRes.status);
         manifest = await manRes.json();
         if (!manifest || !Array.isArray(manifest.chapters) || !manifest.meta) {
@@ -177,7 +181,7 @@
       } catch {
         // Safe fallback to full bundle if shards/manifest are unreachable
         usedFallback = true;
-        const full = await loadFallbackBundle(bundleUrl, globalKey);
+        const full = await loadFallbackBundle(versioned(bundleUrl), globalKey);
         allDone = true;
         full.chapters.forEach(c => loadedChapters.add(c.chapter));
         return full;
