@@ -116,27 +116,35 @@ export function jsonWithSecurity(payload, status = 200, request = null, methods 
   });
 }
 
-function isMissingTableError(err) {
+export function isMissingTableError(err) {
   return /no such table/i.test(String(err?.message || err || ""));
+}
+
+export function preparePeekRateLimit(db, bucket) {
+  return db.prepare(
+    "SELECT count, expires_at FROM rate_limits WHERE bucket = ? LIMIT 1"
+  ).bind(bucket);
+}
+
+export function parsePeekRateLimitRow(row, limit, nowMs) {
+  if (!row || Number(row.expires_at) <= nowMs) {
+    return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
+  }
+  const count = Number(row.count || 0);
+  const expiresAt = Number(row.expires_at);
+  return {
+    allowed: count < limit,
+    count,
+    remaining: Math.max(0, limit - count),
+    retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
+  };
 }
 
 export async function peekRateLimit(db, bucket, limit, nowMs) {
   if (!db) return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
   try {
-    const row = await db.prepare(
-      "SELECT count, expires_at FROM rate_limits WHERE bucket = ? LIMIT 1"
-    ).bind(bucket).first();
-    if (!row || Number(row.expires_at) <= nowMs) {
-      return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
-    }
-    const count = Number(row.count || 0);
-    const expiresAt = Number(row.expires_at);
-    return {
-      allowed: count < limit,
-      count,
-      remaining: Math.max(0, limit - count),
-      retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
-    };
+    const row = await preparePeekRateLimit(db, bucket).first();
+    return parsePeekRateLimitRow(row, limit, nowMs);
   } catch (err) {
     if (isMissingTableError(err)) {
       return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
@@ -145,25 +153,33 @@ export async function peekRateLimit(db, bucket, limit, nowMs) {
   }
 }
 
+export function prepareConsumeRateLimit(db, bucket, expiresAtMs, nowMs) {
+  return db.prepare(
+    `INSERT INTO rate_limits(bucket, count, expires_at)
+     VALUES(?, 1, ?)
+     ON CONFLICT(bucket) DO UPDATE SET
+       count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+       expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
+     RETURNING count, expires_at`
+  ).bind(bucket, expiresAtMs, nowMs, nowMs, expiresAtMs);
+}
+
+export function parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs) {
+  const count = Number(row?.count || 1);
+  const expiresAt = Number(row?.expires_at || expiresAtMs);
+  return {
+    allowed: count <= limit,
+    count,
+    remaining: Math.max(0, limit - count),
+    retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
+  };
+}
+
 export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs) {
   if (!db) return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
   try {
-    const row = await db.prepare(
-      `INSERT INTO rate_limits(bucket, count, expires_at)
-       VALUES(?, 1, ?)
-       ON CONFLICT(bucket) DO UPDATE SET
-         count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
-         expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
-       RETURNING count, expires_at`
-    ).bind(bucket, expiresAtMs, nowMs, nowMs, expiresAtMs).first();
-    const count = Number(row?.count || 1);
-    const expiresAt = Number(row?.expires_at || expiresAtMs);
-    return {
-      allowed: count <= limit,
-      count,
-      remaining: Math.max(0, limit - count),
-      retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
-    };
+    const row = await prepareConsumeRateLimit(db, bucket, expiresAtMs, nowMs).first();
+    return parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs);
   } catch (err) {
     if (isMissingTableError(err)) {
       return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
@@ -172,17 +188,21 @@ export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs) {
   }
 }
 
+export function prepareGetPassphraseAccount(db, keyHash) {
+  return db.prepare(
+    `SELECT key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+            ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+            last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+     FROM passphrase_accounts
+     WHERE key_hash = ?
+     LIMIT 1`
+  ).bind(keyHash);
+}
+
 export async function getPassphraseAccount(db, keyHash) {
   if (!db || !keyHash) return null;
   try {
-    const row = await db.prepare(
-      `SELECT key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
-              ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
-              last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
-       FROM passphrase_accounts
-       WHERE key_hash = ?
-       LIMIT 1`
-    ).bind(keyHash).first();
+    const row = await prepareGetPassphraseAccount(db, keyHash).first();
     return row || null;
   } catch (err) {
     if (isMissingTableError(err)) {
@@ -259,13 +279,20 @@ export function recordActivity(db, context, opts) {
     }
   })();
 
+  const deferToBackground = !!(context && typeof context.waitUntil === "function");
   const task = (async () => {
     try {
+      if (deferToBackground) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      const stmts = [];
       if (action) {
-        await db.prepare(
-          `INSERT INTO activity_logs(key_hash, action, course, detail, ip_hash, created_at)
-           VALUES(?, ?, ?, ?, ?, ?)`
-        ).bind(keyHash, action, course || "", safeDetail, ipHash || "", nowMs).run();
+        stmts.push(
+          db.prepare(
+            `INSERT INTO activity_logs(key_hash, action, course, detail, ip_hash, created_at)
+             VALUES(?, ?, ?, ?, ?, ?)`
+          ).bind(keyHash, action, course || "", safeDetail, ipHash || "", nowMs)
+        );
       }
       const setParts = ["last_seen_at = ?"];
       const binds = [nowMs];
@@ -289,14 +316,26 @@ export function recordActivity(db, context, opts) {
         binds.push(Math.floor(addSyncPush));
       }
       binds.push(keyHash);
-      await db.prepare(
-        `UPDATE passphrase_accounts SET ${setParts.join(", ")} WHERE key_hash = ?`
-      ).bind(...binds).run();
+      stmts.push(
+        db.prepare(
+          `UPDATE passphrase_accounts SET ${setParts.join(", ")} WHERE key_hash = ?`
+        ).bind(...binds)
+      );
 
       if (Math.random() < 0.02) {
-        await db.prepare(
-          "DELETE FROM activity_logs WHERE created_at < ?"
-        ).bind(nowMs - LOG_RETENTION_MS).run();
+        stmts.push(
+          db.prepare(
+            "DELETE FROM activity_logs WHERE created_at < ?"
+          ).bind(nowMs - LOG_RETENTION_MS)
+        );
+      }
+
+      if (typeof db.batch === "function") {
+        await db.batch(stmts);
+      } else {
+        for (const stmt of stmts) {
+          await stmt.run();
+        }
       }
     } catch (err) {
       if (!isMissingTableError(err)) {
