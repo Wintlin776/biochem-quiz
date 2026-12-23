@@ -3,7 +3,7 @@
 // tables, formulas, built-in page images (env.ASSETS), and user-attached images.
 // Protected by the existing Cloudflare D1 passphrase (X-Sync-Key) and per-account ai_enabled flag.
 
-import { getPassphraseAccount, isAdminAccount, isTruthyFlag, recordActivity } from "../_lib/accounts.js";
+import { getPassphraseAccount, isAdminAccount, isAllowedOrigin, isTruthyFlag, recordActivity } from "../_lib/accounts.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB
 const MAX_PROMPT_CHARS = 2000;
@@ -35,30 +35,7 @@ const DEFAULT_USER_DAILY_LIMIT = 120;
 const MINUTE_WINDOW_MS = 60_000;
 const AUTH_FAIL_WINDOW_MS = 600_000;
 const INTERACTION_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-const ALLOWED_PREVIEW_HOST_RE = /^[a-z0-9-]+\.biochem-quiz-alo\.pages\.dev$/i;
-const LOCAL_DEV_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
 const EXPOSE_HEADERS = "Retry-After, X-RateLimit-Limit-Minute, X-RateLimit-Remaining-Minute, X-RateLimit-Limit-Day, X-RateLimit-Remaining-Day";
-
-function isAllowedOrigin(origin, requestUrl) {
-  if (!origin || typeof origin !== "string") return false;
-  let parsed;
-  try {
-    parsed = new URL(origin);
-  } catch {
-    return false;
-  }
-  if (requestUrl) {
-    try {
-      if (parsed.origin === new URL(requestUrl).origin) return true;
-    } catch {}
-  }
-  if (parsed.origin === "https://biochem-quiz-alo.pages.dev") return true;
-  if (parsed.protocol === "https:" && ALLOWED_PREVIEW_HOST_RE.test(parsed.hostname) && !parsed.port) {
-    return true;
-  }
-  if (LOCAL_DEV_ORIGIN_RE.test(parsed.origin)) return true;
-  return false;
-}
 
 function buildResponseHeaders(request, extraHeaders = {}) {
   const headers = {

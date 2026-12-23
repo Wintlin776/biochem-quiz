@@ -146,6 +146,46 @@ try {
   const postEvilJson = await postEvil.json();
   assert.equal(postEvilJson.code, "forbidden_origin");
 
+  // Production URLs reject loopback origins, while local target URLs allow loopback origins
+  for (const localOrigin of ["http://localhost:9999", "http://127.0.0.1:9999"]) {
+    const optProdLocal = await onRequestOptions({
+      request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+        method: "OPTIONS",
+        headers: { Origin: localOrigin },
+      }),
+    });
+    assert.equal(optProdLocal.status, 204);
+    assert.equal(optProdLocal.headers.get("Access-Control-Allow-Origin"), null);
+
+    const postProdLocal = await callAi({ prompt: "hi", question: { stem: "s" } }, { key: validKey, origin: localOrigin, ip: "198.51.100.3" });
+    assert.equal(postProdLocal.status, 403);
+    assert.equal(postProdLocal.headers.get("Access-Control-Allow-Origin"), null);
+    assert.equal((await postProdLocal.json()).code, "forbidden_origin");
+
+    for (const localTarget of ["http://localhost:8788/api/ai", "http://127.0.0.1:8788/api/ai"]) {
+      const optLocalTarget = await onRequestOptions({
+        request: new Request(localTarget, {
+          method: "OPTIONS",
+          headers: { Origin: localOrigin },
+        }),
+      });
+      assert.equal(optLocalTarget.status, 204);
+      assert.equal(optLocalTarget.headers.get("Access-Control-Allow-Origin"), localOrigin);
+
+      const postLocalTarget = await onRequestPost({
+        request: new Request(localTarget, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.4", Origin: localOrigin },
+          body: JSON.stringify({ prompt: "hi", question: { stem: "s" } }),
+        }),
+        env: baseEnv,
+        waitUntil: p => p,
+      });
+      assert.equal(postLocalTarget.status, 401);
+      assert.equal(postLocalTarget.headers.get("Access-Control-Allow-Origin"), localOrigin);
+    }
+  }
+
   // 2. Auth & config guards
   assert.equal((await callAi({ prompt: "hi", question: { stem: "s" } }, { ip: "198.51.100.10" })).status, 401);
   assert.equal((await callAi({ prompt: "hi", question: { stem: "s" } }, { key: "wrong-key-999", ip: "198.51.100.11" })).status, 403);

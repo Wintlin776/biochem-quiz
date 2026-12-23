@@ -15,18 +15,26 @@ import * as anatomySyncFn from "../functions/anatomy/api/sync.js";
 const sql = new DatabaseSync(":memory:");
 sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
 
+const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
 const db = {
   prepare(text) {
     const stmt = sql.prepare(text);
+    const returnsRows = RETURNS_ROWS_RE.test(text);
     const makeRunner = args => ({
       first: async () => stmt.get(...args),
       all: async () => ({ results: stmt.all(...args) }),
       run: async () => ({ meta: stmt.run(...args) }),
+      _batchExec: () => returnsRows
+        ? { results: stmt.all(...args), success: true, meta: { changes: 0 } }
+        : { results: [], success: true, meta: stmt.run(...args) },
     });
     return {
       first: async () => stmt.get(),
       all: async () => ({ results: stmt.all() }),
       run: async () => ({ meta: stmt.run() }),
+      _batchExec: () => returnsRows
+        ? { results: stmt.all(), success: true, meta: { changes: 0 } }
+        : { results: [], success: true, meta: stmt.run() },
       bind: (...args) => makeRunner(args),
       _raw: stmt,
     };
@@ -35,7 +43,7 @@ const db = {
     sql.exec("BEGIN");
     try {
       const out = [];
-      for (const it of items) out.push(await it.run());
+      for (const it of items) out.push(it._batchExec());
       sql.exec("COMMIT");
       return out;
     } catch (err) {
@@ -557,6 +565,7 @@ try {
     key: legacyKey,
     ip: "198.51.100.60",
     body: { course: "biochem", poop: 1 },
+    envOverrides: { REACTIONS_ALLOW_UNMANAGED_KEYS: "1" },
   }))).status, 200);
 
   console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");
