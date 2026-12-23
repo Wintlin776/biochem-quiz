@@ -557,6 +557,7 @@ try {
     key: legacyKey,
     ip: "198.51.100.60",
     body: { course: "biochem", poop: 1 },
+    envOverrides: { REACTIONS_ALLOW_UNMANAGED_KEYS: "1" },
   }))).status, 200);
 
   console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");

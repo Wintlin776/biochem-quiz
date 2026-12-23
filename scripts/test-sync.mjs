@@ -38,7 +38,7 @@ const db = {
 };
 const kv = new Map();
 const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "100" };
-const openEnv = { ...env, ALLOW_OPEN_SYNC_REGISTRATION: "1" };
+const openEnv = { ...env, ALLOW_NEW_SYNC_KEYS: "1" };
 
 async function rawApiWith(getFn, putFn, targetEnv, key, url = "/api/sync", body) {
   const request = new Request(new URL(url, "https://quiz.test"), {
@@ -142,8 +142,9 @@ assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, 7);
 
 // Fail-closed registration enforced by default (no env flags) AND with DISABLE_NEW_SYNC_KEYS=1
 const pausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1" };
-const overridePausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1", ALLOW_OPEN_SYNC_REGISTRATION: "1" };
+const overridePausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1", ALLOW_NEW_SYNC_KEYS: "1" };
 const usersBeforePause = sql.prepare("SELECT count(*) AS n FROM sync_users").get().n;
+const recordsBeforePause = sql.prepare("SELECT count(*) AS n FROM sync_records").get().n;
 for (const targetEnv of [env, pausedEnv, overridePausedEnv]) {
   for (const [getFn, putFn, path] of [
     [onRequestGet, onRequestPut, "/api/sync"],
@@ -161,10 +162,13 @@ for (const targetEnv of [env, pausedEnv, overridePausedEnv]) {
   }
 }
 assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, usersBeforePause);
+assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_records").get().n, recordsBeforePause);
 
-// Explicit opt-in DISABLE_NEW_SYNC_KEYS=0 also restores open registration
+// Explicit opt-in aliases DISABLE_NEW_SYNC_KEYS=0 and ALLOW_OPEN_SYNC_REGISTRATION=1 also restore open registration
 const legacyOpenEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "0" };
 assert.equal((await rawApiWith(onRequestGet, onRequestPut, legacyOpenEnv, "brand-new-key", "/api/sync")).status, 200);
+const aliasOpenEnv = { ...env, ALLOW_OPEN_SYNC_REGISTRATION: "1" };
+assert.equal((await rawApiWith(onRequestGet, onRequestPut, aliasOpenEnv, "brand-new-key", "/api/sync")).status, 200);
 
 // Env-configured admin without a passphrase_accounts row can sync when registration is closed by default
 const envAdminKey = "env-admin-sync-key";
