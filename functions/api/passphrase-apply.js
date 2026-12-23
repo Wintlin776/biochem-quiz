@@ -3,6 +3,7 @@
 // for admin review). Enforces MAX_MEMBER_KEYS (default 10) and IP rate limiting.
 
 import {
+  DEFAULT_MAX_JSON_BODY_BYTES,
   DEFAULT_MAX_MEMBER_KEYS,
   buildSecurityHeaders,
   consumeRateLimit,
@@ -11,6 +12,7 @@ import {
   jsonWithSecurity,
   maskPassphrase,
   parsePositiveInt,
+  readJsonBody,
   recordActivity,
   sha256Hex,
 } from "../_lib/accounts.js";
@@ -58,12 +60,16 @@ export async function onRequestPost(context) {
       }, 429, request, METHODS, { "Retry-After": String(rate.retryAfterSec) });
     }
 
-    let body;
-    try {
-      body = JSON.parse(await request.text());
-    } catch {
-      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    const parsed = await readJsonBody(request, DEFAULT_MAX_JSON_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonWithSecurity(
+        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
+        parsed.status,
+        request,
+        METHODS
+      );
     }
+    const body = parsed.data;
 
     const label = typeof body?.label === "string" ? body.label.trim() : "";
     const passphrase = typeof body?.passphrase === "string" ? body.passphrase.trim() : "";

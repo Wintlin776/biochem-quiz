@@ -7,6 +7,7 @@ const SAFE_HEX_RE = /^[0-9a-f]{64}$/;
 const UNMISTAKABLE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
 export const DEFAULT_MAX_MEMBER_KEYS = 10;
+export const DEFAULT_MAX_JSON_BODY_BYTES = 16 * 1024; // 16 KiB
 export const LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function isTruthyFlag(val) {
@@ -114,6 +115,61 @@ export function jsonWithSecurity(payload, status = 200, request = null, methods 
       ...extraHeaders,
     }),
   });
+}
+
+export async function readJsonBody(request, maxBytes = DEFAULT_MAX_JSON_BODY_BYTES, opts = {}) {
+  const limit = Number.isFinite(maxBytes) && maxBytes > 0
+    ? Math.floor(maxBytes)
+    : DEFAULT_MAX_JSON_BODY_BYTES;
+  const tooLargeError = opts.tooLargeError || "请求内容过大";
+  const invalidJsonError = opts.invalidJsonError || "JSON 请求格式无效";
+
+  const rawContentLength = request?.headers?.get?.("Content-Length");
+  if (rawContentLength !== null && rawContentLength !== undefined && rawContentLength.trim() !== "") {
+    const contentLength = Number(rawContentLength);
+    if (Number.isFinite(contentLength) && contentLength > limit) {
+      return { ok: false, status: 413, code: "payload_too_large", error: tooLargeError };
+    }
+  }
+
+  let text = "";
+  if (request?.body && typeof request.body.getReader === "function") {
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        const chunk = value instanceof Uint8Array
+          ? value
+          : ArrayBuffer.isView(value)
+            ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+            : new Uint8Array(value);
+        totalBytes += chunk.byteLength;
+        if (totalBytes > limit) {
+          try { await reader.cancel(); } catch {}
+          return { ok: false, status: 413, code: "payload_too_large", error: tooLargeError };
+        }
+        text += decoder.decode(chunk, { stream: true });
+      }
+      text += decoder.decode();
+    } finally {
+      try { reader.releaseLock(); } catch {}
+    }
+  } else if (typeof request?.text === "function") {
+    text = await request.text();
+    if (new TextEncoder().encode(text).byteLength > limit) {
+      return { ok: false, status: 413, code: "payload_too_large", error: tooLargeError };
+    }
+  }
+
+  try {
+    return { ok: true, data: JSON.parse(text) };
+  } catch {
+    return { ok: false, status: 400, error: invalidJsonError };
+  }
 }
 
 function isMissingTableError(err) {

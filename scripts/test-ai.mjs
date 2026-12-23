@@ -416,6 +416,58 @@ try {
   await anatomyRes.text();
   assert(capturedUpstream[0].body.system_instruction.includes("人体解剖学（全英）"));
 
+  // 15. Streaming 4 MiB body cap rejects chunked streams without Content-Length and oversized Content-Length
+  {
+    let pulled = 0;
+    let cancelled = false;
+    const chunk = new Uint8Array(1024 * 1024).fill(0x61);
+    const stream = new ReadableStream({
+      pull(ctrl) {
+        if (pulled >= 10) { ctrl.close(); return; }
+        pulled++;
+        ctrl.enqueue(chunk);
+      },
+      cancel() { cancelled = true; },
+    });
+    const streamRes = await onRequestPost({
+      request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Sync-Key": envAdminKey,
+          "CF-Connecting-IP": "198.51.100.75",
+        },
+        body: stream,
+        duplex: "half",
+      }),
+      env: adminEnv,
+      waitUntil: p => p,
+    });
+    assert.equal(streamRes.status, 413);
+    assert.equal(streamRes.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(cancelled, true);
+    assert(pulled <= 6, `expected early abort, pulled ${pulled}`);
+
+    let clPulled = 0;
+    const clRes = await onRequestPost({
+      request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": String(5 * 1024 * 1024),
+          "X-Sync-Key": envAdminKey,
+          "CF-Connecting-IP": "198.51.100.75",
+        },
+        body: new ReadableStream({ pull(ctrl) { clPulled++; ctrl.close(); } }, { highWaterMark: 0 }),
+        duplex: "half",
+      }),
+      env: adminEnv,
+      waitUntil: p => p,
+    });
+    assert.equal(clRes.status, 413);
+    assert.equal(clPulled, 0);
+  }
+
   console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts");
 } finally {
   globalThis.fetch = origFetch;

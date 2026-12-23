@@ -10,6 +10,7 @@ import {
   jsonWithSecurity,
   parsePositiveInt,
   peekRateLimit,
+  readJsonBody,
   recordActivity,
 } from "./accounts.js";
 
@@ -284,13 +285,18 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     if (!Number.isSafeInteger(base) || base < 0) return jsonResponse({ error: "本机版本无效" }, 400, request);
     let input;
     if (request.method === "PUT") {
-      const text = await request.text();
-      if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
-        return jsonResponse({ error: "同步数据超出 2 MB 上限" }, 413, request);
+      const parsed = await readJsonBody(request, MAX_BODY_BYTES, {
+        tooLargeError: "同步数据超出 2 MB 上限",
+        invalidJsonError: "JSON 格式无效",
+      });
+      if (!parsed.ok) {
+        return jsonResponse(
+          { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
+          parsed.status,
+          request
+        );
       }
-      let payload;
-      try { payload = JSON.parse(text); }
-      catch { return jsonResponse({ error: "JSON 格式无效" }, 400, request); }
+      const payload = parsed.data;
       const raw = payload?.data || payload;
       if (!raw?.records || typeof raw.records !== "object" || Array.isArray(raw.records) ||
           Object.entries(raw.records).some(([id, r]) => !/^[a-zA-Z0-9_-]{1,100}$/.test(id)

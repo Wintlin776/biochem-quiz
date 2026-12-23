@@ -4,6 +4,7 @@
 // Protected by the admin passphrase (is_admin=1 in passphrase_accounts, or ADMIN_PASSPHRASE_HASH).
 
 import {
+  DEFAULT_MAX_JSON_BODY_BYTES,
   DEFAULT_MAX_MEMBER_KEYS,
   buildSecurityHeaders,
   consumeRateLimit,
@@ -18,6 +19,7 @@ import {
   maskPassphrase,
   parsePositiveInt,
   peekRateLimit,
+  readJsonBody,
   serializeAccount,
   sha256Hex,
 } from "../_lib/accounts.js";
@@ -284,12 +286,16 @@ export async function onRequestPost(context) {
     const { request, env } = context;
     const { db, nowMs } = auth;
 
-    let body;
-    try {
-      body = JSON.parse(await request.text());
-    } catch {
-      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    const parsed = await readJsonBody(request, DEFAULT_MAX_JSON_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonWithSecurity(
+        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
+        parsed.status,
+        request,
+        METHODS
+      );
     }
+    const body = parsed.data;
 
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const currentCount = await getMemberCount(db);
@@ -375,12 +381,16 @@ export async function onRequestPatch(context) {
     const { request } = context;
     const { db, nowMs } = auth;
 
-    let body;
-    try {
-      body = JSON.parse(await request.text());
-    } catch {
-      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    const parsed = await readJsonBody(request, DEFAULT_MAX_JSON_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonWithSecurity(
+        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
+        parsed.status,
+        request,
+        METHODS
+      );
     }
+    const body = parsed.data;
 
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {
@@ -475,12 +485,16 @@ export async function onRequestDelete(context) {
     const { request } = context;
     const { db } = auth;
 
-    let body;
-    try {
-      body = JSON.parse(await request.text());
-    } catch {
-      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    const parsed = await readJsonBody(request, DEFAULT_MAX_JSON_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonWithSecurity(
+        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
+        parsed.status,
+        request,
+        METHODS
+      );
     }
+    const body = parsed.data;
 
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {

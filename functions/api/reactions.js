@@ -3,6 +3,7 @@
 // registered passphrase users, while allowing everyone to read the global totals.
 
 import {
+  DEFAULT_MAX_JSON_BODY_BYTES,
   buildSecurityHeaders,
   consumeRateLimit,
   getClientIpHash,
@@ -12,6 +13,7 @@ import {
   jsonWithSecurity,
   parsePositiveInt,
   peekRateLimit,
+  readJsonBody,
   sha256Hex,
 } from "../_lib/accounts.js";
 
@@ -262,12 +264,15 @@ export async function onRequestPost(context) {
       }
     }
 
-    let body;
-    try {
-      body = JSON.parse(await request.text());
-    } catch {
-      return jsonResponse({ error: "JSON 请求格式无效" }, 400, request);
+    const parsed = await readJsonBody(request, DEFAULT_MAX_JSON_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonResponse(
+        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
+        parsed.status,
+        request
+      );
     }
+    const body = parsed.data;
 
     const course = typeof body?.course === "string" ? body.course.trim() : "";
     if (!ALLOWED_COURSE_SET.has(course)) {

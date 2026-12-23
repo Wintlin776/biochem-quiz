@@ -232,5 +232,50 @@ assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 429);
 
+// Streaming body size cap (2 MiB) rejects chunked streams early and Content-Length without reading
+{
+  let pulled = 0;
+  let cancelled = false;
+  const chunk = new Uint8Array(512 * 1024).fill(0x61);
+  const stream = new ReadableStream({
+    pull(ctrl) {
+      if (pulled >= 20) { ctrl.close(); return; }
+      pulled++;
+      ctrl.enqueue(chunk);
+    },
+    cancel() { cancelled = true; },
+  });
+  const res = await onRequestPut({
+    env,
+    request: new Request("https://quiz.test/api/sync", {
+      method: "PUT",
+      headers: { "X-Sync-Key": key, "CF-Connecting-IP": "203.0.113.10" },
+      body: stream,
+      duplex: "half",
+    }),
+  });
+  assert.equal(res.status, 413);
+  assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(cancelled, true);
+  assert(pulled <= 6, `expected early abort, pulled ${pulled}`);
+
+  let clPulled = 0;
+  const clRes = await onRequestPut({
+    env,
+    request: new Request("https://quiz.test/api/sync", {
+      method: "PUT",
+      headers: {
+        "X-Sync-Key": key,
+        "Content-Length": String(3 * 1024 * 1024),
+        "CF-Connecting-IP": "203.0.113.10",
+      },
+      body: new ReadableStream({ pull(ctrl) { clPulled++; ctrl.close(); } }, { highWaterMark: 0 }),
+      duplex: "half",
+    }),
+  });
+  assert.equal(clRes.status, 413);
+  assert.equal(clPulled, 0);
+}
+
 sql.close();
 console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit");

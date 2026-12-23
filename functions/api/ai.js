@@ -3,7 +3,7 @@
 // tables, formulas, built-in page images (env.ASSETS), and user-attached images.
 // Protected by the existing Cloudflare D1 passphrase (X-Sync-Key) and per-account ai_enabled flag.
 
-import { getPassphraseAccount, isAdminAccount, isTruthyFlag, recordActivity } from "../_lib/accounts.js";
+import { getPassphraseAccount, isAdminAccount, isTruthyFlag, readJsonBody, recordActivity } from "../_lib/accounts.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB
 const MAX_PROMPT_CHARS = 2000;
@@ -526,22 +526,18 @@ export async function onRequestPost(context) {
       }, 503, request);
     }
 
-    const contentLen = Number(request.headers.get("Content-Length") || 0);
-    if (contentLen > MAX_BODY_BYTES) {
-      return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413, request);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES, {
+      tooLargeError: "请求内容超出 4 MB 上限，请减少或压缩图片后重试",
+      invalidJsonError: "JSON 请求格式无效",
+    });
+    if (!parsed.ok) {
+      return jsonResponse(
+        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
+        parsed.status,
+        request
+      );
     }
-
-    const rawText = await request.text();
-    if (new TextEncoder().encode(rawText).byteLength > MAX_BODY_BYTES) {
-      return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413, request);
-    }
-
-    let body;
-    try {
-      body = JSON.parse(rawText);
-    } catch {
-      return jsonResponse({ error: "JSON 请求格式无效" }, 400, request);
-    }
+    const body = parsed.data;
 
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
     if (!prompt) return jsonResponse({ error: "请输入你想提问的内容" }, 400, request);
