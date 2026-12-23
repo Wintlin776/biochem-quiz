@@ -272,6 +272,46 @@ assert.equal(sameGet.status, 200);
 assert.equal(sameGet.headers.get("Access-Control-Allow-Origin"), "https://quiz.test");
 assert.equal(sameGet.headers.get("X-Content-Type-Options"), "nosniff");
 
+// Loopback origins are rejected on production URLs and allowed on local target URLs
+for (const localOrigin of ["http://localhost:9999", "http://127.0.0.1:9999"]) {
+  const prodLocalOpt = await onRequestOptions({
+    request: new Request("https://biochem-quiz-alo.pages.dev/api/sync", {
+      method: "OPTIONS",
+      headers: { Origin: localOrigin },
+    }),
+  });
+  assert.equal(prodLocalOpt.headers.get("Access-Control-Allow-Origin"), null);
+
+  const prodLocalGet = await onRequestGet({
+    env,
+    request: new Request("https://biochem-quiz-alo.pages.dev/api/sync", {
+      headers: { "X-Sync-Key": key, Origin: localOrigin },
+    }),
+  });
+  assert.equal(prodLocalGet.status, 403);
+  assert.equal(prodLocalGet.headers.get("Access-Control-Allow-Origin"), null);
+  assert.equal((await prodLocalGet.json()).code, "forbidden_origin");
+
+  for (const localTarget of ["http://localhost:8788/api/sync", "http://127.0.0.1:8788/api/sync"]) {
+    const localOpt = await onRequestOptions({
+      request: new Request(localTarget, {
+        method: "OPTIONS",
+        headers: { Origin: localOrigin },
+      }),
+    });
+    assert.equal(localOpt.headers.get("Access-Control-Allow-Origin"), localOrigin);
+
+    const localGet = await onRequestGet({
+      env,
+      request: new Request(localTarget, {
+        headers: { "X-Sync-Key": key, Origin: localOrigin },
+      }),
+    });
+    assert.equal(localGet.status, 200);
+    assert.equal(localGet.headers.get("Access-Control-Allow-Origin"), localOrigin);
+  }
+}
+
 // Brute force: unknown keys from one IP trip the auth-fail lock (SYNC_AUTH_FAIL_LIMIT=3) on both courses
 const bruteEnv = { ...env, SYNC_AUTH_FAIL_LIMIT: "3" };
 const guess = (getFn, k, ip) => getFn({ env: bruteEnv, request: new Request("https://quiz.test/api/sync", { headers: { "X-Sync-Key": k, "CF-Connecting-IP": ip } }) });
