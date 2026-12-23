@@ -11,31 +11,49 @@ import { onRequestGet as anatomyGet, onRequestPut as anatomyPut } from "../funct
 // Exercise the production SQL and handlers without touching remote bindings.
 const sql = new DatabaseSync(":memory:");
 sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-const db = {
-  prepare(text) {
-    const statement = sql.prepare(text);
-    return {
-      bind(...args) {
-        return {
-          first: async () => statement.get(...args),
-          all: async () => ({ results: statement.all(...args) }),
-          run: () => ({ meta: statement.run(...args) }),
-        };
-      },
-    };
-  },
-  async batch(queries) {
-    sql.exec("BEGIN");
-    try {
-      const results = queries.map(q => q.run());
-      sql.exec("COMMIT");
-      return results;
-    } catch (err) {
-      sql.exec("ROLLBACK");
-      throw err;
-    }
-  },
-};
+const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
+function createMockDb(sqliteDb, onRoundTrip = null) {
+  return {
+    prepare(text) {
+      const statement = sqliteDb.prepare(text);
+      const returnsRows = RETURNS_ROWS_RE.test(text);
+      return {
+        bind(...args) {
+          return {
+            first: async () => {
+              onRoundTrip?.("first", text);
+              return statement.get(...args);
+            },
+            all: async () => {
+              onRoundTrip?.("all", text);
+              return { results: statement.all(...args) };
+            },
+            run: () => {
+              onRoundTrip?.("run", text);
+              return { meta: statement.run(...args) };
+            },
+            _batchExec: () => returnsRows
+              ? { results: statement.all(...args), success: true, meta: { changes: 0 } }
+              : { results: [], success: true, meta: statement.run(...args) },
+          };
+        },
+      };
+    },
+    async batch(queries) {
+      onRoundTrip?.("batch", queries.length);
+      sqliteDb.exec("BEGIN");
+      try {
+        const results = queries.map(q => q._batchExec());
+        sqliteDb.exec("COMMIT");
+        return results;
+      } catch (err) {
+        sqliteDb.exec("ROLLBACK");
+        throw err;
+      }
+    },
+  };
+}
+const db = createMockDb(sql);
 const kv = new Map();
 const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "40" };
 
@@ -225,12 +243,107 @@ assert(Number(locked.headers.get("Retry-After")) >= 1);
 assert.equal((await guess(onRequestGet, key, "203.0.113.7")).status, 429);
 assert.equal((await guess(onRequestGet, key, "203.0.113.8")).status, 200);
 
-// Per-IP request rate limit (SYNC_IP_RPM_LIMIT=2)
+// Per-IP request rate limit (SYNC_IP_RPM_LIMIT=2) + 429 precedence over 400 validation errors
 const rpmEnv = { ...env, SYNC_IP_RPM_LIMIT: "2" };
 const rpmCall = () => onRequestGet({ env: rpmEnv, request: new Request("https://quiz.test/api/sync", { headers: { "X-Sync-Key": key, "CF-Connecting-IP": "203.0.113.9" } }) });
 assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 429);
+const rpmBadKey = await onRequestPut({
+  env: rpmEnv,
+  request: new Request("https://quiz.test/api/sync", {
+    method: "PUT",
+    headers: { "CF-Connecting-IP": "203.0.113.9" },
+    body: "{not-json",
+  }),
+});
+assert.equal(rpmBadKey.status, 429);
+
+// D1 round-trip regression test: PUT <= 3 RTs, no-op GET <= 1 RT, waitUntil activity in 1 batch
+{
+  const perfKey = "perf-roundtrip-key";
+  const perfHex = createHash("sha256").update(perfKey).digest("hex");
+  const now = Date.now();
+  sql.prepare(
+    `INSERT INTO passphrase_accounts (
+      key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+      ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+      last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+    ) VALUES (?, 'Perf', 'pe****ey', 'active', 0, 1, 0, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+  ).run(perfHex, now, now);
+  const seed = await api(perfKey, "/api/sync", { records: { q1: rec(100) } });
+
+  let rts = [];
+  const countedDb = createMockDb(sql, kind => rts.push(kind));
+  const perfEnv = { ...env, SYNC_DB: countedDb };
+
+  // PUT /api/sync?since=<rev> should take <= 3 D1 round trips before returning
+  const putBg = [];
+  rts = [];
+  const putRes = await onRequestPut({
+    env: perfEnv,
+    request: new Request(`https://quiz.test/api/sync?since=${seed.rev}`, {
+      method: "PUT",
+      headers: { "X-Sync-Key": perfKey, "CF-Connecting-IP": "203.0.113.20" },
+      body: JSON.stringify({ records: { q1: rec(200), q2: rec(201) } }),
+    }),
+    waitUntil: p => putBg.push(p),
+  });
+  assert.equal(putRes.status, 200);
+  assert(rts.length <= 3, `Expected PUT <= 3 D1 round trips before return, got ${rts.length}: ${rts.join(",")}`);
+  const putBody = await putRes.json();
+  assert.deepEqual(Object.keys(putBody.data.records).sort(), ["q1", "q2"]);
+  assert.equal(putBg.length, 1);
+
+  rts = [];
+  await Promise.all(putBg);
+  assert.equal(rts.length, 1, `Expected 1 background D1 batch for PUT recordActivity, got ${rts.length}`);
+  assert.equal(rts[0], "batch");
+  const acctAfterPut = sql.prepare("SELECT last_sync_at, sync_pushes_total FROM passphrase_accounts WHERE key_hash = ?").get(perfHex);
+  assert(acctAfterPut.last_sync_at > 0);
+  assert.equal(acctAfterPut.sync_pushes_total, 2);
+  const logCount = sql.prepare("SELECT count(*) AS n FROM activity_logs WHERE key_hash = ? AND action = 'sync_push'").get(perfHex).n;
+  assert(logCount >= 2);
+
+  // No-op GET /api/sync?since=<rev> should take <= 1 D1 round trip before returning
+  const getBg = [];
+  rts = [];
+  const getRes = await onRequestGet({
+    env: perfEnv,
+    request: new Request(`https://quiz.test/api/sync?since=${putBody.rev}`, {
+      headers: { "X-Sync-Key": perfKey, "CF-Connecting-IP": "203.0.113.20" },
+    }),
+    waitUntil: p => getBg.push(p),
+  });
+  assert.equal(getRes.status, 200);
+  assert(rts.length <= 1, `Expected no-op GET <= 1 D1 round trip before return, got ${rts.length}: ${rts.join(",")}`);
+  const getBody = await getRes.json();
+  assert.equal(getBody.data, null);
+  assert.equal(getBody.rev, putBody.rev);
+  assert.equal(getBg.length, 1);
+
+  rts = [];
+  await Promise.all(getBg);
+  assert.equal(rts.length, 1, `Expected 1 background D1 batch for GET recordActivity, got ${rts.length}`);
+  assert.equal(rts[0], "batch");
+}
+
+// Missing-table fallback: DB with only sync_users and sync_records still serves PUT and GET
+{
+  const minimalSql = new DatabaseSync(":memory:");
+  minimalSql.exec(`
+    CREATE TABLE sync_users (owner TEXT PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, meta TEXT NOT NULL, token TEXT NOT NULL);
+    CREATE TABLE sync_records (owner TEXT NOT NULL, qid TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (owner, qid)) WITHOUT ROWID;
+  `);
+  const minimalEnv = { SYNC_DB: createMockDb(minimalSql) };
+  const minPut = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", "/api/sync", { records: { q1: rec(50) } });
+  assert.equal(minPut.status, 200);
+  assert.equal(minPut.body.data.records.q1.note, "test50");
+  const minGet = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", `/api/sync?since=${minPut.body.rev}`);
+  assert.equal(minGet.status, 200);
+  assert.equal(minGet.body.data, null);
+  minimalSql.close();
+}
 
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback");
