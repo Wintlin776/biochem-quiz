@@ -54,8 +54,16 @@ async function resolveStorageKey(request, namespace) {
   return { owner: `${namespace}:v1:${hex}`, hex };
 }
 
+function isFalsyFlag(val) {
+  const v = String(val ?? "").trim().toLowerCase();
+  return v === "0" || v === "false" || v === "no" || v === "off";
+}
+
 function isRegistrationPaused(env) {
-  return isTruthyFlag(env?.DISABLE_NEW_SYNC_KEYS);
+  if (isTruthyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return true;
+  if (isTruthyFlag(env?.ALLOW_OPEN_SYNC_REGISTRATION)) return false;
+  if (isFalsyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return false;
+  return true;
 }
 
 async function hasRegisteredPassphrase(env, hex) {
@@ -303,7 +311,7 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     const db = env.SYNC_DB;
     const account = await getPassphraseAccount(db, hex);
     const isEnvAdmin = !account && isAdminAccount(env, null, hex);
-    const allowUnmanaged = isTruthyFlag(env?.SYNC_ALLOW_UNMANAGED_KEYS);
+    const allowUnmanaged = isTruthyFlag(env?.SYNC_ALLOW_UNMANAGED_KEYS) || !isRegistrationPaused(env);
     if (account) {
       if (account.status === "pending") {
         await noteAuthFailure();
@@ -315,17 +323,14 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
       }
     } else if (!isEnvAdmin && !allowUnmanaged) {
       await noteAuthFailure();
-      if (isRegistrationPaused(env)) {
-        return jsonResponse({ error: "已暂停新口令注册，仅允许已批准的成员口令同步", code: "registration_paused" }, 403, request);
-      }
-      return jsonResponse({ error: "当前口令尚未加入成员名单，请联系管理员在后台添加或批准", code: "sync_not_authorized" }, 403, request);
+      return jsonResponse({ error: "已暂停新口令注册，仅允许已批准的成员口令同步，请先在首页提交口令申请并等待管理员批准", code: "registration_paused" }, 403, request);
     }
     let head = migrateLegacyKv ? await loadProfile(env, owner) : await profile(env.SYNC_DB, owner);
     if (!account && !isEnvAdmin && !head) {
       const registered = await hasRegisteredPassphrase(env, hex);
       if (!registered) await noteAuthFailure();
       if (!registered && isRegistrationPaused(env)) {
-        return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步", code: "registration_paused" }, 403, request);
+        return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步，请先在首页提交口令申请并等待管理员批准", code: "registration_paused" }, 403, request);
       }
     }
     const replace = !!input && url.searchParams.get("force") === "1";
