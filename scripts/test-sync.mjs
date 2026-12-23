@@ -232,5 +232,52 @@ assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 429);
 
+// Regression: sync_users.record_count stays exact across initial push, delta update, duplicate qid, concurrent merge retry, KV migration, and force=1 reset
+const getStoredCount = owner => sql.prepare("SELECT record_count FROM sync_users WHERE owner = ?").get(owner)?.record_count;
+const getActualCount = owner => sql.prepare("SELECT COUNT(*) AS n FROM sync_records WHERE owner = ?").get(owner).n;
+
+// 1) Legacy KV migration count
+assert.equal(getStoredCount(kvOnlyHash), 2);
+assert.equal(getActualCount(kvOnlyHash), 2);
+
+// 2) Initial push
+const rcKey = "record-count-test-key";
+const rcOwner = "sync:v1:" + createHash("sha256").update(rcKey).digest("hex");
+const rc1 = await api(rcKey, "/api/sync", { records: { q1: rec(10), q2: rec(20) } });
+assert.equal(getStoredCount(rcOwner), 2);
+assert.equal(getActualCount(rcOwner), 2);
+
+// 3) Delta update with mix of duplicate qid + new qid
+const rc2 = await api(rcKey, "/api/sync?since=" + rc1.rev, { records: { q2: rec(25), q3: rec(30) } });
+assert.equal(getStoredCount(rcOwner), 3);
+assert.equal(getActualCount(rcOwner), 3);
+
+// 4) Pure duplicate qid update
+const rc3 = await api(rcKey, "/api/sync?since=" + rc2.rev, { records: { q1: rec(35), q3: rec(36) } });
+assert.equal(getStoredCount(rcOwner), 3);
+assert.equal(getActualCount(rcOwner), 3);
+
+// 5) Concurrent merge retry: distinct new qids AND overlapping new qid
+await Promise.all([
+  api(rcKey, "/api/sync?since=" + rc3.rev, { records: { q4: rec(40), q6: rec(60) } }),
+  api(rcKey, "/api/sync?since=" + rc3.rev, { records: { q5: rec(50), q6: rec(61) } }),
+]);
+assert.equal(getStoredCount(rcOwner), 6);
+assert.equal(getActualCount(rcOwner), 6);
+
+// 6) force=1 reset to non-empty and then to empty
+await api(rcKey, "/api/sync?force=1", { records: { r1: rec(100), r2: rec(101) } });
+assert.equal(getStoredCount(rcOwner), 2);
+assert.equal(getActualCount(rcOwner), 2);
+
+await api(rcKey, "/api/sync?force=1", { records: {} });
+assert.equal(getStoredCount(rcOwner), 0);
+assert.equal(getActualCount(rcOwner), 0);
+
+// 7) Verify every sync_users row across the entire test DB matches actual sync_records count
+for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all()) {
+  assert.equal(row.record_count, getActualCount(row.owner), `record_count mismatch for ${row.owner}`);
+}
+
 sql.close();
 console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit");

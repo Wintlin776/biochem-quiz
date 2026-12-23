@@ -10,27 +10,31 @@ import * as syncFn from "../functions/api/sync.js";
 const sql = new DatabaseSync(":memory:");
 sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
 
+const queryLog = [];
 const db = {
   prepare(text) {
     const stmt = sql.prepare(text);
+    const isSelect = /^\s*SELECT\b/i.test(text);
     const makeRunner = args => ({
-      first: async () => stmt.get(...args),
-      all: async () => ({ results: stmt.all(...args) }),
-      run: async () => ({ meta: stmt.run(...args) }),
+      first: async () => { queryLog.push(text); return stmt.get(...args); },
+      all: async () => { queryLog.push(text); return { results: stmt.all(...args) }; },
+      run: async () => { queryLog.push(text); return { meta: stmt.run(...args) }; },
+      _isSelect: isSelect,
     });
     return {
-      first: async () => stmt.get(),
-      all: async () => ({ results: stmt.all() }),
-      run: async () => ({ meta: stmt.run() }),
+      first: async () => { queryLog.push(text); return stmt.get(); },
+      all: async () => { queryLog.push(text); return { results: stmt.all() }; },
+      run: async () => { queryLog.push(text); return { meta: stmt.run() }; },
       bind: (...args) => makeRunner(args),
       _raw: stmt,
+      _isSelect: isSelect,
     };
   },
   async batch(items) {
     sql.exec("BEGIN");
     try {
       const out = [];
-      for (const it of items) out.push(await it.run());
+      for (const it of items) out.push(it._isSelect ? await it.all() : await it.run());
       sql.exec("COMMIT");
       return out;
     } catch (err) {
@@ -267,6 +271,51 @@ try {
   assert(dash.activities.some(a => a.action === "ai_denied"));
   assert(dash.activities.some(a => a.action === "sync_push"));
   assert(dash.activities.some(a => a.action === "apply"));
+
+  // 9. Regression: section=activities&action=ai_denied matches full load without querying sync_records
+  queryLog.length = 0;
+  const fullDeniedRes = await adminFn.onRequestGet(ctxFor("/api/admin?action=ai_denied", "GET", { key: adminKey }));
+  assert.equal(fullDeniedRes.status, 200);
+  const fullDenied = await fullDeniedRes.json();
+  assert(!queryLog.some(q => /\bsync_records\b/i.test(q)), "Full GET /api/admin must not query sync_records");
+
+  queryLog.length = 0;
+  const secDeniedRes = await adminFn.onRequestGet(ctxFor("/api/admin?section=activities&action=ai_denied", "GET", { key: adminKey }));
+  assert.equal(secDeniedRes.status, 200);
+  const secDenied = await secDeniedRes.json();
+  assert.equal(secDenied.ok, true);
+  assert.equal(secDenied.summary, undefined);
+  assert.equal(secDenied.accounts, undefined);
+  assert.deepEqual(secDenied.activities, fullDenied.activities);
+  assert(secDenied.activities.length > 0 && secDenied.activities.every(a => a.action === "ai_denied"));
+  assert(!queryLog.some(q => /\bsync_records\b/i.test(q)), "section=activities must not query sync_records");
+  assert(!queryLog.some(q => /\bsync_users\b/i.test(q)), "section=activities must not query sync_users");
+  assert(!queryLog.some(q => /\buser_reactions\b/i.test(q)), "section=activities must not query user_reactions");
+
+  // 10. Regression: verify EXPLAIN QUERY PLAN for indexed admin queries
+  const explainText = (q, ...params) => sql.prepare(`EXPLAIN QUERY PLAN ${q}`).all(...params).map(r => r.detail).join(" | ");
+  const actPlan = explainText(
+    "SELECT id, key_hash, action, course, detail, ip_hash, created_at FROM activity_logs WHERE action = ? ORDER BY created_at DESC LIMIT 80",
+    "ai_denied"
+  );
+  assert(actPlan.includes("SEARCH activity_logs USING INDEX activity_logs_action (action=?)"), `Unexpected activity plan: ${actPlan}`);
+  assert(!actPlan.includes("SCAN activity_logs"), `Unexpected full scan in activity plan: ${actPlan}`);
+  assert(!actPlan.includes("USE TEMP B-TREE FOR ORDER BY"), `Unexpected temp B-tree in activity plan: ${actPlan}`);
+
+  const ratePlan = explainText(
+    "SELECT bucket, count FROM rate_limits WHERE bucket IN (?, ?) AND expires_at > ?",
+    "ai:day:a:2026-01-01",
+    "ai:day:b:2026-01-01",
+    now
+  );
+  assert(ratePlan.includes("SEARCH rate_limits USING INDEX sqlite_autoindex_rate_limits_1 (bucket=?)"), `Unexpected rate_limits plan: ${ratePlan}`);
+
+  const syncUsersPlan = explainText(
+    "SELECT owner, record_count FROM sync_users WHERE owner IN (?, ?)",
+    `sync:v1:${memberHash}`,
+    `histology:v1:${memberHash}`
+  );
+  assert(syncUsersPlan.includes("SEARCH sync_users USING INDEX sqlite_autoindex_sync_users_1 (owner=?)"), `Unexpected sync_users plan: ${syncUsersPlan}`);
 
   console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard");
 } finally {
