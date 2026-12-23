@@ -7,7 +7,7 @@
       ? "electron"
       : "light";
   const title = type === "electron" ? "电镜" : "光镜";
-  document.title = $("title").textContent = title + "识图自测";
+  document.title = "标本识图 · " + title;
   $(type + "-tab").setAttribute("aria-current", "page");
 
   const data = document.createElement("script");
