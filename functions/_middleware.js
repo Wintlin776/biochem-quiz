@@ -13,9 +13,42 @@ const BLOCKED_PREFIXES = [
 ];
 
 const DOTFILE_RE = /(^|\/)\.(?!well-known(\/|$))/i;
+const MAX_DECODE_PASSES = 3;
+
+function notFoundResponse() {
+  return new Response("Not Found", {
+    status: 404,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+function canonicalizePath(rawPath) {
+  const normalized = String(rawPath || "")
+    .replace(/\\/g, "/")
+    .replace(/\/+/g, "/");
+
+  const resolved = [];
+  for (const segment of normalized.split("/")) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") {
+      resolved.pop();
+      continue;
+    }
+    resolved.push(segment);
+  }
+
+  return resolved.length === 0 ? "/" : `/${resolved.join("/")}`;
+}
 
 function isBlockedPath(rawPath) {
-  const p = String(rawPath || "").toLowerCase();
+  const str = String(rawPath || "");
+  if (str.includes("\0")) return true;
+
+  const p = canonicalizePath(str).toLowerCase();
   if (BLOCKED_EXACT.has(p)) return true;
   for (const prefix of BLOCKED_PREFIXES) {
     if (p === prefix || p.startsWith(`${prefix}/`)) return true;
@@ -26,22 +59,27 @@ function isBlockedPath(rawPath) {
 
 export async function onRequest(context) {
   const pathname = new URL(context.request.url).pathname;
-  let decoded = pathname;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    decoded = pathname;
+  if (isBlockedPath(pathname)) {
+    return notFoundResponse();
   }
 
-  if (isBlockedPath(pathname) || isBlockedPath(decoded)) {
-    return new Response("Not Found", {
-      status: 404,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+  let current = pathname;
+  for (let i = 0; i < MAX_DECODE_PASSES; i += 1) {
+    let next;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      return notFoundResponse();
+    }
+
+    if (isBlockedPath(next)) {
+      return notFoundResponse();
+    }
+
+    if (next === current) {
+      break;
+    }
+    current = next;
   }
 
   return context.next();

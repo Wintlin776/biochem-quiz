@@ -9,6 +9,7 @@ import {
   getPassphraseAccount,
   isAdminAccount,
   isAllowedOrigin,
+  isTruthyFlag,
   jsonWithSecurity,
   parsePositiveInt,
   peekRateLimit,
@@ -252,11 +253,15 @@ export async function onRequestPost(context) {
         }, 403, request);
       }
     } else if (!isAdminAccount(env, null, keyHash)) {
-      const legacyRegistered = await hasLegacyRegisteredPassphrase(env, keyHash);
+      // Unmanaged keys (legacy sync_users / KV-only profiles without a passphrase_accounts row)
+      // are denied by default unless REACTIONS_ALLOW_UNMANAGED_KEYS is explicitly enabled.
+      const legacyRegistered = isTruthyFlag(env?.REACTIONS_ALLOW_UNMANAGED_KEYS)
+        ? await hasLegacyRegisteredPassphrase(env, keyHash)
+        : false;
       if (!legacyRegistered) {
         await noteAuthFailure();
         return jsonResponse({
-          error: "仅已注册口令用户的发泄计数会累计到全站",
+          error: "仅已注册口令用户的发泄计数会累计到全站，请先在首页申请新口令",
           code: "unregistered_passphrase",
         }, 403, request);
       }

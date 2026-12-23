@@ -1,27 +1,16 @@
 {
   "version": 1,
   "include": [
-    "/api/*",
-    "/histology/api/*",
-    "/immunology/api/*",
-    "/mayuan/api/*",
-    "/anatomy/api/*",
-    "/scripts/*",
-    "/data/raw/*",
-    "/functions/*",
-    "/AGENTS.md",
-    "/agents.md",
-    "/README.md",
-    "/readme.md",
-    "/DESIGN.md",
-    "/design.md",
-    "/PRODUCT.md",
-    "/product.md",
-    "/CLAUDE.md",
-    "/claude.md",
-    "/.git/*",
-    "/.gitignore",
-    "/.impeccable/*"
+    "/*"
   ],
-  "exclude": []
+  "exclude": [
+    "/assets/*",
+    "/vendor/*",
+    "/data/chapters/*",
+    "/data/shards/*",
+    "/histology/data/shards/*",
+    "/immunology/data/shards/*",
+    "/mayuan/data/shards/*",
+    "/anatomy/data/shards/*"
+  ]
 }
