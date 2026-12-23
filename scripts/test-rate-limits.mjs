@@ -14,6 +14,8 @@ import * as syncFn from "../functions/api/sync.js";
 
 const fullSchema = readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8");
 
+const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
+
 function makeDb({ bindOnly = false } = {}) {
   const sql = new DatabaseSync(":memory:");
   sql.exec(fullSchema);
@@ -22,20 +24,33 @@ function makeDb({ bindOnly = false } = {}) {
     prepare(text) {
       preparedSql.push(text);
       const stmt = sql.prepare(text);
+      const returnsRows = RETURNS_ROWS_RE.test(text);
       const makeRunner = args => ({
         first: async () => stmt.get(...args),
         all: async () => ({ results: stmt.all(...args) }),
         run: async () => ({ meta: stmt.run(...args) }),
+        _batchExec: () => returnsRows
+          ? { results: stmt.all(...args), success: true, meta: { changes: 0 } }
+          : { results: [], success: true, meta: stmt.run(...args) },
       });
       if (bindOnly) {
         return { bind: (...args) => makeRunner(args) };
       }
       return {
-        first: async () => stmt.get(),
-        all: async () => ({ results: stmt.all() }),
-        run: async () => ({ meta: stmt.run() }),
+        ...makeRunner([]),
         bind: (...args) => makeRunner(args),
       };
+    },
+    async batch(queries) {
+      sql.exec("BEGIN");
+      try {
+        const results = queries.map(q => q._batchExec());
+        sql.exec("COMMIT");
+        return results;
+      } catch (err) {
+        sql.exec("ROLLBACK");
+        throw err;
+      }
     },
   };
   return { sql, db, preparedSql };
