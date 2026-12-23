@@ -1,7 +1,7 @@
 import json
 import os
 
-BASE_DIR = "/Users/wintlin/Code/biochem-quiz"
+BASE_DIR = os.environ.get("BIOCHEM_QUIZ_DIR", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MANIFEST_PATH = os.path.join(BASE_DIR, "data", "i18n_in", "manifest.json")
 
 with open(MANIFEST_PATH, "r", encoding="utf-8") as f:

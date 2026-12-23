@@ -6,7 +6,7 @@ This file is the single source of truth for AI coding agents working in `Wintlin
 
 - **App**: Medical quiz web app for Biochemistry & Molecular Biology, Histology & Embryology, and Medical Immunology, with a shared portal and admin console.
 - **Stack**: Plain static HTML/CSS/JS with **no build step** and offline support via `<script src="data/questions.js">`.
-- **Hosting**: Cloudflare Pages project `biochem-quiz` (`https://biochem-quiz-alo.pages.dev`) with Pages Functions (`functions/`) and D1 binding `SYNC_DB` (`biochem-quiz-sync`).
+- **Hosting**: Cloudflare Pages with Pages Functions (`functions/`) and D1 binding `SYNC_DB` (configure project name, production URL, and D1 database in the Cloudflare dashboard).
 - **Auto-Deploy**: Pushing to `main` automatically triggers a production Cloudflare Pages deployment.
 
 ## 2. Multi-Agent Collaboration Workflow
