@@ -425,16 +425,33 @@ try {
   }))).status, 200);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE key_hash = ?").get(memberHash).n, 0);
 
-  // Unrelated legacy unmanaged sync_users profile remains intact and authorized
+  // Unrelated legacy unmanaged sync_users profile remains intact in D1, is denied by default,
+  // and remains authorized when ALLOW_LEGACY_UNMANAGED_SYNC=1 is enabled.
+  assert.equal(
+    sql.prepare("SELECT COUNT(*) AS n FROM sync_users WHERE owner = ?").get(`sync:v1:${legacyHash}`).n,
+    1
+  );
   assert.equal((await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
     key: legacyKey,
     ip: "198.51.100.59",
     body: { data: { records: { q9: { status: "correct", updatedAt: 9 } } } },
-  }))).status, 200);
+  }))).status, 403);
   assert.equal((await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", {
     key: legacyKey,
     ip: "198.51.100.60",
     body: { course: "biochem", poop: 1 },
+  }))).status, 403);
+  assert.equal((await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
+    key: legacyKey,
+    ip: "198.51.100.61",
+    body: { data: { records: { q9: { status: "correct", updatedAt: 9 } } } },
+    envOverrides: { ALLOW_LEGACY_UNMANAGED_SYNC: "1" },
+  }))).status, 200);
+  assert.equal((await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", {
+    key: legacyKey,
+    ip: "198.51.100.62",
+    body: { course: "biochem", poop: 1 },
+    envOverrides: { ALLOW_LEGACY_UNMANAGED_SYNC: "1" },
   }))).status, 200);
 
   console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, default sync/KV/reactions purge on delete");

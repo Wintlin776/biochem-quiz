@@ -208,8 +208,8 @@ const rLegacyKvDenied = await callPost(env, { course: "immunology", thumbsDown: 
 assert.equal(rLegacyKvDenied.status, 403);
 assert.equal(rLegacyKvDenied.body.code, "unregistered_passphrase");
 
-// Explicit opt-in (REACTIONS_ALLOW_UNMANAGED_KEYS=1) allows legacy sync_users / KV keys, while unknown keys remain blocked
-const legacyEnv = { ...env, REACTIONS_ALLOW_UNMANAGED_KEYS: "1" };
+// Explicit opt-in (ALLOW_LEGACY_UNMANAGED_SYNC=1) allows legacy sync_users / KV keys, while unknown keys remain blocked
+const legacyEnv = { ...env, ALLOW_LEGACY_UNMANAGED_SYNC: "1" };
 const rLegacyUnknown = await callPost(legacyEnv, { course: "histology", poop: 1 }, "still-unknown-999");
 assert.equal(rLegacyUnknown.status, 403);
 assert.equal(rLegacyUnknown.body.code, "unregistered_passphrase");
@@ -223,7 +223,14 @@ assert.equal(rLegacyKv.status, 200);
 assert.equal(rLegacyKv.body.thumbsDown, 2);
 assert.equal(rLegacyKv.body.poop, 3);
 
-// Env-configured admin is allowed by default without REACTIONS_ALLOW_UNMANAGED_KEYS
+// Backwards-compatible alias REACTIONS_ALLOW_UNMANAGED_KEYS=1 also allows legacy keys while rejecting disabled accounts
+const legacyAliasEnv = { ...env, REACTIONS_ALLOW_UNMANAGED_KEYS: "1" };
+assert.equal((await callPost(legacyAliasEnv, { course: "histology", poop: 1 }, disabledUser)).status, 403);
+const rLegacyAlias = await callPost(legacyAliasEnv, { course: "mayuan", thumbsDown: 1 }, legacySyncUser);
+assert.equal(rLegacyAlias.status, 200);
+assert.equal(rLegacyAlias.body.thumbsDown, 1);
+
+// Env-configured admin is allowed by default without ALLOW_LEGACY_UNMANAGED_SYNC
 const rAdmin = await callPost(env, { course: "anatomy", thumbsDown: 9, poop: 1 }, adminKey);
 assert.equal(rAdmin.status, 200);
 assert.equal(rAdmin.body.thumbsDown, 9);
@@ -238,7 +245,7 @@ assert.equal(allRes.body.courses.histology.thumbsDown, 0);
 assert.equal(allRes.body.courses.histology.poop, 6);
 assert.equal(allRes.body.courses.immunology.thumbsDown, 2);
 assert.equal(allRes.body.courses.immunology.poop, 3);
-assert.equal(allRes.body.courses.mayuan.thumbsDown, 0);
+assert.equal(allRes.body.courses.mayuan.thumbsDown, 1);
 assert.equal(allRes.body.courses.mayuan.poop, 0);
 assert.equal(allRes.body.courses.anatomy.thumbsDown, 9);
 assert.equal(allRes.body.courses.anatomy.poop, 1);

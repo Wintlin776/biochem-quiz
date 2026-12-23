@@ -320,14 +320,19 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
         return jsonResponse({ error: "该口令的云同步权限已被管理员停用", code: "sync_disabled" }, 403, request);
       }
     }
-    let head = migrateLegacyKv ? await loadProfile(env, owner) : await profile(env.SYNC_DB, owner);
-    if (!account && !head && !isAdminAccount(env, account, hex)) {
-      const registered = await hasRegisteredPassphrase(env, hex);
-      if (!registered) await noteAuthFailure();
-      if (!registered && isRegistrationPaused(env)) {
-        return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步，请先在首页提交口令申请并等待管理员批准", code: "registration_paused" }, 403, request);
+    if (!account && !isAdminAccount(env, null, hex)) {
+      const allowLegacy = isTruthyFlag(env?.ALLOW_LEGACY_UNMANAGED_SYNC);
+      const openRegistration = !isRegistrationPaused(env);
+      const legacyRegistered = allowLegacy ? await hasRegisteredPassphrase(env, hex) : false;
+      if (!legacyRegistered && !openRegistration) {
+        await noteAuthFailure();
+        return jsonResponse({
+          error: "当前仅允许已批准的成员口令同步，请先在首页提交口令申请并等待管理员批准",
+          code: "registration_paused",
+        }, 403, request);
       }
     }
+    let head = migrateLegacyKv ? await loadProfile(env, owner) : await profile(env.SYNC_DB, owner);
     const replace = !!input && url.searchParams.get("force") === "1";
     const writtenCount = input ? Object.keys(input.records).length : 0;
     if (input) head = await writeChanges(db, owner, head, input, replace, base);

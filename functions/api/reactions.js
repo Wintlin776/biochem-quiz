@@ -254,8 +254,10 @@ export async function onRequestPost(context) {
       }
     } else if (!isAdminAccount(env, null, keyHash)) {
       // Unmanaged keys (legacy sync_users / KV-only profiles without a passphrase_accounts row)
-      // are denied by default unless REACTIONS_ALLOW_UNMANAGED_KEYS is explicitly enabled.
-      const legacyRegistered = isTruthyFlag(env?.REACTIONS_ALLOW_UNMANAGED_KEYS)
+      // are denied by default unless ALLOW_LEGACY_UNMANAGED_SYNC (or REACTIONS_ALLOW_UNMANAGED_KEYS) is explicitly enabled.
+      const allowLegacy = isTruthyFlag(env?.ALLOW_LEGACY_UNMANAGED_SYNC)
+        || isTruthyFlag(env?.REACTIONS_ALLOW_UNMANAGED_KEYS);
+      const legacyRegistered = allowLegacy
         ? await hasLegacyRegisteredPassphrase(env, keyHash)
         : false;
       if (!legacyRegistered) {

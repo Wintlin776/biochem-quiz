@@ -38,7 +38,21 @@ const db = {
 };
 const kv = new Map();
 const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "100" };
+const legacyEnv = { ...env, ALLOW_LEGACY_UNMANAGED_SYNC: "1" };
 const openEnv = { ...env, ALLOW_OPEN_SYNC_REGISTRATION: "1" };
+
+function sha256(str) {
+  return createHash("sha256").update(str).digest("hex");
+}
+function seedManagedAccount(passphrase, { label = "Member", status = "active", syncEnabled = 1, aiEnabled = 0, isAdmin = 0 } = {}) {
+  const hex = sha256(passphrase);
+  sql.prepare(
+    `INSERT OR REPLACE INTO passphrase_accounts
+     (key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+     VALUES (?, ?, 'te****st', ?, ?, ?, ?, 1, 1)`
+  ).run(hex, label, status, isAdmin, syncEnabled, aiEnabled);
+  return hex;
+}
 
 async function rawApiWith(getFn, putFn, targetEnv, key, url = "/api/sync", body) {
   const request = new Request(new URL(url, "https://quiz.test"), {
@@ -65,7 +79,7 @@ const openMayuanApi = (key, url, body) => openApiWith(mayuanGet, mayuanPut, key,
 const openAnatomyApi = (key, url, body) => openApiWith(anatomyGet, anatomyPut, key, url, body);
 
 const key = "legacy-test";
-const hash = "sync:v1:" + createHash("sha256").update(key).digest("hex");
+const hash = "sync:v1:" + sha256(key);
 const rec = n => ({ status: "correct", attempts: 1, updatedAt: n, note: "test" + n });
 const legacy = {
   records: { q1: rec(1), q2: rec(2) },
@@ -74,11 +88,19 @@ const legacy = {
   examHistory: [{ date: 20 }], updatedAt: 5,
 };
 kv.set(hash, JSON.stringify(legacy));
-// Default fail-closed: unknown key is rejected with 403 registration_paused; explicit opt-in allows it
+// Default managed-only: unknown key AND unmanaged KV-only key are rejected with 403 registration_paused,
+// and KV is NOT migrated into sync_users on rejected requests.
 const unapprovedDefault = await rawApiWith(onRequestGet, onRequestPut, env, "other-test", "/api/sync");
 assert.equal(unapprovedDefault.status, 403);
 assert.equal(unapprovedDefault.body.code, "registration_paused");
+const unapprovedKvDefault = await rawApiWith(onRequestGet, onRequestPut, env, key, "/api/sync");
+assert.equal(unapprovedKvDefault.status, 403);
+assert.equal(unapprovedKvDefault.body.code, "registration_paused");
+assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, 0);
 assert.equal((await openApi("other-test")).exists, false);
+
+// Approve legacy-test in passphrase_accounts -> KV migrates cleanly under default env
+seedManagedAccount(key, { label: "Legacy Approved" });
 const [a, b] = await Promise.all([api(key), api(key)]);
 assert.deepEqual(a, b);
 assert.equal(a.data.records.q1.note, "test1");
@@ -111,12 +133,12 @@ assert.equal(Object.keys((await openApi("bulk-test", "/", { records })).data.rec
 
 // Shared passphrase isolation across biochemistry, histology, immunology, mayuan, and anatomy in the same D1 DB
 const sharedKey = "shared-pass-123";
-const sharedHex = createHash("sha256").update(sharedKey).digest("hex");
-await openApi(sharedKey, "/api/sync", { records: { "ch01-a1-001": rec(100) } });
-await openHistoApi(sharedKey, "/histology/api/sync", { records: { "h01-a1-001": rec(200) } });
-await openImmunoApi(sharedKey, "/immunology/api/sync", { records: { "ch01-mcq-001": rec(300) } });
-await openMayuanApi(sharedKey, "/mayuan/api/sync", { records: { "intro-mcq-001": rec(400) } });
-await openAnatomyApi(sharedKey, "/anatomy/api/sync", { records: { "ana-c1613e2681-0": rec(500) } });
+const sharedHex = seedManagedAccount(sharedKey, { label: "Shared Member" });
+await api(sharedKey, "/api/sync", { records: { "ch01-a1-001": rec(100) } });
+await apiWith(histoGet, histoPut, sharedKey, "/histology/api/sync", { records: { "h01-a1-001": rec(200) } });
+await apiWith(immunoGet, immunoPut, sharedKey, "/immunology/api/sync", { records: { "ch01-mcq-001": rec(300) } });
+await apiWith(mayuanGet, mayuanPut, sharedKey, "/mayuan/api/sync", { records: { "intro-mcq-001": rec(400) } });
+await apiWith(anatomyGet, anatomyPut, sharedKey, "/anatomy/api/sync", { records: { "ana-c1613e2681-0": rec(500) } });
 const bioShared = await api(sharedKey, "/api/sync");
 const histoShared = await apiWith(histoGet, histoPut, sharedKey, "/histology/api/sync");
 const immunoShared = await apiWith(immunoGet, immunoPut, sharedKey, "/immunology/api/sync");
@@ -144,7 +166,7 @@ assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users").get().n, 7);
 const pausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1" };
 const overridePausedEnv = { ...env, DISABLE_NEW_SYNC_KEYS: "1", ALLOW_OPEN_SYNC_REGISTRATION: "1" };
 const usersBeforePause = sql.prepare("SELECT count(*) AS n FROM sync_users").get().n;
-for (const targetEnv of [env, pausedEnv, overridePausedEnv]) {
+for (const targetEnv of [env, pausedEnv, overridePausedEnv, legacyEnv]) {
   for (const [getFn, putFn, path] of [
     [onRequestGet, onRequestPut, "/api/sync"],
     [histoGet, histoPut, "/histology/api/sync"],
@@ -168,7 +190,7 @@ assert.equal((await rawApiWith(onRequestGet, onRequestPut, legacyOpenEnv, "brand
 
 // Env-configured admin without a passphrase_accounts row can sync when registration is closed by default
 const envAdminKey = "env-admin-sync-key";
-const envAdminHex = createHash("sha256").update(envAdminKey).digest("hex");
+const envAdminHex = sha256(envAdminKey);
 const adminDefaultEnv = { ...env, ADMIN_PASSPHRASE_HASH: envAdminHex };
 const adminGetRes = await rawApiWith(onRequestGet, onRequestPut, adminDefaultEnv, envAdminKey, "/api/sync");
 assert.equal(adminGetRes.status, 200);
@@ -179,44 +201,75 @@ assert.deepEqual(Object.keys(adminPutRes.body.data.records), ["h01-admin-1"]);
 
 // Active passphrase_accounts user can sync under default fail-closed env without pre-existing sync_users row
 const approvedKey = "approved-member-key";
-const approvedHex = createHash("sha256").update(approvedKey).digest("hex");
-sql.prepare(
-  `INSERT INTO passphrase_accounts
-   (key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
-   VALUES (?, 'Approved', 'ap****ey', 'active', 0, 1, 0, 1, 1)`
-).run(approvedHex);
+seedManagedAccount(approvedKey, { label: "Approved", status: "active", syncEnabled: 1 });
 const approvedPut = await rawApiWith(onRequestGet, onRequestPut, env, approvedKey, "/api/sync", { records: { "ch01-app-1": rec(60) } });
 assert.equal(approvedPut.status, 200);
 assert.deepEqual(Object.keys(approvedPut.body.data.records), ["ch01-app-1"]);
 
-// Existing biochem-only passphrase in D1 can still initialize and use histology, immunology, mayuan & anatomy while paused
+// Managed account denials (pending / disabled / sync_enabled=0) stay 403 even with ALLOW_LEGACY_UNMANAGED_SYNC=1
+const disabledSyncKey = "disabled-sync-member";
+const disabledSyncHex = seedManagedAccount(disabledSyncKey, { label: "DisabledSync", status: "active", syncEnabled: 0 });
+sql.prepare("INSERT INTO sync_users (owner, rev, epoch, meta, token) VALUES (?, 1, 0, '{}', 'tok')").run(`sync:v1:${disabledSyncHex}`);
+const disSyncDefault = await rawApiWith(onRequestGet, onRequestPut, env, disabledSyncKey, "/api/sync");
+assert.equal(disSyncDefault.status, 403);
+assert.equal(disSyncDefault.body.code, "sync_disabled");
+const disSyncLegacy = await rawApiWith(onRequestGet, onRequestPut, legacyEnv, disabledSyncKey, "/api/sync");
+assert.equal(disSyncLegacy.status, 403);
+assert.equal(disSyncLegacy.body.code, "sync_disabled");
+
+// Unmanaged sync_users row is REJECTED by default (403), and allowed only when ALLOW_LEGACY_UNMANAGED_SYNC=1
 await openApi("bio-only-key", "/api/sync", { records: { "ch01-a1-002": rec(10) } });
-const bioOnlyDefault = await rawApiWith(onRequestGet, onRequestPut, env, "bio-only-key", "/api/sync");
-assert.equal(bioOnlyDefault.status, 200);
-const bioOnlyPaused = await rawApiWith(onRequestGet, onRequestPut, pausedEnv, "bio-only-key", "/api/sync");
-assert.equal(bioOnlyPaused.status, 200);
-const bioOnlyHisto = await rawApiWith(histoGet, histoPut, env, "bio-only-key", "/histology/api/sync", { records: { "h01-a1-002": rec(11) } });
+const bioOnlyDefaultGet = await rawApiWith(onRequestGet, onRequestPut, env, "bio-only-key", "/api/sync");
+assert.equal(bioOnlyDefaultGet.status, 403);
+assert.equal(bioOnlyDefaultGet.body.code, "registration_paused");
+const bioOnlyDefaultPut = await rawApiWith(onRequestGet, onRequestPut, env, "bio-only-key", "/api/sync", { records: { "ch01-a1-003": rec(11) } });
+assert.equal(bioOnlyDefaultPut.status, 403);
+assert.equal(bioOnlyDefaultPut.body.code, "registration_paused");
+
+// With ALLOW_LEGACY_UNMANAGED_SYNC=1, existing biochem-only passphrase in D1 can use all 5 courses
+const bioOnlyLegacy = await rawApiWith(onRequestGet, onRequestPut, legacyEnv, "bio-only-key", "/api/sync");
+assert.equal(bioOnlyLegacy.status, 200);
+const bioOnlyHisto = await rawApiWith(histoGet, histoPut, legacyEnv, "bio-only-key", "/histology/api/sync", { records: { "h01-a1-002": rec(11) } });
 assert.equal(bioOnlyHisto.status, 200);
 assert.deepEqual(Object.keys(bioOnlyHisto.body.data.records), ["h01-a1-002"]);
-const bioOnlyImmuno = await rawApiWith(immunoGet, immunoPut, pausedEnv, "bio-only-key", "/immunology/api/sync", { records: { "ch01-x-001": rec(12) } });
+const bioOnlyImmuno = await rawApiWith(immunoGet, immunoPut, legacyEnv, "bio-only-key", "/immunology/api/sync", { records: { "ch01-x-001": rec(12) } });
 assert.equal(bioOnlyImmuno.status, 200);
 assert.deepEqual(Object.keys(bioOnlyImmuno.body.data.records), ["ch01-x-001"]);
-const bioOnlyMayuan = await rawApiWith(mayuanGet, mayuanPut, pausedEnv, "bio-only-key", "/mayuan/api/sync", { records: { "intro-mcq-002": rec(13) } });
+const bioOnlyMayuan = await rawApiWith(mayuanGet, mayuanPut, legacyEnv, "bio-only-key", "/mayuan/api/sync", { records: { "intro-mcq-002": rec(13) } });
 assert.equal(bioOnlyMayuan.status, 200);
 assert.deepEqual(Object.keys(bioOnlyMayuan.body.data.records), ["intro-mcq-002"]);
-const bioOnlyAnatomy = await rawApiWith(anatomyGet, anatomyPut, pausedEnv, "bio-only-key", "/anatomy/api/sync", { records: { "ana-6ded421435-0": rec(14) } });
+const bioOnlyAnatomy = await rawApiWith(anatomyGet, anatomyPut, legacyEnv, "bio-only-key", "/anatomy/api/sync", { records: { "ana-6ded421435-0": rec(14) } });
 assert.equal(bioOnlyAnatomy.status, 200);
 assert.deepEqual(Object.keys(bioOnlyAnatomy.body.data.records), ["ana-6ded421435-0"]);
 
-// Legacy KV-only passphrase can still migrate on biochem and initialize histology while paused
+// Legacy KV-only passphrase is rejected by default (without migrating), and allowed when ALLOW_LEGACY_UNMANAGED_SYNC=1
 const kvOnlyKey = "kv-only-key-123";
-const kvOnlyHash = "sync:v1:" + createHash("sha256").update(kvOnlyKey).digest("hex");
+const kvOnlyHash = "sync:v1:" + sha256(kvOnlyKey);
 kv.set(kvOnlyHash, JSON.stringify(legacy));
-const kvOnlyHisto = await rawApiWith(histoGet, histoPut, env, kvOnlyKey, "/histology/api/sync");
+const kvOnlyDefault = await rawApiWith(onRequestGet, onRequestPut, env, kvOnlyKey, "/api/sync");
+assert.equal(kvOnlyDefault.status, 403);
+assert.equal(kvOnlyDefault.body.code, "registration_paused");
+assert.equal(sql.prepare("SELECT count(*) AS n FROM sync_users WHERE owner = ?").get(kvOnlyHash).n, 0);
+const kvOnlyHisto = await rawApiWith(histoGet, histoPut, legacyEnv, kvOnlyKey, "/histology/api/sync");
 assert.equal(kvOnlyHisto.status, 200);
-const kvOnlyBio = await rawApiWith(onRequestGet, onRequestPut, pausedEnv, kvOnlyKey, "/api/sync");
+const kvOnlyBio = await rawApiWith(onRequestGet, onRequestPut, legacyEnv, kvOnlyKey, "/api/sync");
 assert.equal(kvOnlyBio.status, 200);
 assert.equal(kvOnlyBio.body.data.records.q1.note, "test1");
+
+// Backfill SQL imports unmanaged sync_users hashes into passphrase_accounts (status='active', sync_enabled=1, ai_enabled=0)
+// without overwriting existing managed rows, enabling them under default env.
+const backfillSql = readFileSync(new URL("./backfill-legacy-accounts.sql", import.meta.url), "utf8");
+sql.exec(backfillSql);
+const backfilledBioOnly = sql.prepare("SELECT status, sync_enabled, ai_enabled FROM passphrase_accounts WHERE key_hash = ?").get(sha256("bio-only-key"));
+assert.equal(backfilledBioOnly.status, "active");
+assert.equal(backfilledBioOnly.sync_enabled, 1);
+assert.equal(backfilledBioOnly.ai_enabled, 0);
+// Existing disabled-sync account must NOT have been overwritten by backfill
+const stillDisabled = sql.prepare("SELECT sync_enabled FROM passphrase_accounts WHERE key_hash = ?").get(disabledSyncHex);
+assert.equal(stillDisabled.sync_enabled, 0);
+// Now bio-only-key works under default env without ALLOW_LEGACY_UNMANAGED_SYNC!
+assert.equal((await rawApiWith(onRequestGet, onRequestPut, env, "bio-only-key", "/api/sync")).status, 200);
+assert.equal((await rawApiWith(histoGet, histoPut, env, "bio-only-key", "/histology/api/sync")).status, 200);
 
 // Out-of-scope / poop question tags and chapterTags prefs sync accurately across all five endpoints
 const tagPayload = {
@@ -231,7 +284,8 @@ for (const [getFn, putFn, path, k] of [
   [mayuanGet, mayuanPut, "/mayuan/api/sync", "tag-mayuan-key"],
   [anatomyGet, anatomyPut, "/anatomy/api/sync", "tag-anatomy-key"],
 ]) {
-  await openApiWith(getFn, putFn, k, path, tagPayload);
+  seedManagedAccount(k, { label: k });
+  await apiWith(getFn, putFn, k, path, tagPayload);
   const fetched = await apiWith(getFn, putFn, k, path);
   assert.equal(fetched.data.records["ch01-a1-009"].outOfScope, true);
   assert.equal(fetched.data.records["ch01-a1-009"].poop, false);
