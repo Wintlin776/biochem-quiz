@@ -8,6 +8,8 @@ import {
   onRequestPost,
 } from "../functions/api/reactions.js";
 import * as adminFn from "../functions/api/admin.js";
+import * as syncFn from "../functions/api/sync.js";
+import * as histSyncFn from "../functions/histology/api/sync.js";
 
 function sha256(str) {
   return createHash("sha256").update(str).digest("hex");
@@ -39,6 +41,18 @@ function makeDb(loadFullSchema = true) {
         all: async () => ({ results: statement.all() }),
         run: async () => ({ meta: statement.run() }),
       };
+    },
+    async batch(items) {
+      sql.exec("BEGIN");
+      try {
+        const out = [];
+        for (const it of items) out.push(await it.run());
+        sql.exec("COMMIT");
+        return out;
+      } catch (err) {
+        sql.exec("ROLLBACK");
+        throw err;
+      }
     },
   };
   return { sql, db };
@@ -187,12 +201,22 @@ assert.equal(r3.status, 200);
 assert.equal(r3.body.thumbsDown, 12);
 assert.equal(r3.body.poop, 12);
 
-// Legacy sync_users user, legacy KV user, and env admin all allowed
-const rLegacySync = await callPost(env, { course: "histology", poop: 6 }, legacySyncUser);
+// Legacy sync_users and KV-only keys are rejected by default, while env admin is allowed
+const rLegacySyncDenied = await callPost(env, { course: "histology", poop: 6 }, legacySyncUser);
+assert.equal(rLegacySyncDenied.status, 403);
+assert.equal(rLegacySyncDenied.body.code, "unregistered_passphrase");
+
+const rLegacyKvDenied = await callPost(env, { course: "immunology", thumbsDown: 2, poop: 3 }, legacyKvUser);
+assert.equal(rLegacyKvDenied.status, 403);
+assert.equal(rLegacyKvDenied.body.code, "unregistered_passphrase");
+
+// Explicit opt-in flag restores legacy sync_users / KV fallback
+const legacyEnv = { ...env, REACTIONS_ALLOW_UNMANAGED_KEYS: "1" };
+const rLegacySync = await callPost(legacyEnv, { course: "histology", poop: 6 }, legacySyncUser);
 assert.equal(rLegacySync.status, 200);
 assert.equal(rLegacySync.body.poop, 6);
 
-const rLegacyKv = await callPost(env, { course: "immunology", thumbsDown: 2, poop: 3 }, legacyKvUser);
+const rLegacyKv = await callPost(legacyEnv, { course: "immunology", thumbsDown: 2, poop: 3 }, legacyKvUser);
 assert.equal(rLegacyKv.status, 200);
 assert.equal(rLegacyKv.body.thumbsDown, 2);
 assert.equal(rLegacyKv.body.poop, 3);
@@ -271,6 +295,60 @@ assert.equal(badCourseGet.status, 400);
   const afterDel = await callGet(env, "/api/reactions?course=biochem");
   assert.equal(afterDel.body.thumbsDown, 12);
   assert.equal(afterDel.body.poop, 12);
+
+  // Deleting a synced member with default payload { keyHash } immediately revokes sync & reactions
+  const syncPutBefore = await syncFn.onRequestPut({
+    env,
+    request: new Request("https://quiz.test/api/sync", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Sync-Key": userA },
+      body: JSON.stringify({ records: { q1: { updatedAt: 1, status: "correct" } } }),
+    }),
+  });
+  assert.equal(syncPutBefore.status, 200);
+
+  const delUserARes = await adminFn.onRequestDelete({
+    env,
+    request: new Request("https://quiz.test/api/admin", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json", "X-Sync-Key": adminKey },
+      body: JSON.stringify({ keyHash: sha256(userA) }),
+    }),
+  });
+  assert.equal(delUserARes.status, 200);
+
+  const postReactAfterDel = await callPost(env, { course: "biochem", thumbsDown: 1 }, userA);
+  assert.equal(postReactAfterDel.status, 403);
+  assert.equal(postReactAfterDel.body.code, "unregistered_passphrase");
+
+  const getSyncAfterDel = await syncFn.onRequestGet({
+    env,
+    request: new Request("https://quiz.test/api/sync", {
+      method: "GET",
+      headers: { "X-Sync-Key": userA },
+    }),
+  });
+  assert.equal(getSyncAfterDel.status, 403);
+
+  const putSyncAfterDel = await syncFn.onRequestPut({
+    env,
+    request: new Request("https://quiz.test/api/sync", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Sync-Key": userA },
+      body: JSON.stringify({ records: { q2: { updatedAt: 2 } } }),
+    }),
+  });
+  assert.equal(putSyncAfterDel.status, 403);
+
+  const putHistAfterDel = await histSyncFn.onRequestPut({
+    env,
+    request: new Request("https://quiz.test/histology/api/sync", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Sync-Key": userA },
+      body: JSON.stringify({ records: { h1: { updatedAt: 3 } } }),
+    }),
+  });
+  assert.equal(putHistAfterDel.status, 403);
 }
 
 console.log("test-reactions.mjs: all assertions passed!");

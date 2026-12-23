@@ -5,6 +5,7 @@ import {
   consumeRateLimit,
   getClientIpHash,
   getPassphraseAccount,
+  isAdminAccount,
   isAllowedOrigin,
   isTruthyFlag,
   jsonWithSecurity,
@@ -301,6 +302,8 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     }
     const db = env.SYNC_DB;
     const account = await getPassphraseAccount(db, hex);
+    const isEnvAdmin = !account && isAdminAccount(env, null, hex);
+    const allowUnmanaged = isTruthyFlag(env?.SYNC_ALLOW_UNMANAGED_KEYS);
     if (account) {
       if (account.status === "pending") {
         await noteAuthFailure();
@@ -310,9 +313,15 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
         await noteAuthFailure();
         return jsonResponse({ error: "该口令的云同步权限已被管理员停用", code: "sync_disabled" }, 403, request);
       }
+    } else if (!isEnvAdmin && !allowUnmanaged) {
+      await noteAuthFailure();
+      if (isRegistrationPaused(env)) {
+        return jsonResponse({ error: "已暂停新口令注册，仅允许已批准的成员口令同步", code: "registration_paused" }, 403, request);
+      }
+      return jsonResponse({ error: "当前口令尚未加入成员名单，请联系管理员在后台添加或批准", code: "sync_not_authorized" }, 403, request);
     }
     let head = migrateLegacyKv ? await loadProfile(env, owner) : await profile(env.SYNC_DB, owner);
-    if (!account && !head) {
+    if (!account && !isEnvAdmin && !head) {
       const registered = await hasRegisteredPassphrase(env, hex);
       if (!registered) await noteAuthFailure();
       if (!registered && isRegistrationPaused(env)) {

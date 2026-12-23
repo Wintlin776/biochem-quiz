@@ -9,6 +9,7 @@ import {
   getPassphraseAccount,
   isAdminAccount,
   isAllowedOrigin,
+  isTruthyFlag,
   jsonWithSecurity,
   parsePositiveInt,
   peekRateLimit,
@@ -252,7 +253,8 @@ export async function onRequestPost(context) {
         }, 403, request);
       }
     } else if (!isAdminAccount(env, null, keyHash)) {
-      const legacyRegistered = await hasLegacyRegisteredPassphrase(env, keyHash);
+      const allowUnmanaged = isTruthyFlag(env?.REACTIONS_ALLOW_UNMANAGED_KEYS) || isTruthyFlag(env?.SYNC_ALLOW_UNMANAGED_KEYS);
+      const legacyRegistered = allowUnmanaged && await hasLegacyRegisteredPassphrase(env, keyHash);
       if (!legacyRegistered) {
         await noteAuthFailure();
         return jsonResponse({

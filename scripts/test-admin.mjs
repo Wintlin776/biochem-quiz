@@ -6,6 +6,11 @@ import * as adminFn from "../functions/api/admin.js";
 import * as applyFn from "../functions/api/passphrase-apply.js";
 import * as aiFn from "../functions/api/ai.js";
 import * as syncFn from "../functions/api/sync.js";
+import * as histSyncFn from "../functions/histology/api/sync.js";
+import * as immunoSyncFn from "../functions/immunology/api/sync.js";
+import * as mayuanSyncFn from "../functions/mayuan/api/sync.js";
+import * as anatomySyncFn from "../functions/anatomy/api/sync.js";
+import * as reactionsFn from "../functions/api/reactions.js";
 
 const sql = new DatabaseSync(":memory:");
 sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
@@ -268,7 +273,59 @@ try {
   assert(dash.activities.some(a => a.action === "sync_push"));
   assert(dash.activities.some(a => a.action === "apply"));
 
-  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard");
+  // 9. Deleting a synced member with default payload { keyHash } removes sync_users,
+  // preserves historical sync_records, frees quota slot, and immediately returns 403
+  // across all five sync routes and POST /api/reactions.
+  const histoPutBeforeDel = await histSyncFn.onRequestPut(ctxFor("/histology/api/sync", "PUT", {
+    key: memberKey,
+    body: { records: { h1: { updatedAt: 2, status: "correct" } } },
+  }));
+  assert.equal(histoPutBeforeDel.status, 200);
+  const reactBeforeDel = await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", {
+    key: memberKey,
+    body: { course: "biochem", thumbsDown: 1 },
+  }));
+  assert.equal(reactBeforeDel.status, 200);
+  await flush();
+
+  const delMemberRes = await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
+    key: adminKey,
+    body: { keyHash: memberHash },
+  }));
+  assert.equal(delMemberRes.status, 200);
+
+  // sync_users rows removed across all five namespaces, historical sync_records preserved
+  const leftoverSyncUsers = sql.prepare(
+    "SELECT COUNT(*) AS n FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)"
+  ).get(
+    `sync:v1:${memberHash}`,
+    `histology:v1:${memberHash}`,
+    `immunology:v1:${memberHash}`,
+    `mayuan:v1:${memberHash}`,
+    `anatomy:v1:${memberHash}`
+  ).n;
+  assert.equal(leftoverSyncUsers, 0);
+  const preservedSyncRecords = sql.prepare(
+    "SELECT COUNT(*) AS n FROM sync_records WHERE owner IN (?, ?)"
+  ).get(`sync:v1:${memberHash}`, `histology:v1:${memberHash}`).n;
+  assert.equal(preservedSyncRecords, 2);
+
+  // All post-delete sync and reaction calls must return 403
+  assert.equal((await syncFn.onRequestGet(ctxFor("/api/sync", "GET", { key: memberKey, ip: "198.51.100.50" }))).status, 403);
+  assert.equal((await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", { key: memberKey, ip: "198.51.100.50", body: { records: { q2: { updatedAt: 3 } } } }))).status, 403);
+  assert.equal((await histSyncFn.onRequestPut(ctxFor("/histology/api/sync", "PUT", { key: memberKey, ip: "198.51.100.50", body: { records: { h2: { updatedAt: 3 } } } }))).status, 403);
+  assert.equal((await immunoSyncFn.onRequestPut(ctxFor("/immunology/api/sync", "PUT", { key: memberKey, ip: "198.51.100.50", body: { records: { i1: { updatedAt: 3 } } } }))).status, 403);
+  assert.equal((await mayuanSyncFn.onRequestPut(ctxFor("/mayuan/api/sync", "PUT", { key: memberKey, ip: "198.51.100.50", body: { records: { m1: { updatedAt: 3 } } } }))).status, 403);
+  assert.equal((await anatomySyncFn.onRequestPut(ctxFor("/anatomy/api/sync", "PUT", { key: memberKey, ip: "198.51.100.50", body: { records: { a1: { updatedAt: 3 } } } }))).status, 403);
+  assert.equal((await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", { key: memberKey, ip: "198.51.100.50", body: { course: "biochem", thumbsDown: 1 } }))).status, 403);
+
+  // Member removed from dashboard and quota slot freed
+  const dashAfterDel = await (await adminFn.onRequestGet(ctxFor("/api/admin", "GET", { key: adminKey }))).json();
+  assert.equal(dashAfterDel.summary.memberCount, 9);
+  assert.equal(dashAfterDel.summary.remainingSlots, 1);
+  assert.equal(dashAfterDel.accounts.find(a => a.keyHash === memberHash), undefined);
+
+  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, post-delete revocation, progress & activity dashboard");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

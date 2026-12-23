@@ -37,7 +37,8 @@ const db = {
   },
 };
 const kv = new Map();
-const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "40" };
+// Legacy (unmanaged) keys below rely on the explicit opt-in; default-deny is tested at the end.
+const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "40", SYNC_ALLOW_UNMANAGED_KEYS: "1" };
 
 async function rawApiWith(getFn, putFn, targetEnv, key, url = "/api/sync", body) {
   const request = new Request(new URL(url, "https://quiz.test"), {
@@ -232,5 +233,48 @@ assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 200);
 assert.equal((await rpmCall()).status, 429);
 
+// Default-deny: without SYNC_ALLOW_UNMANAGED_KEYS, unmanaged sync_users / KV keys are rejected (403)
+// across all five routes, while active passphrase_accounts members and env admins are allowed.
+sql.exec("DELETE FROM rate_limits");
+const { SYNC_ALLOW_UNMANAGED_KEYS: _omitUnmanaged, ...strictEnv } = env;
+const strictPausedEnv = { ...strictEnv, DISABLE_NEW_SYNC_KEYS: "1" };
+for (const [getFn, putFn, path] of [
+  [onRequestGet, onRequestPut, "/api/sync"],
+  [histoGet, histoPut, "/histology/api/sync"],
+  [immunoGet, immunoPut, "/immunology/api/sync"],
+  [mayuanGet, mayuanPut, "/mayuan/api/sync"],
+  [anatomyGet, anatomyPut, "/anatomy/api/sync"],
+]) {
+  for (const unmanagedKey of ["bio-only-key", kvOnlyKey]) {
+    const gStrict = await rawApiWith(getFn, putFn, strictEnv, unmanagedKey, path);
+    assert.equal(gStrict.status, 403);
+    assert.equal(gStrict.body.code, "sync_not_authorized");
+    const pPaused = await rawApiWith(getFn, putFn, strictPausedEnv, unmanagedKey, path, { records: { q1: rec(1) } });
+    assert.equal(pPaused.status, 403);
+    assert.equal(pPaused.body.code, "registration_paused");
+  }
+}
+
+const managedKey = "managed-member-sync-01";
+const managedHex = createHash("sha256").update(managedKey).digest("hex");
+sql.prepare(
+  `INSERT INTO passphrase_accounts (
+    key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at
+  ) VALUES (?, 'Managed', 'ma****01', 'active', 0, 1, 0, 1, 1)`
+).run(managedHex);
+const managedPut = await rawApiWith(onRequestGet, onRequestPut, strictPausedEnv, managedKey, "/api/sync", { records: { m1: rec(50) } });
+assert.equal(managedPut.status, 200);
+const managedGet = await rawApiWith(onRequestGet, onRequestPut, strictPausedEnv, managedKey, "/api/sync");
+assert.equal(managedGet.status, 200);
+assert.equal(managedGet.body.data.records.m1.note, "test50");
+
+const envAdminKey = "env-admin-sync-only-key";
+const envAdminEnv = { ...strictPausedEnv, ADMIN_PASSPHRASE_HASH: createHash("sha256").update(envAdminKey).digest("hex") };
+const adminPut = await rawApiWith(histoGet, histoPut, envAdminEnv, envAdminKey, "/histology/api/sync", { records: { a1: rec(60) } });
+assert.equal(adminPut.status, 200);
+const adminGet = await rawApiWith(histoGet, histoPut, envAdminEnv, envAdminKey, "/histology/api/sync");
+assert.equal(adminGet.status, 200);
+assert.equal(adminGet.body.data.records.a1.note, "test60");
+
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, managed-account default deny");

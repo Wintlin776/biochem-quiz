@@ -495,10 +495,17 @@ export async function onRequestDelete(context) {
       return jsonWithSecurity({ error: "不能删除管理员主口令" }, 400, request, METHODS);
     }
 
+    const ownerKeys = [
+      `sync:v1:${keyHash}`,
+      `histology:v1:${keyHash}`,
+      `immunology:v1:${keyHash}`,
+      `mayuan:v1:${keyHash}`,
+      `anatomy:v1:${keyHash}`,
+    ];
     await db.prepare("DELETE FROM passphrase_accounts WHERE key_hash = ?").bind(keyHash).run();
+    await db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").bind(...ownerKeys).run();
     if (body?.deleteSyncData === true) {
-      await db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).run();
-      await db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").bind(`sync:v1:${keyHash}`, `histology:v1:${keyHash}`, `immunology:v1:${keyHash}`, `mayuan:v1:${keyHash}`, `anatomy:v1:${keyHash}`).run();
+      await db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").bind(...ownerKeys).run();
       await db.prepare("DELETE FROM activity_logs WHERE key_hash = ?").bind(keyHash).run();
       await db.prepare("DELETE FROM user_reactions WHERE key_hash = ?").bind(keyHash).run().catch(() => {});
     }
