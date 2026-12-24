@@ -494,6 +494,11 @@
       statusEl.textContent = `已开启云同步 · 上次同步 ${formatSyncTime(syncCfg.lastSyncedAt)}`;
       statusEl.classList.add("good");
     }
+    const nextSyncText = (statusEl.textContent || "").trim();
+    if (lastAnnouncedSyncStatus !== null && nextSyncText && nextSyncText !== lastAnnouncedSyncStatus) {
+      window.LiveAnnouncer?.announce(nextSyncText, "polite");
+    }
+    lastAnnouncedSyncStatus = nextSyncText;
 
     const nowBtn = $("btnSyncNow");
     if (nowBtn) {
@@ -779,12 +784,21 @@
   // DOM helpers
   const $ = id => document.getElementById(id);
 
+  // Live-region tracking state
+  let lastAnnouncedSyncStatus = null;
+  let lastExamPoolText = null;
+  let lastEmptyAnnouncement = "";
+  let lastRenderedQid = null;
+  let noteAnnounceTimer = null;
+  let lastNoteAnnouncedAt = 0;
+
   // Toast
   let toastTimer = null;
   function showToast(msg) {
     const el = $("toast");
     el.textContent = msg;
     el.classList.remove("hidden");
+    window.LiveAnnouncer?.announce(msg, "polite");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2200);
   }
@@ -1353,6 +1367,12 @@
       </div>
     `;
 
+    const initialPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
+    if (lastExamPoolText !== null && initialPoolText && initialPoolText !== lastExamPoolText) {
+      window.LiveAnnouncer?.announce(initialPoolText, "polite");
+    }
+    lastExamPoolText = initialPoolText;
+
     $("examScopeSelect").value = state.exam.scope;
     $("examScopeSelect").addEventListener("change", e => {
       state.exam.scope = e.target.value;
@@ -1412,6 +1432,11 @@
       const num = examTargetSize(avail);
       $("examSizeHint").textContent = `可输入 1–${avail} 之间的题数，留空则使用上方预设`;
       $("examPoolInfo").innerHTML = `当前条件可用 <b>${avail}</b> 题，将抽取 <b>${num}</b> 题${avail > num ? "（随机抽取）" : ""}`;
+      const updatedPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
+      if (updatedPoolText && updatedPoolText !== lastExamPoolText) {
+        lastExamPoolText = updatedPoolText;
+        window.LiveAnnouncer?.announce(updatedPoolText, "polite");
+      }
       $("examSizePills").querySelectorAll("[data-size]").forEach(b => b.classList.remove("active"));
     });
     $("btnStartExam").addEventListener("click", startExam);
@@ -1653,9 +1678,16 @@
         $("emptyTitle").textContent = "当前筛选下暂无题目";
         $("emptyDesc").textContent = "试试切换筛选条件、清空搜索关键词或选择其他章节。";
       }
+      const emptyMsg = ($("emptyTitle").textContent || "").trim();
+      if (emptyMsg && emptyMsg !== lastEmptyAnnouncement) {
+        lastEmptyAnnouncement = emptyMsg;
+        window.LiveAnnouncer?.announce(emptyMsg, "polite");
+      }
+      lastRenderedQid = null;
       return;
     }
 
+    lastEmptyAnnouncement = "";
     $("emptyState").classList.add("hidden");
     $("questionCard").classList.remove("hidden");
 
@@ -1755,6 +1787,10 @@
     }
 
     // Determine whether answer panel should be visible
+    const prevRenderedQid = lastRenderedQid;
+    const prevPanelHidden = $("answerPanel").classList.contains("hidden");
+    const focusWasInMultiBar = $("multiBar").contains(document.activeElement);
+    lastRenderedQid = q.id;
     const examActive = state.mode === "exam" && state.exam.active;
     const examReview = state.mode === "exam" && state.exam.submitted;
     const localChoice = state.mode === "exam" ? state.exam.answers[q.id] : state.sessionAnswers[q.id];
@@ -1778,42 +1814,83 @@
       stem.removeAttribute("tabindex");
     }
 
+    const mcqWrap = $("mcqOptions");
     if (q.type === "mcq") {
       $("subjectiveArea").classList.add("hidden");
-      $("mcqOptions").classList.remove("hidden");
+      mcqWrap.classList.remove("hidden");
       const keys = Object.keys(q.options || {}).sort();
-      $("mcqOptions").innerHTML = keys.map(k => {
-        const cls = ["option-btn"];
-        if (!showAnsPanel) {
-          if (selected.includes(k)) cls.push("selected");
-        } else if (q.answer.includes(k)) cls.push("correct");
-        else if (localChoice?.includes(k)) cls.push("wrong");
-        const isDisabled = showAnsPanel;
-        if (isDisabled) cls.push("is-disabled");
-        const stateAttr = isDisabled ? ' aria-disabled="true"' : ` aria-pressed="${selected.includes(k)}"`;
-        return `<div class="${cls.join(" ")}" role="button" tabindex="${isDisabled ? "-1" : "0"}" data-opt="${escapeHtml(k)}"${stateAttr}>
-          <span class="opt-key">${escapeHtml(k)}</span>
-          <span class="opt-text">${bilingual(q.options[k], q.optionsEn?.[k])}</span>
-        </div>`;
-      }).join("");
+      const existingBtns = mcqWrap.dataset.qid === String(q.id)
+        ? Array.from(mcqWrap.querySelectorAll("[data-opt]"))
+        : [];
+      const canPatchInPlace = existingBtns.length === keys.length
+        && existingBtns.every((btn, idx) => btn.dataset.opt === keys[idx]);
 
-      $("mcqOptions").querySelectorAll("[data-opt]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          if (btn.classList.contains("is-disabled")) return;
-          if (window.getSelection && window.getSelection().toString().trim()) return;
-          handleSelectOption(q, btn.dataset.opt);
-        });
-        btn.addEventListener("keydown", e => {
-          if (btn.classList.contains("is-disabled")) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleSelectOption(q, btn.dataset.opt);
+      if (canPatchInPlace) {
+        const langChanged = mcqWrap.dataset.lang !== language;
+        existingBtns.forEach((btn, idx) => {
+          const k = keys[idx];
+          const cls = ["option-btn"];
+          if (!showAnsPanel) {
+            if (selected.includes(k)) cls.push("selected");
+          } else if (q.answer.includes(k)) cls.push("correct");
+          else if (localChoice?.includes(k)) cls.push("wrong");
+          const isDisabled = showAnsPanel;
+          if (isDisabled) cls.push("is-disabled");
+          btn.className = cls.join(" ");
+          btn.setAttribute("tabindex", isDisabled ? "-1" : "0");
+          if (isDisabled) {
+            btn.setAttribute("aria-disabled", "true");
+            btn.removeAttribute("aria-pressed");
+          } else {
+            btn.removeAttribute("aria-disabled");
+            btn.setAttribute("aria-pressed", String(selected.includes(k)));
+          }
+          if (langChanged) {
+            const textEl = btn.querySelector(".opt-text");
+            if (textEl) textEl.innerHTML = bilingual(q.options[k], q.optionsEn?.[k]);
           }
         });
-      });
+        mcqWrap.dataset.lang = language;
+      } else {
+        mcqWrap.innerHTML = keys.map(k => {
+          const cls = ["option-btn"];
+          if (!showAnsPanel) {
+            if (selected.includes(k)) cls.push("selected");
+          } else if (q.answer.includes(k)) cls.push("correct");
+          else if (localChoice?.includes(k)) cls.push("wrong");
+          const isDisabled = showAnsPanel;
+          if (isDisabled) cls.push("is-disabled");
+          const stateAttr = isDisabled ? ' aria-disabled="true"' : ` aria-pressed="${selected.includes(k)}"`;
+          return `<div class="${cls.join(" ")}" role="button" tabindex="${isDisabled ? "-1" : "0"}" data-opt="${escapeHtml(k)}"${stateAttr}>
+            <span class="opt-key">${escapeHtml(k)}</span>
+            <span class="opt-text">${bilingual(q.options[k], q.optionsEn?.[k])}</span>
+          </div>`;
+        }).join("");
+        mcqWrap.dataset.qid = String(q.id);
+        mcqWrap.dataset.lang = language;
+
+        mcqWrap.querySelectorAll("[data-opt]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            if (btn.classList.contains("is-disabled")) return;
+            if (window.getSelection && window.getSelection().toString().trim()) return;
+            const cur = state.list[state.index];
+            if (cur) handleSelectOption(cur, btn.dataset.opt);
+          });
+          btn.addEventListener("keydown", e => {
+            if (btn.classList.contains("is-disabled")) return;
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              const cur = state.list[state.index];
+              if (cur) handleSelectOption(cur, btn.dataset.opt);
+            }
+          });
+        });
+      }
     } else {
-      $("mcqOptions").classList.add("hidden");
-      $("mcqOptions").innerHTML = "";
+      mcqWrap.classList.add("hidden");
+      mcqWrap.innerHTML = "";
+      delete mcqWrap.dataset.qid;
+      delete mcqWrap.dataset.lang;
       const examSubjective = examActive;
       $("subjectiveArea").classList.toggle("hidden", !examSubjective && (isStudy || showAnsPanel));
       $("subjectiveArea").querySelector(".reveal-bar")?.classList.toggle("hidden", examSubjective);
@@ -1852,6 +1929,15 @@
         $("selfGradeBar").querySelectorAll("[data-grade]").forEach(b => {
           b.classList.toggle("active", rec.status === b.dataset.grade);
         });
+      }
+
+      if (prevPanelHidden && prevRenderedQid === q.id) {
+        const headerText = (header.textContent || "").replace(/\s+/g, " ").trim();
+        if (headerText) window.LiveAnnouncer?.announce(headerText, "polite");
+        if (focusWasInMultiBar) {
+          panel.tabIndex = -1;
+          panel.focus({ preventScroll: true });
+        }
       }
 
       const explanation = $("explanationContent");
@@ -2181,6 +2267,7 @@
     const el = $("modalFeedback");
     el.textContent = msg;
     el.className = "modal-feedback" + (isErr ? " error" : "");
+    window.LiveAnnouncer?.announce(msg, "polite");
   }
 
   // Mobile drawers
@@ -2522,7 +2609,25 @@
       rec.note = e.target.value;
       touchRec(rec, q.id);
       saveMemory(false, { sync: "scheduled" });
-      $("noteSavedTag").classList.remove("hidden");
+      const savedTag = $("noteSavedTag");
+      const savedTagWasHidden = savedTag.classList.contains("hidden");
+      savedTag.classList.remove("hidden");
+      const savedText = (savedTag.textContent || "").trim() || "已自动保存";
+      if (savedTagWasHidden) {
+        clearTimeout(noteAnnounceTimer);
+        noteAnnounceTimer = null;
+        lastNoteAnnouncedAt = Date.now();
+        window.LiveAnnouncer?.announce(savedText, "polite");
+      } else {
+        clearTimeout(noteAnnounceTimer);
+        noteAnnounceTimer = setTimeout(() => {
+          noteAnnounceTimer = null;
+          if (Date.now() - lastNoteAnnouncedAt >= 1200) {
+            lastNoteAnnouncedAt = Date.now();
+            window.LiveAnnouncer?.announce(savedText, "polite");
+          }
+        }, 1200);
+      }
       $("noteToggleLabel").textContent = rec.note.trim() ? "编辑个人笔记" : "添加个人笔记";
       clearTimeout(notePreviewTimer);
       const nextNote = rec.note;

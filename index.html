@@ -320,6 +320,7 @@
     </div>
   </div>
 
+  <script src="live-announcer.js"></script>
   <script>
     (function () {
       const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
@@ -485,6 +486,7 @@
         const el = document.getElementById("portalSyncStatus");
         el.textContent = text;
         el.className = "sync-status-text" + (tone ? " " + tone : "");
+        window.LiveAnnouncer?.announce(text, "polite");
       }
 
       function generateSyncKey() {
@@ -645,6 +647,7 @@
           statusEl.textContent = msg;
           statusEl.className = "sync-status-text" + (cls ? " " + cls : "");
           statusEl.classList.remove("hidden");
+          window.LiveAnnouncer?.announce(msg, "polite");
         };
         if (!CLOUD_SUPPORTED) {
           showApplyMsg("仅在线上 Cloudflare 站点支持提交口令申请。", "bad");

@@ -671,6 +671,7 @@
     let pendingStreamUpdate = null;
     let cooldownUntil = 0;
     let cooldownTimer = null;
+    let lastNoticeText = "";
     let selectedModel = "gemini-helium";
     try {
       const saved = localStorage.getItem(MODEL_STORAGE_KEY);
@@ -815,7 +816,7 @@
         </div>
         <div id="aiNoticeBanner" class="ai-status-banner hidden"></div>
         <div id="aiQuickPrompts" class="ai-quick-prompts"></div>
-        <div id="aiMessages" class="ai-messages"></div>
+        <div id="aiMessages" class="ai-messages" role="log" aria-live="polite"></div>
         <div class="ai-composer-wrap">
           <div id="aiAttachmentPreview" class="ai-attachments hidden"></div>
           <div class="ai-composer">
@@ -988,6 +989,7 @@
         activeController = null;
       }
       streaming = false;
+      container.querySelector("#aiMessages")?.setAttribute("aria-busy", "false");
       updateSendButton();
     }
 
@@ -1216,6 +1218,14 @@
       } else {
         notice.classList.add("hidden");
         notice.innerHTML = "";
+        lastNoticeText = "";
+      }
+      if (!notice.classList.contains("hidden")) {
+        const noticeText = (notice.textContent || "").replace(/\s+/g, " ").trim();
+        if (noticeText && noticeText !== lastNoticeText) {
+          lastNoticeText = noticeText;
+          window.LiveAnnouncer?.announce(noticeText, "assertive");
+        }
       }
 
       const qp = container.querySelector("#aiQuickPrompts");
@@ -1353,7 +1363,10 @@
       const assistantIdx = thread.messages.push(assistantMsg) - 1;
       streaming = true;
       updateSendButton();
+      const messagesWrap = container.querySelector("#aiMessages");
+      if (messagesWrap) messagesWrap.setAttribute("aria-busy", "true");
       renderMessages();
+      window.LiveAnnouncer?.announce("正在思考并解析当前题目…", "polite");
 
       const controller = new AbortController();
       activeController = controller;
@@ -1459,6 +1472,13 @@
         applyCooldown(1500);
         renderMessages();
         updateSendButton();
+        const messagesEl = container.querySelector("#aiMessages");
+        if (messagesEl) messagesEl.setAttribute("aria-busy", "false");
+        if (assistantMsg.error) {
+          window.LiveAnnouncer?.announce(assistantMsg.error, "assertive");
+        } else if (assistantMsg.text) {
+          window.LiveAnnouncer?.announce("AI 助教已回复完成", "polite");
+        }
       }
     }
 

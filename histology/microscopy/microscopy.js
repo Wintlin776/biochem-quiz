@@ -284,8 +284,10 @@
       $("question").hidden = !current;
       $("empty").hidden = !!current;
       if (!current) {
-        $("empty-text").textContent =
+        const emptyText =
           mode === "wrong" ? "本章节暂无错题。" : "本章节暂无图片。";
+        $("empty-text").textContent = emptyText;
+        window.LiveAnnouncer?.announce(emptyText, "polite");
         return;
       }
       const state = view();
