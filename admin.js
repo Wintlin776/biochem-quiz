@@ -2,7 +2,6 @@
   "use strict";
 
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
-  const THEME_KEY = "portal_theme";
   let adminKey = "";
   let latestAccounts = [];
   let toastTimer = null;
@@ -28,14 +27,9 @@
     if (!el) return;
     el.textContent = msg;
     el.className = "admin-toast" + (isErr ? " is-err" : "");
+    window.LiveAnnouncer?.announce(msg, isErr ? "assertive" : "polite");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
-  }
-
-  function applyTheme(theme) {
-    const t = theme === "dark" ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", t);
-    try { localStorage.setItem(THEME_KEY, t); } catch {}
   }
 
   function formatRelTime(ts) {
@@ -83,6 +77,31 @@
     return data;
   }
 
+  function setAuthError(errMsg) {
+    const errEl = $("adminAuthError");
+    const inputEl = $("adminKeyInput");
+    if (errMsg) {
+      if (errEl) {
+        errEl.textContent = errMsg;
+        errEl.classList.remove("hidden");
+      }
+      if (inputEl) {
+        inputEl.setAttribute("aria-invalid", "true");
+        inputEl.setAttribute("aria-describedby", "adminAuthError");
+      }
+      window.LiveAnnouncer?.announce(errMsg, "assertive");
+    } else {
+      if (errEl) {
+        errEl.textContent = "";
+        errEl.classList.add("hidden");
+      }
+      if (inputEl) {
+        inputEl.removeAttribute("aria-invalid");
+        inputEl.removeAttribute("aria-describedby");
+      }
+    }
+  }
+
   function isDashboardVisible() {
     const dash = $("adminDashboard");
     return !!(dash && !dash.classList.contains("hidden"));
@@ -94,14 +113,7 @@
     $("adminAuthGate").classList.remove("hidden");
     $("adminDashboard").classList.add("hidden");
     $("btnAdminRefresh").classList.add("hidden");
-    const errEl = $("adminAuthError");
-    if (errMsg) {
-      errEl.textContent = errMsg;
-      errEl.classList.remove("hidden");
-    } else {
-      errEl.textContent = "";
-      errEl.classList.add("hidden");
-    }
+    setAuthError(errMsg);
   }
 
   function showLoadingState() {
@@ -354,6 +366,7 @@
     if (ma) qs.set("action", ma);
     try {
       const data = await apiFetch("GET", `/api/admin${qs.toString() ? "?" + qs.toString() : ""}`);
+      setAuthError("");
       showDashboard();
 
       const s = data.summary || {};
@@ -425,10 +438,6 @@
   }
 
   function bindEvents() {
-    $("btnPortalTheme").addEventListener("click", () => {
-      applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
-    });
-
     $("btnAdminRefresh").addEventListener("click", async () => {
       const btn = $("btnAdminRefresh");
       const labelEl = btn.querySelector("span");
@@ -738,8 +747,6 @@
   }
 
   // Init
-  const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
-  applyTheme(savedTheme || "light");
   adminKey = (() => { try { return (localStorage.getItem(SHARED_SYNC_KEY) || "").trim(); } catch { return ""; } })();
   bindEvents();
   loadDashboard();
