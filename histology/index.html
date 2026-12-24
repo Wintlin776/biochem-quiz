@@ -6,8 +6,10 @@
   <title>组织学与胚胎学 · 中英双语题库</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="../styles.css?v=topbar-search" />
+  <script src="../theme-sync.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">跳转到主要内容</a>
   <div id="app" class="app-shell">
     <!-- Top Header -->
     <header class="topbar">
@@ -19,7 +21,14 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
           <span>学科</span>
         </a>
-        <button id="btnGoHome" class="brand" title="返回学习总览">
+        <button id="btnGoHome" class="brand" type="button" title="返回学习总览" aria-label="返回学习总览">
+          <svg class="brand-overview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>
+            <rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+          </svg>
+          <span class="brand-compact-label">总览</span>
           <span class="brand-text">
             <strong>组织学与胚胎学题库</strong>
           </span>
@@ -119,7 +128,7 @@
       </aside>
 
       <!-- Center Content Stage -->
-      <main class="study-column">
+      <main id="main-content" class="study-column" tabindex="-1">
         <div id="mainStage" class="main-stage">
         <!-- Dashboard / Home View -->
         <section id="homeView" class="home-view hidden"></section>
@@ -306,9 +315,9 @@
             </svg>
             <span id="navCount"></span>
           </button>
-          <button id="btnMobileAi" class="mobile-ai-launcher hidden" type="button" aria-label="打开 AI 助教" aria-expanded="false" aria-haspopup="dialog" aria-controls="aiTutorSection">
+          <button id="btnMobileAi" class="mobile-ai-launcher hidden" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="aiTutorSection">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.7 1.9L21.5 19l-1.8.7L19 21.5l-.7-1.8L16.5 19l1.8-.7L19 16z"/></svg>
-            <span>问 AI</span>
+            <span>问 AI<span class="sr-only"> 助教</span></span>
           </button>
           <div class="shortcut-hint" aria-hidden="true">
             <kbd>A–E</kbd> / <kbd>1–5</kbd> 作答 · <kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · <kbd>F</kbd> 收藏
@@ -371,7 +380,7 @@
       </div>
       <div class="modal-body">
         <div class="sync-section">
-          <h3 class="modal-subheading">多端云同步（Cloudflare D1）</h3>
+          <h3 class="modal-subheading">多端云同步</h3>
           <p id="syncHint" class="modal-desc">所有科目共用首页统一设置的同步口令（云端按学科独立隔离，互不覆盖）。本页仅显示同步状态与手动触发同步，口令请在首页统一管理。</p>
           <div class="sync-actions">
             <button id="btnSyncNow" class="btn-primary hidden" type="button">立即同步</button>
@@ -382,8 +391,26 @@
 
         <div class="modal-divider"></div>
 
+        <div class="modal-section setting-section">
+          <h3 class="modal-subheading">键盘快捷键</h3>
+          <p id="keyboardShortcutsDesc" class="modal-desc">关闭后将停用单字符快捷键（<code>/</code>、<code>F</code>、<code>A–H</code>、<code>1–8</code>），避免语音输入或误触锁定答案；方向键、<code>Space</code> 与 <code>Esc</code> 仍保持可用。</p>
+          <div class="modal-setting-row">
+            <button id="btnKeyboardShortcuts" class="auto-next-switch modal-setting-switch" type="button" aria-pressed="true" aria-describedby="keyboardShortcutsDesc">
+              <span class="auto-next-content">
+                <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
+                  <rect width="38" height="22" rx="11" fill="#6b7280" />
+                  <circle cx="11" cy="11" r="8" fill="#fff" />
+                </svg>
+                <span>启用单字符快捷键</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="modal-divider"></div>
+
         <h3 class="modal-subheading">本地备份与管理</h3>
-        <p class="modal-desc">进度也会实时保存在浏览器本地（<code>localStorage</code>），无网络时仍可正常刷题，也可随时导出 JSON 备份。</p>
+        <p class="modal-desc">进度也会实时保存在当前浏览器本地，无网络时仍可正常刷题，也可随时导出 JSON 备份。</p>
         <div id="backupSummary" class="backup-summary"></div>
         <div class="modal-action-list">
           <button id="btnExportJson" class="btn-primary">导出进度备份（JSON）</button>
@@ -392,7 +419,38 @@
           <button id="btnResetChapter" class="btn-danger-outline">重置当前章节记录</button>
           <button id="btnResetAll" class="btn-danger-outline">清空全部学习记录</button>
         </div>
+        <div id="importConfirmBanner" class="import-confirm-banner hidden" role="alert">
+          <p id="importConfirmText" class="import-confirm-text"></p>
+          <div class="import-confirm-actions">
+            <button id="btnConfirmImport" class="btn-danger-outline" type="button">确认覆盖导入</button>
+            <button id="btnCancelImport" class="btn-secondary" type="button">取消</button>
+          </div>
+        </div>
         <div id="modalFeedback" class="modal-feedback hidden"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Exam Leave Confirmation Modal -->
+  <dialog id="examLeaveModal" class="modal-dialog" aria-labelledby="examLeaveModalTitle">
+    <div class="modal-card exam-leave-card">
+      <div class="modal-header">
+        <h2 id="examLeaveModalTitle">离开当前模拟自测？</h2>
+        <button id="btnCloseExamLeaveModal" class="icon-btn" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="exam-leave-summary">
+          <span>已作答 <strong id="examLeaveAnswered">0 / 0</strong> 题</span>
+          <span>用时 <strong id="examLeaveElapsed">00:00</strong></span>
+        </div>
+        <p class="exam-leave-desc">直接离开将清空本次未交卷的作答记录，你可以继续作答或立即交卷评分。</p>
+      </div>
+      <div class="modal-footer">
+        <button id="btnExamLeaveAbandon" class="btn-danger-outline" type="button">放弃本次自测</button>
+        <button id="btnExamLeaveSubmit" class="btn-secondary" type="button">交卷评分</button>
+        <button id="btnExamLeaveContinue" class="btn-primary" type="button">继续作答</button>
       </div>
     </div>
   </dialog>
@@ -409,10 +467,10 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
-  <script src="../course-loader.js"></script>
-  <script src="../focus-manager.js"></script>
-  <script src="../ai-tutor.js?v=ai-sheet"></script>
-  <script src="../course-config.js"></script>
-  <script src="../app.js?v=topbar-search"></script>
+  <script defer src="../course-loader.js"></script>
+  <script defer src="../focus-manager.js"></script>
+  <script defer src="../ai-tutor.js?v=ai-sheet"></script>
+  <script defer src="../course-config.js"></script>
+  <script defer src="../app.js?v=topbar-search"></script>
 </body>
 </html>
