@@ -1,36 +1,11 @@
-/* Shared quiz layout and default course theme. */
+/* Shared quiz layout and default course theme (base tokens & primitives live in shared.css). */
 :root {
-  /* Light Theme — Crisp Academic Navy & Soft Rounded Paper */
-  --bg: #F4F5F8;
-  --surface: #FFFFFF;
-  --surface-2: #ECEDF3;
   --surface-3: #E1E4ED;
   --rail-bg: #F9FAFC;
-  --ink: #111827;
-  --ink-2: #374151;
-  --muted: #5B6472;
-  --border: #E0E3EB;
-  --border-strong: #C6CCD8;
 
-  /* Primary Discipline Accent — Midnight Navy */
-  --accent: #1E3A8A;
-  --accent-hover: #172D6B;
-  --accent-soft: #EBF0FA;
-  --accent-border: #B3C5EA;
-  --accent-ink: #1E3A8A;
-  --on-accent: #FFFFFF;
-
-  /* Semantic State Palette */
-  --good: #15803D;
-  --good-soft: #ECFDF3;
+  /* Semantic State Borders */
   --good-border: #86EFAC;
-
-  --bad: #B91C1C;
-  --bad-soft: #FEF2F2;
   --bad-border: #F5B2B2;
-
-  --mid: #B45309;
-  --mid-soft: #FFFBEB;
   --mid-border: #FCD34D;
 
   /* Soft Modern Elevation */
@@ -38,49 +13,20 @@
   --shadow-md: 0 4px 18px rgba(17, 24, 39, 0.06);
   --shadow-lg: 0 16px 42px rgba(17, 24, 39, 0.16);
 
-  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
-
   --q-font-size: 1.0625rem;
   --body-font-size: 0.95rem;
   --topbar-h: 58px;
   --left-w: 274px;
   --right-w: 258px;
   --ai-w: clamp(350px, 31vw, 430px);
-  --radius: 16px;
-  --radius-sm: 10px;
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html[data-theme="dark"] {
-  --bg: #0C1018;
-  --surface: #141A26;
-  --surface-2: #1D2535;
   --surface-3: #263147;
   --rail-bg: #101520;
-  --ink: #F3F4F6;
-  --ink-2: #D1D5DB;
-  --muted: #9CA3AF;
-  --border: #252F42;
-  --border-strong: #37455E;
 
-  --accent: #93B4F8;
-  --accent-hover: #B4CCFB;
-  --accent-soft: rgba(147, 180, 248, 0.14);
-  --accent-border: rgba(147, 180, 248, 0.4);
-  --accent-ink: #B7CEF9;
-  --on-accent: #0B152B;
-
-  --good: #4ADE80;
-  --good-soft: rgba(74, 222, 128, 0.13);
   --good-border: rgba(74, 222, 128, 0.42);
-
-  --bad: #F87171;
-  --bad-soft: rgba(248, 113, 113, 0.14);
   --bad-border: rgba(248, 113, 113, 0.45);
-
-  --mid: #FBBF24;
-  --mid-soft: rgba(251, 191, 36, 0.13);
   --mid-border: rgba(251, 191, 36, 0.42);
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.25);
@@ -98,18 +44,9 @@ html[data-font="xl"] {
   --body-font-size: 1.125rem;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
-
 html, body {
-  margin: 0;
-  padding: 0;
   height: 100%;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font-sans);
   font-size: 16px;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
   caret-color: var(--accent);
 }
 
@@ -137,23 +74,6 @@ button, input, select, textarea {
 
 button { cursor: pointer; }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.hidden { display: none !important; }
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
 .form-label {
   display: block;
   font-size: 0.82rem;
@@ -298,22 +218,11 @@ sub { bottom: -0.22em; }
 }
 
 .icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 34px;
   height: 34px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-color: transparent;
   background: transparent;
-  color: var(--ink-2);
-  transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
 }
-.icon-btn:hover {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-.icon-btn svg { width: 18px; height: 18px; }
 
 .sync-btn { position: relative; }
 .sync-dot {
@@ -337,9 +246,6 @@ sub { bottom: -0.22em; }
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
 }
-
-html[data-theme="light"] .icon-sun { display: none; }
-html[data-theme="dark"] .icon-moon { display: none; }
 
 .search-wrap {
   position: relative;
@@ -1154,42 +1060,17 @@ html[data-theme="dark"] .option-btn.wrong .opt-key { color: #240909; }
   padding: 10px 0;
 }
 
-/* Buttons */
+/* Buttons (base styles in shared.css) */
 .btn-primary, .btn-secondary, .btn-danger-outline {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: 6px;
   height: 38px;
   padding: 0 16px;
-  border-radius: var(--radius-sm);
   font-size: 0.88rem;
-  font-weight: 650;
-  border: 1px solid transparent;
   text-decoration: none;
-  transition: background 140ms var(--ease), border-color 140ms var(--ease), opacity 140ms var(--ease);
 }
 .btn-sm { height: 28px; padding: 0 11px; font-size: 0.8rem; border-radius: 8px; }
-.btn-primary {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .btn-primary svg, .btn-secondary svg { width: 16px; height: 16px; }
-
-.btn-secondary {
-  background: var(--surface);
-  border-color: var(--border-strong);
-  color: var(--ink);
-}
-.btn-secondary:hover:not(:disabled) { background: var(--surface-2); }
-
-.btn-danger-outline {
-  background: transparent;
-  border-color: var(--bad-border);
-  color: var(--bad);
-}
-.btn-danger-outline:hover { background: var(--bad-soft); }
+.btn-danger-outline { border-color: var(--bad-border); }
 
 button:disabled { opacity: 0.44; cursor: not-allowed; }
 
@@ -1579,35 +1460,10 @@ fieldset.form-row {
 .empty-state h2 { margin: 0 0 6px; font-size: 1.05rem; color: var(--ink); }
 .empty-state p { margin: 0 0 16px; font-size: 0.9rem; }
 
-/* Modals & Lightbox */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(12, 16, 24, 0.52);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  z-index: 80;
-}
-.modal-card {
-  width: 100%;
-  max-width: 472px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-lg);
-  overflow: hidden;
-}
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 15px 18px;
-  border-bottom: 1px solid var(--border);
-}
-.modal-header h2 { margin: 0; font-size: 1.05rem; }
-.modal-body { padding: 18px; max-height: 78vh; overflow-y: auto; }
+/* Modals & Lightbox (base styles in shared.css) */
+.modal-card { box-shadow: var(--shadow-lg); }
+.modal-header h2 { font-size: 1.05rem; }
+.modal-body { max-height: 78vh; overflow-y: auto; }
 .modal-subheading {
   margin: 0 0 6px;
   font-size: 0.94rem;
@@ -1618,29 +1474,6 @@ fieldset.form-row {
   height: 1px;
   background: var(--border);
   margin: 18px 0;
-}
-.sync-input-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-.sync-input {
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-  padding: 0 11px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  color: var(--ink);
-  font-size: 0.88rem;
-  font-family: var(--font-mono);
-}
-.sync-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  background: var(--surface);
 }
 .sync-vis-btn {
   flex-shrink: 0;
@@ -1660,24 +1493,7 @@ fieldset.form-row {
   margin-bottom: 8px;
 }
 .sync-actions > button, .sync-actions > a { height: 34px; padding: 0 13px; font-size: 0.84rem; }
-.sync-status-text {
-  font-size: 0.8rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.5;
-}
-.sync-status-text.good { color: var(--good); }
-.sync-status-text.bad { color: var(--bad); }
-.sync-status-text.mid { color: var(--mid); }
 
-.modal-desc { margin: 0 0 12px; font-size: 0.88rem; color: var(--ink-2); }
-.modal-desc code {
-  font-family: var(--font-mono);
-  font-size: 0.82em;
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--surface-2);
-}
 .backup-summary {
   padding: 10px 13px;
   margin-bottom: 14px;
