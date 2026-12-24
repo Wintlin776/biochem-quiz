@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, createMockDb, sha256 } from "./_lib/mock-d1.mjs";
 import { onRequestGet, onRequestPut } from "../functions/api/sync.js";
 import { onRequestGet as histoGet, onRequestPut as histoPut } from "../functions/histology/api/sync.js";
 import { onRequestGet as immunoGet, onRequestPut as immunoPut } from "../functions/immunology/api/sync.js";
@@ -9,51 +7,7 @@ import { onRequestGet as mayuanGet, onRequestPut as mayuanPut } from "../functio
 import { onRequestGet as anatomyGet, onRequestPut as anatomyPut } from "../functions/anatomy/api/sync.js";
 
 // Exercise the production SQL and handlers without touching remote bindings.
-const sql = new DatabaseSync(":memory:");
-sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
-function createMockDb(sqliteDb, onRoundTrip = null) {
-  return {
-    prepare(text) {
-      const statement = sqliteDb.prepare(text);
-      const returnsRows = RETURNS_ROWS_RE.test(text);
-      return {
-        bind(...args) {
-          return {
-            first: async () => {
-              onRoundTrip?.("first", text);
-              return statement.get(...args);
-            },
-            all: async () => {
-              onRoundTrip?.("all", text);
-              return { results: statement.all(...args) };
-            },
-            run: () => {
-              onRoundTrip?.("run", text);
-              return { meta: statement.run(...args) };
-            },
-            _batchExec: () => returnsRows
-              ? { results: statement.all(...args), success: true, meta: { changes: 0 } }
-              : { results: [], success: true, meta: statement.run(...args) },
-          };
-        },
-      };
-    },
-    async batch(queries) {
-      onRoundTrip?.("batch", queries.length);
-      sqliteDb.exec("BEGIN");
-      try {
-        const results = queries.map(q => q._batchExec());
-        sqliteDb.exec("COMMIT");
-        return results;
-      } catch (err) {
-        sqliteDb.exec("ROLLBACK");
-        throw err;
-      }
-    },
-  };
-}
-const db = createMockDb(sql);
+const { sql, db } = createMockD1();
 const kv = new Map();
 const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "100" };
 const openEnv = { ...env, ALLOW_NEW_SYNC_KEYS: "1" };
@@ -83,7 +37,7 @@ const openMayuanApi = (key, url, body) => openApiWith(mayuanGet, mayuanPut, key,
 const openAnatomyApi = (key, url, body) => openApiWith(anatomyGet, anatomyPut, key, url, body);
 
 const key = "legacy-test";
-const hash = "sync:v1:" + createHash("sha256").update(key).digest("hex");
+const hash = "sync:v1:" + sha256(key);
 const rec = n => ({ status: "correct", attempts: 1, updatedAt: n, note: "test" + n });
 const legacy = {
   records: { q1: rec(1), q2: rec(2) },
@@ -129,7 +83,7 @@ assert.equal(Object.keys((await openApi("bulk-test", "/", { records })).data.rec
 
 // Shared passphrase isolation across biochemistry, histology, immunology, mayuan, and anatomy in the same D1 DB
 const sharedKey = "shared-pass-123";
-const sharedHex = createHash("sha256").update(sharedKey).digest("hex");
+const sharedHex = sha256(sharedKey);
 await openApi(sharedKey, "/api/sync", { records: { "ch01-a1-001": rec(100) } });
 await openHistoApi(sharedKey, "/histology/api/sync", { records: { "h01-a1-001": rec(200) } });
 await openImmunoApi(sharedKey, "/immunology/api/sync", { records: { "ch01-mcq-001": rec(300) } });
@@ -190,7 +144,7 @@ assert.equal((await rawApiWith(onRequestGet, onRequestPut, aliasOpenEnv, "brand-
 
 // Env-configured admin without a passphrase_accounts row can sync when registration is closed by default
 const envAdminKey = "env-admin-sync-key";
-const envAdminHex = createHash("sha256").update(envAdminKey).digest("hex");
+const envAdminHex = sha256(envAdminKey);
 const adminDefaultEnv = { ...env, ADMIN_PASSPHRASE_HASH: envAdminHex };
 const adminGetRes = await rawApiWith(onRequestGet, onRequestPut, adminDefaultEnv, envAdminKey, "/api/sync");
 assert.equal(adminGetRes.status, 200);
@@ -201,7 +155,7 @@ assert.deepEqual(Object.keys(adminPutRes.body.data.records), ["h01-admin-1"]);
 
 // Active passphrase_accounts user can sync under default fail-closed env without pre-existing sync_users row
 const approvedKey = "approved-member-key";
-const approvedHex = createHash("sha256").update(approvedKey).digest("hex");
+const approvedHex = sha256(approvedKey);
 sql.prepare(
   `INSERT INTO passphrase_accounts
    (key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
@@ -232,7 +186,7 @@ assert.deepEqual(Object.keys(bioOnlyAnatomy.body.data.records), ["ana-6ded421435
 
 // Legacy KV-only passphrase can still migrate on biochem and initialize histology while paused
 const kvOnlyKey = "kv-only-key-123";
-const kvOnlyHash = "sync:v1:" + createHash("sha256").update(kvOnlyKey).digest("hex");
+const kvOnlyHash = "sync:v1:" + sha256(kvOnlyKey);
 kv.set(kvOnlyHash, JSON.stringify(legacy));
 const kvOnlyHisto = await rawApiWith(histoGet, histoPut, env, kvOnlyKey, "/histology/api/sync");
 assert.equal(kvOnlyHisto.status, 200);
@@ -348,7 +302,7 @@ assert.equal(rpmBadKey.status, 429);
 // D1 round-trip regression test: PUT <= 3 RTs, no-op GET <= 1 RT, waitUntil activity in 1 batch
 {
   const perfKey = "perf-roundtrip-key";
-  const perfHex = createHash("sha256").update(perfKey).digest("hex");
+  const perfHex = sha256(perfKey);
   const now = Date.now();
   sql.prepare(
     `INSERT INTO passphrase_accounts (
@@ -416,19 +370,23 @@ assert.equal(rpmBadKey.status, 429);
 
 // Missing-table fallback: DB with only sync_users and sync_records still serves PUT and GET
 {
-  const minimalSql = new DatabaseSync(":memory:");
-  minimalSql.exec(`
-    CREATE TABLE sync_users (owner TEXT PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, meta TEXT NOT NULL, token TEXT NOT NULL);
-    CREATE TABLE sync_records (owner TEXT NOT NULL, qid TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (owner, qid)) WITHOUT ROWID;
-  `);
-  const minimalEnv = { SYNC_DB: createMockDb(minimalSql), ALLOW_OPEN_SYNC_REGISTRATION: "1" };
-  const minPut = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", "/api/sync", { records: { q1: rec(50) } });
-  assert.equal(minPut.status, 200);
-  assert.equal(minPut.body.data.records.q1.note, "test50");
-  const minGet = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", `/api/sync?since=${minPut.body.rev}`);
-  assert.equal(minGet.status, 200);
-  assert.equal(minGet.body.data, null);
-  minimalSql.close();
+  const { sql: minimalSql, db: minimalDb } = createMockD1({
+    transformSchema: () => `
+      CREATE TABLE sync_users (owner TEXT PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, meta TEXT NOT NULL, token TEXT NOT NULL);
+      CREATE TABLE sync_records (owner TEXT NOT NULL, qid TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (owner, qid)) WITHOUT ROWID;
+    `,
+  });
+  try {
+    const minimalEnv = { SYNC_DB: minimalDb, ALLOW_OPEN_SYNC_REGISTRATION: "1" };
+    const minPut = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", "/api/sync", { records: { q1: rec(50) } });
+    assert.equal(minPut.status, 200);
+    assert.equal(minPut.body.data.records.q1.note, "test50");
+    const minGet = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", `/api/sync?since=${minPut.body.rev}`);
+    assert.equal(minGet.status, 200);
+    assert.equal(minGet.body.data, null);
+  } finally {
+    minimalSql.close();
+  }
 }
 
 // Streaming body size cap (2 MiB) rejects chunked streams early and Content-Length without reading

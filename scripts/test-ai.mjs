@@ -1,34 +1,18 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import { onRequestOptions, onRequestPost } from "../functions/api/ai.js";
 
 // In-memory D1 + KV setup matching production schema
-const sql = new DatabaseSync(":memory:");
-sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-const db = {
-  prepare(text) {
-    const stmt = sql.prepare(text);
-    return {
-      bind(...args) {
-        return {
-          first: async () => stmt.get(...args),
-          all: async () => ({ results: stmt.all(...args) }),
-          run: () => ({ meta: stmt.run(...args) }),
-        };
-      },
-    };
-  },
-};
+const { sql, db } = createMockD1();
 
 const validKey = "valid-ai-key-123";
-const validHex = createHash("sha256").update(validKey).digest("hex");
+const validHex = sha256(validKey);
 sql.prepare("INSERT INTO sync_users(owner, rev, epoch, meta, token) VALUES(?, 1, 0, '{}', 't')")
   .run(`sync:v1:${validHex}`);
 
 const kvOnlyKey = "kv-only-ai-key";
-const kvOnlyHex = createHash("sha256").update(kvOnlyKey).digest("hex");
+const kvOnlyHex = sha256(kvOnlyKey);
 const kv = new Map([[`sync:v1:${kvOnlyHex}`, JSON.stringify({ records: {} })]]);
 
 const requestedAssetPaths = [];
@@ -415,7 +399,7 @@ try {
 
   // Env-configured admin hash (no table row) still has access
   const envAdminKey = "env-admin-only-key";
-  const adminEnv = { ...strictEnv, ADMIN_PASSPHRASE_HASH: createHash("sha256").update(envAdminKey).digest("hex") };
+  const adminEnv = { ...strictEnv, ADMIN_PASSPHRASE_HASH: sha256(envAdminKey) };
   const adminOk = await callAi({ prompt: "x", question: { stem: "s" } }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.71" });
   assert.equal(adminOk.status, 200);
   await adminOk.text();

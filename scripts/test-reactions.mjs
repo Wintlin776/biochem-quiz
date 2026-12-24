@@ -1,60 +1,11 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import {
   onRequestGet,
   onRequestOptions,
   onRequestPost,
 } from "../functions/api/reactions.js";
 import * as adminFn from "../functions/api/admin.js";
-
-function sha256(str) {
-  return createHash("sha256").update(str).digest("hex");
-}
-
-function makeDb(loadFullSchema = true) {
-  const sql = new DatabaseSync(":memory:");
-  if (loadFullSchema) {
-    sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-  } else {
-    // Simulate a legacy production DB before course_reactions/user_reactions were created
-    const schema = readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8")
-      .replace(/CREATE TABLE IF NOT EXISTS course_reactions[\s\S]*?;/, "")
-      .replace(/CREATE TABLE IF NOT EXISTS user_reactions[\s\S]*?;/, "");
-    sql.exec(schema);
-  }
-  const db = {
-    prepare(text) {
-      const statement = sql.prepare(text);
-      return {
-        bind(...args) {
-          return {
-            first: async () => statement.get(...args),
-            all: async () => ({ results: statement.all(...args) }),
-            run: async () => ({ meta: statement.run(...args) }),
-          };
-        },
-        first: async () => statement.get(),
-        all: async () => ({ results: statement.all() }),
-        run: async () => ({ meta: statement.run() }),
-      };
-    },
-    async batch(items) {
-      sql.exec("BEGIN");
-      try {
-        const out = [];
-        for (const it of items) out.push(await it.run());
-        sql.exec("COMMIT");
-        return out;
-      } catch (err) {
-        sql.exec("ROLLBACK");
-        throw err;
-      }
-    },
-  };
-  return { sql, db };
-}
 
 async function callGet(env, url = "/api/reactions", headers = {}) {
   const request = new Request(new URL(url, "https://quiz.test"), {
@@ -81,16 +32,27 @@ async function callPost(env, payload, key = "", headers = {}) {
 
 // 1. Self-healing table creation on legacy D1 DB without course_reactions table
 {
-  const { db } = makeDb(false);
-  const env = { SYNC_DB: db };
-  const res = await callGet(env);
-  assert.equal(res.status, 200);
-  assert.equal(res.body.courses.biochem.thumbsDown, 0);
-  assert.equal(res.body.courses.anatomy.poop, 0);
+  // Simulate a legacy production DB before course_reactions/user_reactions were created
+  const { sql: legacySql, db } = createMockD1({
+    transformSchema: schema =>
+      schema
+        .replace(/CREATE TABLE IF NOT EXISTS course_reactions[\s\S]*?;/, "")
+        .replace(/CREATE TABLE IF NOT EXISTS user_reactions[\s\S]*?;/, ""),
+  });
+  try {
+    const env = { SYNC_DB: db };
+    const res = await callGet(env);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.courses.biochem.thumbsDown, 0);
+    assert.equal(res.body.courses.anatomy.poop, 0);
+  } finally {
+    legacySql.close();
+  }
 }
 
 // 2. Full schema test suite
-const { sql, db } = makeDb(true);
+const { sql, db } = createMockD1();
+try {
 const kv = new Map();
 const adminKey = "admin-pass-1234";
 const env = {
@@ -393,3 +355,6 @@ assert.equal(badCourseGet.status, 400);
 }
 
 console.log("test-reactions.mjs: all assertions passed!");
+} finally {
+  sql.close();
+}

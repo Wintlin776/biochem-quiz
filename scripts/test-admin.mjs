@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import * as adminFn from "../functions/api/admin.js";
 import * as applyFn from "../functions/api/passphrase-apply.js";
 import * as aiFn from "../functions/api/ai.js";
@@ -13,48 +11,7 @@ import * as immunologySyncFn from "../functions/immunology/api/sync.js";
 import * as mayuanSyncFn from "../functions/mayuan/api/sync.js";
 import * as anatomySyncFn from "../functions/anatomy/api/sync.js";
 
-const sql = new DatabaseSync(":memory:");
-sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-
-const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
-const db = {
-  prepare(text) {
-    const stmt = sql.prepare(text);
-    const returnsRows = RETURNS_ROWS_RE.test(text);
-    const makeRunner = args => ({
-      first: async () => stmt.get(...args),
-      all: async () => ({ results: stmt.all(...args) }),
-      run: async () => ({ meta: stmt.run(...args) }),
-      _batchExec: () => returnsRows
-        ? { results: stmt.all(...args), success: true, meta: { changes: 0 } }
-        : { results: [], success: true, meta: stmt.run(...args) },
-    });
-    return {
-      first: async () => stmt.get(),
-      all: async () => ({ results: stmt.all() }),
-      run: async () => ({ meta: stmt.run() }),
-      _batchExec: () => returnsRows
-        ? { results: stmt.all(), success: true, meta: { changes: 0 } }
-        : { results: [], success: true, meta: stmt.run() },
-      bind: (...args) => makeRunner(args),
-      _raw: stmt,
-    };
-  },
-  async batch(items) {
-    sql.exec("BEGIN");
-    try {
-      const out = [];
-      for (const it of items) out.push(it._batchExec());
-      sql.exec("COMMIT");
-      return out;
-    } catch (err) {
-      sql.exec("ROLLBACK");
-      throw err;
-    }
-  },
-};
-
-const sha256 = s => createHash("sha256").update(s).digest("hex");
+const { sql, db } = createMockD1();
 const adminKey = "owner-admin-pass-999";
 const adminHash = sha256(adminKey);
 const now = Date.now();

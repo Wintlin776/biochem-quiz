@@ -5,6 +5,7 @@ import {
   consumeRateLimit,
   getClientIpHash,
   getPassphraseAccount,
+  hasLegacySyncProfile,
   isAdminAccount,
   isAllowedOrigin,
   isMissingTableError,
@@ -71,18 +72,6 @@ function isRegistrationPaused(env) {
   if (isTruthyFlag(env?.ALLOW_NEW_SYNC_KEYS) || isTruthyFlag(env?.ALLOW_OPEN_SYNC_REGISTRATION)) return false;
   if (isFalsyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return false;
   return true;
-}
-
-async function hasRegisteredPassphrase(env, hex) {
-  const row = await env.SYNC_DB.prepare(
-    "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?, ?, ?) LIMIT 1"
-  ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`, `immunology:v1:${hex}`, `mayuan:v1:${hex}`, `anatomy:v1:${hex}`).first();
-  if (row) return true;
-  if (env.SYNC_KV) {
-    const legacy = await env.SYNC_KV.get(`sync:v1:${hex}`, "text");
-    if (legacy) return true;
-  }
-  return false;
 }
 
 function tsOf(obj) {
@@ -378,7 +367,7 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     }
     let head = migrateLegacyKv ? await loadProfile(env, owner, prefetchedHead) : prefetchedHead;
     if (!account && !head && !isAdminAccount(env, account, hex)) {
-      const registered = await hasRegisteredPassphrase(env, hex);
+      const registered = await hasLegacySyncProfile(env, hex);
       if (!registered) await noteAuthFailure();
       if (!registered && isRegistrationPaused(env)) {
         return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步，请先在首页提交口令申请并等待管理员批准", code: "registration_paused" }, 403, request);
