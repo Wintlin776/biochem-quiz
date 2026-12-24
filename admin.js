@@ -349,6 +349,41 @@
   }
 
   let refreshResetTimer = null;
+  let activitiesReqSeq = 0;
+
+  async function loadActivities() {
+    if (!adminKey) {
+      showAuthGate("");
+      return false;
+    }
+    const reqSeq = ++activitiesReqSeq;
+    const qs = new URLSearchParams();
+    qs.set("section", "activities");
+    const mk = $("filterMemberSelect").value;
+    const ma = $("filterActionSelect").value;
+    if (mk) qs.set("keyHash", mk);
+    if (ma) qs.set("action", ma);
+    try {
+      const data = await apiFetch("GET", `/api/admin?${qs.toString()}`);
+      if (reqSeq !== activitiesReqSeq) return true;
+      const labelMap = new Map(latestAccounts.map(a => [a.keyHash, a.label]));
+      const activities = (data.activities || []).map(act => {
+        if (act.label && act.label !== "未知成员") return act;
+        const resolved = labelMap.get(act.keyHash);
+        return resolved ? { ...act, label: resolved } : act;
+      });
+      renderActivities(activities);
+      return true;
+    } catch (err) {
+      if (reqSeq !== activitiesReqSeq) return false;
+      if (err.status === 401 || err.status === 403) {
+        showAuthGate(err.message);
+      } else {
+        showToast(err.message || "加载活动记录失败", true);
+      }
+      return false;
+    }
+  }
 
   async function loadDashboard() {
     if (!adminKey) {
@@ -625,8 +660,8 @@
       }
     });
 
-    $("filterMemberSelect").addEventListener("change", loadDashboard);
-    $("filterActionSelect").addEventListener("change", loadDashboard);
+    $("filterMemberSelect").addEventListener("change", loadActivities);
+    $("filterActionSelect").addEventListener("change", loadActivities);
 
     const createdDialog = $("createdModal");
     const renameDialog = $("renameModal");

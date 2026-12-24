@@ -217,12 +217,44 @@ export function isMissingTableError(err) {
   return /no such table/i.test(String(err?.message || err || ""));
 }
 
+export function isMissingColumnError(err) {
+  return /no such column/i.test(String(err?.message || err || ""));
+}
+
 async function runDdl(db, sql) {
   const stmt = db.prepare(sql);
   if (typeof stmt.run === "function") {
     return stmt.run();
   }
   return stmt.bind().run();
+}
+
+export async function ensureSyncRecordCountColumn(db) {
+  try {
+    await runDdl(db, "ALTER TABLE sync_users ADD COLUMN record_count INTEGER NOT NULL DEFAULT 0");
+  } catch (err) {
+    if (!/duplicate column name/i.test(String(err?.message || err || ""))) {
+      return false;
+    }
+  }
+  try {
+    await runDdl(
+      db,
+      `UPDATE sync_users
+       SET record_count = (
+         SELECT COUNT(*) FROM sync_records WHERE sync_records.owner = sync_users.owner
+       )`
+    );
+  } catch {
+    return false;
+  }
+  try {
+    await runDdl(
+      db,
+      "CREATE INDEX IF NOT EXISTS activity_logs_action ON activity_logs(action, created_at DESC)"
+    );
+  } catch {}
+  return true;
 }
 
 export async function ensureRateLimitsTable(db) {

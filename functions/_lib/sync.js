@@ -3,11 +3,13 @@
 import {
   buildSecurityHeaders,
   consumeRateLimit,
+  ensureSyncRecordCountColumn,
   getClientIpHash,
   getPassphraseAccount,
   hasLegacySyncProfile,
   isAdminAccount,
   isAllowedOrigin,
+  isMissingColumnError,
   isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
@@ -175,53 +177,71 @@ export async function onRequestOptions(context) {
 
 // The profile revision is a server cursor. Device timestamps only resolve edits.
 function prepareProfile(db, owner) {
-  return db.prepare("SELECT rev, epoch, meta FROM sync_users WHERE owner = ?").bind(owner);
+  return db.prepare("SELECT rev, epoch, meta, record_count FROM sync_users WHERE owner = ?").bind(owner);
 }
 
 async function profile(db, owner) {
-  return prepareProfile(db, owner).first();
+  try {
+    return await prepareProfile(db, owner).first();
+  } catch (err) {
+    if (!isMissingColumnError(err)) throw err;
+    if (await ensureSyncRecordCountColumn(db)) {
+      return await prepareProfile(db, owner).first();
+    }
+    return db.prepare("SELECT rev, epoch, meta FROM sync_users WHERE owner = ?").bind(owner).first();
+  }
 }
 
 // All statements run in a single transaction. A concurrent winner changes the
 // revision, so the other batch cannot acquire its token or modify any records.
-async function commit(db, owner, head, data, replace, delta = null) {
+async function commit(db, owner, head, data, replace, recordCount, delta = null) {
   const { records, ...meta } = data;
   const rev = Math.max(Date.now(), (head?.rev || 0) + 1);
   const epoch = replace ? rev : head?.epoch || 0;
   const token = crypto.randomUUID();
   const body = JSON.stringify({ ...meta, updatedAt: rev });
-  const queries = [head
-    ? db.prepare("UPDATE sync_users SET rev=?, epoch=?, meta=?, token=? WHERE owner=? AND rev=?")
-        .bind(rev, epoch, body, token, owner, head.rev)
-    : db.prepare("INSERT OR IGNORE INTO sync_users(owner,rev,epoch,meta,token) VALUES(?,?,?,?,?)")
-        .bind(owner, rev, epoch, body, token)];
-  const guard = "EXISTS (SELECT 1 FROM sync_users WHERE owner=? AND token=?)";
-  if (replace && head) {
-    queries.push(db.prepare(`DELETE FROM sync_records WHERE owner=? AND ${guard}`).bind(owner, owner, token));
-  }
-  if (Object.keys(records).length) {
-    queries.push(db.prepare(`
-      INSERT INTO sync_records(owner,qid,rev,body)
-      SELECT ?, key, ?, value FROM json_each(?) WHERE ${guard}
-      ON CONFLICT(owner,qid) DO UPDATE SET rev=excluded.rev, body=excluded.body
-      WHERE sync_records.body <> excluded.body
-    `).bind(owner, rev, JSON.stringify(records), owner, token));
-  }
+  const nextCount = Number.isFinite(recordCount) ? recordCount : Object.keys(records).length;
   const reset = delta ? (delta.base < epoch || delta.base > rev) : false;
   const wantDelta = !!delta && delta.since !== rev;
-  if (wantDelta) {
-    queries.push(db.prepare(
-      `SELECT qid, body FROM sync_records WHERE owner=? AND rev>? AND rev<=? AND ${guard}`
-    ).bind(owner, reset ? 0 : delta.since, rev, owner, token));
+  const buildQueries = () => {
+    const queries = [head
+      ? db.prepare("UPDATE sync_users SET rev=?, epoch=?, meta=?, token=?, record_count=? WHERE owner=? AND rev=?")
+          .bind(rev, epoch, body, token, nextCount, owner, head.rev)
+      : db.prepare("INSERT OR IGNORE INTO sync_users(owner,rev,epoch,meta,token,record_count) VALUES(?,?,?,?,?,?)")
+          .bind(owner, rev, epoch, body, token, nextCount)];
+    const guard = "EXISTS (SELECT 1 FROM sync_users WHERE owner=? AND token=?)";
+    if (replace && head) {
+      queries.push(db.prepare(`DELETE FROM sync_records WHERE owner=? AND ${guard}`).bind(owner, owner, token));
+    }
+    if (Object.keys(records).length) {
+      queries.push(db.prepare(`
+        INSERT INTO sync_records(owner,qid,rev,body)
+        SELECT ?, key, ?, value FROM json_each(?) WHERE ${guard}
+        ON CONFLICT(owner,qid) DO UPDATE SET rev=excluded.rev, body=excluded.body
+        WHERE sync_records.body <> excluded.body
+      `).bind(owner, rev, JSON.stringify(records), owner, token));
+    }
+    if (wantDelta) {
+      queries.push(db.prepare(
+        `SELECT qid, body FROM sync_records WHERE owner=? AND rev>? AND rev<=? AND ${guard}`
+      ).bind(owner, reset ? 0 : delta.since, rev, owner, token));
+    }
+    return queries;
+  };
+  let batchResults;
+  try {
+    batchResults = await db.batch(buildQueries());
+  } catch (err) {
+    if (!isMissingColumnError(err) || !(await ensureSyncRecordCountColumn(db))) throw err;
+    batchResults = await db.batch(buildQueries());
   }
-  const batchResults = await db.batch(queries);
   const result = batchResults[0];
   if (result.meta.changes !== 1) return null;
   if (delta) {
     const rows = wantDelta ? (batchResults[batchResults.length - 1]?.results || []) : [];
-    return { rev, epoch, meta: body, reset, rows };
+    return { rev, epoch, meta: body, record_count: nextCount, reset, rows };
   }
-  return { rev, epoch, meta: body };
+  return { rev, epoch, meta: body, record_count: nextCount };
 }
 
 async function loadProfile(env, owner, prefetchedHead) {
@@ -241,6 +261,7 @@ async function loadProfile(env, owner, prefetchedHead) {
 async function writeChanges(db, owner, head, input, replace, base, since) {
   for (let attempt = 0; attempt < 4; attempt++) {
     let data = input;
+    let nextCount;
     if (head && !replace) {
       // A reset/import supersedes stale snapshots on other devices.
       if (base < head.epoch) {
@@ -251,15 +272,24 @@ async function writeChanges(db, owner, head, input, replace, base, since) {
       }
       const ids = Object.keys(data.records);
       const existing = JSON.parse(head.meta);
+      let existingRecordKeys = new Set();
       if (ids.length) {
         const rows = await db.prepare(
           "SELECT qid, body FROM sync_records WHERE owner=? AND qid IN (SELECT value FROM json_each(?))"
         ).bind(owner, JSON.stringify(ids)).all();
         existing.records = Object.fromEntries(rows.results.map(r => [r.qid, JSON.parse(r.body)]));
+        existingRecordKeys = new Set(rows.results.map(r => r.qid));
       }
+      let addedCount = 0;
+      for (const id of ids) {
+        if (!existingRecordKeys.has(id)) addedCount++;
+      }
+      nextCount = Number(head.record_count || 0) + addedCount;
       data = mergeMemories(existing, data);
+    } else {
+      nextCount = Object.keys(data.records).length;
     }
-    const result = await commit(db, owner, head, data, replace, { since, base });
+    const result = await commit(db, owner, head, data, replace, nextCount, { since, base });
     if (result) return result;
     head = await profile(db, owner);
   }
@@ -314,7 +344,11 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
           prefetchedAccountAndHead = true;
         }
       } catch (err) {
-        if (!isMissingTableError(err)) throw err;
+        if (isMissingColumnError(err)) {
+          await ensureSyncRecordCountColumn(db);
+        } else if (!isMissingTableError(err)) {
+          throw err;
+        }
         ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
         failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
       }

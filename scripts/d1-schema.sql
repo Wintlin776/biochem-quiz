@@ -3,7 +3,8 @@ CREATE TABLE IF NOT EXISTS sync_users (
   rev INTEGER NOT NULL,
   epoch INTEGER NOT NULL,
   meta TEXT NOT NULL,
-  token TEXT NOT NULL
+  token TEXT NOT NULL,
+  record_count INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sync_records (
   owner TEXT NOT NULL,
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS activity_logs (
 );
 CREATE INDEX IF NOT EXISTS activity_logs_time ON activity_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS activity_logs_key ON activity_logs(key_hash, created_at DESC);
+CREATE INDEX IF NOT EXISTS activity_logs_action ON activity_logs(action, created_at DESC);
 CREATE TABLE IF NOT EXISTS course_reactions (
   course TEXT PRIMARY KEY,
   thumbs_down INTEGER NOT NULL DEFAULT 0,

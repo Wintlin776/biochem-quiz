@@ -9,12 +9,15 @@ import {
   LEGACY_KV_NAMESPACE,
   buildSecurityHeaders,
   consumeRateLimit,
+  ensureSyncRecordCountColumn,
   generateReadablePassphrase,
   getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   isAdminAccount,
   isAllowedOrigin,
+  isMissingColumnError,
+  isMissingTableError,
   isValidKeyHash,
   jsonWithSecurity,
   maskPassphrase,
@@ -147,6 +150,54 @@ export async function onRequestOptions(context) {
   });
 }
 
+function buildActivityQuery(db, url) {
+  const filterKey = (url.searchParams.get("keyHash") || "").trim();
+  const filterAction = (url.searchParams.get("action") || "").trim();
+  const limit = Math.min(200, Math.max(1, parsePositiveInt(url.searchParams.get("limit"), 80)));
+
+  const where = [];
+  const params = [];
+  if (filterKey && isValidKeyHash(filterKey)) {
+    where.push("key_hash = ?");
+    params.push(filterKey);
+  }
+  if (filterAction && ["ai_ask", "ai_denied", "sync_push", "apply"].includes(filterAction)) {
+    where.push("action = ?");
+    params.push(filterAction);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  return db.prepare(
+    `SELECT id, key_hash, action, course, detail, ip_hash, created_at
+     FROM activity_logs ${whereSql}
+     ORDER BY created_at DESC
+     LIMIT ?`
+  ).bind(...params, limit);
+}
+
+function formatActivities(rows, labelMap) {
+  return (rows || []).map(row => {
+    let detail = {};
+    try { detail = JSON.parse(row.detail || "{}"); } catch {}
+    return {
+      id: row.id,
+      keyHash: row.key_hash,
+      label: labelMap.get(row.key_hash) || detail.label || "未知成员",
+      action: row.action,
+      course: row.course || "",
+      detail,
+      ipHash: row.ip_hash ? row.ip_hash.slice(0, 8) : "",
+      createdAt: Number(row.created_at || 0),
+    };
+  });
+}
+
+async function batchRead(db, statements) {
+  if (typeof db.batch === "function") {
+    return db.batch(statements);
+  }
+  return Promise.all(statements.map(s => s.all()));
+}
+
 export async function onRequestGet(context) {
   try {
     const auth = await authorizeAdmin(context);
@@ -159,47 +210,136 @@ export async function onRequestGet(context) {
       return jsonWithSecurity({ ok: true, isAdmin: true }, 200, request, METHODS);
     }
 
+    const actStmt = buildActivityQuery(db, url);
+
+    if (url.searchParams.get("section") === "activities") {
+      const [actRes, labelRes] = await batchRead(db, [
+        actStmt,
+        db.prepare("SELECT key_hash, label FROM passphrase_accounts"),
+      ]);
+      const labelMap = new Map((labelRes?.results || []).map(r => [r.key_hash, r.label]));
+      const activities = formatActivities(actRes?.results, labelMap);
+      return jsonWithSecurity({ ok: true, activities }, 200, request, METHODS);
+    }
+
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const todayKey = getUtcDateKey(nowMs);
 
-    const [acctRes, recordRes, rateRes, ventRes] = await Promise.all([
-      db.prepare(
-        `SELECT key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
-                ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
-                last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
-         FROM passphrase_accounts
-         WHERE status <> 'deleted'
-         ORDER BY is_admin DESC,
-                  CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
-                  created_at DESC`
-      ).all(),
-      db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all(),
-      db.prepare(
-        "SELECT bucket, count FROM rate_limits WHERE bucket LIKE ? AND expires_at > ?"
-      ).bind(`ai:day:%:${todayKey}`, nowMs).all().catch(() => ({ results: [] })),
-      db.prepare(
-        "SELECT key_hash, course, thumbs_down, poop FROM user_reactions"
-      ).all().catch(() => ({ results: [] })),
-    ]);
-
-    const recordCounts = new Map();
-    for (const r of (recordRes.results || [])) {
-      recordCounts.set(r.owner, Number(r.cnt || 0));
+    const acctStmt = db.prepare(
+      `SELECT key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+              ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+              last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+       FROM passphrase_accounts
+       WHERE status <> 'deleted'
+       ORDER BY is_admin DESC,
+                CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
+                created_at DESC`
+    );
+    const ventStmt = db.prepare("SELECT key_hash, course, thumbs_down, poop FROM user_reactions");
+    let acctRes, ventRes, actRes;
+    try {
+      [acctRes, ventRes, actRes] = await batchRead(db, [acctStmt, ventStmt, actStmt]);
+    } catch (err) {
+      if (!isMissingTableError(err)) throw err;
+      [acctRes, ventRes, actRes] = await Promise.all([
+        acctStmt.all(),
+        ventStmt.all().catch(() => ({ results: [] })),
+        actStmt.all(),
+      ]);
     }
 
+    const accountRows = acctRes?.results || [];
+    const recordCounts = new Map();
     const todayAiCounts = new Map();
-    const prefix = "ai:day:";
-    const suffix = `:${todayKey}`;
-    for (const r of (rateRes.results || [])) {
-      const b = String(r.bucket || "");
-      if (b.startsWith(prefix) && b.endsWith(suffix)) {
-        const hash = b.slice(prefix.length, b.length - suffix.length);
-        todayAiCounts.set(hash, Number(r.count || 0));
+
+    if (accountRows.length > 0) {
+      const keyHashes = accountRows.map(r => r.key_hash);
+      const owners = [];
+      for (const h of keyHashes) {
+        owners.push(...syncOwnersForHash(h));
+      }
+
+      const buildSyncStmt = () => (owners.length <= 90
+        ? db.prepare(`SELECT owner, record_count FROM sync_users WHERE owner IN (${owners.map(() => "?").join(", ")})`).bind(...owners)
+        : db.prepare("SELECT owner, record_count FROM sync_users"));
+      const rateStmts = [];
+      const rateBuckets = keyHashes.map(h => `ai:day:${h}:${todayKey}`);
+      const CHUNK_SIZE = 90;
+      for (let i = 0; i < rateBuckets.length; i += CHUNK_SIZE) {
+        const chunk = rateBuckets.slice(i, i + CHUNK_SIZE);
+        const placeholders = chunk.map(() => "?").join(", ");
+        rateStmts.push(
+          db.prepare(
+            `SELECT bucket, count FROM rate_limits WHERE bucket IN (${placeholders}) AND expires_at > ?`
+          ).bind(...chunk, nowMs)
+        );
+      }
+
+      let syncRes;
+      let rateResults;
+      const runSecondFallback = async () => {
+        let sRes;
+        try {
+          sRes = await buildSyncStmt().all();
+        } catch (syncErr) {
+          if (!isMissingColumnError(syncErr)) throw syncErr;
+          if (await ensureSyncRecordCountColumn(db)) {
+            sRes = await buildSyncStmt().all();
+          } else {
+            const cntRes = await db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all();
+            sRes = {
+              results: (cntRes?.results || []).map(r => ({ owner: r.owner, record_count: Number(r.cnt || 0) })),
+            };
+          }
+        }
+        const rRes = await Promise.all(rateStmts.map(s => s.all().catch(() => ({ results: [] }))));
+        return { sRes, rRes };
+      };
+      try {
+        const secondResults = await batchRead(db, [buildSyncStmt(), ...rateStmts]);
+        syncRes = secondResults[0];
+        rateResults = secondResults.slice(1);
+      } catch (err) {
+        if (isMissingColumnError(err)) {
+          const migrated = await ensureSyncRecordCountColumn(db);
+          if (migrated) {
+            try {
+              const retryResults = await batchRead(db, [buildSyncStmt(), ...rateStmts]);
+              syncRes = retryResults[0];
+              rateResults = retryResults.slice(1);
+            } catch (retryErr) {
+              if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
+              ({ sRes: syncRes, rRes: rateResults } = await runSecondFallback());
+            }
+          } else {
+            ({ sRes: syncRes, rRes: rateResults } = await runSecondFallback());
+          }
+        } else if (isMissingTableError(err)) {
+          ({ sRes: syncRes, rRes: rateResults } = await runSecondFallback());
+        } else {
+          throw err;
+        }
+      }
+
+      for (const r of (syncRes?.results || [])) {
+        recordCounts.set(r.owner, Number(r.record_count || 0));
+      }
+
+      const prefix = "ai:day:";
+      const suffix = `:${todayKey}`;
+      for (const res of rateResults) {
+        for (const r of (res?.results || [])) {
+          const b = String(r.bucket || "");
+          if (b.startsWith(prefix) && b.endsWith(suffix)) {
+            const hash = b.slice(prefix.length, b.length - suffix.length);
+            todayAiCounts.set(hash, Number(r.count || 0));
+          }
+        }
       }
     }
 
     const userVents = new Map();
-    for (const r of (ventRes.results || [])) {
+    for (const r of (ventRes?.results || [])) {
       const hash = String(r.key_hash || "");
       const course = String(r.course || "");
       if (!hash || !course) continue;
@@ -215,7 +355,7 @@ export async function onRequestGet(context) {
       entry.byCourse[course] = { thumbsDown: down, poop };
     }
 
-    const accounts = (acctRes.results || []).map(row => {
+    const accounts = accountRows.map(row => {
       const v = userVents.get(row.key_hash);
       const courseCounts = {};
       for (const [course, namespace] of Object.entries(COURSE_SYNC_NAMESPACES)) {
@@ -231,42 +371,7 @@ export async function onRequestGet(context) {
     });
 
     const labelMap = new Map(accounts.map(a => [a.keyHash, a.label]));
-    const filterKey = (url.searchParams.get("keyHash") || "").trim();
-    const filterAction = (url.searchParams.get("action") || "").trim();
-    const limit = Math.min(200, Math.max(1, parsePositiveInt(url.searchParams.get("limit"), 80)));
-
-    const where = [];
-    const params = [];
-    if (filterKey && isValidKeyHash(filterKey)) {
-      where.push("key_hash = ?");
-      params.push(filterKey);
-    }
-    if (filterAction && ["ai_ask", "ai_denied", "sync_push", "apply"].includes(filterAction)) {
-      where.push("action = ?");
-      params.push(filterAction);
-    }
-    const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-    const actRes = await db.prepare(
-      `SELECT id, key_hash, action, course, detail, ip_hash, created_at
-       FROM activity_logs ${whereSql}
-       ORDER BY created_at DESC
-       LIMIT ?`
-    ).bind(...params, limit).all();
-
-    const activities = (actRes.results || []).map(row => {
-      let detail = {};
-      try { detail = JSON.parse(row.detail || "{}"); } catch {}
-      return {
-        id: row.id,
-        keyHash: row.key_hash,
-        label: labelMap.get(row.key_hash) || detail.label || "未知成员",
-        action: row.action,
-        course: row.course || "",
-        detail,
-        ipHash: row.ip_hash ? row.ip_hash.slice(0, 8) : "",
-        createdAt: Number(row.created_at || 0),
-      };
-    });
+    const activities = formatActivities(actRes?.results, labelMap);
 
     const members = accounts.filter(a => !a.isAdmin);
     const approvedCount = members.filter(a => a.status !== "pending").length;

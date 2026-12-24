@@ -372,7 +372,7 @@ assert.equal(rpmBadKey.status, 429);
 {
   const { sql: minimalSql, db: minimalDb } = createMockD1({
     transformSchema: () => `
-      CREATE TABLE sync_users (owner TEXT PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, meta TEXT NOT NULL, token TEXT NOT NULL);
+      CREATE TABLE sync_users (owner TEXT PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, meta TEXT NOT NULL, token TEXT NOT NULL, record_count INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE sync_records (owner TEXT NOT NULL, qid TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (owner, qid)) WITHOUT ROWID;
     `,
   });
@@ -447,6 +447,93 @@ assert.equal(rpmBadKey.status, 429);
   const capped = await api(examKey, "/api/sync", { records: { q1: rec(13) }, examHistory: manyExams });
   assert.equal(capped.data.examHistory.length, 20);
   assert.equal(capped.data.examHistory[0].date, 3000 + 24 * 100);
+}
+
+// Regression: sync_users.record_count stays exact across initial push, delta update, duplicate qid, concurrent merge retry, KV migration, and force=1 reset
+const getStoredCount = owner => sql.prepare("SELECT record_count FROM sync_users WHERE owner = ?").get(owner)?.record_count;
+const getActualCount = owner => sql.prepare("SELECT COUNT(*) AS n FROM sync_records WHERE owner = ?").get(owner).n;
+
+// 1) Legacy KV migration count
+assert.equal(getStoredCount(kvOnlyHash), 2);
+assert.equal(getActualCount(kvOnlyHash), 2);
+
+// 2) Initial push
+const rcKey = "record-count-test-key";
+const rcOwner = "sync:v1:" + sha256(rcKey);
+const rc1 = await openApi(rcKey, "/api/sync", { records: { q1: rec(10), q2: rec(20) } });
+assert.equal(getStoredCount(rcOwner), 2);
+assert.equal(getActualCount(rcOwner), 2);
+
+// 3) Delta update with mix of duplicate qid + new qid
+const rc2 = await api(rcKey, "/api/sync?since=" + rc1.rev, { records: { q2: rec(25), q3: rec(30) } });
+assert.equal(getStoredCount(rcOwner), 3);
+assert.equal(getActualCount(rcOwner), 3);
+
+// 4) Pure duplicate qid update
+const rc3 = await api(rcKey, "/api/sync?since=" + rc2.rev, { records: { q1: rec(35), q3: rec(36) } });
+assert.equal(getStoredCount(rcOwner), 3);
+assert.equal(getActualCount(rcOwner), 3);
+
+// 5) Concurrent merge retry: distinct new qids AND overlapping new qid
+await Promise.all([
+  api(rcKey, "/api/sync?since=" + rc3.rev, { records: { q4: rec(40), q6: rec(60) } }),
+  api(rcKey, "/api/sync?since=" + rc3.rev, { records: { q5: rec(50), q6: rec(61) } }),
+]);
+assert.equal(getStoredCount(rcOwner), 6);
+assert.equal(getActualCount(rcOwner), 6);
+
+// 6) force=1 reset to non-empty and then to empty
+await api(rcKey, "/api/sync?force=1", { records: { r1: rec(100), r2: rec(101) } });
+assert.equal(getStoredCount(rcOwner), 2);
+assert.equal(getActualCount(rcOwner), 2);
+
+await api(rcKey, "/api/sync?force=1", { records: {} });
+assert.equal(getStoredCount(rcOwner), 0);
+assert.equal(getActualCount(rcOwner), 0);
+
+// 7) Verify every sync_users row across the entire test DB matches actual sync_records count
+for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all()) {
+  assert.equal(row.record_count, getActualCount(row.owner), `record_count mismatch for ${row.owner}`);
+}
+
+// 8) Auto-migration on legacy schema missing sync_users.record_count
+{
+  const legacyMig = createMockD1({
+    transformSchema: schema => schema.replace(/,\s*record_count INTEGER NOT NULL DEFAULT 0/, ""),
+  });
+  try {
+    const migKey = "legacy-no-record-count-key";
+    const migHash = sha256(migKey);
+    const migOwner = `sync:v1:${migHash}`;
+    legacyMig.sql.prepare(
+      "INSERT INTO sync_users(owner, rev, epoch, meta, token) VALUES(?, 10, 0, ?, 't0')"
+    ).run(migOwner, JSON.stringify({ version: 1, updatedAt: 10, prefsUpdatedAt: 0, sessionUpdatedAt: 0, prefs: {}, lastSession: {}, examHistory: [] }));
+    legacyMig.sql.prepare(
+      "INSERT INTO sync_records(owner, qid, rev, body) VALUES(?, 'q1', 10, ?), (?, 'q2', 10, ?)"
+    ).run(migOwner, JSON.stringify(rec(10)), migOwner, JSON.stringify(rec(10)));
+
+    const migEnv = { SYNC_DB: legacyMig.db, SYNC_AUTH_FAIL_LIMIT: "100" };
+    const getRes = await apiWithEnv(onRequestGet, onRequestPut, migEnv, migKey, "/api/sync");
+    assert.equal(getRes.ok, true);
+    assert.equal(Object.keys(getRes.data.records).length, 2);
+    assert.equal(
+      legacyMig.sql.prepare("SELECT record_count FROM sync_users WHERE owner = ?").get(migOwner)?.record_count,
+      2,
+      "GET should auto-add and backfill sync_users.record_count"
+    );
+
+    const putRes = await apiWithEnv(onRequestGet, onRequestPut, migEnv, migKey, `/api/sync?since=${getRes.rev}`, {
+      records: { q2: rec(20), q3: rec(25) },
+    });
+    assert.equal(putRes.ok, true);
+    assert.equal(
+      legacyMig.sql.prepare("SELECT record_count FROM sync_users WHERE owner = ?").get(migOwner)?.record_count,
+      3,
+      "PUT after auto-migration should increment record_count accurately"
+    );
+  } finally {
+    legacyMig.sql.close();
+  }
 }
 
 sql.close();

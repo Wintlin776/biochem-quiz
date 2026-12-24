@@ -10,7 +10,15 @@ import * as immunologySyncFn from "../functions/immunology/api/sync.js";
 import * as mayuanSyncFn from "../functions/mayuan/api/sync.js";
 import * as anatomySyncFn from "../functions/anatomy/api/sync.js";
 
-const { sql, db } = createMockD1();
+const { sql, db: baseDb } = createMockD1();
+const queryLog = [];
+const db = {
+  ...baseDb,
+  prepare(text) {
+    queryLog.push(text);
+    return baseDb.prepare(text);
+  },
+};
 const adminKey = "owner-admin-pass-999";
 const adminHash = sha256(adminKey);
 const now = Date.now();
@@ -264,8 +272,53 @@ try {
   assert(dash.activities.some(a => a.action === "sync_push"));
   assert(dash.activities.some(a => a.action === "apply"));
 
-  // 9. Regression: DELETE /api/admin records a revoked tombstone AND purges sync_users,
-  //    sync_records, user_reactions, and SYNC_KV by default, blocking sync/reactions/AI and releasing quota.
+  // 9. Regression: section=activities&action=ai_denied matches full load without querying sync_records
+  queryLog.length = 0;
+  const fullDeniedRes = await adminFn.onRequestGet(ctxFor("/api/admin?action=ai_denied", "GET", { key: adminKey }));
+  assert.equal(fullDeniedRes.status, 200);
+  const fullDenied = await fullDeniedRes.json();
+  assert(!queryLog.some(q => /\bsync_records\b/i.test(q)), "Full GET /api/admin must not query sync_records");
+
+  queryLog.length = 0;
+  const secDeniedRes = await adminFn.onRequestGet(ctxFor("/api/admin?section=activities&action=ai_denied", "GET", { key: adminKey }));
+  assert.equal(secDeniedRes.status, 200);
+  const secDenied = await secDeniedRes.json();
+  assert.equal(secDenied.ok, true);
+  assert.equal(secDenied.summary, undefined);
+  assert.equal(secDenied.accounts, undefined);
+  assert.deepEqual(secDenied.activities, fullDenied.activities);
+  assert(secDenied.activities.length > 0 && secDenied.activities.every(a => a.action === "ai_denied"));
+  assert(!queryLog.some(q => /\bsync_records\b/i.test(q)), "section=activities must not query sync_records");
+  assert(!queryLog.some(q => /\bsync_users\b/i.test(q)), "section=activities must not query sync_users");
+  assert(!queryLog.some(q => /\buser_reactions\b/i.test(q)), "section=activities must not query user_reactions");
+
+  // 10. Regression: verify EXPLAIN QUERY PLAN for indexed admin queries
+  const explainText = (q, ...params) => sql.prepare(`EXPLAIN QUERY PLAN ${q}`).all(...params).map(r => r.detail).join(" | ");
+  const actPlan = explainText(
+    "SELECT id, key_hash, action, course, detail, ip_hash, created_at FROM activity_logs WHERE action = ? ORDER BY created_at DESC LIMIT 80",
+    "ai_denied"
+  );
+  assert(actPlan.includes("SEARCH activity_logs USING INDEX activity_logs_action (action=?)"), `Unexpected activity plan: ${actPlan}`);
+  assert(!actPlan.includes("SCAN activity_logs"), `Unexpected full scan in activity plan: ${actPlan}`);
+  assert(!actPlan.includes("USE TEMP B-TREE FOR ORDER BY"), `Unexpected temp B-tree in activity plan: ${actPlan}`);
+
+  const ratePlan = explainText(
+    "SELECT bucket, count FROM rate_limits WHERE bucket IN (?, ?) AND expires_at > ?",
+    "ai:day:a:2026-01-01",
+    "ai:day:b:2026-01-01",
+    now
+  );
+  assert(ratePlan.includes("SEARCH rate_limits USING INDEX sqlite_autoindex_rate_limits_1 (bucket=?)"), `Unexpected rate_limits plan: ${ratePlan}`);
+
+  const syncUsersPlan = explainText(
+    "SELECT owner, record_count FROM sync_users WHERE owner IN (?, ?)",
+    `sync:v1:${memberHash}`,
+    `histology:v1:${memberHash}`
+  );
+  assert(syncUsersPlan.includes("SEARCH sync_users USING INDEX sqlite_autoindex_sync_users_1 (owner=?)"), `Unexpected sync_users plan: ${syncUsersPlan}`);
+
+  // 11. Regression: DELETE /api/admin records a revoked tombstone AND purges sync_users,
+  //     sync_records, user_reactions, and SYNC_KV by default, blocking sync/reactions/AI and releasing quota.
   // Seed an unrelated legacy unmanaged sync_users profile to verify it is preserved.
   const legacyKey = "legacy-unmanaged-user-2026";
   const legacyHash = sha256(legacyKey);
@@ -674,6 +727,52 @@ try {
       waitUntil: p => waitUntilPromises.push(p),
     });
     assert.equal(badJsonRes.status, 400);
+  }
+
+  // Legacy D1 schema missing sync_users.record_count should auto-migrate and return exact counts
+  {
+    const legacyAdmin = createMockD1({
+      transformSchema: schema => schema.replace(/,\s*record_count INTEGER NOT NULL DEFAULT 0/, ""),
+    });
+    try {
+      const aKey = "legacy-admin-pass-2026";
+      const aHash = sha256(aKey);
+      const t = Date.now();
+      legacyAdmin.sql.prepare(
+        `INSERT INTO passphrase_accounts (
+          key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+          ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+          last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+        ) VALUES (?, '管理员', '主口令', 'active', 1, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+      ).run(aHash, t, t);
+      legacyAdmin.sql.prepare(
+        "INSERT INTO sync_users(owner, rev, epoch, meta, token) VALUES(?, 5, 0, '{}', 'tk1'), (?, 5, 0, '{}', 'tk2')"
+      ).run(`sync:v1:${aHash}`, `histology:v1:${aHash}`);
+      legacyAdmin.sql.prepare(
+        "INSERT INTO sync_records(owner, qid, rev, body) VALUES(?, 'q1', 5, '{}'), (?, 'q2', 5, '{}'), (?, 'h1', 5, '{}')"
+      ).run(`sync:v1:${aHash}`, `sync:v1:${aHash}`, `histology:v1:${aHash}`);
+
+      const res = await adminFn.onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+          method: "GET",
+          headers: { "X-Sync-Key": aKey, "CF-Connecting-IP": "198.51.100.88" },
+        }),
+        env: { SYNC_DB: legacyAdmin.db, DISABLE_NEW_SYNC_KEYS: "1" },
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.ok, true);
+      const adminRow = body.accounts.find(a => a.keyHash === aHash);
+      assert.equal(adminRow.biochemDone, 2);
+      assert.equal(adminRow.histologyDone, 1);
+      assert.equal(
+        legacyAdmin.sql.prepare("SELECT record_count FROM sync_users WHERE owner = ?").get(`sync:v1:${aHash}`)?.record_count,
+        2
+      );
+    } finally {
+      legacyAdmin.sql.close();
+    }
   }
 
   console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");
