@@ -473,16 +473,10 @@ button.sync-pill:hover { filter: brightness(0.95); }
 .course-vent-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
-}
-.course-vent-label {
-  font-size: 0.78rem;
-  font-weight: 620;
-  color: var(--muted);
-  white-space: nowrap;
 }
 .course-vent-counts {
   display: flex;
@@ -620,7 +614,6 @@ button.sync-pill:hover { filter: brightness(0.95); }
   padding-top: 0;
   border-top: 0;
 }
-.course-grid[data-view="list"] .course-vent-label,
 .course-grid[data-view="list"] .course-vent-pill {
   font-size: 0.74rem;
 }
