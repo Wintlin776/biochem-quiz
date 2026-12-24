@@ -226,9 +226,9 @@ try {
   assert.equal(upBody1.input[1].mime_type, "image/png");
   assert.equal(upBody1.input[1].data.length, Buffer.from(realFig).toString("base64").length);
 
-  // 4. Multi-turn follow-up with previous_interaction_id + non-spoiler-free context + KV-only auth
+  // 4. Same-user multi-turn follow-up with previous_interaction_id + non-spoiler-free context + KV-only auth
   capturedUpstream = [];
-  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["详细解析"]), {
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["详细解析"], "inter_002"), {
     status: 200,
     headers: { "Content-Type": "text/event-stream" },
   });
@@ -244,13 +244,34 @@ try {
       answer: "B",
       explanation: "按细胞层数和表层细胞形态分类",
     },
-  }, { key: kvOnlyKey });
+  }, { key: validKey });
   assert.equal(r2.status, 200);
   await r2.text();
   const upBody2 = capturedUpstream[0].body;
   assert.equal(upBody2.previous_interaction_id, "inter_001");
   assert(upBody2.system_instruction.includes("组织学与胚胎学"));
   assert(upBody2.input.includes("按细胞层数和表层细胞形态分类"));
+
+  // KV-only auth still works for its own new interaction
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["KV 回答"], "inter_kv_001"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const rKv = await callAi({
+    course: "histology",
+    language: "both",
+    spoilerFree: false,
+    prompt: "帮我总结一下",
+    question: {
+      stem: "被覆上皮分类",
+      answer: "B",
+      explanation: "按细胞层数和表层细胞形态分类",
+    },
+  }, { key: kvOnlyKey });
+  assert.equal(rKv.status, 200);
+  await rKv.text();
+  assert.equal(capturedUpstream.length, 1);
 
   // 5. Upstream 429 friendly Chinese error
   mockUpstreamResponder = async () => new Response(JSON.stringify({ error: { message: "Quota exceeded" } }), { status: 429 });
@@ -445,7 +466,137 @@ try {
   await anatomyRes.text();
   assert(capturedUpstream[0].body.system_instruction.includes("人体解剖学（全英）"));
 
-  // 15. Missing rate_limits table fails open and logs rate_limit_table_missing
+  // 15. Cross-user interaction ownership binding (IDOR / CWE-639 protection)
+  sql.exec("DELETE FROM rate_limits");
+  const userAKey = "managed-user-a-key";
+  const userAHex = sha256(userAKey);
+  const userBKey = "managed-user-b-key";
+  const userBHex = sha256(userBKey);
+  const nowSeed = Date.now();
+  sql.prepare(
+    `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+     VALUES(?, 'User A', 'ma****ey', 'active', 0, 1, 1, ?, ?)`
+  ).run(userAHex, nowSeed, nowSeed);
+  sql.prepare(
+    `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+     VALUES(?, 'User B', 'mb****ey', 'active', 0, 1, 1, ?, ?)`
+  ).run(userBHex, nowSeed, nowSeed);
+
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["User A turn 1"], "inter_user_a_001"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const resA1 = await callAi({
+    prompt: "User A initial question",
+    question: { stem: "Glycolysis rate-limiting enzyme" },
+  }, { key: userAKey, env: strictEnv, ip: "198.51.100.80" });
+  assert.equal(resA1.status, 200);
+  const evA1 = parseSse(await resA1.text());
+  const userAInteractionId = evA1.find(e => e.event === "done")?.data?.interactionId;
+  assert.equal(userAInteractionId, "inter_user_a_001");
+
+  // User A can continue their own interaction
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["User A turn 2"], "inter_user_a_002"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const resA2 = await callAi({
+    prompt: "User A follow-up",
+    previousInteractionId: userAInteractionId,
+  }, { key: userAKey, env: strictEnv, ip: "198.51.100.80" });
+  assert.equal(resA2.status, 200);
+  await resA2.text();
+  assert.equal(capturedUpstream.length, 1);
+  assert.equal(capturedUpstream[0].body.previous_interaction_id, userAInteractionId);
+
+  // User B attempting to continue User A's interaction receives 403 and triggers no upstream call
+  capturedUpstream = [];
+  const resB = await callAi({
+    prompt: "test-marker-user-b-followup",
+    previousInteractionId: userAInteractionId,
+  }, { key: userBKey, env: strictEnv, ip: "198.51.100.81" });
+  assert.equal(resB.status, 403);
+  assert.equal((await resB.json()).code, "invalid_interaction");
+  assert.equal(capturedUpstream.length, 0);
+
+  // Unknown or malformed previousInteractionId is rejected with 403 and no upstream call
+  const resUnknown = await callAi({
+    prompt: "follow up unknown",
+    previousInteractionId: "inter_nonexistent_999",
+  }, { key: userAKey, env: strictEnv, ip: "198.51.100.80" });
+  assert.equal(resUnknown.status, 403);
+  assert.equal((await resUnknown.json()).code, "invalid_interaction");
+  assert.equal(capturedUpstream.length, 0);
+
+  const resMalformed = await callAi({
+    prompt: "follow up malformed",
+    previousInteractionId: "bad id with spaces!",
+  }, { key: userAKey, env: strictEnv, ip: "198.51.100.80" });
+  assert.equal(resMalformed.status, 403);
+  assert.equal((await resMalformed.json()).code, "invalid_interaction");
+  assert.equal(capturedUpstream.length, 0);
+
+  // Env-configured admin (no passphrase_accounts row) can create and continue their own interaction,
+  // while User B cannot continue the admin's interaction
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["Admin turn 1"], "inter_admin_001"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const resAdmin1 = await callAi({
+    prompt: "Admin initial",
+    question: { stem: "TCA cycle" },
+  }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.82" });
+  assert.equal(resAdmin1.status, 200);
+  await resAdmin1.text();
+
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["Admin turn 2"], "inter_admin_002"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const resAdmin2 = await callAi({
+    prompt: "Admin follow-up",
+    previousInteractionId: "inter_admin_001",
+  }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.82" });
+  assert.equal(resAdmin2.status, 200);
+  await resAdmin2.text();
+  assert.equal(capturedUpstream.length, 1);
+  assert.equal(capturedUpstream[0].body.previous_interaction_id, "inter_admin_001");
+
+  capturedUpstream = [];
+  const resUserBStealAdmin = await callAi({
+    prompt: "steal admin",
+    previousInteractionId: "inter_admin_001",
+  }, { key: userBKey, env: adminEnv, ip: "198.51.100.81" });
+  assert.equal(resUserBStealAdmin.status, 403);
+  assert.equal((await resUserBStealAdmin.json()).code, "invalid_interaction");
+  assert.equal(capturedUpstream.length, 0);
+
+  // Missing ai_interactions table fails closed on previousInteractionId without calling upstream
+  const { sql: noTableSql, db: noTableDb } = createMockD1();
+  try {
+    noTableSql.exec("DROP TABLE ai_interactions");
+    noTableSql.prepare(
+      `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+       VALUES(?, 'User A', 'ma****ey', 'active', 0, 1, 1, ?, ?)`
+    ).run(userAHex, nowSeed, nowSeed);
+    capturedUpstream = [];
+    const resNoTable = await callAi({
+      prompt: "follow up before migration",
+      previousInteractionId: "inter_user_a_001",
+      question: { stem: "s" },
+    }, { key: userAKey, env: { ...strictEnv, SYNC_DB: noTableDb }, ip: "198.51.100.83" });
+    assert.equal(resNoTable.status, 403);
+    assert.equal((await resNoTable.json()).code, "invalid_interaction");
+    assert.equal(capturedUpstream.length, 0);
+  } finally {
+    noTableSql.close();
+  }
+
+  // 16. Missing rate_limits table fails open and logs rate_limit_table_missing
   sql.exec("DROP TABLE rate_limits");
   const loggedErrors = [];
   const origConsoleError = console.error;
@@ -466,7 +617,7 @@ try {
   assert(missingTableEvents.some(ev => ev.op === "consume"), "expected consume rate_limit_table_missing log");
   assert(missingTableEvents.some(ev => ev.op === "peek"), "expected peek rate_limit_table_missing log");
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, missing rate_limits table fail-open logging");
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, missing rate_limits table fail-open logging");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

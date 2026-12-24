@@ -458,50 +458,64 @@ function createHarness(initialQuestions = allQuestions) {
     new Set(["short"]),
   ];
 
+  const sourceModes = ["preset", "chapters"];
   let checkedCombos = 0;
-  for (const types of typeSets) {
-    for (const scope of scopes) {
-      for (const chList of chapterSets) {
-        api.state.exam.types = new Set(types);
-        api.state.exam.scope = scope;
-        api.state.exam.chapters = new Set(chList);
+  for (const sourceMode of sourceModes) {
+    for (const types of typeSets) {
+      for (const scope of scopes) {
+        for (const chList of chapterSets) {
+          api.state.exam.sourceMode = sourceMode;
+          api.state.exam.types = new Set(types);
+          api.state.exam.scope = scope;
+          api.state.exam.chapters = new Set(chList);
 
-        const stats = api.computeExamSetupStats();
-        const pool = api.buildExamPool();
+          const stats = api.computeExamSetupStats();
+          const pool = api.buildExamPool();
 
-        assert.equal(
-          stats.poolCount,
-          pool.length,
-          `poolCount mismatch for scope=${scope}, chapters=[${chList}], types=[${[...types]}]`
-        );
-
-        // Verify chapterActiveCounts matches active non-excluded type-matched questions per chapter
-        const savedScope = api.state.exam.scope;
-        const savedChapters = api.state.exam.chapters;
-        api.state.exam.scope = "all";
-        api.state.exam.chapters = new Set();
-        const allActivePool = api.buildExamPool({ ignoreChapters: true });
-        api.state.exam.scope = savedScope;
-        api.state.exam.chapters = savedChapters;
-
-        const expectedByChapter = new Map();
-        for (const q of allActivePool) {
-          expectedByChapter.set(q.chapter, (expectedByChapter.get(q.chapter) || 0) + 1);
-        }
-        for (const c of api.CHAPTERS) {
           assert.equal(
-            stats.chapterActiveCounts.get(c.chapter) || 0,
-            expectedByChapter.get(c.chapter) || 0,
-            `chapterActiveCounts mismatch for ch=${c.chapter}, scope=${scope}`
+            stats.poolCount,
+            pool.length,
+            `poolCount mismatch for mode=${sourceMode}, scope=${scope}, chapters=[${chList}], types=[${[...types]}]`
           );
+          const expectedObjCount = pool.filter(q => q.type === "mcq").length;
+          assert.equal(
+            stats.poolObjCount,
+            expectedObjCount,
+            `poolObjCount mismatch for mode=${sourceMode}, scope=${scope}, chapters=[${chList}], types=[${[...types]}]`
+          );
+
+          // Verify chapterActiveCounts matches active non-excluded type-matched questions per chapter
+          const savedMode = api.state.exam.sourceMode;
+          const savedScope = api.state.exam.scope;
+          const savedChapters = api.state.exam.chapters;
+          api.state.exam.sourceMode = "preset";
+          api.state.exam.scope = "all";
+          api.state.exam.chapters = new Set();
+          const allActivePool = api.buildExamPool({ ignoreChapters: true });
+          api.state.exam.sourceMode = savedMode;
+          api.state.exam.scope = savedScope;
+          api.state.exam.chapters = savedChapters;
+
+          const expectedByChapter = new Map();
+          for (const q of allActivePool) {
+            expectedByChapter.set(q.chapter, (expectedByChapter.get(q.chapter) || 0) + 1);
+          }
+          for (const c of api.CHAPTERS) {
+            assert.equal(
+              stats.chapterActiveCounts.get(c.chapter) || 0,
+              expectedByChapter.get(c.chapter) || 0,
+              `chapterActiveCounts mismatch for ch=${c.chapter}, mode=${sourceMode}, scope=${scope}`
+            );
+          }
+          checkedCombos++;
         }
-        checkedCombos++;
       }
     }
   }
-  assert.equal(checkedCombos, scopes.length * chapterSets.length * typeSets.length);
+  assert.equal(checkedCombos, sourceModes.length * scopes.length * chapterSets.length * typeSets.length);
 
-  // --- Test 2: DOM node identity preserved across clicks & keystrokes + PR #80 UX semantics ---
+  // --- Test 2: DOM node identity preserved across clicks & keystrokes + PR #78 sourceMode & live scorecard ---
+  api.state.exam.sourceMode = "preset";
   api.state.exam.scope = "all";
   api.state.exam.chapters = new Set();
   api.state.exam.types = new Set(["mcq", "A1", "A2", "B1"]);
@@ -509,49 +523,70 @@ function createHarness(initialQuestions = allQuestions) {
   api.state.exam.customSize = "";
   api.renderExamSetup();
 
-  const scopeRow = doc.getElementById("examScopeRow");
+  const sourceSwitch = doc.getElementById("examSourceSwitch");
+  const presetModeBtn = sourceSwitch.querySelector('button[data-source-mode="preset"]');
+  const chaptersModeBtn = sourceSwitch.querySelector('button[data-source-mode="chapters"]');
+  const presetRow = doc.getElementById("examPresetRow");
+  const chaptersRow = doc.getElementById("examChaptersRow");
   const scopeSelect = doc.getElementById("examScopeSelect");
-  const resetScopeBtn = doc.getElementById("btnExamResetScope");
-  const picksStatus = doc.getElementById("examPicksStatus");
   const chapterPicks = doc.getElementById("examChapterPicks");
   const ch1Checkbox = chapterPicks.querySelector('input[data-exam-ch="1"]');
   const typePills = doc.getElementById("examTypePills");
   const allTypeBtn = typePills.querySelector('button[data-exam-type="all"]');
   const termTypeBtn = typePills.querySelector('button[data-exam-type="term"]');
-  const typeHint = doc.getElementById("examTypeHint");
   const sizePills = doc.getElementById("examSizePills");
   const size50Btn = sizePills.querySelector('button[data-size="50"]');
   const sizeInput = doc.getElementById("examSizeInput");
+  const previewSource = doc.getElementById("examPreviewSource");
+  const previewAvail = doc.getElementById("examPreviewAvail");
+  const previewTarget = doc.getElementById("examPreviewTarget");
+  const previewObj = doc.getElementById("examPreviewObj");
+  const previewSubj = doc.getElementById("examPreviewSubj");
+  const previewNote = doc.getElementById("examPreviewNote");
   const startBtn = doc.getElementById("btnStartExam");
 
-  // Trigger scope change
+  // Trigger scope change in preset mode
+  assert.ok(!presetRow.classList.contains("hidden"));
+  assert.ok(chaptersRow.classList.contains("hidden"));
   scopeSelect.value = "part2";
   scopeSelect.dispatchEvent({ type: "change", bubbles: true });
   assert.equal(api.state.exam.scope, "part2");
-  assert.equal(scopeSelect.disabled, false);
-  assert.ok(resetScopeBtn.classList.contains("hidden"));
+  assert.equal(startBtn.disabled, false);
 
-  // Trigger chapter select-all, clear, and individual checkbox + verify scope override UI
+  // Switch to mutually exclusive chapters mode
+  chaptersModeBtn.dispatchEvent({ type: "click", bubbles: true });
+  assert.equal(api.state.exam.sourceMode, "chapters");
+  assert.ok(presetRow.classList.contains("hidden"));
+  assert.ok(!chaptersRow.classList.contains("hidden"));
+  assert.equal(chaptersModeBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(presetModeBtn.getAttribute("aria-pressed"), "false");
+  assert.equal(previewSource.textContent, "未选章节");
+  assert.equal(previewAvail.textContent, "0 题");
+  assert.equal(startBtn.disabled, true);
+  assert.ok(previewNote.classList.contains("is-warn"));
+
+  // Trigger chapter select-all, clear, and individual checkbox
   doc.getElementById("btnExamChAll").dispatchEvent({ type: "click", bubbles: true });
   assert.equal(api.state.exam.chapters.size, 27);
-  assert.equal(scopeSelect.disabled, true);
-  assert.ok(scopeRow.classList.contains("is-overridden"));
-  assert.ok(!resetScopeBtn.classList.contains("hidden"));
-  assert.ok(picksStatus.classList.contains("is-active"));
-
-  // Clicking "恢复预设范围" clears custom chapters and re-enables scope select
-  resetScopeBtn.dispatchEvent({ type: "click", bubbles: true });
-  assert.equal(api.state.exam.chapters.size, 0);
-  assert.equal(scopeSelect.disabled, false);
-  assert.ok(!scopeRow.classList.contains("is-overridden"));
-  assert.ok(resetScopeBtn.classList.contains("hidden"));
+  assert.equal(previewSource.textContent, "自选 27 个章节");
+  assert.equal(startBtn.disabled, false);
+  assert.ok(!previewNote.classList.contains("is-warn"));
 
   doc.getElementById("btnExamChNone").dispatchEvent({ type: "click", bubbles: true });
   assert.equal(api.state.exam.chapters.size, 0);
+  assert.equal(startBtn.disabled, true);
+
   ch1Checkbox.checked = true;
   ch1Checkbox.dispatchEvent({ type: "change", bubbles: true });
   assert.ok(api.state.exam.chapters.has(1));
-  assert.equal(scopeSelect.disabled, true);
+  assert.equal(previewSource.textContent, "自选 1 个章节");
+  assert.equal(startBtn.disabled, false);
+
+  // Switch back to preset mode
+  presetModeBtn.dispatchEvent({ type: "click", bubbles: true });
+  assert.equal(api.state.exam.sourceMode, "preset");
+  assert.ok(!presetRow.classList.contains("hidden"));
+  assert.ok(chaptersRow.classList.contains("hidden"));
 
   // Trigger type pill clicks: click "all" to activate all types (individual chips isolated)
   allTypeBtn.dispatchEvent({ type: "click", bubbles: true });
@@ -560,16 +595,16 @@ function createHarness(initialQuestions = allQuestions) {
   assert.equal(allTypeBtn.getAttribute("aria-pressed"), "true");
   assert.ok(!termTypeBtn.classList.contains("active"), "Individual chip must not be active when 'all' is active");
   assert.equal(termTypeBtn.getAttribute("aria-pressed"), "false");
-  assert.ok(typeHint.classList.contains("hidden"));
 
-  // Dynamic allTypesActive check: clicking a single subjective pill isolates to that type and shows hint
+  // Dynamic allTypesActive check: clicking a single subjective pill isolates to that type and updates preview note
   termTypeBtn.dispatchEvent({ type: "click", bubbles: true });
   assert.deepEqual([...api.state.exam.types], ["term"]);
   assert.ok(!allTypeBtn.classList.contains("active"));
   assert.equal(allTypeBtn.getAttribute("aria-pressed"), "false");
   assert.ok(termTypeBtn.classList.contains("active"));
   assert.equal(termTypeBtn.getAttribute("aria-pressed"), "true");
-  assert.ok(!typeHint.classList.contains("hidden"), "Subjective-only hint must show when only subjective types are selected");
+  assert.ok(previewNote.textContent.includes("待自评"), "Subjective-only note must show when only subjective types are selected");
+  assert.equal(previewObj.textContent, "0 题");
 
   // Attempting to deselect the last remaining type must keep it selected
   termTypeBtn.dispatchEvent({ type: "click", bubbles: true });
@@ -580,28 +615,35 @@ function createHarness(initialQuestions = allQuestions) {
   assert.equal(api.state.exam.size, 50);
   assert.ok(size50Btn.classList.contains("active"));
 
-  // Type into #examSizeInput
+  // Type into #examSizeInput -> live scorecard updates in O(1) without DOM replacement
   sizeInput.value = "35";
   sizeInput.dispatchEvent({ type: "input", bubbles: true });
   assert.equal(api.state.exam.customSize, "35");
   assert.ok(!size50Btn.classList.contains("active"));
-  assert.ok(doc.getElementById("examPoolInfo").textContent.includes("将抽取 35 题") ||
-            doc.getElementById("examPoolInfo").textContent.includes("可用"));
+  assert.equal(previewTarget.textContent, "35 题");
+  assert.equal(previewSubj.textContent, "35 题");
+  assert.ok(doc.getElementById("examPoolInfo").textContent.includes("主观自评"));
+  assert.ok(doc.getElementById("examPoolInfo").textContent.includes("35 题"));
 
   // Verify every single DOM node retained exact object identity
-  assert.strictEqual(doc.getElementById("examScopeRow"), scopeRow);
+  assert.strictEqual(doc.getElementById("examSourceSwitch"), sourceSwitch);
+  assert.strictEqual(doc.getElementById("examPresetRow"), presetRow);
+  assert.strictEqual(doc.getElementById("examChaptersRow"), chaptersRow);
   assert.strictEqual(doc.getElementById("examScopeSelect"), scopeSelect);
-  assert.strictEqual(doc.getElementById("btnExamResetScope"), resetScopeBtn);
-  assert.strictEqual(doc.getElementById("examPicksStatus"), picksStatus);
   assert.strictEqual(doc.getElementById("examChapterPicks"), chapterPicks);
   assert.strictEqual(chapterPicks.querySelector('input[data-exam-ch="1"]'), ch1Checkbox);
   assert.strictEqual(doc.getElementById("examTypePills"), typePills);
   assert.strictEqual(typePills.querySelector('button[data-exam-type="all"]'), allTypeBtn);
   assert.strictEqual(typePills.querySelector('button[data-exam-type="term"]'), termTypeBtn);
-  assert.strictEqual(doc.getElementById("examTypeHint"), typeHint);
   assert.strictEqual(doc.getElementById("examSizePills"), sizePills);
   assert.strictEqual(sizePills.querySelector('button[data-size="50"]'), size50Btn);
   assert.strictEqual(doc.getElementById("examSizeInput"), sizeInput);
+  assert.strictEqual(doc.getElementById("examPreviewSource"), previewSource);
+  assert.strictEqual(doc.getElementById("examPreviewAvail"), previewAvail);
+  assert.strictEqual(doc.getElementById("examPreviewTarget"), previewTarget);
+  assert.strictEqual(doc.getElementById("examPreviewObj"), previewObj);
+  assert.strictEqual(doc.getElementById("examPreviewSubj"), previewSubj);
+  assert.strictEqual(doc.getElementById("examPreviewNote"), previewNote);
   assert.strictEqual(doc.getElementById("btnStartExam"), startBtn);
 
   // --- Test 3: Conditional <option> & .excluded-note transitions (0 <-> >0) ---
