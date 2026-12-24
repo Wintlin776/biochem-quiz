@@ -25,7 +25,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>管理后台</span>
         </a>
-        <button id="btnPortalSync" class="sync-pill-btn" type="button" title="统一云同步口令（未开启）" aria-label="统一云同步口令">
+        <button id="btnPortalSync" class="sync-pill-btn" type="button" data-state="off" title="统一云同步口令（未开启）" aria-label="统一云同步口令：未开启">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
           <span id="portalSyncDot" class="sync-dot" aria-hidden="true"></span>
           <span id="portalSyncBtnLabel">云同步口令</span>
@@ -287,7 +287,7 @@
           <label for="portalSyncInput" class="form-label">云同步口令</label>
           <div class="sync-input-row">
             <input id="portalSyncInput" type="password" class="sync-input" placeholder="输入 6 位以上同步口令" autocomplete="off" spellcheck="false" />
-            <button id="btnPortalSyncVis" class="icon-btn sync-vis-btn" type="button" title="显示/隐藏口令" aria-label="显示/隐藏口令">
+            <button id="btnPortalSyncVis" class="icon-btn sync-vis-btn" type="button" aria-pressed="false" title="显示/隐藏口令" aria-label="显示/隐藏口令">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
             <button id="btnPortalSyncGen" class="btn-secondary btn-sm-rect" type="button">随机生成</button>
@@ -469,8 +469,9 @@
       function refreshSyncIndicators(key) {
         const active = key.length >= 6;
         const btn = document.getElementById("btnPortalSync");
-        btn.setAttribute("data-state", active ? "synced" : "idle");
+        btn.setAttribute("data-state", active ? "synced" : "off");
         btn.title = active ? "统一云同步口令（已开启 · 全部科目共用）" : "统一云同步口令（未开启）";
+        btn.setAttribute("aria-label", active ? "统一云同步口令：已开启" : "统一云同步口令：未开启");
         document.getElementById("portalSyncBtnLabel").textContent = active ? "云同步 · 已开启" : "云同步口令";
         document.getElementById("btnPortalSyncSave").textContent = active ? "更换口令并校验" : "开启并校验";
         document.getElementById("btnPortalSyncDisconnect").classList.toggle("hidden", !active);
@@ -505,12 +506,18 @@
 
       const modal = document.getElementById("portalSyncModal");
       const keyInput = document.getElementById("portalSyncInput");
+      const visBtn = document.getElementById("btnPortalSyncVis");
+
+      function syncPortalKeyVis(visible) {
+        keyInput.type = visible ? "text" : "password";
+        if (visBtn) visBtn.setAttribute("aria-pressed", visible ? "true" : "false");
+      }
 
       function openSyncModal(trigger) {
         activeSharedKey = resolveSharedKey();
         refreshSyncIndicators(activeSharedKey);
         keyInput.value = activeSharedKey;
-        keyInput.type = "password";
+        syncPortalKeyVis(false);
         if (activeSharedKey.length >= 6) {
           setSyncStatus("当前状态：已开启全部科目共用口令，进入任一题库后会自动合并云端进度。", "good");
         } else {
@@ -540,12 +547,12 @@
         }
       }
 
-      document.getElementById("btnPortalSyncVis").addEventListener("click", () => {
-        keyInput.type = keyInput.type === "password" ? "text" : "password";
+      visBtn.addEventListener("click", () => {
+        syncPortalKeyVis(keyInput.type === "password");
       });
 
       document.getElementById("btnPortalSyncGen").addEventListener("click", () => {
-        keyInput.type = "text";
+        syncPortalKeyVis(true);
         keyInput.value = generateSyncKey();
         keyInput.focus();
         keyInput.select();
