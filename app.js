@@ -771,6 +771,8 @@
       submitted: false,
       questions: [],
       answers: {},
+      selfGrades: {},
+      selfGradeBaseline: new Map(),
       startTime: 0,
       elapsedSec: 0,
       timerHandle: null,
@@ -1245,6 +1247,9 @@
     const scope = state.exam.scope;
     const types = state.exam.types;
     let pool = QUESTIONS.filter(q => examMatchesTypes(q, types));
+    if (!opts.ignoreChapters && state.exam.chapters.size > 0) {
+      return pool.filter(q => !isExcluded(q) && state.exam.chapters.has(q.chapter));
+    }
     if (scope === "excluded") {
       pool = pool.filter(q => isExcluded(q));
     } else if (scope === "outOfScope") {
@@ -1264,9 +1269,6 @@
         pool = pool.filter(q => isActiveWrong(getRec(q.id)));
       }
     }
-    if (!opts.ignoreChapters && state.exam.chapters.size > 0) {
-      pool = pool.filter(q => state.exam.chapters.has(q.chapter));
-    }
     return pool;
   }
 
@@ -1285,13 +1287,14 @@
     const oosCount = typeMatched.filter(q => hasEffectiveTag(q, "outOfScope")).length;
     const poopCount = typeMatched.filter(q => hasEffectiveTag(q, "poop")).length;
     const wrongCount = activeTypeMatched.filter(q => isActiveWrong(getRec(q.id))).length;
-    const scopeBase = buildExamPool({ ignoreChapters: true });
+    const hasCustomChapters = state.exam.chapters.size > 0;
     const chapterCounts = new Map();
-    scopeBase.forEach(q => chapterCounts.set(q.chapter, (chapterCounts.get(q.chapter) || 0) + 1));
+    activeTypeMatched.forEach(q => chapterCounts.set(q.chapter, (chapterCounts.get(q.chapter) || 0) + 1));
     const pool = buildExamPool();
     const targetSize = examTargetSize(pool.length);
     const typeKeys = examTypeKeys();
     const allTypesActive = !types.size || types.size === typeKeys.length;
+    const subjectiveOnly = !allTypesActive && types.size > 0 && [...types].every(k => !isObjectiveExamKey(k));
     const customActive = /^[1-9]\d*$/.test(state.exam.customSize);
     const shortTitle = course.chapterShortTitle || (c => c.title);
 
@@ -1327,8 +1330,11 @@
     `).join("");
 
     const typePills = [
-      `<button type="button" class="chip${allTypesActive ? " active" : ""}" data-exam-type="all">全部题型</button>`,
-      ...typeKeys.map(key => `<button type="button" class="chip${allTypesActive || types.has(key) ? " active" : ""}" data-exam-type="${escapeHtml(key)}">${escapeHtml(course.filters[key])}${isObjectiveExamKey(key) ? "" : " · 自评"}</button>`),
+      `<button type="button" class="chip${allTypesActive ? " active" : ""}" data-exam-type="all" aria-pressed="${allTypesActive}">全部题型</button>`,
+      ...typeKeys.map(key => {
+        const active = !allTypesActive && types.has(key);
+        return `<button type="button" class="chip${active ? " active" : ""}" data-exam-type="${escapeHtml(key)}" aria-pressed="${active}">${escapeHtml(course.filters[key])}${isObjectiveExamKey(key) ? "" : " · 自评"}</button>`;
+      }),
     ].join("");
 
     $("examSetupView").innerHTML = `
@@ -1337,15 +1343,18 @@
         <p class="panel-desc">自由组合章节、题型与题量随机组卷；客观题交卷后自动评分，主观题在复盘时对照参考答案自评，错题自动收录进错题本。${course.multiSelectLabel ? "多选题必须完全选对才得分。" : ""}</p>
         ${excludedCount > 0 ? `<p class="excluded-note">当前已自动排除 ${excludedCount} 道「超纲 / 💩」题；如需专项练习，可在下方抽题范围中单独选择。</p>` : ""}
 
-        <div class="form-row">
-          <label for="examScopeSelect">抽题范围（快捷预设）</label>
-          <select id="examScopeSelect" class="form-select">${scopeOpts}</select>
+        <div class="form-row${hasCustomChapters ? " is-overridden" : ""}">
+          <div class="exam-scope-head">
+            <label for="examScopeSelect">抽题范围（快捷预设）</label>
+            ${hasCustomChapters ? `<span class="exam-scope-note">已启用自选章节，此项暂不生效</span><button type="button" id="btnExamResetScope" class="exam-reset-scope">恢复预设范围</button>` : ""}
+          </div>
+          <select id="examScopeSelect" class="form-select${hasCustomChapters ? " is-overridden" : ""}"${hasCustomChapters ? " disabled" : ""}>${scopeOpts}</select>
         </div>
 
         <fieldset class="form-row">
           <legend>自选章节（可多选，勾选后优先于上方范围）</legend>
           <div class="exam-picks-head">
-            <span class="muted-small">${state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "未勾选则采用上方抽题范围"}</span>
+            <span class="${hasCustomChapters ? "exam-picks-status is-active" : "muted-small"}">${hasCustomChapters ? `已选 ${state.exam.chapters.size} 个章节（优先于上方范围）` : "未勾选则采用上方抽题范围"}</span>
             <div class="exam-picks-actions">
               <button type="button" class="chip" id="btnExamChAll">全选</button>
               <button type="button" class="chip" id="btnExamChNone">清空</button>
@@ -1357,6 +1366,7 @@
         <fieldset class="form-row">
           <legend>题型（可多选）</legend>
           <div class="option-pills" id="examTypePills">${typePills}</div>
+          ${subjectiveOnly ? `<p class="exam-type-hint">仅含主观题，交卷后显示「待自评」，可在复盘页随时修改自评。</p>` : ""}
         </fieldset>
 
         <fieldset class="form-row">
@@ -1373,14 +1383,20 @@
           </div>
         </fieldset>
 
-        <p id="examPoolInfo" class="exam-pool-info">当前条件可用 <b>${pool.length}</b> 题，将抽取 <b>${targetSize}</b> 题${pool.length > targetSize ? "（随机抽取）" : ""}</p>
-        <button id="btnStartExam" class="btn-primary">开始模拟自测</button>
+        <div class="exam-submit-row">
+          <p id="examPoolInfo" class="exam-pool-info">当前条件可用 <b>${pool.length}</b> 题，将抽取 <b>${targetSize}</b> 题${pool.length > targetSize ? "（随机抽取）" : ""}</p>
+          <button id="btnStartExam" class="btn-primary">开始模拟自测</button>
+        </div>
       </div>
     `;
 
     $("examScopeSelect").value = state.exam.scope;
     $("examScopeSelect").addEventListener("change", e => {
       state.exam.scope = e.target.value;
+      renderExamSetup();
+    });
+    $("btnExamResetScope")?.addEventListener("click", () => {
+      state.exam.chapters.clear();
       renderExamSetup();
     });
     $("btnExamChAll").addEventListener("click", () => {
@@ -1404,16 +1420,15 @@
       if (!btn) return;
       const key = btn.dataset.examType;
       if (key === "all") {
-        if (allTypesActive) {
-          const defaults = typeKeys.filter(isObjectiveExamKey);
-          state.exam.types = new Set(defaults.length ? defaults : typeKeys);
-        } else {
-          state.exam.types = new Set();
-        }
+        state.exam.types = new Set();
       } else {
         if (allTypesActive) {
-          state.exam.types = new Set(typeKeys.filter(k => k !== key));
+          state.exam.types = new Set([key]);
         } else if (state.exam.types.has(key)) {
+          if (state.exam.types.size === 1) {
+            showToast("至少保留一种题型；如需全选请点击「全部题型」");
+            return;
+          }
           state.exam.types.delete(key);
         } else {
           state.exam.types.add(key);
@@ -1457,6 +1472,8 @@
     const picked = arr.slice(0, examTargetSize(arr.length));
     state.exam.questions = picked;
     state.exam.answers = {};
+    state.exam.selfGrades = {};
+    state.exam.selfGradeBaseline.clear();
     state.exam.active = true;
     state.exam.submitted = false;
     state.exam.elapsedSec = 0;
@@ -1496,48 +1513,59 @@
     $("examTimer").textContent = formatDuration(state.exam.elapsedSec);
   }
 
-  function submitExam() {
-    if (!state.exam.active || state.exam.submitted) return;
-    stopExamTimer();
-    state.exam.submitted = true;
-    state.exam.active = false;
-    let correct = 0, wrong = 0, blank = 0, pendingSelfGrade = 0;
+  function computeExamSummaryMetrics() {
+    let correct = 0, wrong = 0, blank = 0, fuzzy = 0, pendingSelfGrade = 0;
+    const selfGrades = state.exam.selfGrades || {};
     state.exam.questions.forEach(q => {
       if (q.type !== "mcq") {
-        pendingSelfGrade++;
+        const grade = selfGrades[q.id];
+        if (grade === "mastered") correct++;
+        else if (grade === "unmastered") wrong++;
+        else if (grade === "fuzzy") fuzzy++;
+        else pendingSelfGrade++;
         return;
       }
       const choice = state.exam.answers[q.id];
       if (!choice) {
         blank++;
-        return;
+      } else if (choice === q.answer) {
+        correct++;
+      } else {
+        wrong++;
       }
+    });
+    const total = state.exam.questions.length;
+    const graded = total - pendingSelfGrade;
+    const score = graded > 0 ? Math.round((correct / graded) * 100) : null;
+    return { total, correct, wrong, blank, fuzzy, pendingSelfGrade, score };
+  }
+
+  function submitExam() {
+    if (!state.exam.active || state.exam.submitted) return;
+    stopExamTimer();
+    state.exam.submitted = true;
+    state.exam.active = false;
+    state.exam.questions.forEach(q => {
+      if (q.type !== "mcq") return;
+      const choice = state.exam.answers[q.id];
+      if (!choice) return;
       const rec = ensureRec(q.id);
       rec.attempts = (rec.attempts || 0) + 1;
       rec.userChoice = choice;
       if (choice === q.answer) {
-        correct++;
         rec.status = "correct";
         scheduleNextReview(rec, "correct");
       } else {
-        wrong++;
         rec.wrongCount = (rec.wrongCount || 0) + 1;
         rec.status = "wrong";
         scheduleNextReview(rec, "wrong");
       }
       touchRec(rec, q.id);
     });
-    const total = state.exam.questions.length;
-    const graded = total - pendingSelfGrade;
-    const score = graded ? Math.round((correct / graded) * 100) : 0;
+    const metrics = computeExamSummaryMetrics();
     const summary = {
       date: Date.now(),
-      total,
-      correct,
-      wrong,
-      blank,
-      pendingSelfGrade,
-      score,
+      ...metrics,
       elapsedSec: state.exam.elapsedSec,
     };
     state.lastExamSummary = summary;
@@ -1554,14 +1582,18 @@
       openExamSetup();
       return;
     }
+    const scoreText = s.score === null || s.score === undefined ? "待自评" : `${s.score} 分`;
+    const fuzzyCount = Number(s.fuzzy) || 0;
+    const metricCols = 4 + (fuzzyCount > 0 ? 1 : 0) + (s.pendingSelfGrade > 0 ? 1 : 0);
     $("examResultView").innerHTML = `
       <div class="panel-card">
         <h1>模拟自测成绩单</h1>
         <p class="panel-desc">用时 ${formatDuration(s.elapsedSec)} · 所有答错题目已自动收入错题本，便于后续巩固复习。${s.pendingSelfGrade > 0 ? ` · 另有 ${s.pendingSelfGrade} 道主观题待自评，请在「逐题查看解析」中对照参考答案标记掌握程度。` : ""}</p>
-        <div class="exam-score-grid${s.pendingSelfGrade > 0 ? " has-self-grade" : ""}">
-          <div class="metric-box accent"><strong>${s.score} 分</strong><span>综合得分</span></div>
+        <div class="exam-score-grid${s.pendingSelfGrade > 0 ? " has-self-grade" : ""} cols-${metricCols}">
+          <div class="metric-box accent"><strong>${scoreText}</strong><span>综合得分</span></div>
           <div class="metric-box"><strong>${s.correct}</strong><span>答对题数</span></div>
           <div class="metric-box bad"><strong>${s.wrong}</strong><span>答错题数</span></div>
+          ${fuzzyCount > 0 ? `<div class="metric-box mid"><strong>${fuzzyCount}</strong><span>模糊</span></div>` : ""}
           <div class="metric-box"><strong>${s.blank}</strong><span>未作答</span></div>
           ${s.pendingSelfGrade > 0 ? `<div class="metric-box"><strong>${s.pendingSelfGrade}</strong><span>待自评</span></div>` : ""}
         </div>
@@ -1875,8 +1907,9 @@
           ? `<span class="muted-small">${answer}</span><div class="missing-ans-hint">可打开「AI 助教」获取基于教材口径的参考解答与知识点梳理。</div>`
           : answer;
         $("selfGradeBar").classList.remove("hidden");
+        const activeGrade = examReview ? (state.exam.selfGrades[q.id] || "") : rec.status;
         $("selfGradeBar").querySelectorAll("[data-grade]").forEach(b => {
-          b.classList.toggle("active", rec.status === b.dataset.grade);
+          b.classList.toggle("active", activeGrade === b.dataset.grade);
         });
       }
 
@@ -1976,27 +2009,36 @@
     if (!q) return;
     const inExamReview = state.mode === "exam" && state.exam.submitted;
     if (state.mode === "exam" && state.exam.active) return;
+    const isExamGrade = inExamReview && state.lastExamSummary && q.type !== "mcq";
+    const previousGrade = isExamGrade ? state.exam.selfGrades[q.id] : null;
+    if (previousGrade === grade) return;
     const rec = ensureRec(q.id);
-    rec.attempts = (rec.attempts || 0) + 1;
+    if (!previousGrade) rec.attempts = (rec.attempts || 0) + 1;
+    if (isExamGrade) {
+      const baselines = state.exam.selfGradeBaseline;
+      if (!baselines.has(q.id)) {
+        baselines.set(q.id, {
+          correctStreak: rec.correctStreak,
+          intervalDays: rec.intervalDays,
+          wrongResolved: rec.wrongResolved,
+        });
+      } else {
+        Object.assign(rec, baselines.get(q.id));
+      }
+      rec.wrongCount = Math.max(0, (rec.wrongCount || 0) - Number(previousGrade === "unmastered"));
+    }
     rec.status = grade;
     if (grade === "unmastered") rec.wrongCount = (rec.wrongCount || 0) + 1;
     scheduleNextReview(rec, grade);
     touchRec(rec, q.id);
-    if (inExamReview && state.lastExamSummary && q.type !== "mcq") {
+    if (isExamGrade) {
+      state.exam.selfGrades[q.id] = grade;
       const s = state.lastExamSummary;
-      if (s.pendingSelfGrade > 0) {
-        s.pendingSelfGrade--;
-        if (grade === "mastered") s.correct++;
-        else if (grade === "unmastered") s.wrong++;
-        else s.fuzzy = (s.fuzzy || 0) + 1;
-        const graded = s.total - s.pendingSelfGrade;
-        s.score = graded ? Math.round((s.correct / graded) * 100) : 0;
-        if (memory.examHistory[0] && memory.examHistory[0].date === s.date) {
-          Object.assign(memory.examHistory[0], s);
-        }
-        saveMemory(true, { sync: "scheduled" });
-        renderExamResult();
-      }
+      Object.assign(s, computeExamSummaryMetrics());
+      const historyEntry = memory.examHistory.find(entry => entry.date === s.date);
+      if (historyEntry) Object.assign(historyEntry, s);
+      saveMemory(true, { sync: "scheduled" });
+      renderExamResult();
     } else {
       saveMemory(false, { sync: "scheduled" });
     }
