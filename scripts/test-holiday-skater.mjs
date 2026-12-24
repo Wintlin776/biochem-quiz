@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -118,6 +118,7 @@ function createSandbox({
   initialTheme = "light",
   withThemePicker = true,
   headerClass = "portal-header-right",
+  scriptSrc = null,
 } = {}) {
   const storage = new Map();
   if (savedPref !== null) storage.set("medical_quiz_holiday_skater_v1", savedPref);
@@ -148,6 +149,7 @@ function createSandbox({
     readyState: "complete",
     hidden: false,
     body,
+    currentScript: scriptSrc ? { src: scriptSrc } : null,
     documentElement: {
       getAttribute(name) { return name === "data-theme" ? activeTheme : null; },
     },
@@ -251,6 +253,7 @@ function createSandbox({
     window: win,
     document: doc,
     Image: MockImage,
+    URL,
     performance: win.performance,
     Math,
     Date,
@@ -364,29 +367,55 @@ function createSandbox({
   api.destroy();
 }
 
-// 4b. Optional custom sprite hook (setSprite / spriteUrl) with graceful Canvas fallback
+// 4b. Default 4-frame sprite sheet auto-load, "elf" preset, script-relative URL, and graceful Canvas fallback
 {
-  const env = createSandbox({ reducedMotion: false });
+  const env = createSandbox({
+    reducedMotion: false,
+    scriptSrc: "https://quiz.example.com/christmas-skater.js",
+  });
   const api = env.win.MedicalQuizHoliday;
-  assert.equal(api.spriteUrl, null);
-  assert.equal(api.getState().spriteLoaded, false);
 
-  // Set custom sprite URL; before onload fires, it gracefully falls back to Canvas
-  api.setSprite("assets/custom-skater.png", { width: 64, height: 64 });
-  assert.equal(api.spriteUrl, "assets/custom-skater.png");
+  // Auto-loads default 4-frame sprite sheet resolved relative to christmas-skater.js
+  assert.equal(api.spriteUrl, "https://quiz.example.com/assets/christmas-skater-sheet.png");
+  assert.equal(api.getSprite().frames, 4);
+  assert.equal(api.getState().spriteFrames, 4);
   assert.equal(api.getState().spriteLoaded, false);
+  // Before onload fires, gracefully renders Canvas fallback
   env.stepFrame(20);
 
-  // Simulate image load success
+  // Simulate 4-frame sprite sheet load success (1024x256)
+  const defaultImg = env.createdImages[env.createdImages.length - 1];
+  assert.ok(defaultImg && defaultImg.src === "https://quiz.example.com/assets/christmas-skater-sheet.png");
+  defaultImg.naturalWidth = 1024;
+  defaultImg.naturalHeight = 256;
+  defaultImg.onload();
+  assert.equal(api.getState().spriteLoaded, true);
+  // Step multiple frames across stride/glide phases to verify 9-arg drawImage slicing
+  for (let i = 0; i < 15; i += 1) env.stepFrame(40);
+
+  // Built-in "elf" preset resolves cleanly with 1 frame
+  api.setSprite("elf");
+  assert.equal(api.spriteUrl, "https://quiz.example.com/assets/christmas-skater-elf.png");
+  assert.equal(api.getSprite().frames, 1);
+  const elfImg = env.createdImages[env.createdImages.length - 1];
+  elfImg.naturalWidth = 256;
+  elfImg.naturalHeight = 256;
+  elfImg.onload();
+  assert.equal(api.getState().spriteLoaded, true);
+  env.stepFrame(20);
+
+  // Custom sprite URL with explicit options
+  api.setSprite("assets/custom-skater.png", { width: 64, height: 64, frames: 2 });
+  assert.equal(api.spriteUrl, "assets/custom-skater.png");
+  assert.equal(api.getSprite().frames, 2);
   const img1 = env.createdImages[env.createdImages.length - 1];
-  assert.ok(img1 && img1.src === "assets/custom-skater.png");
-  img1.naturalWidth = 128;
+  img1.naturalWidth = 256;
   img1.naturalHeight = 128;
   img1.onload();
   assert.equal(api.getState().spriteLoaded, true);
   env.stepFrame(20);
 
-  // Simulate broken sprite URL via spriteUrl setter -> graceful fallback
+  // Simulate broken sprite URL via spriteUrl setter -> graceful Canvas fallback
   api.spriteUrl = "assets/broken.png";
   const img2 = env.createdImages[env.createdImages.length - 1];
   assert.equal(api.spriteUrl, "assets/broken.png");
@@ -395,11 +424,24 @@ function createSandbox({
   assert.equal(api.getState().spriteLoaded, false);
   env.stepFrame(20);
 
-  // Clearing sprite restores default Canvas mode cleanly
+  // Clearing sprite restores Canvas-only mode cleanly
   api.setSprite(null);
   assert.equal(api.spriteUrl, null);
   assert.equal(api.getSprite().failed, false);
+  assert.equal(api.getSprite().frames, 1);
   env.stepFrame(20);
+
+  // Verify bundled PNG sprite assets exist on disk with PNG signature
+  for (const relAsset of ["assets/christmas-skater-sheet.png", "assets/christmas-skater-elf.png"]) {
+    const fullAssetPath = path.join(ROOT_PATH, relAsset);
+    assert.ok(existsSync(fullAssetPath), `${relAsset} must exist on disk`);
+    const header = readFileSync(fullAssetPath).subarray(0, 8);
+    assert.deepEqual(
+      [...header],
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+      `${relAsset} must be a valid PNG file`,
+    );
+  }
 
   api.destroy();
 }

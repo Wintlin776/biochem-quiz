@@ -1,12 +1,18 @@
 /* Festive Illustrated Christmas Ice-Skater Canvas Overlay (Google AI Studio-inspired).
  * Zero external dependencies, CSP-safe, full file:// compatibility, 5-theme aware.
  * Respects prefers-reduced-motion, pauses on document.hidden, and syncs across tabs.
- * Supports an optional custom sprite hook (window.MedicalQuizHoliday.setSprite) with Canvas fallback.
+ * Uses a 4-frame animated illustrated sprite sheet by default (with built-in "elf" preset
+ * and window.MedicalQuizHoliday.setSprite hook), gracefully falling back to Canvas rendering.
  */
 (function () {
   "use strict";
 
   const STORAGE_KEY = "medical_quiz_holiday_skater_v1";
+  const DEFAULT_SPRITE_REL_PATH = "assets/christmas-skater-sheet.png";
+  const ELF_SPRITE_REL_PATH = "assets/christmas-skater-elf.png";
+  const DEFAULT_SPRITE_WIDTH = 78;
+  const DEFAULT_SPRITE_HEIGHT = 78;
+  const DEFAULT_SPRITE_ANCHOR_Y = 0.96;
   const MAX_TRAIL_POINTS = 220;
   const TRAIL_LIFETIME = 4.6;
   const MAX_SPARKLES = 60;
@@ -16,6 +22,37 @@
   const SCARF_SEG_LEN = 5.4;
   const SKATER_SCALE = 1.28;
   const FIXED_DT_CAP = 0.05;
+
+  const SCRIPT_SRC = (function () {
+    if (document.currentScript && document.currentScript.src) {
+      return document.currentScript.src;
+    }
+    if (typeof document.querySelectorAll === "function") {
+      const scripts = document.querySelectorAll('script[src*="christmas-skater.js"]');
+      if (scripts && scripts.length > 0) {
+        const last = scripts[scripts.length - 1];
+        return (
+          last.src ||
+          (typeof last.getAttribute === "function" && last.getAttribute("src")) ||
+          ""
+        );
+      }
+    }
+    return "";
+  })();
+
+  function resolveAssetUrl(relPath) {
+    if (SCRIPT_SRC) {
+      try {
+        if (typeof URL === "function") {
+          return new URL(relPath, SCRIPT_SRC).href;
+        }
+      } catch {}
+      const base = SCRIPT_SRC.replace(/[^/]*$/, "");
+      return base + relPath;
+    }
+    return relPath;
+  }
 
   const PALETTES = {
     light: {
@@ -324,16 +361,17 @@
   let unsubscribeTheme = null;
   let resizeTimer = null;
 
-  // Optional custom sprite state (gracefully falls back to Canvas-illustrated skater)
+  // Animated sprite / sprite-sheet state (gracefully falls back to Canvas-illustrated skater)
   const customSprite = {
     url: null,
     image: null,
     loaded: false,
     failed: false,
     token: 0,
-    width: 62,
-    height: 62,
-    anchorY: 0.92,
+    frames: 1,
+    width: DEFAULT_SPRITE_WIDTH,
+    height: DEFAULT_SPRITE_HEIGHT,
+    anchorY: DEFAULT_SPRITE_ANCHOR_Y,
   };
 
   function getSprite() {
@@ -341,6 +379,7 @@
       url: customSprite.url,
       loaded: customSprite.loaded,
       failed: customSprite.failed,
+      frames: customSprite.frames,
     };
   }
 
@@ -354,17 +393,39 @@
       customSprite.image = null;
       customSprite.loaded = false;
       customSprite.failed = false;
+      customSprite.frames = 1;
       return getSprite();
     }
 
-    const nextUrl = url.trim();
+    const raw = url.trim();
+    let nextUrl = raw;
+    let defaultFrames = 1;
+    let defaultWidth = DEFAULT_SPRITE_WIDTH;
+    let defaultHeight = DEFAULT_SPRITE_HEIGHT;
+    let defaultAnchorY = DEFAULT_SPRITE_ANCHOR_Y;
+
+    if (raw === "default" || raw === "sheet") {
+      nextUrl = resolveAssetUrl(DEFAULT_SPRITE_REL_PATH);
+      defaultFrames = 4;
+    } else if (raw === "elf") {
+      nextUrl = resolveAssetUrl(ELF_SPRITE_REL_PATH);
+      defaultFrames = 1;
+    }
+
     customSprite.url = nextUrl;
     customSprite.image = null;
     customSprite.loaded = false;
     customSprite.failed = false;
-    customSprite.width = typeof opts.width === "number" && opts.width > 0 ? opts.width : 62;
-    customSprite.height = typeof opts.height === "number" && opts.height > 0 ? opts.height : 62;
-    customSprite.anchorY = typeof opts.anchorY === "number" ? clamp(opts.anchorY, 0.5, 1.05) : 0.92;
+    customSprite.frames =
+      typeof opts.frames === "number" && opts.frames >= 1
+        ? Math.floor(opts.frames)
+        : defaultFrames;
+    customSprite.width =
+      typeof opts.width === "number" && opts.width > 0 ? opts.width : defaultWidth;
+    customSprite.height =
+      typeof opts.height === "number" && opts.height > 0 ? opts.height : defaultHeight;
+    customSprite.anchorY =
+      typeof opts.anchorY === "number" ? clamp(opts.anchorY, 0.5, 1.05) : defaultAnchorY;
 
     const ImageCtor = typeof window.Image === "function"
       ? window.Image
@@ -1609,18 +1670,64 @@
     drawWinterArm(facing * 3.1, -19.6, stride + Math.PI, facing, isTwirling, true, isStopping);
   }
 
-  function drawCustomSprite(facing) {
+  function selectSpriteFrame(isTwirling, isStopping) {
+    const frames = customSprite.frames;
+    if (frames <= 1) return 0;
+    if (frames === 4) {
+      // Frame 2: joyful airborne hop/twirl
+      if (isTwirling || skater.hopHeight > 1.5) return 2;
+      // Frame 3: hockey-stop / sharp carve
+      if (
+        isStopping ||
+        skater.stopPauseTimer > 0 ||
+        (Math.abs(skater.turnRate) > 1.35 && skater.speed > 70)
+      ) {
+        return 3;
+      }
+      // Frame 0 (push-off stride) <-> Frame 1 (graceful glide)
+      if (skater.speed > 20 && Math.sin(skater.stridePhase) < -0.15) {
+        return 0;
+      }
+      return 1;
+    }
+    return Math.floor(Math.abs(skater.stridePhase) * 0.8) % frames;
+  }
+
+  function drawCustomSprite(facing, isTwirling, isStopping) {
     const w = customSprite.width;
     const h = customSprite.height;
+    const img = customSprite.image;
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    if ("imageSmoothingQuality" in ctx) {
+      ctx.imageSmoothingQuality = "high";
+    }
     ctx.scale(facing, 1);
-    ctx.drawImage(
-      customSprite.image,
-      -w * 0.5,
-      -h * customSprite.anchorY,
-      w,
-      h,
-    );
+    if (customSprite.frames > 1) {
+      const natW = img.naturalWidth || img.width || 0;
+      const natH = img.naturalHeight || img.height || 0;
+      const frameIdx = selectSpriteFrame(isTwirling, isStopping);
+      const frameW = natW / customSprite.frames;
+      ctx.drawImage(
+        img,
+        frameIdx * frameW,
+        0,
+        frameW,
+        natH,
+        -w * 0.5,
+        -h * customSprite.anchorY,
+        w,
+        h,
+      );
+    } else {
+      ctx.drawImage(
+        img,
+        -w * 0.5,
+        -h * customSprite.anchorY,
+        w,
+        h,
+      );
+    }
     ctx.restore();
   }
 
@@ -1638,8 +1745,8 @@
     ctx.ellipse(
       skater.x,
       skater.y + 4.2,
-      14.8 * shadowScale,
-      4.6 * shadowScale,
+      (useSprite ? 18.5 : 14.8) * shadowScale,
+      (useSprite ? 5.0 : 4.6) * shadowScale,
       0,
       0,
       Math.PI * 2,
@@ -1657,12 +1764,13 @@
     const baseFacing = skater.facingBlend >= 0 ? 1 : -1;
     const isStopping = skater.stopTimer > 0;
     const speedRatio = clamp(skater.speed / 135, 0, 1);
-    const forwardLean = isStopping
-      ? -baseFacing * 0.18
-      : baseFacing * speedRatio * 0.12;
+    const forwardLean = useSprite
+      ? 0
+      : (isStopping ? -baseFacing * 0.18 : baseFacing * speedRatio * 0.12);
+    const bodyTilt = useSprite ? skater.bankAngle * 0.65 : skater.bankAngle + forwardLean;
 
     ctx.translate(skater.x, skater.y - skater.hopHeight - bob);
-    ctx.rotate(skater.bankAngle + forwardLean);
+    ctx.rotate(bodyTilt);
 
     // Twirl horizontal spin squeeze
     let facing = baseFacing;
@@ -1677,7 +1785,7 @@
     }
 
     if (useSprite) {
-      drawCustomSprite(facing);
+      drawCustomSprite(facing, isTwirling, isStopping);
     } else {
       ctx.scale(SKATER_SCALE, SKATER_SCALE);
       const stride = skater.speed > 12 ? skater.stridePhase : 0.35;
@@ -1921,6 +2029,9 @@
     if (destroyed) return;
     handleThemeChange(detectActiveTheme());
     mountToggleControl();
+    if (!customSprite.url) {
+      setSprite("default");
+    }
 
     if (window.MedicalQuizTheme && typeof window.MedicalQuizTheme.onChange === "function") {
       unsubscribeTheme = window.MedicalQuizTheme.onChange(handleThemeChange);
@@ -1999,6 +2110,7 @@
         sparkleCount: sparkles.length,
         spriteUrl: customSprite.url,
         spriteLoaded: customSprite.loaded,
+        spriteFrames: customSprite.frames,
       };
     },
     destroy,
