@@ -1,6 +1,6 @@
 /* Festive Illustrated Christmas Ice-Skater Canvas Overlay (Google AI Studio-inspired).
  * Zero external dependencies, CSP-safe, full file:// compatibility, 5-theme aware.
- * Respects prefers-reduced-motion, pauses on document.hidden, and syncs across tabs.
+ * Always-on forced festive effect; pauses only on document.hidden for tab battery hygiene.
  * Features:
  *   - Bold full-page frozen glacial ice surface with crystalline cracks, specular sheen & reflections
  *   - Smooth hover-to-clear / focus-to-clear ice melting on interactive cards & panels
@@ -12,7 +12,6 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "medical_quiz_holiday_skater_v1";
   const DEFAULT_SPRITE_REL_PATH = "assets/christmas-skater-sheet.png";
   const ELF_SPRITE_REL_PATH = "assets/christmas-skater-elf.png";
   const DEFAULT_SPRITE_WIDTH = 78;
@@ -414,33 +413,12 @@
     return attr && PALETTES[attr] ? attr : "dark";
   }
 
-  function readStorage(key) {
-    try {
-      return window.localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  }
-
-  function writeStorage(key, val) {
-    try {
-      window.localStorage.setItem(key, val);
-    } catch {}
-  }
-
   function prefersReducedMotion() {
     try {
       return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     } catch {
       return false;
     }
-  }
-
-  function resolveInitialEnabled() {
-    const saved = readStorage(STORAGE_KEY);
-    if (saved === "on") return true;
-    if (saved === "off") return false;
-    return !prefersReducedMotion();
   }
 
   function clamp(val, min, max) {
@@ -484,7 +462,6 @@
   // Runtime state
   let activeTheme = detectActiveTheme();
   let palette = getPalette(activeTheme);
-  let enabled = resolveInitialEnabled();
   let destroyed = false;
   let rafId = null;
   let lastTs = 0;
@@ -500,7 +477,6 @@
   let snowCrystalStamp = null;
   let iceCracks = [];
 
-  const toggleButtons = [];
   let unsubscribeTheme = null;
   let resizeTimer = null;
 
@@ -2799,7 +2775,7 @@
   }
 
   function renderFrame(ts) {
-    if (destroyed || !enabled || document.hidden) {
+    if (destroyed || document.hidden) {
       rafId = null;
       return;
     }
@@ -2865,7 +2841,7 @@
   }
 
   function startLoop() {
-    if (destroyed || !enabled || document.hidden) return;
+    if (destroyed || document.hidden) return;
     ensureCanvas();
     canvas.classList.remove("hidden");
     if (!rafId) {
@@ -2886,107 +2862,6 @@
     }
   }
 
-  function syncToggleButtons() {
-    for (let i = 0; i < toggleButtons.length; i += 1) {
-      const btn = toggleButtons[i];
-      btn.setAttribute("aria-pressed", enabled ? "true" : "false");
-      btn.classList.toggle("is-active", enabled);
-      const label = enabled ? "关闭圣诞滑冰特效" : "开启圣诞滑冰特效";
-      btn.title = enabled ? "圣诞滑冰特效：已开启（点击关闭）" : "圣诞滑冰特效：已关闭（点击开启）";
-      btn.setAttribute("aria-label", label);
-    }
-  }
-
-  function setEnabled(nextEnabled, options) {
-    const opts = options || {};
-    const next = Boolean(nextEnabled);
-    enabled = next;
-
-    if (opts.persist !== false) {
-      writeStorage(STORAGE_KEY, next ? "on" : "off");
-    }
-
-    syncToggleButtons();
-
-    if (enabled) {
-      startLoop();
-    } else {
-      stopLoop(true);
-    }
-
-    if (opts.announce && window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
-      window.LiveAnnouncer.announce(enabled ? "已开启圣诞滑冰特效" : "已关闭圣诞滑冰特效", "polite");
-    }
-
-    return enabled;
-  }
-
-  function toggle() {
-    return setEnabled(!enabled, { persist: true, announce: true });
-  }
-
-  function buildSnowflakeIconSvg() {
-    return (
-      '<svg class="holiday-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-      'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<line x1="12" y1="2.5" x2="12" y2="21.5"/>' +
-      '<line x1="3.8" y1="7.2" x2="20.2" y2="16.8"/>' +
-      '<line x1="20.2" y1="7.2" x2="3.8" y2="16.8"/>' +
-      '<polyline points="9.5 4.8 12 7.2 14.5 4.8"/>' +
-      '<polyline points="9.5 19.2 12 16.8 14.5 19.2"/>' +
-      '<polyline points="5.2 10.6 7.8 9.6 7.2 6.8"/>' +
-      '<polyline points="18.8 13.4 16.2 14.4 16.8 17.2"/>' +
-      '<polyline points="16.8 6.8 16.2 9.6 18.8 10.6"/>' +
-      '<polyline points="7.2 17.2 7.8 14.4 5.2 13.4"/>' +
-      "</svg>"
-    );
-  }
-
-  function mountToggleControl() {
-    if (destroyed || document.querySelector("[data-holiday-toggle]")) return;
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.setAttribute("data-holiday-toggle", "1");
-
-    const themeTrigger = document.querySelector("[data-theme-picker]");
-    const anchor = themeTrigger ? (themeTrigger.closest(".theme-picker") || themeTrigger) : null;
-
-    if (anchor && anchor.parentNode) {
-      const parent = anchor.parentNode;
-      const inOverflow = Boolean(anchor.closest(".header-overflow-menu"));
-      btn.className = "icon-btn holiday-toggle-btn";
-      btn.innerHTML =
-        buildSnowflakeIconSvg() +
-        (inOverflow ? '<span class="overflow-item-label">圣诞滑冰</span>' : "") +
-        '<span class="holiday-toggle-dot" aria-hidden="true"></span>';
-
-      if (parent.classList && parent.classList.contains("portal-header-inner")) {
-        const group = document.createElement("div");
-        group.className = "portal-header-right holiday-header-group";
-        parent.insertBefore(group, anchor);
-        group.appendChild(btn);
-        group.appendChild(anchor);
-      } else {
-        parent.insertBefore(btn, anchor);
-      }
-    } else {
-      btn.className = "holiday-toggle-btn holiday-toggle-fab";
-      btn.innerHTML =
-        buildSnowflakeIconSvg() +
-        '<span class="holiday-toggle-label">圣诞滑冰</span>' +
-        '<span class="holiday-toggle-dot" aria-hidden="true"></span>';
-      document.body.appendChild(btn);
-    }
-
-    btn.addEventListener("click", function () {
-      toggle();
-    });
-
-    toggleButtons.push(btn);
-    syncToggleButtons();
-  }
-
   function handleThemeChange(nextTheme) {
     activeTheme = typeof nextTheme === "string" && PALETTES[nextTheme] ? nextTheme : detectActiveTheme();
     palette = getPalette(activeTheme);
@@ -3002,7 +2877,7 @@
   }
 
   function onPointerMove(e) {
-    if (!enabled || !e) return;
+    if (destroyed || !e) return;
     pointer.x = e.clientX;
     pointer.y = e.clientY;
     pointer.active = true;
@@ -3018,7 +2893,7 @@
   }
 
   function onPointerOver(e) {
-    if (!enabled || !e) return;
+    if (destroyed || !e) return;
     hoveredCardEl = findCardFromTarget(e.target);
   }
 
@@ -3028,7 +2903,7 @@
   }
 
   function onFocusIn(e) {
-    if (!enabled || !e) return;
+    if (destroyed || !e) return;
     focusedCardEl = findCardFromTarget(e.target);
   }
 
@@ -3042,7 +2917,7 @@
   }
 
   function onScroll() {
-    if (!enabled) return;
+    if (destroyed) return;
     if (pointer.active) {
       refreshHoveredCardFromPoint();
     }
@@ -3053,7 +2928,7 @@
   }
 
   function onPointerDown(e) {
-    if (!enabled || !e) return;
+    if (destroyed || !e) return;
     for (let i = 0; i < skaters.length; i += 1) {
       const sk = skaters[i];
       const dx = e.clientX - sk.x;
@@ -3069,7 +2944,7 @@
     if (destroyed) return;
     if (document.hidden) {
       stopLoop(false);
-    } else if (enabled) {
+    } else {
       startLoop();
     }
   }
@@ -3082,19 +2957,9 @@
     }, 80);
   }
 
-  function onStorage(e) {
-    if (!e || e.key !== STORAGE_KEY) return;
-    if (e.newValue === "on" && !enabled) {
-      setEnabled(true, { persist: false });
-    } else if (e.newValue === "off" && enabled) {
-      setEnabled(false, { persist: false });
-    }
-  }
-
   function init() {
     if (destroyed) return;
     handleThemeChange(detectActiveTheme());
-    mountToggleControl();
     if (!customSprite.url) {
       setSprite("default");
       preloadSecondaryElfSprite();
@@ -3109,14 +2974,13 @@
     window.addEventListener("blur", onPointerLeave, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true, capture: true });
     window.addEventListener("resize", onResize, { passive: true });
-    window.addEventListener("storage", onStorage);
     document.addEventListener("pointerover", onPointerOver, { passive: true });
     document.addEventListener("pointerleave", onPointerLeave, { passive: true });
     document.addEventListener("focusin", onFocusIn, { passive: true });
     document.addEventListener("focusout", onFocusOut, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
 
-    if (enabled && !document.hidden) {
+    if (!document.hidden) {
       startLoop();
     }
   }
@@ -3139,7 +3003,6 @@
     window.removeEventListener("blur", onPointerLeave);
     window.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", onResize);
-    window.removeEventListener("storage", onStorage);
     document.removeEventListener("pointerover", onPointerOver);
     document.removeEventListener("pointerleave", onPointerLeave);
     document.removeEventListener("focusin", onFocusIn);
@@ -3164,12 +3027,6 @@
     customSprite.token += 1;
     customSprite.image = null;
     customSprite.loaded = false;
-    while (toggleButtons.length > 0) {
-      const btn = toggleButtons.pop();
-      if (btn && btn.parentNode) {
-        btn.parentNode.removeChild(btn);
-      }
-    }
   }
 
   if (document.readyState === "loading") {
@@ -3179,14 +3036,11 @@
   }
 
   window.MedicalQuizHoliday = {
-    STORAGE_KEY,
     CARD_SELECTOR,
     PALETTES,
     getPalette,
     getRinkMetrics,
-    isEnabled: function () { return enabled; },
-    setEnabled,
-    toggle,
+    isEnabled: function () { return true; },
     setSprite,
     getSprite,
     get spriteUrl() { return customSprite.url; },
@@ -3201,7 +3055,7 @@
         if (meltCards[i].melt > 0.05) meltedCount += 1;
       }
       return {
-        enabled,
+        enabled: true,
         theme: activeTheme,
         running: Boolean(rafId),
         reducedMotion: prefersReducedMotion(),

@@ -187,11 +187,13 @@ function createSandbox({
     createElement: createMockElement,
     querySelector(sel) {
       if (sel === "[data-theme-picker]") return themeTrigger;
-      if (sel === "[data-holiday-toggle]") {
+      if (sel === "[data-holiday-toggle]" || sel === ".holiday-toggle-btn" || sel === ".holiday-toggle-fab") {
         const stack = [body];
         while (stack.length) {
           const node = stack.pop();
-          if (node.getAttribute && node.getAttribute("data-holiday-toggle") !== null) return node;
+          if (sel === "[data-holiday-toggle]" && node.getAttribute && node.getAttribute("data-holiday-toggle") !== null) return node;
+          if (sel === ".holiday-toggle-btn" && node.classList && node.classList.contains("holiday-toggle-btn")) return node;
+          if (sel === ".holiday-toggle-fab" && node.classList && node.classList.contains("holiday-toggle-fab")) return node;
           if (node.children) stack.push(...node.children);
         }
         return null;
@@ -426,21 +428,26 @@ function createSandbox({
   const scrolledRink = api.getRinkMetrics();
   assert.deepEqual(scrolledRink, st.rink, "Fixed ice surface geometry must be unaffected by window.scrollY");
 
-  // Toggle button mounted in header with accessible state
-  const toggleBtn = env.doc.querySelector("[data-holiday-toggle]");
-  assert.ok(toggleBtn, "Toggle button should be mounted");
-  assert.equal(toggleBtn.getAttribute("aria-pressed"), "true");
-
-  // Clicking toggle turns effect off and persists
-  toggleBtn.click();
-  assert.equal(api.isEnabled(), false);
-  assert.equal(api.getState().running, false);
-  assert.equal(toggleBtn.getAttribute("aria-pressed"), "false");
-  assert.equal(env.storage.get(api.STORAGE_KEY), "off");
-  assert.equal(env.announcements.length, 1);
+  // No toggle/close button should be mounted in the DOM, and no disable API should be exposed
+  assert.equal(env.doc.querySelector("[data-holiday-toggle]"), null, "No [data-holiday-toggle] button should be mounted");
+  assert.equal(env.doc.querySelector(".holiday-toggle-btn"), null, "No .holiday-toggle-btn should be mounted");
+  assert.equal(env.doc.querySelector(".holiday-toggle-fab"), null, "No .holiday-toggle-fab should be mounted");
+  assert.equal(api.toggle, undefined, "toggle() should not be exposed");
+  assert.equal(api.setEnabled, undefined, "setEnabled() should not be exposed");
 
   api.destroy();
-  assert.equal(env.doc.querySelector("[data-holiday-toggle]"), null, "destroy() should remove toggle button");
+}
+
+// 1a. No fallback FAB toggle button is mounted even when [data-theme-picker] is absent
+{
+  const env = createSandbox({ withThemePicker: false, innerWidth: 1440, innerHeight: 900 });
+  const api = env.win.MedicalQuizHoliday;
+  assert.equal(api.isEnabled(), true);
+  assert.equal(api.getState().running, true);
+  assert.equal(env.doc.querySelector("[data-holiday-toggle]"), null, "No [data-holiday-toggle] should be mounted without theme picker");
+  assert.equal(env.doc.querySelector(".holiday-toggle-btn"), null, "No .holiday-toggle-btn should be mounted without theme picker");
+  assert.equal(env.doc.querySelector(".holiday-toggle-fab"), null, "No .holiday-toggle-fab should be mounted without theme picker");
+  api.destroy();
 }
 
 // 1b. Mobile concurrency caps (4-5 skaters) & heavy mobile snowfall bounds (95-130) & >50% fixed ice surface
@@ -502,38 +509,35 @@ function createSandbox({
   api.destroy();
 }
 
-// 2. Respects prefers-reduced-motion: reduce by default, allows explicit user override
+// 2. Unconditionally forced ON even when prefers-reduced-motion: reduce is set
 {
   const env = createSandbox({ reducedMotion: true });
   const api = env.win.MedicalQuizHoliday;
-  assert.equal(api.isEnabled(), false, "Should not auto-animate under prefers-reduced-motion: reduce");
-  assert.equal(api.getState().running, false);
-
-  api.toggle();
-  assert.equal(api.isEnabled(), true, "Explicit toggle should enable even under reduced motion");
-  assert.equal(env.storage.get(api.STORAGE_KEY), "on");
-  assert.equal(api.getState().running, true);
+  assert.equal(api.isEnabled(), true, "Effect must be forced ON even under prefers-reduced-motion: reduce");
+  assert.equal(api.getState().running, true, "Animation loop must start even under prefers-reduced-motion: reduce");
+  assert.equal(api.getState().reducedMotion, true);
+  assert.equal(env.doc.querySelector("[data-holiday-toggle]"), null);
   api.destroy();
 }
 
-// 3. Honors saved localStorage preference ("off" and "on") and cross-tab storage sync
+// 3. Ignores legacy localStorage "off" preference and cross-tab storage "off" events
 {
   const envOff = createSandbox({ reducedMotion: false, savedPref: "off" });
-  assert.equal(envOff.win.MedicalQuizHoliday.isEnabled(), false);
+  const apiOff = envOff.win.MedicalQuizHoliday;
+  assert.equal(apiOff.isEnabled(), true, "Legacy localStorage 'off' must be ignored");
+  assert.equal(apiOff.getState().running, true, "Animation loop must run even when localStorage had 'off'");
 
-  // Cross-tab storage event turns it on
-  envOff.win.dispatchEvent("storage", { key: envOff.win.MedicalQuizHoliday.STORAGE_KEY, newValue: "on" });
-  assert.equal(envOff.win.MedicalQuizHoliday.isEnabled(), true);
-  assert.equal(envOff.win.MedicalQuizHoliday.getState().running, true);
+  // Cross-tab storage event with "off" must NOT disable the effect
+  envOff.win.dispatchEvent("storage", { key: "medical_quiz_holiday_skater_v1", newValue: "off" });
+  assert.equal(apiOff.isEnabled(), true, "Cross-tab storage 'off' event must not disable the effect");
+  assert.equal(apiOff.getState().running, true);
+  apiOff.destroy();
 
-  // Cross-tab storage event turns it off
-  envOff.win.dispatchEvent("storage", { key: envOff.win.MedicalQuizHoliday.STORAGE_KEY, newValue: "off" });
-  assert.equal(envOff.win.MedicalQuizHoliday.isEnabled(), false);
-  envOff.win.MedicalQuizHoliday.destroy();
-
-  const envOn = createSandbox({ reducedMotion: true, savedPref: "on" });
-  assert.equal(envOn.win.MedicalQuizHoliday.isEnabled(), true, "Saved 'on' overrides reduced-motion default");
-  envOn.win.MedicalQuizHoliday.destroy();
+  // Combined legacy "off" + prefers-reduced-motion: reduce still runs unconditionally
+  const envBoth = createSandbox({ reducedMotion: true, savedPref: "off" });
+  assert.equal(envBoth.win.MedicalQuizHoliday.isEnabled(), true);
+  assert.equal(envBoth.win.MedicalQuizHoliday.getState().running, true);
+  envBoth.win.MedicalQuizHoliday.destroy();
 }
 
 // 4. All 5 themes have distinct palettes and update dynamically on theme change
@@ -705,4 +709,4 @@ function createSandbox({
   );
 }
 
-console.log("OK: dark default theme, multi-skaters, heavy snowfall, card hover-to-clear melt, toggle, persistence, reduced-motion, 5-theme palettes, visibility pause, and all repo HTML pages verified");
+console.log("OK: dark default theme, forced-on holiday effect (no toggle/disable), multi-skaters, heavy snowfall, card hover-to-clear melt, 5-theme palettes, visibility pause, and all repo HTML pages verified");
