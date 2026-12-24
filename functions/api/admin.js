@@ -349,7 +349,11 @@ export async function onRequestGet(context) {
       message: String(err?.message || err),
       ts: new Date().toISOString(),
     }));
-    return jsonWithSecurity({ error: "加载管理数据失败，请稍后重试" }, 500, context.request, METHODS);
+    const status = err?.status === 503 ? 503 : 500;
+    return jsonWithSecurity({
+      error: status === 503 ? "限流存储暂不可用，请稍后重试" : "加载管理数据失败，请稍后重试",
+      ...(err?.code ? { code: err.code } : {}),
+    }, status, context.request, METHODS);
   }
 }
 
@@ -436,9 +440,10 @@ export async function onRequestPost(context) {
       remainingSlots: Math.max(0, remaining - 1),
     }, 201, request, METHODS);
   } catch (err) {
-    const status = err?.status === 409 ? 409 : 500;
+    const status = err?.status === 409 ? 409 : err?.status === 503 ? 503 : 500;
     return jsonWithSecurity({
-      error: status === 409 ? err.message : "创建口令失败，请稍后重试",
+      error: status === 409 ? err.message : status === 503 ? "限流存储暂不可用，请稍后重试" : "创建口令失败，请稍后重试",
+      ...(err?.code ? { code: err.code } : {}),
     }, status, context.request, METHODS);
   }
 }
@@ -538,7 +543,11 @@ export async function onRequestPatch(context) {
       message: String(err?.message || err),
       ts: new Date().toISOString(),
     }));
-    return jsonWithSecurity({ error: "更新口令权限失败" }, 500, context.request, METHODS);
+    const status = err?.status === 503 ? 503 : 500;
+    return jsonWithSecurity({
+      error: status === 503 ? "限流存储暂不可用，请稍后重试" : "更新口令权限失败",
+      ...(err?.code ? { code: err.code } : {}),
+    }, status, context.request, METHODS);
   }
 }
 
@@ -613,6 +622,10 @@ export async function onRequestDelete(context) {
       message: String(err?.message || err),
       ts: new Date().toISOString(),
     }));
-    return jsonWithSecurity({ error: "删除口令失败" }, 500, context.request, METHODS);
+    const status = err?.status === 503 ? 503 : 500;
+    return jsonWithSecurity({
+      error: status === 503 ? "限流存储暂不可用，请稍后重试" : "删除口令失败",
+      ...(err?.code ? { code: err.code } : {}),
+    }, status, context.request, METHODS);
   }
 }

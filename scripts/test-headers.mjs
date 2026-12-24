@@ -98,6 +98,7 @@ const STATIC_ASSETS = [
   "/data/shards/ch01.json",
   "/data/manifest.json",
   "/data/questions.js",
+  "/shared.css",
   "/portal.css",
   "/portal.js",
   "/styles.css",
@@ -106,6 +107,7 @@ const STATIC_ASSETS = [
   "/ai-tutor.js",
   "/course-config.js",
   "/course-loader.js",
+  "/theme.js",
 ];
 
 for (const asset of STATIC_ASSETS) {

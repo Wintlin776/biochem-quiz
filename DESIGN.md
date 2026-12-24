@@ -10,7 +10,7 @@
 
 ## Color and Typography
 
-- All courses share the navy theme in `styles.css`. The portal and admin use the corresponding navy tokens in `portal.css`.
+- All courses, the portal, and the admin console share the navy light/dark tokens and base UI primitives in `shared.css`, with surface-specific rules in `styles.css` and `portal.css`.
 - The light palette uses `#F4F5F8` for the page, `#111827` for primary text, and `#1E3A8A` for the accent.
 - The dark palette uses `#0C1018` for the page, `#F3F4F6` for primary text, and `#93B4F8` for the accent.
 - Distinguish subjects by name only, without discipline icons. Use the semantic colors for progress status, warnings, and answer feedback.

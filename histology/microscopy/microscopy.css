@@ -188,11 +188,10 @@
   width: 100%;
   background: var(--navy);
   border-color: var(--navy);
-  color: #fff;
+  color: var(--on-navy, #fff);
   font-weight: 650;
 }
 
-[data-theme="dark"] .microscopy-workspace button.microscopy-primary { color: #0b152b; }
 .microscopy-workspace button.microscopy-primary:hover { background: var(--navy-hover); }
 .microscopy-answer { margin-top: 12px; border-top: 1px solid var(--border); }
 .microscopy-answer ol { padding: 0; margin: 0; list-style: none; }

@@ -838,28 +838,24 @@ try {
   assert.equal(rNoWaitUntil.status, 200);
   assert.equal(parseSse(await rNoWaitUntil.text()).at(-1).event, "done");
 
-  // 19. Missing rate_limits table fails open and logs rate_limit_table_missing
+  // 19. Missing rate_limits table is auto-created and rate limiting succeeds
   sql.exec("DROP TABLE rate_limits");
-  const loggedErrors = [];
-  const origConsoleError = console.error;
-  console.error = (...args) => { loggedErrors.push(args.join(" ")); };
-  try {
-    const missingTableRes = await callAi({
-      prompt: "test missing rate_limits table",
-      question: { chapter: 1, num: 1, stem: "test" },
-    }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.75" });
-    assert.equal(missingTableRes.status, 200);
-    await missingTableRes.text();
-  } finally {
-    console.error = origConsoleError;
-  }
-  const missingTableEvents = loggedErrors
-    .map(line => { try { return JSON.parse(line); } catch { return null; } })
-    .filter(ev => ev && ev.event === "rate_limit_table_missing");
-  assert(missingTableEvents.some(ev => ev.op === "consume"), "expected consume rate_limit_table_missing log");
-  assert(missingTableEvents.some(ev => ev.op === "peek"), "expected peek rate_limit_table_missing log");
+  const missingTableRes = await callAi({
+    prompt: "test missing rate_limits table",
+    question: { chapter: 1, num: 1, stem: "test" },
+  }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.75" });
+  assert.equal(missingTableRes.status, 200);
+  await missingTableRes.text();
+  const recreatedTable = sql.prepare(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name='rate_limits'"
+  ).get();
+  const recreatedIndex = sql.prepare(
+    "SELECT name FROM sqlite_master WHERE type='index' AND name='rate_limits_expires'"
+  ).get();
+  assert(recreatedTable, "expected rate_limits table to be auto-created");
+  assert(recreatedIndex, "expected rate_limits_expires index to be auto-created");
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging & missing rate_limits table fail-open logging");
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging & missing rate_limits table auto-creation");
 } finally {
   await Promise.allSettled(pendingWaitUntil);
   globalThis.fetch = origFetch;

@@ -89,7 +89,12 @@
   function restoreTriggerFocus(trigger) {
     const el = resolveElement(trigger);
     if (!el || el === document.body || el === document.documentElement) return;
-    focusSafely(el);
+    if (focusSafely(el)) return;
+    const overflowWrap = el.closest(".header-overflow-wrap");
+    if (overflowWrap) {
+      const overflowBtn = overflowWrap.querySelector(".header-overflow-btn");
+      if (overflowBtn) focusSafely(overflowBtn);
+    }
   }
 
   function openModalDialog(dialog, trigger, initialFocus) {
@@ -225,10 +230,105 @@
     }
   }
 
+  const overflowMenus = new WeakSet();
+
+  function initHeaderOverflowMenu(triggerEl, menuEl, options) {
+    if (!(triggerEl instanceof HTMLElement) || !(menuEl instanceof HTMLElement)) return null;
+    if (overflowMenus.has(triggerEl)) return null;
+    overflowMenus.add(triggerEl);
+
+    const opts = options || {};
+    const mediaQuery = window.matchMedia(opts.narrowQuery || "(max-width: 480px)");
+    const wrapEl = triggerEl.closest(".header-overflow-wrap") || triggerEl.parentElement;
+
+    function isOpen() {
+      return menuEl.classList.contains("is-open");
+    }
+
+    function setOpen(open, { restoreFocus = false } = {}) {
+      const next = Boolean(open) && mediaQuery.matches;
+      const wasOpen = isOpen();
+      menuEl.classList.toggle("is-open", next);
+      triggerEl.setAttribute("aria-expanded", next ? "true" : "false");
+      if (!next && wasOpen && restoreFocus) {
+        focusSafely(triggerEl);
+      }
+    }
+
+    triggerEl.setAttribute("aria-expanded", "false");
+
+    triggerEl.addEventListener("click", event => {
+      event.stopPropagation();
+      setOpen(!isOpen());
+    });
+
+    menuEl.addEventListener("click", event => {
+      if (!isOpen()) return;
+      const item = event.target instanceof Element ? event.target.closest("button, a[href]") : null;
+      if (!item || !menuEl.contains(item)) return;
+      if (item.classList.contains("theme-trigger")) return;
+      queueMicrotask(() => {
+        if (!isOpen()) return;
+        const activeInMenu = document.activeElement instanceof Node && menuEl.contains(document.activeElement);
+        setOpen(false, { restoreFocus: activeInMenu });
+      });
+    });
+
+    document.addEventListener("click", event => {
+      if (!isOpen()) return;
+      if (wrapEl && event.target instanceof Node && wrapEl.contains(event.target)) return;
+      setOpen(false);
+    });
+
+    document.addEventListener("focusin", event => {
+      if (!isOpen()) return;
+      if (wrapEl && event.target instanceof Node && wrapEl.contains(event.target)) return;
+      setOpen(false);
+    });
+
+    document.addEventListener("keydown", event => {
+      if (!isOpen()) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false, { restoreFocus: true });
+      }
+    }, true);
+
+    const handleMediaChange = e => {
+      if (!e.matches && isOpen()) {
+        setOpen(false);
+      }
+    };
+    if (typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", handleMediaChange);
+    } else if (typeof mediaQuery.addListener === "function") {
+      mediaQuery.addListener(handleMediaChange);
+    }
+
+    return {
+      isOpen,
+      open: () => setOpen(true),
+      close: restoreFocus => setOpen(false, { restoreFocus: Boolean(restoreFocus) }),
+    };
+  }
+
+  function initHeaderOverflowMenus(root) {
+    const scope = root && typeof root.querySelectorAll === "function" ? root : document;
+    scope.querySelectorAll(".header-overflow-btn[aria-controls]").forEach(btn => {
+      const targetId = btn.getAttribute("aria-controls");
+      if (!targetId) return;
+      const menu = document.getElementById(targetId);
+      if (menu) initHeaderOverflowMenu(btn, menu);
+    });
+  }
+
   window.FocusManager = {
     getFocusableElements,
     openModalDialog,
     closeModalDialog,
     setOverlayDrawerState,
+    initHeaderOverflowMenu,
+    initHeaderOverflowMenus,
   };
 })();
