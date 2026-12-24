@@ -7,20 +7,49 @@ import { onRequestOptions, onRequestPost } from "../functions/api/ai.js";
 // In-memory D1 + KV setup matching production schema
 const sql = new DatabaseSync(":memory:");
 sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-const db = {
-  prepare(text) {
-    const stmt = sql.prepare(text);
-    return {
-      bind(...args) {
-        return {
-          first: async () => stmt.get(...args),
-          all: async () => ({ results: stmt.all(...args) }),
-          run: () => ({ meta: stmt.run(...args) }),
-        };
-      },
-    };
-  },
-};
+const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
+function createMockDb(sqliteDb, onRoundTrip = null) {
+  return {
+    prepare(text) {
+      const stmt = sqliteDb.prepare(text);
+      const returnsRows = RETURNS_ROWS_RE.test(text);
+      return {
+        bind(...args) {
+          return {
+            first: async () => {
+              onRoundTrip?.("first", text);
+              return stmt.get(...args);
+            },
+            all: async () => {
+              onRoundTrip?.("all", text);
+              return { results: stmt.all(...args) };
+            },
+            run: () => {
+              onRoundTrip?.("run", text);
+              return { meta: stmt.run(...args) };
+            },
+            _batchExec: () => returnsRows
+              ? { results: stmt.all(...args), success: true, meta: { changes: 0 } }
+              : { results: [], success: true, meta: stmt.run(...args) },
+          };
+        },
+      };
+    },
+    async batch(queries) {
+      onRoundTrip?.("batch", queries.length);
+      sqliteDb.exec("BEGIN");
+      try {
+        const results = queries.map(q => q._batchExec());
+        sqliteDb.exec("COMMIT");
+        return results;
+      } catch (err) {
+        sqliteDb.exec("ROLLBACK");
+        throw err;
+      }
+    },
+  };
+}
+const db = createMockDb(sql);
 
 const validKey = "valid-ai-key-123";
 const validHex = createHash("sha256").update(validKey).digest("hex");
@@ -62,7 +91,8 @@ globalThis.fetch = async (url, init) => {
   return mockUpstreamResponder(url, init, body);
 };
 
-async function callAi(body, { key, env = baseEnv, ip = "198.51.100.1", origin } = {}) {
+const pendingWaitUntil = [];
+async function callAi(body, { key, env = baseEnv, ip = "198.51.100.1", origin, waitUntil } = {}) {
   const headers = {
     "Content-Type": "application/json",
     "CF-Connecting-IP": ip,
@@ -74,7 +104,21 @@ async function callAi(body, { key, env = baseEnv, ip = "198.51.100.1", origin } 
     headers,
     body: JSON.stringify(body),
   });
-  return onRequestPost({ request: req, env, waitUntil: p => p });
+  const ctx = { request: req, env };
+  if (waitUntil !== undefined) {
+    if (typeof waitUntil === "function") {
+      ctx.waitUntil = p => {
+        pendingWaitUntil.push(p);
+        return waitUntil(p);
+      };
+    }
+  } else {
+    ctx.waitUntil = p => {
+      pendingWaitUntil.push(p);
+      return p;
+    };
+  }
+  return onRequestPost(ctx);
 }
 
 function parseSse(text) {
@@ -456,8 +500,235 @@ try {
   await anatomyRes.text();
   assert(capturedUpstream[0].body.system_instruction.includes("人体解剖学（全英）"));
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts");
+  // 15. Pre-flight D1 queries batch into 1 round trip + missing-table/no-batch fallback + userRpm before userDay
+  sql.exec("DELETE FROM rate_limits");
+  const managedKey = "managed-batch-ai-key";
+  const managedHex = createHash("sha256").update(managedKey).digest("hex");
+  const nowTs = Date.now();
+  sql.prepare(
+    `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, ai_daily_limit, created_at, updated_at)
+     VALUES(?, 'Batch Tester', 'ma****ey', 'active', 0, 1, 1, 50, ?, ?)`
+  ).run(managedHex, nowTs, nowTs);
+
+  const d1Calls = [];
+  const instrumentedDb = createMockDb(sql, (op, detail) => {
+    d1Calls.push({ op, detail });
+  });
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["batch-ok"]), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const batchWaitTasks = [];
+  const batchRes = await callAi({
+    prompt: "测试预检批量查询",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, SYNC_DB: instrumentedDb, AI_RPM_LIMIT: "1", AI_DAILY_LIMIT: "50" },
+    ip: "198.51.100.80",
+    waitUntil: p => { batchWaitTasks.push(p); },
+  });
+  assert.equal(batchRes.status, 200);
+  const preStreamCalls = d1Calls.slice();
+  assert.equal(preStreamCalls[0].op, "batch");
+  assert.equal(preStreamCalls[0].detail, 3);
+  const firstCallsBeforeStream = preStreamCalls.filter(c => c.op === "first");
+  assert.equal(firstCallsBeforeStream.length, 2, "only userRpm and userDay should run as sequential .first() queries");
+  assert(!firstCallsBeforeStream.some(c => String(c.detail).includes("passphrase_accounts")), "should not re-query passphrase_accounts");
+  await batchRes.text();
+  await Promise.allSettled(batchWaitTasks);
+
+  // Verify userRpm burst block does not consume daily quota
+  const dayBucket = `ai:day:${managedHex}:${new Date().toISOString().slice(0, 10)}`;
+  const dayBeforeBurst = sql.prepare("SELECT count FROM rate_limits WHERE bucket = ?").get(dayBucket)?.count || 0;
+  const burstBlocked = await callAi({
+    prompt: "burst-blocked",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, SYNC_DB: instrumentedDb, AI_RPM_LIMIT: "1", AI_DAILY_LIMIT: "50" },
+    ip: "198.51.100.80",
+  });
+  assert.equal(burstBlocked.status, 429);
+  const dayAfterBurst = sql.prepare("SELECT count FROM rate_limits WHERE bucket = ?").get(dayBucket)?.count || 0;
+  assert.equal(dayAfterBurst, dayBeforeBurst, "burst-limited request must not consume daily quota");
+
+  // Fallback when db.batch is missing
+  sql.exec("DELETE FROM rate_limits");
+  const { batch: _noBatch, ...noBatchDb } = createMockDb(sql);
+  const noBatchRes = await callAi({
+    prompt: "no-batch fallback",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, SYNC_DB: noBatchDb },
+    ip: "198.51.100.81",
+  });
+  assert.equal(noBatchRes.status, 200);
+  await noBatchRes.text();
+
+  // Fallback when db.batch throws no such table (e.g. missing rate_limits table)
+  const missingTableSql = new DatabaseSync(":memory:");
+  missingTableSql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
+  missingTableSql.exec("DROP TABLE rate_limits");
+  missingTableSql.prepare(
+    `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, ai_daily_limit, created_at, updated_at)
+     VALUES(?, 'Fallback Tester', 'ma****ey', 'active', 0, 1, 1, 50, ?, ?)`
+  ).run(managedHex, nowTs, nowTs);
+  const missingTableDb = createMockDb(missingTableSql);
+  const missingTableTasks = [];
+  const missingTableRes = await callAi({
+    prompt: "missing rate_limits fallback",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, SYNC_DB: missingTableDb },
+    ip: "198.51.100.82",
+    waitUntil: p => { missingTableTasks.push(p); },
+  });
+  assert.equal(missingTableRes.status, 200);
+  await missingTableRes.text();
+  await Promise.allSettled(missingTableTasks);
+  missingTableSql.close();
+
+  // 16. Concurrent ordered asset fetches under 4-image cap and 3 MB limit
+  sql.exec("DELETE FROM rate_limits");
+  capturedUpstream = [];
+  const assetLog = [];
+  let inFlightAssets = 0;
+  let maxInFlightAssets = 0;
+  const imgA = Buffer.from("PNG-IMAGE-A");
+  const imgB = Buffer.from("PNG-IMAGE-B");
+  const oversizedImg = Buffer.alloc(3 * 1024 * 1024 + 1, 65);
+  const concurrentAssets = {
+    async fetch(url) {
+      const pathname = new URL(url).pathname;
+      assetLog.push(pathname);
+      inFlightAssets += 1;
+      maxInFlightAssets = Math.max(maxInFlightAssets, inFlightAssets);
+      try {
+        // Resolve earlier image slower than later images to test input-order preservation
+        const delayMs = pathname === "/assets/img1.png" ? 40 : pathname === "/assets/img4.png" ? 5 : 15;
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+        if (pathname === "/assets/img1.png") {
+          return new Response(imgA, { status: 200, headers: { "Content-Type": "image/png" } });
+        }
+        if (pathname === "/assets/missing.png") {
+          return new Response("Not found", { status: 404 });
+        }
+        if (pathname === "/assets/huge.png") {
+          return new Response(oversizedImg, { status: 200, headers: { "Content-Type": "image/png" } });
+        }
+        if (pathname === "/assets/img4.png") {
+          return new Response(imgB, { status: 200, headers: { "Content-Type": "image/webp" } });
+        }
+        return new Response(Buffer.from("EXTRA"), { status: 200, headers: { "Content-Type": "image/png" } });
+      } finally {
+        inFlightAssets -= 1;
+      }
+    },
+  };
+  const rConcurrentAssets = await callAi({
+    prompt: "对比这些图片",
+    question: {
+      stem: "多图并行加载测试",
+      assetImages: [
+        "../escape.png",
+        "assets/img1.png",
+        "/assets/img1.png", // duplicate after normalization
+        "assets/missing.png", // 404 -> skipped
+        "assets/huge.png", // > 3 MB -> skipped
+        "assets/img4.png",
+        "assets/img5_capped.png", // 5th valid path -> capped before fetch
+      ],
+    },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, ASSETS: concurrentAssets },
+    ip: "198.51.100.83",
+  });
+  assert.equal(rConcurrentAssets.status, 200);
+  await rConcurrentAssets.text();
+  assert.deepEqual(assetLog, [
+    "/assets/img1.png",
+    "/assets/missing.png",
+    "/assets/huge.png",
+    "/assets/img4.png",
+  ], "should validate, deduplicate, and cap to 4 paths before fetching");
+  assert(maxInFlightAssets >= 2, `expected concurrent asset fetches, got maxInFlight=${maxInFlightAssets}`);
+  const upConcurrentInput = capturedUpstream[0].body.input;
+  assert.equal(upConcurrentInput.length, 3, "text + 2 valid images (404 and >3MB skipped)");
+  assert.equal(upConcurrentInput[1].data, imgA.toString("base64"), "first image must preserve input order despite slower fetch");
+  assert.equal(upConcurrentInput[1].mime_type, "image/png");
+  assert.equal(upConcurrentInput[2].data, imgB.toString("base64"), "second surviving image must preserve input order");
+  assert.equal(upConcurrentInput[2].mime_type, "image/webp");
+
+  // 17. Non-blocking SSE stream close during delayed activity logging (with and without waitUntil)
+  sql.exec("DELETE FROM rate_limits");
+  let releaseActivityWrite;
+  const activityGate = new Promise(resolve => { releaseActivityWrite = resolve; });
+  let activityWriteCompleted = false;
+  const baseDelayedDb = createMockDb(sql);
+  const delayedActivityDb = {
+    prepare(text) {
+      const bound = baseDelayedDb.prepare(text);
+      return {
+        bind(...args) {
+          const stmt = bound.bind(...args);
+          return {
+            ...stmt,
+            _sqlText: text,
+          };
+        },
+      };
+    },
+    async batch(queries) {
+      const isActivityBatch = queries.some(q => String(q._sqlText || "").includes("activity_logs"));
+      if (isActivityBatch) {
+        await activityGate;
+        const res = await baseDelayedDb.batch(queries);
+        activityWriteCompleted = true;
+        return res;
+      }
+      return baseDelayedDb.batch(queries);
+    },
+  };
+  const deferredTasks = [];
+  const rDeferred = await callAi({
+    prompt: "流式关闭不等待日志写入",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, SYNC_DB: delayedActivityDb },
+    ip: "198.51.100.84",
+    waitUntil: p => { deferredTasks.push(p); },
+  });
+  assert.equal(rDeferred.status, 200);
+  const deferredSseText = await rDeferred.text();
+  const deferredEvents = parseSse(deferredSseText);
+  assert.equal(deferredEvents[deferredEvents.length - 1].event, "done");
+  assert.equal(activityWriteCompleted, false, "SSE stream must close before delayed activity write finishes");
+  releaseActivityWrite();
+  await Promise.all(deferredTasks);
+  assert.equal(activityWriteCompleted, true, "activity write should finish via waitUntil after stream close");
+
+  // Verify missing waitUntil still runs cleanly without unhandled rejections
+  const rNoWaitUntil = await callAi({
+    prompt: "no waitUntil test",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: strictEnv,
+    ip: "198.51.100.85",
+    waitUntil: null,
+  });
+  assert.equal(rNoWaitUntil.status, 200);
+  assert.equal(parseSse(await rNoWaitUntil.text()).at(-1).event, "done");
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets & non-blocking activity logging");
 } finally {
+  await Promise.allSettled(pendingWaitUntil);
   globalThis.fetch = origFetch;
   sql.close();
 }
