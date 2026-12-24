@@ -1,34 +1,18 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import { onRequestOptions, onRequestPost } from "../functions/api/ai.js";
 
 // In-memory D1 + KV setup matching production schema
-const sql = new DatabaseSync(":memory:");
-sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-const db = {
-  prepare(text) {
-    const stmt = sql.prepare(text);
-    return {
-      bind(...args) {
-        return {
-          first: async () => stmt.get(...args),
-          all: async () => ({ results: stmt.all(...args) }),
-          run: () => ({ meta: stmt.run(...args) }),
-        };
-      },
-    };
-  },
-};
+const { sql, db } = createMockD1();
 
 const validKey = "valid-ai-key-123";
-const validHex = createHash("sha256").update(validKey).digest("hex");
+const validHex = sha256(validKey);
 sql.prepare("INSERT INTO sync_users(owner, rev, epoch, meta, token) VALUES(?, 1, 0, '{}', 't')")
   .run(`sync:v1:${validHex}`);
 
 const kvOnlyKey = "kv-only-ai-key";
-const kvOnlyHex = createHash("sha256").update(kvOnlyKey).digest("hex");
+const kvOnlyHex = sha256(kvOnlyKey);
 const kv = new Map([[`sync:v1:${kvOnlyHex}`, JSON.stringify({ records: {} })]]);
 
 const requestedAssetPaths = [];
@@ -436,7 +420,7 @@ try {
 
   // Env-configured admin hash (no table row) still has access
   const envAdminKey = "env-admin-only-key";
-  const adminEnv = { ...strictEnv, ADMIN_PASSPHRASE_HASH: createHash("sha256").update(envAdminKey).digest("hex") };
+  const adminEnv = { ...strictEnv, ADMIN_PASSPHRASE_HASH: sha256(envAdminKey) };
   const adminOk = await callAi({ prompt: "x", question: { stem: "s" } }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.71" });
   assert.equal(adminOk.status, 200);
   await adminOk.text();
@@ -474,15 +458,20 @@ try {
     question: { chapter: 8, num: 1, stem: "Regarding axillary nerve, which is true" },
   }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.74" });
   assert.equal(anatomyRes.status, 200);
+  assert.equal(anatomyRes.headers.get("Cache-Control"), "no-store, no-transform");
+  assert.equal(
+    anatomyRes.headers.get("Access-Control-Expose-Headers"),
+    "Retry-After, X-RateLimit-Limit-Minute, X-RateLimit-Remaining-Minute, X-RateLimit-Limit-Day, X-RateLimit-Remaining-Day"
+  );
   await anatomyRes.text();
   assert(capturedUpstream[0].body.system_instruction.includes("人体解剖学（全英）"));
 
   // 15. Cross-user interaction ownership binding (IDOR / CWE-639 protection)
   sql.exec("DELETE FROM rate_limits");
   const userAKey = "managed-user-a-key";
-  const userAHex = createHash("sha256").update(userAKey).digest("hex");
+  const userAHex = sha256(userAKey);
   const userBKey = "managed-user-b-key";
-  const userBHex = createHash("sha256").update(userBKey).digest("hex");
+  const userBHex = sha256(userBKey);
   const nowSeed = Date.now();
   sql.prepare(
     `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
@@ -587,39 +576,48 @@ try {
   assert.equal(capturedUpstream.length, 0);
 
   // Missing ai_interactions table fails closed on previousInteractionId without calling upstream
-  const noTableSql = new DatabaseSync(":memory:");
-  noTableSql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-  noTableSql.exec("DROP TABLE ai_interactions");
-  noTableSql.prepare(
-    `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
-     VALUES(?, 'User A', 'ma****ey', 'active', 0, 1, 1, ?, ?)`
-  ).run(userAHex, nowSeed, nowSeed);
-  const noTableDb = {
-    prepare(text) {
-      const stmt = noTableSql.prepare(text);
-      return {
-        bind(...args) {
-          return {
-            first: async () => stmt.get(...args),
-            all: async () => ({ results: stmt.all(...args) }),
-            run: () => ({ meta: stmt.run(...args) }),
-          };
-        },
-      };
-    },
-  };
-  capturedUpstream = [];
-  const resNoTable = await callAi({
-    prompt: "follow up before migration",
-    previousInteractionId: "inter_user_a_001",
-    question: { stem: "s" },
-  }, { key: userAKey, env: { ...strictEnv, SYNC_DB: noTableDb }, ip: "198.51.100.83" });
-  assert.equal(resNoTable.status, 403);
-  assert.equal((await resNoTable.json()).code, "invalid_interaction");
-  assert.equal(capturedUpstream.length, 0);
-  noTableSql.close();
+  const { sql: noTableSql, db: noTableDb } = createMockD1();
+  try {
+    noTableSql.exec("DROP TABLE ai_interactions");
+    noTableSql.prepare(
+      `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+       VALUES(?, 'User A', 'ma****ey', 'active', 0, 1, 1, ?, ?)`
+    ).run(userAHex, nowSeed, nowSeed);
+    capturedUpstream = [];
+    const resNoTable = await callAi({
+      prompt: "follow up before migration",
+      previousInteractionId: "inter_user_a_001",
+      question: { stem: "s" },
+    }, { key: userAKey, env: { ...strictEnv, SYNC_DB: noTableDb }, ip: "198.51.100.83" });
+    assert.equal(resNoTable.status, 403);
+    assert.equal((await resNoTable.json()).code, "invalid_interaction");
+    assert.equal(capturedUpstream.length, 0);
+  } finally {
+    noTableSql.close();
+  }
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts");
+  // 16. Missing rate_limits table fails open and logs rate_limit_table_missing
+  sql.exec("DROP TABLE rate_limits");
+  const loggedErrors = [];
+  const origConsoleError = console.error;
+  console.error = (...args) => { loggedErrors.push(args.join(" ")); };
+  try {
+    const missingTableRes = await callAi({
+      prompt: "test missing rate_limits table",
+      question: { chapter: 1, num: 1, stem: "test" },
+    }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.75" });
+    assert.equal(missingTableRes.status, 200);
+    await missingTableRes.text();
+  } finally {
+    console.error = origConsoleError;
+  }
+  const missingTableEvents = loggedErrors
+    .map(line => { try { return JSON.parse(line); } catch { return null; } })
+    .filter(ev => ev && ev.event === "rate_limit_table_missing");
+  assert(missingTableEvents.some(ev => ev.op === "consume"), "expected consume rate_limit_table_missing log");
+  assert(missingTableEvents.some(ev => ev.op === "peek"), "expected peek rate_limit_table_missing log");
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, missing rate_limits table fail-open logging");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

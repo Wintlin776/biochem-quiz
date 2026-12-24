@@ -35,9 +35,12 @@
     <section id="adminAuthGate" class="admin-panel admin-auth-gate">
       <h1>验证管理员主口令</h1>
       <p>直接使用你在首页设置的管理员主口令登录。成员口令无法访问此页面。</p>
-      <div class="sync-input-row">
-        <input id="adminKeyInput" type="password" class="sync-input" placeholder="输入管理员主口令" autocomplete="off" spellcheck="false" />
-        <button id="btnAdminLogin" class="btn-enter admin-btn-primary" type="button">登录后台</button>
+      <div class="form-field">
+        <label for="adminKeyInput" class="form-label">管理员主口令</label>
+        <div class="sync-input-row">
+          <input id="adminKeyInput" type="password" class="sync-input" placeholder="输入管理员主口令" autocomplete="off" spellcheck="false" />
+          <button id="btnAdminLogin" class="btn-enter admin-btn-primary" type="button">登录后台</button>
+        </div>
       </div>
       <div id="adminAuthError" class="sync-status-text bad hidden"></div>
     </section>
@@ -82,8 +85,14 @@
           <div class="admin-create-card">
             <h3>新建单个口令</h3>
             <div class="admin-form-row">
-              <input id="newLabelInput" type="text" maxlength="30" class="sync-input" placeholder="备注名（如：小明）" />
-              <input id="newPassInput" type="text" maxlength="128" class="sync-input" placeholder="留空自动生成随机口令" autocomplete="off" spellcheck="false" />
+              <div class="form-field">
+                <label for="newLabelInput" class="form-label">备注名</label>
+                <input id="newLabelInput" type="text" maxlength="30" class="sync-input" placeholder="备注名（如：小明）" />
+              </div>
+              <div class="form-field">
+                <label for="newPassInput" class="form-label">自定义口令（选填）</label>
+                <input id="newPassInput" type="text" maxlength="128" class="sync-input" placeholder="留空自动生成随机口令" autocomplete="off" spellcheck="false" />
+              </div>
             </div>
             <div class="admin-check-row">
               <label class="admin-check"><input id="newSyncChk" type="checkbox" checked /> 允许云同步</label>
@@ -95,8 +104,14 @@
           <div class="admin-create-card">
             <h3>批量生成口令</h3>
             <div class="admin-form-row admin-form-row-batch">
-              <input id="batchPrefixInput" type="text" maxlength="20" class="sync-input" value="同学" placeholder="备注前缀" />
-              <input id="batchCountInput" type="number" min="1" max="10" value="10" class="sync-input admin-num-input" aria-label="生成数量" />
+              <div class="form-field">
+                <label for="batchPrefixInput" class="form-label">备注前缀</label>
+                <input id="batchPrefixInput" type="text" maxlength="20" class="sync-input" value="同学" placeholder="备注前缀" />
+              </div>
+              <div class="form-field admin-num-field">
+                <label for="batchCountInput" class="form-label">生成数量</label>
+                <input id="batchCountInput" type="number" min="1" max="10" value="10" class="sync-input admin-num-input" />
+              </div>
             </div>
             <div class="admin-check-row">
               <label class="admin-check"><input id="batchSyncChk" type="checkbox" checked /> 允许云同步</label>
@@ -157,7 +172,7 @@
   </main>
 
   <!-- One-time Created Passphrases Modal -->
-  <div id="createdModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="createdModalTitle">
+  <dialog id="createdModal" class="modal-dialog" aria-labelledby="createdModalTitle">
     <div class="modal-card admin-modal-wide">
       <div class="modal-header">
         <h2 id="createdModalTitle">新生成的成员口令（仅显示这一次）</h2>
@@ -167,17 +182,21 @@
       </div>
       <div class="modal-body">
         <p class="modal-desc">服务端仅保存口令的 SHA-256 摘要，关闭弹窗后无法再次查看明文。请先复制发给对应成员。</p>
-        <textarea id="createdKeysOutput" class="admin-keys-textarea" readonly rows="8"></textarea>
+        <div class="form-field admin-keys-field">
+          <label for="createdKeysOutput" class="form-label">新生成的成员口令列表</label>
+          <textarea id="createdKeysOutput" class="admin-keys-textarea" readonly rows="8"></textarea>
+        </div>
         <div class="sync-actions">
           <button id="btnCopyCreatedKeys" class="sync-pill-btn admin-action-btn" type="button">一键全部复制</button>
           <button id="btnDoneCreatedModal" class="sync-pill-btn" type="button">我已保存并关闭</button>
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <div id="adminToast" class="admin-toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="focus-manager.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>
