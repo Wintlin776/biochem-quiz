@@ -396,13 +396,16 @@
       const res = await fetch("/api/reactions", { method: "GET", cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      const map = data && data.courses && typeof data.courses === "object" ? data.courses : {};
+      if (!data || !data.courses || typeof data.courses !== "object" || Array.isArray(data.courses)) return;
+      const map = data.courses;
       COURSES.forEach(c => {
         const entry = map[c.key] || {};
         const downEl = document.getElementById(c.pfx + "VentDown");
         const poopEl = document.getElementById(c.pfx + "VentPoop");
         if (downEl) downEl.textContent = Math.max(0, Number(entry.thumbsDown) || 0).toLocaleString();
         if (poopEl) poopEl.textContent = Math.max(0, Number(entry.poop) || 0).toLocaleString();
+        const bar = (downEl || poopEl)?.closest(".course-vent-bar");
+        if (bar) bar.classList.remove("hidden");
       });
     } catch {}
   }

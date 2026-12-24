@@ -2407,6 +2407,7 @@ html[data-theme="dark"] .q-badge.tag-badge {
   border-color: #F59E0B;
   color: #92400E;
 }
+.tool-btn.tag-poop.active svg { fill: none; }
 html[data-theme="dark"] .tool-btn.tag-poop.active,
 html[data-theme="dark"] .ch-tag-btn.tag-poop.active {
   background: rgba(251, 191, 36, 0.16);

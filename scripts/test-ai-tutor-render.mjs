@@ -177,6 +177,7 @@ function createMockElement(tagName, stats, id = "") {
     renderExamSetup() {},
     renderExamResult() {},
     renderRightSheet() {},
+    syncVentVisibility() {},
     getStageTitle: () => "Quiz",
     syncFilterUI() {},
     isChapterExcluded: () => false,
