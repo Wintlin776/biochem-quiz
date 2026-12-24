@@ -1496,7 +1496,7 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
 }
 @media (max-width: 360px) {
   .admin-header .portal-header-inner {
-    padding: 0 10px;
+    padding: 8px 10px;
     gap: 6px;
   }
   .admin-head-left { gap: 6px; }
