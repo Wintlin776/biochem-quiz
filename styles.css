@@ -1769,6 +1769,14 @@ dialog.lightbox::backdrop {
 }
 
 /* Responsive Breakpoints */
+@media (max-width: 1380px) {
+  .workspace.ai-open:not(.left-collapsed) .shortcut-hint { display: none; }
+}
+
+@media (max-width: 1220px) {
+  .workspace:not(.left-collapsed):not(.right-collapsed) .shortcut-hint { display: none; }
+}
+
 @media (max-width: 1120px) {
   .shortcut-hint, .key-hint { display: none; }
   .nav-progress {
