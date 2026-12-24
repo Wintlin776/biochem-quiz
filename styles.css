@@ -1579,6 +1579,156 @@ fieldset.form-row {
 .empty-state h2 { margin: 0 0 6px; font-size: 1.05rem; color: var(--ink); }
 .empty-state p { margin: 0 0 16px; font-size: 0.9rem; }
 
+/* Stage Meta Status Pill */
+.stage-meta.is-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* Inline Stage Loading & Recovery Card */
+.stage-load-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 12px 32px;
+}
+.recovery-card {
+  width: 100%;
+  max-width: 512px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+  padding: 40px 32px;
+  text-align: center;
+}
+.recovery-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 16px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.recovery-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.recovery-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2.5px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: recoverySpin 0.8s linear infinite;
+}
+@keyframes recoverySpin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recovery-spinner { animation-duration: 2.4s; }
+}
+.recovery-title {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.recovery-desc {
+  margin: 0 auto 24px;
+  max-width: 440px;
+  font-size: 0.9rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.recovery-progress {
+  margin: -12px 0 0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.recovery-actions .btn-primary,
+.recovery-actions .btn-secondary {
+  text-decoration: none;
+}
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 550;
+  cursor: pointer;
+  text-decoration: none;
+  transition: color 0.15s var(--ease), background 0.15s var(--ease);
+}
+.btn-ghost:hover:not(:disabled) {
+  color: var(--accent-ink);
+  background: var(--surface-2);
+}
+.btn-ghost:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sheet-empty {
+  grid-column: 1 / -1;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--rail-bg);
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-align: center;
+}
+.boot-error-wrap {
+  min-height: calc(100vh - var(--topbar-h) - 80px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+}
+.boot-error-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: var(--bg);
+}
+@media (max-width: 640px) {
+  .stage-load-state { padding: 24px 4px 20px; }
+  .recovery-card { padding: 28px 20px; }
+  .recovery-actions { gap: 8px; }
+}
+
 /* Modals & Lightbox */
 .modal-overlay {
   position: fixed;

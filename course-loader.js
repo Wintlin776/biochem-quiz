@@ -23,7 +23,10 @@
         if (d && Array.isArray(d.questions) && Array.isArray(d.chapters)) resolve(d);
         else reject(new Error("题库数据格式无效"));
       };
-      s.onerror = () => reject(new Error("加载题库失败：" + bundleUrl));
+      s.onerror = () => {
+        if (s.parentNode) s.parentNode.removeChild(s);
+        reject(new Error("题库加载失败"));
+      };
       document.head.appendChild(s);
     });
   }
@@ -41,11 +44,14 @@
       : url;
 
     const loadedChapters = new Set();
+    const failedChapters = new Set();
+    const chapterStates = new Map(); // chNum -> "idle" | "loading" | "loaded" | "error"
     const pendingChapters = new Map();
     const chunkListeners = [];
     let manifest = null;
     let shardPattern = "data/shards/ch{num}.json";
     let allPromise = null;
+    let bundlePromise = null;
     let allDone = false;
     let usedFallback = false;
 
@@ -83,9 +89,22 @@
       }
     }
 
+    function getUnloadedChapters() {
+      if (!manifest || !Array.isArray(manifest.chapters)) return [];
+      return manifest.chapters
+        .map(c => c.chapter)
+        .filter(ch => !loadedChapters.has(ch));
+    }
+
     function fetchShard(chNum) {
-      if (usedFallback || loadedChapters.has(chNum)) return Promise.resolve([]);
+      if (usedFallback || loadedChapters.has(chNum)) {
+        chapterStates.set(chNum, "loaded");
+        failedChapters.delete(chNum);
+        return Promise.resolve([]);
+      }
       if (pendingChapters.has(chNum)) return pendingChapters.get(chNum);
+      chapterStates.set(chNum, "loading");
+      failedChapters.delete(chNum);
       const p = fetch(versioned(shardUrlFor(chNum)))
         .then(res => {
           if (!res.ok) throw new Error("HTTP " + res.status);
@@ -93,11 +112,18 @@
         })
         .then(qs => {
           loadedChapters.add(chNum);
+          failedChapters.delete(chNum);
+          chapterStates.set(chNum, "loaded");
           pendingChapters.delete(chNum);
+          if (manifest && loadedChapters.size >= manifest.chapters.length) {
+            allDone = true;
+          }
           if (Array.isArray(qs)) notifyChunk(chNum, qs);
           return Array.isArray(qs) ? qs : [];
         })
         .catch(err => {
+          failedChapters.add(chNum);
+          chapterStates.set(chNum, "error");
           pendingChapters.delete(chNum);
           throw err;
         });
@@ -105,20 +131,32 @@
       return p;
     }
 
-    function startBackgroundPrefetch() {
-      if (usedFallback || allDone || !manifest) return Promise.resolve();
+    function startBackgroundPrefetch(opts) {
+      if (usedFallback || allDone || !manifest) {
+        return Promise.resolve({ loaded: true, failedChapters: [] });
+      }
       if (allPromise) return allPromise;
-      const queue = manifest.chapters
-        .map(c => c.chapter)
-        .filter(ch => !loadedChapters.has(ch));
+      const queue = getUnloadedChapters();
       if (!queue.length) {
         allDone = true;
-        return Promise.resolve();
+        return Promise.resolve({ loaded: true, failedChapters: [] });
       }
+      const immediate = !!(opts && opts.immediate);
       allPromise = new Promise(resolve => {
         let cursor = 0;
         let inFlight = 0;
         const CONCURRENCY = 4;
+        const finish = () => {
+          const remainingFailed = getUnloadedChapters();
+          allDone = remainingFailed.length === 0;
+          if (!allDone) {
+            allPromise = null;
+          }
+          resolve({
+            loaded: allDone,
+            failedChapters: remainingFailed,
+          });
+        };
         const pump = () => {
           while (inFlight < CONCURRENCY && cursor < queue.length) {
             const ch = queue[cursor++];
@@ -129,19 +167,17 @@
               .finally(() => {
                 inFlight--;
                 if (cursor < queue.length) pump();
-                else if (inFlight === 0) {
-                  allDone = loadedChapters.size >= manifest.chapters.length;
-                  resolve();
-                }
+                else if (inFlight === 0) finish();
               });
           }
           if (inFlight === 0 && cursor >= queue.length) {
-            allDone = loadedChapters.size >= manifest.chapters.length;
-            resolve();
+            finish();
           }
         };
         const kickoff = () => pump();
-        if (typeof window.requestIdleCallback === "function") {
+        if (immediate) {
+          kickoff();
+        } else if (typeof window.requestIdleCallback === "function") {
           window.requestIdleCallback(kickoff, { timeout: 300 });
         } else {
           setTimeout(kickoff, 40);
@@ -150,13 +186,57 @@
       return allPromise;
     }
 
+    function loadFullBundle() {
+      if (usedFallback || allDone) {
+        return Promise.resolve({ loaded: true, failedChapters: [] });
+      }
+      if (bundlePromise) return bundlePromise;
+      bundlePromise = loadFallbackBundle(versioned(bundleUrl), globalKey)
+        .then(full => {
+          const byChapter = new Map();
+          for (let i = 0; i < full.questions.length; i++) {
+            const q = full.questions[i];
+            let bucket = byChapter.get(q.chapter);
+            if (!bucket) {
+              bucket = [];
+              byChapter.set(q.chapter, bucket);
+            }
+            bucket.push(q);
+          }
+          usedFallback = true;
+          allDone = true;
+          allPromise = null;
+          failedChapters.clear();
+          const chapters = manifest && Array.isArray(manifest.chapters) ? manifest.chapters : full.chapters;
+          chapters.forEach(c => {
+            const wasLoaded = loadedChapters.has(c.chapter);
+            loadedChapters.add(c.chapter);
+            chapterStates.set(c.chapter, "loaded");
+            if (!wasLoaded) {
+              const qs = byChapter.get(c.chapter);
+              if (qs && qs.length) notifyChunk(c.chapter, qs);
+            }
+          });
+          bundlePromise = null;
+          return { loaded: true, failedChapters: [] };
+        })
+        .catch(() => {
+          bundlePromise = null;
+          return { loaded: false, failedChapters: getUnloadedChapters() };
+        });
+      return bundlePromise;
+    }
+
     async function loadInitial() {
       const canFetch = location.protocol === "http:" || location.protocol === "https:";
       if (!canFetch) {
         usedFallback = true;
         const full = await loadFallbackBundle(versioned(bundleUrl), globalKey);
         allDone = true;
-        full.chapters.forEach(c => loadedChapters.add(c.chapter));
+        full.chapters.forEach(c => {
+          loadedChapters.add(c.chapter);
+          chapterStates.set(c.chapter, "loaded");
+        });
         return full;
       }
 
@@ -170,6 +250,9 @@
         if (typeof manifest.shardPattern === "string") {
           shardPattern = manifest.shardPattern;
         }
+        manifest.chapters.forEach(c => {
+          if (!chapterStates.has(c.chapter)) chapterStates.set(c.chapter, "idle");
+        });
         const initialCh = readLastChapter(manifest.chapters);
         const firstQs = await fetchShard(initialCh);
         if (manifest.chapters.length <= 1) allDone = true;
@@ -183,7 +266,11 @@
         usedFallback = true;
         const full = await loadFallbackBundle(versioned(bundleUrl), globalKey);
         allDone = true;
-        full.chapters.forEach(c => loadedChapters.add(c.chapter));
+        failedChapters.clear();
+        full.chapters.forEach(c => {
+          loadedChapters.add(c.chapter);
+          chapterStates.set(c.chapter, "loaded");
+        });
         return full;
       }
     }
@@ -191,13 +278,27 @@
     return {
       loadInitial,
       startBackgroundPrefetch,
+      loadFullBundle,
       ensureChapter(chNum) {
-        if (usedFallback || !chNum || loadedChapters.has(chNum)) return Promise.resolve();
-        return fetchShard(chNum).then(() => {});
+        if (usedFallback || !chNum || loadedChapters.has(chNum)) {
+          return Promise.resolve({ loaded: true, failedChapters: [] });
+        }
+        return fetchShard(chNum)
+          .then(() => ({ loaded: true, failedChapters: [] }))
+          .catch(() => ({ loaded: false, failedChapters: [chNum] }));
       },
       ensureAll() {
-        if (usedFallback || allDone) return Promise.resolve();
-        return startBackgroundPrefetch();
+        if (usedFallback || allDone) {
+          return Promise.resolve({ loaded: true, failedChapters: [] });
+        }
+        return startBackgroundPrefetch({ immediate: true });
+      },
+      getChapterState(chNum) {
+        if (usedFallback || allDone || loadedChapters.has(chNum)) return "loaded";
+        return chapterStates.get(chNum) || "idle";
+      },
+      getFailedChapters() {
+        return Array.from(failedChapters);
       },
       isChapterLoaded(chNum) {
         return usedFallback || allDone || loadedChapters.has(chNum);
