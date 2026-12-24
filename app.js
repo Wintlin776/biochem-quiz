@@ -2716,7 +2716,8 @@
       URL.revokeObjectURL(url);
     }
 
-    const HTML_TAG_STRIP_RE = /<\/?(?:table|thead|tbody|tfoot|tr|td|th|p|div|span|br|ul|ol|li|strong|b|em|i|u|sub|sup|code|pre|blockquote|h[1-6]|a|img)\b[^>]*>/gi;
+    const HTML_BLOCK_BREAK_TAGS = new Set(["p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"]);
+    const HTML_CELL_BREAK_TAGS = new Set(["td", "th"]);
     const HTML_NAMED_ENTITIES = {
       nbsp: " ",
       lt: "<",
@@ -2742,15 +2743,65 @@
       });
     }
 
+    function isAsciiLetter(code) {
+      return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+    }
+
+    function stripHtmlTagsOnce(str) {
+      let out = "";
+      let i = 0;
+      const len = str.length;
+      while (i < len) {
+        if (str[i] === "<" && i + 1 < len) {
+          const nextCode = str.charCodeAt(i + 1);
+          const isClosing = nextCode === 47; // '/'
+          const isCommentOrDecl = nextCode === 33; // '!'
+          const startsTag = isAsciiLetter(nextCode)
+            || (isClosing && i + 2 < len && isAsciiLetter(str.charCodeAt(i + 2)))
+            || isCommentOrDecl;
+          if (startsTag) {
+            const closeIdx = str.indexOf(">", i + 1);
+            if (closeIdx !== -1) {
+              if (!isCommentOrDecl) {
+                const nameStart = isClosing ? i + 2 : i + 1;
+                let nameEnd = nameStart;
+                while (nameEnd < closeIdx) {
+                  const c = str.charCodeAt(nameEnd);
+                  if (isAsciiLetter(c) || (c >= 48 && c <= 57)) {
+                    nameEnd++;
+                  } else {
+                    break;
+                  }
+                }
+                const tagName = str.slice(nameStart, nameEnd).toLowerCase();
+                if (!isClosing && tagName === "br") {
+                  out += "\n";
+                } else if (isClosing && HTML_BLOCK_BREAK_TAGS.has(tagName)) {
+                  out += "\n";
+                } else if (isClosing && HTML_CELL_BREAK_TAGS.has(tagName)) {
+                  out += " | ";
+                }
+              }
+              i = closeIdx + 1;
+              continue;
+            }
+          }
+        }
+        out += str[i];
+        i++;
+      }
+      return out;
+    }
+
     function htmlToPlainText(html) {
-      const raw = String(html || "");
-      if (!raw) return "";
-      const stripped = raw
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
-        .replace(/<\/(td|th)>/gi, " | ")
-        .replace(HTML_TAG_STRIP_RE, "");
-      return decodeHtmlEntities(stripped)
+      let current = String(html || "");
+      if (!current) return "";
+      let prev;
+      do {
+        prev = current;
+        current = stripHtmlTagsOnce(current);
+      } while (current !== prev);
+      return decodeHtmlEntities(current)
         .replace(/\r\n?/g, "\n")
         .replace(/[ \t]+\n/g, "\n")
         .replace(/\n{3,}/g, "\n\n")
