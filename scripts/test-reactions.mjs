@@ -26,27 +26,35 @@ function makeDb(loadFullSchema = true) {
       .replace(/CREATE TABLE IF NOT EXISTS user_reactions[\s\S]*?;/, "");
     sql.exec(schema);
   }
+  const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
   const db = {
     prepare(text) {
       const statement = sql.prepare(text);
+      const returnsRows = RETURNS_ROWS_RE.test(text);
       return {
         bind(...args) {
           return {
             first: async () => statement.get(...args),
             all: async () => ({ results: statement.all(...args) }),
             run: async () => ({ meta: statement.run(...args) }),
+            _batchExec: () => returnsRows
+              ? { results: statement.all(...args), success: true, meta: { changes: 0 } }
+              : { results: [], success: true, meta: statement.run(...args) },
           };
         },
         first: async () => statement.get(),
         all: async () => ({ results: statement.all() }),
         run: async () => ({ meta: statement.run() }),
+        _batchExec: () => returnsRows
+          ? { results: statement.all(), success: true, meta: { changes: 0 } }
+          : { results: [], success: true, meta: statement.run() },
       };
     },
     async batch(items) {
       sql.exec("BEGIN");
       try {
         const out = [];
-        for (const it of items) out.push(await it.run());
+        for (const it of items) out.push(it._batchExec());
         sql.exec("COMMIT");
         return out;
       } catch (err) {
@@ -302,35 +310,44 @@ assert.equal(badCourseGet.status, 400);
   assert.equal(afterDel.body.poop, 12);
 
   // Deleting a synced member with default payload { keyHash } immediately revokes sync & reactions
+  const userDel = "member-del-pass-2026";
+  sql.prepare(
+    `INSERT INTO passphrase_accounts (
+      key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+      ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+      last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+    ) VALUES (?, 'DelUser', 'de****26', 'active', 0, 1, 0, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+  ).run(sha256(userDel), now, now);
+
   const syncPutBefore = await syncFn.onRequestPut({
     env,
     request: new Request("https://quiz.test/api/sync", {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "X-Sync-Key": userA },
+      headers: { "Content-Type": "application/json", "X-Sync-Key": userDel },
       body: JSON.stringify({ records: { q1: { updatedAt: 1, status: "correct" } } }),
     }),
   });
   assert.equal(syncPutBefore.status, 200);
 
-  const delUserARes = await adminFn.onRequestDelete({
+  const delUserRes = await adminFn.onRequestDelete({
     env,
     request: new Request("https://quiz.test/api/admin", {
       method: "DELETE",
       headers: { "Content-Type": "application/json", "X-Sync-Key": adminKey },
-      body: JSON.stringify({ keyHash: sha256(userA) }),
+      body: JSON.stringify({ keyHash: sha256(userDel) }),
     }),
   });
-  assert.equal(delUserARes.status, 200);
+  assert.equal(delUserRes.status, 200);
 
-  const postReactAfterDel = await callPost(env, { course: "biochem", thumbsDown: 1 }, userA);
+  const postReactAfterDel = await callPost(env, { course: "biochem", thumbsDown: 1 }, userDel);
   assert.equal(postReactAfterDel.status, 403);
-  assert.equal(postReactAfterDel.body.code, "unregistered_passphrase");
+  assert.equal(postReactAfterDel.body.code, "account_disabled");
 
   const getSyncAfterDel = await syncFn.onRequestGet({
     env,
     request: new Request("https://quiz.test/api/sync", {
       method: "GET",
-      headers: { "X-Sync-Key": userA },
+      headers: { "X-Sync-Key": userDel },
     }),
   });
   assert.equal(getSyncAfterDel.status, 403);
@@ -339,7 +356,7 @@ assert.equal(badCourseGet.status, 400);
     env,
     request: new Request("https://quiz.test/api/sync", {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "X-Sync-Key": userA },
+      headers: { "Content-Type": "application/json", "X-Sync-Key": userDel },
       body: JSON.stringify({ records: { q2: { updatedAt: 2 } } }),
     }),
   });
@@ -349,11 +366,75 @@ assert.equal(badCourseGet.status, 400);
     env,
     request: new Request("https://quiz.test/histology/api/sync", {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "X-Sync-Key": userA },
+      headers: { "Content-Type": "application/json", "X-Sync-Key": userDel },
       body: JSON.stringify({ records: { h1: { updatedAt: 3 } } }),
     }),
   });
   assert.equal(putHistAfterDel.status, 403);
+}
+
+// Bounded JSON body enforcement on POST /api/reactions (413 before JSON.parse)
+{
+  const pad = "a".repeat(1024 * 1024);
+  const bigBody = JSON.stringify({ course: "biochem", thumbsDown: 1, pad });
+  const origJsonParse = JSON.parse;
+  let parseCalls = 0;
+  JSON.parse = (...args) => {
+    parseCalls++;
+    return origJsonParse(...args);
+  };
+  try {
+    // 1 MiB body with Content-Length -> 413 + security headers
+    const clReq = new Request("https://quiz.test/api/reactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": userA,
+        Origin: "https://biochem-quiz-alo.pages.dev",
+        "Content-Length": String(Buffer.byteLength(bigBody, "utf8")),
+      },
+      body: bigBody,
+    });
+    const clRes = await onRequestPost({ env, request: clReq });
+    assert.equal(clRes.status, 413);
+    assert.equal(clRes.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(clRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+    assert.equal(parseCalls, 0);
+
+    // 1 MiB chunked stream with omitted Content-Length -> 413 + early cancel
+    let emitted = 0;
+    let cancelled = false;
+    const enc = new TextEncoder();
+    const stream = new ReadableStream({
+      pull(controller) {
+        if (emitted >= 1024 * 1024) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(enc.encode("x".repeat(4096)));
+        emitted += 4096;
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const streamReq = new Request("https://quiz.test/api/reactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": userA,
+      },
+      body: stream,
+      duplex: "half",
+    });
+    const streamRes = await onRequestPost({ env, request: streamReq });
+    assert.equal(streamRes.status, 413);
+    assert.equal(cancelled, true);
+    assert.ok(emitted < 1024 * 1024, "stream should abort before reading 1 MiB");
+    assert.equal(parseCalls, 0);
+  } finally {
+    JSON.parse = origJsonParse;
+  }
 }
 
 console.log("test-reactions.mjs: all assertions passed!");
