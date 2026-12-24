@@ -1,24 +1,19 @@
 (() => {
   const button = document.getElementById("subjectTheme");
-  const root = document.documentElement;
+  if (!button) return;
 
-  function apply(theme) {
-    root.dataset.theme = theme === "dark" ? "dark" : "light";
-    button.textContent = root.dataset.theme === "dark" ? "浅色" : "深色";
-  }
-
-  try {
-    const saved = localStorage.getItem("portal_theme");
-    const quiz = saved ? null : JSON.parse(localStorage.getItem("histology_quiz_memory_v1"));
-    apply(saved || quiz?.prefs?.theme);
-  } catch {
-    apply("light");
+  if (window.QuizTheme && typeof window.QuizTheme.applyTheme === "function") {
+    window.QuizTheme.applyTheme(window.QuizTheme.getTheme());
   }
 
   button.addEventListener("click", () => {
-    apply(root.dataset.theme === "dark" ? "light" : "dark");
-    try {
-      localStorage.setItem("portal_theme", root.dataset.theme);
-    } catch {}
+    if (window.QuizTheme && typeof window.QuizTheme.toggleTheme === "function") {
+      window.QuizTheme.toggleTheme();
+      return;
+    }
+    const root = document.documentElement;
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try { localStorage.setItem("portal_theme", next); } catch {}
   });
 })();

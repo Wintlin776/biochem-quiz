@@ -6,6 +6,11 @@
   let adminKey = "";
   let latestAccounts = [];
   let toastTimer = null;
+  let copyResetTimer = null;
+  let isLoggingIn = false;
+  let isRenaming = false;
+  let renameTarget = null;
+  const pendingKeyHashes = new Set();
 
   const $ = id => document.getElementById(id);
 
@@ -28,6 +33,10 @@
   }
 
   function applyTheme(theme) {
+    if (window.QuizTheme && typeof window.QuizTheme.setTheme === "function") {
+      window.QuizTheme.setTheme(theme);
+      return;
+    }
     const t = theme === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", t);
     try { localStorage.setItem(THEME_KEY, t); } catch {}
@@ -78,7 +87,14 @@
     return data;
   }
 
+  function isDashboardVisible() {
+    const dash = $("adminDashboard");
+    return !!(dash && !dash.classList.contains("hidden"));
+  }
+
   function showAuthGate(errMsg) {
+    $("adminLoadingState").classList.add("hidden");
+    $("adminLoadError").classList.add("hidden");
     $("adminAuthGate").classList.remove("hidden");
     $("adminDashboard").classList.add("hidden");
     $("btnAdminRefresh").classList.add("hidden");
@@ -87,14 +103,72 @@
       errEl.textContent = errMsg;
       errEl.classList.remove("hidden");
     } else {
+      errEl.textContent = "";
       errEl.classList.add("hidden");
     }
   }
 
+  function showLoadingState() {
+    $("adminAuthGate").classList.add("hidden");
+    $("adminLoadError").classList.add("hidden");
+    $("adminDashboard").classList.add("hidden");
+    $("btnAdminRefresh").classList.add("hidden");
+    $("adminLoadingState").classList.remove("hidden");
+  }
+
+  function showLoadError(errMsg) {
+    $("adminAuthGate").classList.add("hidden");
+    $("adminLoadingState").classList.add("hidden");
+    $("adminDashboard").classList.add("hidden");
+    $("btnAdminRefresh").classList.add("hidden");
+    $("adminLoadErrorMsg").textContent = errMsg || "加载管理后台数据失败，请稍后重试。";
+    $("adminLoadError").classList.remove("hidden");
+  }
+
+  function showDashboard() {
+    $("adminAuthGate").classList.add("hidden");
+    $("adminLoadingState").classList.add("hidden");
+    $("adminLoadError").classList.add("hidden");
+    $("adminDashboard").classList.remove("hidden");
+    $("btnAdminRefresh").classList.remove("hidden");
+  }
+
+  function setControlBusy(control, busy) {
+    if (!control) return;
+    control.disabled = !!busy;
+    if (busy) {
+      control.setAttribute("aria-busy", "true");
+    } else {
+      control.removeAttribute("aria-busy");
+    }
+  }
+
+  function resetCopyButtonState() {
+    clearTimeout(copyResetTimer);
+    copyResetTimer = null;
+    const btn = $("btnCopyCreatedKeys");
+    if (!btn) return;
+    btn.classList.remove("is-refreshed");
+    btn.textContent = "一键全部复制";
+  }
+
   function openCreatedModal(items, trigger) {
+    resetCopyButtonState();
     const lines = items.map(it => `${it.label}：${it.passphrase}（同步：${it.syncEnabled ? "开" : "关"}，Gemini：${it.aiEnabled ? "开" : "关"}）`);
     $("createdKeysOutput").value = lines.join("\n");
     window.FocusManager.openModalDialog($("createdModal"), trigger, $("btnCopyCreatedKeys"));
+  }
+
+  function openRenameModal(keyHash, acct, trigger) {
+    if (pendingKeyHashes.has(keyHash) || isRenaming) return;
+    renameTarget = { keyHash, currentLabel: acct ? acct.label : "" };
+    const input = $("renameLabelInput");
+    const errEl = $("renameError");
+    input.value = renameTarget.currentLabel;
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+    window.FocusManager.openModalDialog($("renameModal"), trigger, input);
+    input.select();
   }
 
   function renderPending(accounts) {
@@ -273,6 +347,10 @@
       showAuthGate("");
       return false;
     }
+    const alreadyVisible = isDashboardVisible();
+    if (!alreadyVisible) {
+      showLoadingState();
+    }
     const qs = new URLSearchParams();
     const mk = $("filterMemberSelect").value;
     const ma = $("filterActionSelect").value;
@@ -280,9 +358,7 @@
     if (ma) qs.set("action", ma);
     try {
       const data = await apiFetch("GET", `/api/admin${qs.toString() ? "?" + qs.toString() : ""}`);
-      $("adminAuthGate").classList.add("hidden");
-      $("adminDashboard").classList.remove("hidden");
-      $("btnAdminRefresh").classList.remove("hidden");
+      showDashboard();
 
       const s = data.summary || {};
       $("admQuota").textContent = `${s.memberCount || 0} / ${s.memberLimit || 10}`;
@@ -303,6 +379,8 @@
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         showAuthGate(err.message);
+      } else if (!alreadyVisible) {
+        showLoadError(err.message || "加载失败");
       } else {
         showToast(err.message || "加载失败", true);
       }
@@ -310,30 +388,52 @@
     }
   }
 
-  async function patchAccount(keyHash, patch, successMsg) {
+  async function patchAccount(keyHash, patch, successMsg, control) {
+    if (!keyHash || pendingKeyHashes.has(keyHash)) return false;
+    pendingKeyHashes.add(keyHash);
+    setControlBusy(control, true);
     try {
       await apiFetch("PATCH", "/api/admin", { keyHash, ...patch });
       if (successMsg) showToast(successMsg);
-      await loadDashboard();
+      return true;
     } catch (err) {
       showToast(err.message || "更新失败", true);
-      await loadDashboard();
+      return false;
+    } finally {
+      try {
+        await loadDashboard();
+      } finally {
+        pendingKeyHashes.delete(keyHash);
+        setControlBusy(control, false);
+      }
     }
   }
 
-  async function deleteAccount(keyHash, label) {
-    if (!window.confirm(`确定删除成员「${label}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，对方将立即无法同步、提交发泄计数或使用 Gemini（名额会立即释放）。`)) return;
+  async function deleteAccount(keyHash, label, control) {
+    if (!keyHash || pendingKeyHashes.has(keyHash)) return false;
+    if (!window.confirm(`确定删除成员「${label}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，对方将立即无法同步、提交发泄计数或使用 Gemini（名额会立即释放）。`)) return false;
+    pendingKeyHashes.add(keyHash);
+    setControlBusy(control, true);
     try {
       await apiFetch("DELETE", "/api/admin", { keyHash });
       showToast("已删除口令、清除云端进度并释放名额");
       await loadDashboard();
+      return true;
     } catch (err) {
       showToast(err.message || "删除失败", true);
+      return false;
+    } finally {
+      pendingKeyHashes.delete(keyHash);
+      setControlBusy(control, false);
     }
   }
 
   function bindEvents() {
     $("btnPortalTheme").addEventListener("click", () => {
+      if (window.QuizTheme && typeof window.QuizTheme.toggleTheme === "function") {
+        window.QuizTheme.toggleTheme();
+        return;
+      }
       applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
     });
 
@@ -370,12 +470,37 @@
       }
     });
 
+    $("btnAdminRetry").addEventListener("click", async () => {
+      const btn = $("btnAdminRetry");
+      if (btn.disabled) return;
+      setControlBusy(btn, true);
+      try {
+        await loadDashboard();
+      } finally {
+        setControlBusy(btn, false);
+      }
+    });
+
+    $("btnAdminBackToLogin").addEventListener("click", () => {
+      showAuthGate("");
+      const input = $("adminKeyInput");
+      if (input) input.focus();
+    });
+
     $("btnAdminLogin").addEventListener("click", async () => {
-      const k = ($("adminKeyInput").value || "").trim();
+      const btn = $("btnAdminLogin");
+      const input = $("adminKeyInput");
+      if (isLoggingIn || btn.disabled) return;
+      const k = (input.value || "").trim();
       if (k.length < 6) {
         showAuthGate("请输入 6 位以上管理员主口令");
         return;
       }
+      isLoggingIn = true;
+      btn.disabled = true;
+      input.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+      btn.textContent = "验证中…";
       adminKey = k;
       try {
         await apiFetch("GET", "/api/admin?ping=1");
@@ -384,15 +509,22 @@
       } catch (err) {
         adminKey = "";
         showAuthGate(err.message || "登录校验失败");
+      } finally {
+        isLoggingIn = false;
+        btn.disabled = false;
+        input.disabled = false;
+        btn.removeAttribute("aria-busy");
+        btn.textContent = "登录后台";
       }
     });
     $("adminKeyInput").addEventListener("keydown", e => {
-      if (e.key === "Enter") $("btnAdminLogin").click();
+      if (e.key === "Enter" && !isLoggingIn) $("btnAdminLogin").click();
     });
 
     $("btnCreateOne").addEventListener("click", async () => {
       const btn = $("btnCreateOne");
-      btn.disabled = true;
+      if (btn.disabled) return;
+      setControlBusy(btn, true);
       try {
         const res = await apiFetch("POST", "/api/admin", {
           action: "create",
@@ -408,13 +540,14 @@
       } catch (err) {
         showToast(err.message || "创建失败", true);
       } finally {
-        btn.disabled = false;
+        setControlBusy(btn, false);
       }
     });
 
     $("btnBatchCreate").addEventListener("click", async () => {
       const btn = $("btnBatchCreate");
-      btn.disabled = true;
+      if (btn.disabled) return;
+      setControlBusy(btn, true);
       try {
         const res = await apiFetch("POST", "/api/admin", {
           action: "batch_create",
@@ -428,44 +561,44 @@
       } catch (err) {
         showToast(err.message || "批量生成失败", true);
       } finally {
-        btn.disabled = false;
+        setControlBusy(btn, false);
       }
     });
 
     $("pendingList").addEventListener("click", e => {
       const approveSync = e.target.closest("[data-approve-sync]");
       if (approveSync) {
-        patchAccount(approveSync.dataset.approveSync, { status: "active", syncEnabled: true, aiEnabled: false }, "已批准（仅开启云同步）");
+        patchAccount(approveSync.dataset.approveSync, { status: "active", syncEnabled: true, aiEnabled: false }, "已批准（仅开启云同步）", approveSync);
         return;
       }
       const approveAll = e.target.closest("[data-approve-all]");
       if (approveAll) {
-        patchAccount(approveAll.dataset.approveAll, { status: "active", syncEnabled: true, aiEnabled: true }, "已批准并开启 Gemini 权限");
+        patchAccount(approveAll.dataset.approveAll, { status: "active", syncEnabled: true, aiEnabled: true }, "已批准并开启 Gemini 权限", approveAll);
         return;
       }
       const rejectBtn = e.target.closest("[data-reject]");
       if (rejectBtn) {
         const kh = rejectBtn.dataset.reject;
         const acct = latestAccounts.find(a => a.keyHash === kh);
-        deleteAccount(kh, acct ? acct.label : "该申请");
+        deleteAccount(kh, acct ? acct.label : "该申请", rejectBtn);
       }
     });
 
     $("accountsTbody").addEventListener("change", e => {
       const syncChk = e.target.closest("[data-toggle-sync]");
       if (syncChk) {
-        patchAccount(syncChk.dataset.toggleSync, { syncEnabled: syncChk.checked }, syncChk.checked ? "已开启云同步" : "已关闭云同步");
+        patchAccount(syncChk.dataset.toggleSync, { syncEnabled: syncChk.checked }, syncChk.checked ? "已开启云同步" : "已关闭云同步", syncChk);
         return;
       }
       const aiChk = e.target.closest("[data-toggle-ai]");
       if (aiChk) {
-        patchAccount(aiChk.dataset.toggleAi, { aiEnabled: aiChk.checked }, aiChk.checked ? "已授权使用 Gemini AI" : "已关闭 Gemini AI 权限");
+        patchAccount(aiChk.dataset.toggleAi, { aiEnabled: aiChk.checked }, aiChk.checked ? "已授权使用 Gemini AI" : "已关闭 Gemini AI 权限", aiChk);
         return;
       }
       const limInput = e.target.closest("[data-limit-input]");
       if (limInput) {
         const val = limInput.value.trim();
-        patchAccount(limInput.dataset.limitInput, { aiDailyLimit: val === "" ? null : Number(val) }, val === "" ? "已恢复默认每日上限" : `已设每日上限 ${val} 次`);
+        patchAccount(limInput.dataset.limitInput, { aiDailyLimit: val === "" ? null : Number(val) }, val === "" ? "已恢复默认每日上限" : `已设每日上限 ${val} 次`, limInput);
       }
     });
 
@@ -474,47 +607,151 @@
       if (renameBtn) {
         const kh = renameBtn.dataset.rename;
         const acct = latestAccounts.find(a => a.keyHash === kh);
-        const next = window.prompt("修改备注名：", acct ? acct.label : "");
-        if (next && next.trim() && next.trim() !== (acct && acct.label)) {
-          patchAccount(kh, { label: next.trim() }, "备注名已更新");
-        }
+        openRenameModal(kh, acct, renameBtn);
         return;
       }
       const statusBtn = e.target.closest("[data-toggle-status]");
       if (statusBtn) {
         const nextStatus = statusBtn.dataset.nextStatus;
-        patchAccount(statusBtn.dataset.toggleStatus, { status: nextStatus }, nextStatus === "active" ? "已重新启用口令" : "已停用该口令");
+        patchAccount(statusBtn.dataset.toggleStatus, { status: nextStatus }, nextStatus === "active" ? "已重新启用口令" : "已停用该口令", statusBtn);
         return;
       }
       const delBtn = e.target.closest("[data-delete]");
       if (delBtn) {
         const kh = delBtn.dataset.delete;
         const acct = latestAccounts.find(a => a.keyHash === kh);
-        deleteAccount(kh, acct ? acct.label : "该成员");
+        deleteAccount(kh, acct ? acct.label : "该成员", delBtn);
       }
     });
 
     $("filterMemberSelect").addEventListener("change", loadDashboard);
     $("filterActionSelect").addEventListener("change", loadDashboard);
 
-    const closeModal = () => window.FocusManager.closeModalDialog($("createdModal"));
-    $("btnCloseCreatedModal").addEventListener("click", closeModal);
-    $("btnDoneCreatedModal").addEventListener("click", closeModal);
-    $("btnCopyCreatedKeys").addEventListener("click", async () => {
-      const text = $("createdKeysOutput").value;
-      try {
-        await navigator.clipboard.writeText(text);
-        showToast("已复制全部新口令");
-      } catch {
-        $("createdKeysOutput").select();
-        try { document.execCommand("copy"); showToast("已复制全部新口令"); } catch { showToast("请手动全选复制", true); }
+    const createdDialog = $("createdModal");
+    const renameDialog = $("renameModal");
+
+    const closeCreatedModal = () => {
+      resetCopyButtonState();
+      window.FocusManager.closeModalDialog(createdDialog);
+    };
+    const closeRenameModal = () => {
+      if (isRenaming) return;
+      window.FocusManager.closeModalDialog(renameDialog);
+    };
+
+    createdDialog.addEventListener("close", resetCopyButtonState);
+    renameDialog.addEventListener("cancel", e => {
+      if (isRenaming) e.preventDefault();
+    });
+    renameDialog.addEventListener("close", () => {
+      renameTarget = null;
+      const errEl = $("renameError");
+      if (errEl) {
+        errEl.textContent = "";
+        errEl.classList.add("hidden");
       }
+    });
+
+    $("btnCloseRenameModal").addEventListener("click", closeRenameModal);
+    $("btnCancelRename").addEventListener("click", closeRenameModal);
+    $("renameForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (isRenaming || !renameTarget) return;
+      const input = $("renameLabelInput");
+      const errEl = $("renameError");
+      const saveBtn = $("btnSaveRename");
+      const cancelBtn = $("btnCancelRename");
+      const closeBtn = $("btnCloseRenameModal");
+      const next = (input.value || "").trim();
+      if (!next) {
+        errEl.textContent = "备注名不能为空";
+        errEl.classList.remove("hidden");
+        input.focus();
+        return;
+      }
+      if (next === renameTarget.currentLabel) {
+        closeRenameModal();
+        return;
+      }
+      const savedKeyHash = renameTarget.keyHash;
+      isRenaming = true;
+      errEl.textContent = "";
+      errEl.classList.add("hidden");
+      input.disabled = true;
+      cancelBtn.disabled = true;
+      closeBtn.disabled = true;
+      setControlBusy(saveBtn, true);
+      saveBtn.textContent = "保存中…";
+      let ok = false;
+      try {
+        ok = await patchAccount(savedKeyHash, { label: next }, "备注名已更新", null);
+      } finally {
+        isRenaming = false;
+        input.disabled = false;
+        cancelBtn.disabled = false;
+        closeBtn.disabled = false;
+        setControlBusy(saveBtn, false);
+        saveBtn.textContent = "保存备注名";
+      }
+      if (ok) {
+        window.FocusManager.closeModalDialog(renameDialog);
+        const updatedBtn = Array.from(document.querySelectorAll("[data-rename]")).find(el => el.dataset.rename === savedKeyHash);
+        if (updatedBtn) updatedBtn.focus();
+      } else {
+        errEl.textContent = "保存失败，请重试";
+        errEl.classList.remove("hidden");
+        input.focus();
+      }
+    });
+
+    $("btnCloseCreatedModal").addEventListener("click", closeCreatedModal);
+    $("btnDoneCreatedModal").addEventListener("click", closeCreatedModal);
+
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape") return;
+      if (createdDialog.open) {
+        e.preventDefault();
+        closeCreatedModal();
+      } else if (renameDialog.open) {
+        e.preventDefault();
+        closeRenameModal();
+      }
+    });
+
+    const markCopied = () => {
+      const btn = $("btnCopyCreatedKeys");
+      showToast("已复制全部新口令");
+      if (!btn) return;
+      clearTimeout(copyResetTimer);
+      btn.textContent = "已复制";
+      btn.classList.add("is-refreshed");
+      copyResetTimer = setTimeout(() => {
+        resetCopyButtonState();
+      }, 2000);
+    };
+
+    $("btnCopyCreatedKeys").addEventListener("click", async () => {
+      const output = $("createdKeysOutput");
+      const text = output.value;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        try {
+          await navigator.clipboard.writeText(text);
+          markCopied();
+          return;
+        } catch {}
+      }
+      output.select();
+      showToast("请手动全选复制", true);
     });
   }
 
   // Init
-  const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
-  applyTheme(savedTheme || "light");
+  if (window.QuizTheme && typeof window.QuizTheme.applyTheme === "function") {
+    window.QuizTheme.applyTheme(window.QuizTheme.getTheme());
+  } else {
+    const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
+    applyTheme(savedTheme || "light");
+  }
   adminKey = (() => { try { return (localStorage.getItem(SHARED_SYNC_KEY) || "").trim(); } catch { return ""; } })();
   bindEvents();
   loadDashboard();
