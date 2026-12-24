@@ -2,7 +2,7 @@
   "use strict";
 
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
-  const MODEL_STORAGE_KEY = "medical_quiz_ai_model_v1";
+  const MODEL_PREF_STORAGE_NAME = "medical_quiz_ai_model_v1";
   const MAX_ATTACHMENTS = 2;
   const MAX_IMAGE_DIM = 1400;
 
@@ -77,6 +77,13 @@
   ];
 
   const MODEL_LABEL_MAP = new Map(MODELS.map(m => [m.id, m.label]));
+
+  function resolveModelId(modelId) {
+    for (const m of MODELS) {
+      if (m.id === modelId) return m.id;
+    }
+    return "";
+  }
 
   function getModelLabel(modelId) {
     const id = String(modelId || "").trim();
@@ -692,8 +699,8 @@
     let clearConfirmTimer = null;
     let selectedModel = "gemini-helium";
     try {
-      const saved = localStorage.getItem(MODEL_STORAGE_KEY);
-      if (MODELS.some(m => m.id === saved)) selectedModel = saved;
+      const saved = resolveModelId(localStorage.getItem(MODEL_PREF_STORAGE_NAME));
+      if (saved) selectedModel = saved;
     } catch {}
 
     function getSharedKey() {
@@ -937,8 +944,10 @@
       const modelSelect = container.querySelector("#aiModelSelect");
       modelSelect.value = selectedModel;
       modelSelect.addEventListener("change", () => {
-        selectedModel = modelSelect.value;
-        try { localStorage.setItem(MODEL_STORAGE_KEY, selectedModel); } catch {}
+        const nextModel = resolveModelId(modelSelect.value);
+        if (!nextModel) return;
+        selectedModel = nextModel;
+        try { localStorage.setItem(MODEL_PREF_STORAGE_NAME, selectedModel); } catch {}
       });
 
       container.querySelector("#aiCloseBtn").addEventListener("click", () => {
@@ -1306,11 +1315,12 @@
         inputEl.value = retryPayload.prompt || "";
       }
       pendingAttachments = cloneAttachments(retryPayload.attachments);
-      if (retryPayload.model && MODELS.some(m => m.id === retryPayload.model)) {
-        selectedModel = retryPayload.model;
+      const restoredModel = resolveModelId(retryPayload.model);
+      if (restoredModel) {
+        selectedModel = restoredModel;
         const modelSelect = container.querySelector("#aiModelSelect");
         if (modelSelect) modelSelect.value = selectedModel;
-        try { localStorage.setItem(MODEL_STORAGE_KEY, selectedModel); } catch {}
+        try { localStorage.setItem(MODEL_PREF_STORAGE_NAME, selectedModel); } catch {}
       }
       if (currentCtx?.q?.id) {
         saveDraftForQuestion(currentCtx.q.id);
@@ -1622,9 +1632,7 @@
       }
 
       const skipClearComposer = !!(opts && opts.skipClearComposer);
-      const requestModel = (opts && opts.model && MODELS.some(m => m.id === opts.model))
-        ? opts.model
-        : selectedModel;
+      const requestModel = (opts && resolveModelId(opts.model)) || selectedModel;
       const requestAttachments = opts && Array.isArray(opts.attachments)
         ? cloneAttachments(opts.attachments)
         : (skipClearComposer ? [] : cloneAttachments(pendingAttachments));
