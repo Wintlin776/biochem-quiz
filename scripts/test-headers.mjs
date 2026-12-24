@@ -107,6 +107,7 @@ const STATIC_ASSETS = [
   "/ai-tutor.js",
   "/course-config.js",
   "/course-loader.js",
+  "/theme.js",
 ];
 
 for (const asset of STATIC_ASSETS) {

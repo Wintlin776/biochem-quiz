@@ -48,20 +48,9 @@
     return { done, good, bad, due, wrongBook, latestTs: memTs };
   }
 
-  // Sync theme via shared QuizTheme helper
-  if (window.QuizTheme && typeof window.QuizTheme.applyTheme === "function") {
-    window.QuizTheme.applyTheme(window.QuizTheme.getTheme());
-  }
-  document.getElementById("btnPortalTheme").addEventListener("click", () => {
-    if (window.QuizTheme && typeof window.QuizTheme.toggleTheme === "function") {
-      window.QuizTheme.toggleTheme();
-    }
-  });
-
   if (window.FocusManager && typeof window.FocusManager.initHeaderOverflowMenus === "function") {
     window.FocusManager.initHeaderOverflowMenus();
   }
-
   const courseMems = COURSES.map(c => readJson(c.memKey));
 
   // Populate live stats, titles, and entry links from course-config.js
@@ -146,8 +135,9 @@
   function refreshSyncIndicators(key) {
     const active = key.length >= 6;
     const btn = document.getElementById("btnPortalSync");
-    btn.setAttribute("data-state", active ? "synced" : "idle");
+    btn.setAttribute("data-state", active ? "synced" : "off");
     btn.title = active ? "统一云同步口令（已开启 · 全部科目共用）" : "统一云同步口令（未开启）";
+    btn.setAttribute("aria-label", active ? "统一云同步口令：已开启" : "统一云同步口令：未开启");
     document.getElementById("portalSyncBtnLabel").textContent = active ? "云同步 · 已开启" : "云同步口令";
     document.getElementById("btnPortalSyncSave").textContent = active ? "更换口令并校验" : "开启并校验";
     document.getElementById("btnPortalSyncDisconnect").classList.toggle("hidden", !active);
@@ -183,10 +173,16 @@
 
   const modal = document.getElementById("portalSyncModal");
   const keyInput = document.getElementById("portalSyncInput");
+  const visBtn = document.getElementById("btnPortalSyncVis");
   const tabSyncLogin = document.getElementById("tabSyncLogin");
   const tabSyncApply = document.getElementById("tabSyncApply");
   const loginPanel = document.getElementById("syncTabLoginPanel");
   const applyPanel = document.getElementById("syncTabApplyPanel");
+
+  function syncPortalKeyVis(visible) {
+    keyInput.type = visible ? "text" : "password";
+    if (visBtn) visBtn.setAttribute("aria-pressed", visible ? "true" : "false");
+  }
 
   function setSyncTab(mode) {
     const isApply = mode === "apply";
@@ -210,7 +206,7 @@
     refreshSyncIndicators(activeSharedKey);
     setSyncTab("login");
     keyInput.value = activeSharedKey;
-    keyInput.type = "password";
+    syncPortalKeyVis(false);
     if (activeSharedKey.length >= 6) {
       setSyncStatus("当前状态：已开启全部科目共用口令，进入任一题库后会自动合并云端进度。", "good");
     } else {
@@ -240,8 +236,8 @@
     }
   }
 
-  document.getElementById("btnPortalSyncVis").addEventListener("click", () => {
-    keyInput.type = keyInput.type === "password" ? "text" : "password";
+  visBtn.addEventListener("click", () => {
+    syncPortalKeyVis(keyInput.type === "password");
   });
 
   document.getElementById("btnPortalSyncSave").addEventListener("click", async () => {

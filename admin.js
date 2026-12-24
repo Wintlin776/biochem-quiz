@@ -2,7 +2,6 @@
   "use strict";
 
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
-  const THEME_KEY = "portal_theme";
   let adminKey = "";
   let latestAccounts = [];
   let toastTimer = null;
@@ -31,16 +30,6 @@
     window.LiveAnnouncer?.announce(msg, isErr ? "assertive" : "polite");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
-  }
-
-  function applyTheme(theme) {
-    if (window.QuizTheme && typeof window.QuizTheme.setTheme === "function") {
-      window.QuizTheme.setTheme(theme);
-      return;
-    }
-    const t = theme === "dark" ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", t);
-    try { localStorage.setItem(THEME_KEY, t); } catch {}
   }
 
   function formatRelTime(ts) {
@@ -449,14 +438,6 @@
   }
 
   function bindEvents() {
-    $("btnPortalTheme").addEventListener("click", () => {
-      if (window.QuizTheme && typeof window.QuizTheme.toggleTheme === "function") {
-        window.QuizTheme.toggleTheme();
-        return;
-      }
-      applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
-    });
-
     $("btnAdminRefresh").addEventListener("click", async () => {
       const btn = $("btnAdminRefresh");
       const labelEl = btn.querySelector("span");
@@ -766,12 +747,6 @@
   }
 
   // Init
-  if (window.QuizTheme && typeof window.QuizTheme.applyTheme === "function") {
-    window.QuizTheme.applyTheme(window.QuizTheme.getTheme());
-  } else {
-    const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
-    applyTheme(savedTheme || "light");
-  }
   adminKey = (() => { try { return (localStorage.getItem(SHARED_SYNC_KEY) || "").trim(); } catch { return ""; } })();
   bindEvents();
   loadDashboard();

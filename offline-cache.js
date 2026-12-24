@@ -27,7 +27,6 @@
         "histology/microscopy/index.html",
       ],
       extraAssets: [
-        "histology/subject-theme.js",
         "histology/microscopy/microscopy.css",
         "histology/microscopy/microscopy.js",
         "histology/microscopy/light.js",
