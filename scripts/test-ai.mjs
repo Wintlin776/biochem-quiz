@@ -1,63 +1,18 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, createMockDb, sha256 } from "./_lib/mock-d1.mjs";
 import { onRequestOptions, onRequestPost } from "../functions/api/ai.js";
 
 // In-memory D1 + KV setup matching production schema
-const sql = new DatabaseSync(":memory:");
-sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
-function createMockDb(sqliteDb, onRoundTrip = null) {
-  return {
-    prepare(text) {
-      const stmt = sqliteDb.prepare(text);
-      const returnsRows = RETURNS_ROWS_RE.test(text);
-      return {
-        bind(...args) {
-          return {
-            first: async () => {
-              onRoundTrip?.("first", text);
-              return stmt.get(...args);
-            },
-            all: async () => {
-              onRoundTrip?.("all", text);
-              return { results: stmt.all(...args) };
-            },
-            run: () => {
-              onRoundTrip?.("run", text);
-              return { meta: stmt.run(...args) };
-            },
-            _batchExec: () => returnsRows
-              ? { results: stmt.all(...args), success: true, meta: { changes: 0 } }
-              : { results: [], success: true, meta: stmt.run(...args) },
-          };
-        },
-      };
-    },
-    async batch(queries) {
-      onRoundTrip?.("batch", queries.length);
-      sqliteDb.exec("BEGIN");
-      try {
-        const results = queries.map(q => q._batchExec());
-        sqliteDb.exec("COMMIT");
-        return results;
-      } catch (err) {
-        sqliteDb.exec("ROLLBACK");
-        throw err;
-      }
-    },
-  };
-}
-const db = createMockDb(sql);
+const { sql, db } = createMockD1();
 
 const validKey = "valid-ai-key-123";
-const validHex = createHash("sha256").update(validKey).digest("hex");
+const validHex = sha256(validKey);
 sql.prepare("INSERT INTO sync_users(owner, rev, epoch, meta, token) VALUES(?, 1, 0, '{}', 't')")
   .run(`sync:v1:${validHex}`);
 
 const kvOnlyKey = "kv-only-ai-key";
-const kvOnlyHex = createHash("sha256").update(kvOnlyKey).digest("hex");
+const kvOnlyHex = sha256(kvOnlyKey);
 const kv = new Map([[`sync:v1:${kvOnlyHex}`, JSON.stringify({ records: {} })]]);
 
 const requestedAssetPaths = [];
@@ -459,7 +414,7 @@ try {
 
   // Env-configured admin hash (no table row) still has access
   const envAdminKey = "env-admin-only-key";
-  const adminEnv = { ...strictEnv, ADMIN_PASSPHRASE_HASH: createHash("sha256").update(envAdminKey).digest("hex") };
+  const adminEnv = { ...strictEnv, ADMIN_PASSPHRASE_HASH: sha256(envAdminKey) };
   const adminOk = await callAi({ prompt: "x", question: { stem: "s" } }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.71" });
   assert.equal(adminOk.status, 200);
   await adminOk.text();
@@ -503,7 +458,7 @@ try {
   // 15. Pre-flight D1 queries batch into 1 round trip + missing-table/no-batch fallback + userRpm before userDay
   sql.exec("DELETE FROM rate_limits");
   const managedKey = "managed-batch-ai-key";
-  const managedHex = createHash("sha256").update(managedKey).digest("hex");
+  const managedHex = sha256(managedKey);
   const nowTs = Date.now();
   sql.prepare(
     `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, ai_daily_limit, created_at, updated_at)
@@ -569,28 +524,29 @@ try {
   await noBatchRes.text();
 
   // Fallback when db.batch throws no such table (e.g. missing rate_limits table)
-  const missingTableSql = new DatabaseSync(":memory:");
-  missingTableSql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-  missingTableSql.exec("DROP TABLE rate_limits");
-  missingTableSql.prepare(
-    `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, ai_daily_limit, created_at, updated_at)
-     VALUES(?, 'Fallback Tester', 'ma****ey', 'active', 0, 1, 1, 50, ?, ?)`
-  ).run(managedHex, nowTs, nowTs);
-  const missingTableDb = createMockDb(missingTableSql);
-  const missingTableTasks = [];
-  const missingTableRes = await callAi({
-    prompt: "missing rate_limits fallback",
-    question: { stem: "s" },
-  }, {
-    key: managedKey,
-    env: { ...strictEnv, SYNC_DB: missingTableDb },
-    ip: "198.51.100.82",
-    waitUntil: p => { missingTableTasks.push(p); },
-  });
-  assert.equal(missingTableRes.status, 200);
-  await missingTableRes.text();
-  await Promise.allSettled(missingTableTasks);
-  missingTableSql.close();
+  const { sql: missingTableSql, db: missingTableDb } = createMockD1();
+  try {
+    missingTableSql.exec("DROP TABLE rate_limits");
+    missingTableSql.prepare(
+      `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, ai_daily_limit, created_at, updated_at)
+       VALUES(?, 'Fallback Tester', 'ma****ey', 'active', 0, 1, 1, 50, ?, ?)`
+    ).run(managedHex, nowTs, nowTs);
+    const missingTableTasks = [];
+    const missingTableRes = await callAi({
+      prompt: "missing rate_limits fallback",
+      question: { stem: "s" },
+    }, {
+      key: managedKey,
+      env: { ...strictEnv, SYNC_DB: missingTableDb },
+      ip: "198.51.100.82",
+      waitUntil: p => { missingTableTasks.push(p); },
+    });
+    assert.equal(missingTableRes.status, 200);
+    await missingTableRes.text();
+    await Promise.allSettled(missingTableTasks);
+  } finally {
+    missingTableSql.close();
+  }
 
   // 16. Concurrent ordered asset fetches under 4-image cap and 3 MB limit
   sql.exec("DELETE FROM rate_limits");
