@@ -631,7 +631,6 @@ dialog.modal-dialog::backdrop {
   font-family: var(--font-mono);
 }
 .sync-input:focus {
-  outline: none;
   border-color: var(--navy);
   background: var(--surface);
 }
@@ -921,7 +920,14 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   width: 38px;
   height: 22px;
 }
-.admin-switch input { opacity: 0; width: 0; height: 0; }
+.admin-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
 .admin-slider {
   position: absolute;
   inset: 0;
@@ -943,6 +949,10 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
 }
 .admin-switch input:checked + .admin-slider { background: var(--navy); }
 .admin-switch input:checked + .admin-slider::before { transform: translateX(16px); }
+.admin-switch input:focus-visible + .admin-slider {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
 .admin-switch input:disabled + .admin-slider { opacity: 0.45; cursor: not-allowed; }
 .admin-num-cell b { font-variant-numeric: tabular-nums; }
 .admin-sep { color: var(--muted); margin: 0 4px; }
