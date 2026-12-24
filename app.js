@@ -898,6 +898,7 @@
     $("navDueCount").textContent = st.due;
     $("navWrongCount").textContent = st.wrongBook;
     $("navBookmarkCount").textContent = st.bookmarks;
+    if ($("navNotesCount")) $("navNotesCount").textContent = st.notes;
     if ($("navExcludedCount")) $("navExcludedCount").textContent = st.excluded;
     document.querySelectorAll(".mode-btn").forEach(btn => {
       btn.classList.toggle("active", state.view !== "home" && btn.dataset.mode === state.mode);
@@ -968,12 +969,13 @@
     return QUESTIONS.filter(q => {
       if (state.chapter > 0 && q.chapter !== state.chapter) return false;
 
+      const r = getRec(q.id);
       if (qLower) {
         const hay = getSearchIndex().get(q.id) || "";
-        if (!hay.includes(qLower)) return false;
+        const noteHay = (r.note || "").toLowerCase();
+        if (!hay.includes(qLower) && !noteHay.includes(qLower)) return false;
       }
 
-      const r = getRec(q.id);
       if (state.mode === "excluded") {
         if (!isExcluded(q)) return false;
         if (state.excludedFilter === "outOfScope" && !hasEffectiveTag(q, "outOfScope")) return false;
@@ -982,6 +984,7 @@
         if (isExcluded(q)) return false;
         if (state.mode === "wrong" && !isActiveWrong(r)) return false;
         if (state.mode === "bookmark" && !r.bookmarked) return false;
+        if (state.mode === "notes" && !(r.note && r.note.trim())) return false;
         if (state.mode === "review" && !isDueForReview(r, now)) return false;
       }
 
@@ -1043,9 +1046,13 @@
     const preview = $("notePreview");
     if (!preview) return;
     const clean = String(text || "").trim();
-    if (clean && window.QuizAiTutor && typeof window.QuizAiTutor.renderMarkdown === "function") {
+    if (clean) {
       preview.classList.add("rich-content");
-      preview.innerHTML = window.QuizAiTutor.renderMarkdown(clean);
+      if (window.QuizAiTutor && typeof window.QuizAiTutor.renderMarkdown === "function") {
+        preview.innerHTML = window.QuizAiTutor.renderMarkdown(clean);
+      } else {
+        preview.innerHTML = escapeHtml(clean).replace(/\n/g, "<br>");
+      }
       preview.classList.remove("hidden");
     } else {
       preview.innerHTML = "";
@@ -1135,6 +1142,7 @@
           <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续上次学习（${escapeHtml(resumeChapter)} · ${escapeHtml(resumeType)} 第${lastQ.num}题）` : "开始刷题"}</button>
           <button id="homeReviewBtn" class="btn-secondary">今日待复习（${st.due}）</button>
           <button id="homeWrongBtn" class="btn-secondary">进入错题本（${st.wrongBook}）</button>
+          <button id="homeNotesBtn" class="btn-secondary">我的笔记（${st.notes}）</button>
           <button id="homeExamBtn" class="btn-secondary">模拟自测</button>
           <button id="homeExcludedBtn" class="btn-secondary">超纲 / 💩（${st.excluded}）</button>
         </div>
@@ -1163,6 +1171,7 @@
     });
     $("homeReviewBtn").addEventListener("click", () => switchMode("review", 0));
     $("homeWrongBtn").addEventListener("click", () => switchMode("wrong", 0));
+    $("homeNotesBtn").addEventListener("click", () => switchMode("notes", 0));
     $("homeExamBtn").addEventListener("click", () => openExamSetup());
     $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
     $("homeView").querySelectorAll("[data-home-ch]").forEach(btn => {
@@ -1567,6 +1576,7 @@
       review: "记忆复习 · ",
       wrong: "错题本 · ",
       bookmark: "收藏夹 · ",
+      notes: "我的笔记 · ",
       excluded: "超纲 / 💩 · ",
     }[state.mode] || "";
     if (state.searchQuery.trim()) {
@@ -1623,6 +1633,16 @@
       }
     }
 
+    const notesExportBar = $("notesExportBar");
+    if (notesExportBar) {
+      const showNotesExport = state.mode === "notes";
+      notesExportBar.classList.toggle("hidden", !showNotesExport);
+      if (showNotesExport) {
+        if ($("btnExportNotesMd")) $("btnExportNotesMd").disabled = !total;
+        if ($("btnExportNotesAnki")) $("btnExportNotesAnki").disabled = !total;
+      }
+    }
+
     syncFilterUI();
 
     if (!total) {
@@ -1650,6 +1670,13 @@
       } else if (state.mode === "bookmark") {
         $("emptyTitle").textContent = "收藏夹暂无题目";
         $("emptyDesc").textContent = "刷题时点击“收藏”或按 F 键，即可收藏高频难点题。";
+      } else if (state.mode === "notes") {
+        const hasFilters = !!(state.searchQuery.trim() || state.typeFilter !== "all" || state.statusFilter !== "all" || state.chapter > 0);
+        $("emptyTitle").textContent = hasFilters ? "当前筛选下暂无匹配的笔记题目" : "暂无个人笔记";
+        $("emptyDesc").textContent = hasFilters
+          ? "试试切换筛选条件、清空搜索关键词或查看全书笔记。"
+          : "刷题时点击题目下方的「添加个人笔记」，或在 AI 助教回复中一键写入笔记，所有笔记题目都会集中收录在这里。";
+        if (!hasFilters) resetBtn.classList.add("hidden");
       } else {
         $("emptyTitle").textContent = "当前筛选下暂无题目";
         $("emptyDesc").textContent = "试试切换筛选条件、清空搜索关键词或选择其他章节。";
@@ -1883,11 +1910,15 @@
 
   // Personal Note (strictly escaped / Markdown + KaTeX preview)
     const hasNote = !!(rec.note && rec.note.trim());
-    $("noteToggleLabel").textContent = hasNote ? "编辑个人笔记" : "添加个人笔记";
+    const noteReading = state.mode === "notes" && hasNote && !state.noteOpen;
+    $("noteToggleLabel").textContent = hasNote
+      ? (state.mode === "notes" && state.noteOpen ? "收起编辑框" : "编辑个人笔记")
+      : "添加个人笔记";
     $("noteInput").value = rec.note || "";
     renderNotePreview(rec.note || "");
     const showNoteEditor = state.noteOpen || hasNote;
     $("noteEditorWrap").classList.toggle("hidden", !showNoteEditor);
+    $("noteEditorWrap").closest(".note-section")?.classList.toggle("note-reading-mode", noteReading);
     $("noteSavedTag").classList.add("hidden");
     if (aiTutor) aiTutor.syncContext();
 
@@ -2125,7 +2156,7 @@
     }
     if (loader && !loader.isAllLoaded()) {
       const targetCh = chapterOverride !== undefined ? chapterOverride : state.chapter;
-      const needAll = mode === "wrong" || mode === "bookmark" || mode === "review" || mode === "excluded" || targetCh === 0;
+      const needAll = mode === "wrong" || mode === "bookmark" || mode === "review" || mode === "excluded" || mode === "notes" || targetCh === 0;
       if (needAll) {
         showToast("正在载入完整题库…");
         loader.ensureAll().then(() => switchMode(mode, chapterOverride));
@@ -2144,7 +2175,7 @@
     state.view = "quiz";
     if (chapterOverride !== undefined) {
       state.chapter = chapterOverride;
-    } else if (mode === "wrong" || mode === "bookmark" || mode === "review" || mode === "excluded") {
+    } else if (mode === "wrong" || mode === "bookmark" || mode === "review" || mode === "excluded" || mode === "notes") {
       // Show all saved items across the book by default when entering collection modes
       state.chapter = 0;
       state.typeFilter = "all";
@@ -2171,6 +2202,17 @@
   function openDataModal(trigger) {
     const st = computeGlobalStats();
     $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
+    const scopeSel = $("studyExportScope");
+    if (scopeSel) {
+      const labels = {
+        notes: `我的笔记（${st.notes} 题）`,
+        wrong: `错题本（${st.wrongBook} 题）`,
+        bookmark: `收藏夹（${st.bookmarks} 题）`,
+      };
+      Array.from(scopeSel.options).forEach(opt => {
+        if (labels[opt.value]) opt.textContent = labels[opt.value];
+      });
+    }
     updateSyncUI();
     $("modalFeedback").classList.add("hidden");
     const opener = trigger instanceof HTMLElement ? trigger : undefined;
@@ -2432,25 +2474,27 @@
       syncSearchIndicator();
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
+        const applySearch = () => {
+          state.searchQuery = v;
+          if (v.trim()) {
+            state.view = "quiz";
+            if (state.mode !== "excluded" && state.mode !== "notes") state.mode = "practice";
+            state.chapter = 0;
+            state.typeFilter = "all";
+            state.statusFilter = "all";
+          }
+          rebuildListAndRender(true);
+        };
         if (v.trim() && loader && !loader.isAllLoaded()) {
           showToast("正在载入完整题库以进行全书搜索…");
           loader.ensureAll().then(() => {
             if ($("globalSearch").value === v) {
-              state.searchQuery = v;
-              rebuildListAndRender(true);
+              applySearch();
             }
           });
           return;
         }
-        state.searchQuery = v;
-        if (v.trim()) {
-          state.view = "quiz";
-          if (state.mode !== "excluded") state.mode = "practice";
-          state.chapter = 0;
-          state.typeFilter = "all";
-          state.statusFilter = "all";
-        }
-        rebuildListAndRender(true);
+        applySearch();
       }, 180);
     });
     $("btnClearSearch").addEventListener("click", () => {
@@ -2502,7 +2546,7 @@
       state.typeFilter = "all";
       state.statusFilter = "all";
       state.searchQuery = "";
-      if (state.mode === "wrong" || state.mode === "bookmark" || state.mode === "review" || state.mode === "excluded") {
+      if (state.mode === "wrong" || state.mode === "bookmark" || state.mode === "review" || state.mode === "excluded" || state.mode === "notes") {
         state.chapter = 0;
       }
       $("globalSearch").value = "";
@@ -2586,19 +2630,32 @@
 
     // Personal note
     $("btnToggleNote").addEventListener("click", () => {
+      const q = state.list[state.index];
+      const rec = q ? getRec(q.id) : null;
+      const hasNote = !!(rec && rec.note && rec.note.trim());
       state.noteOpen = !state.noteOpen;
-      $("noteEditorWrap").classList.toggle("hidden", !state.noteOpen);
+      const noteReading = state.mode === "notes" && hasNote && !state.noteOpen;
+      $("noteEditorWrap").classList.toggle("hidden", !(state.noteOpen || noteReading));
+      $("noteEditorWrap").closest(".note-section")?.classList.toggle("note-reading-mode", noteReading);
+      $("noteToggleLabel").textContent = hasNote
+        ? (state.mode === "notes" && state.noteOpen ? "收起编辑框" : "编辑个人笔记")
+        : "添加个人笔记";
       if (state.noteOpen) $("noteInput").focus();
     });
     $("noteInput").addEventListener("input", e => {
       const q = state.list[state.index];
       if (!q) return;
       const rec = ensureRec(q.id);
+      const hadNote = !!(rec.note && rec.note.trim());
       rec.note = e.target.value;
+      const hasNoteNow = !!(rec.note && rec.note.trim());
       touchRec(rec, q.id);
       saveMemory(false, { sync: "scheduled" });
+      if (hadNote !== hasNoteNow) updateSidebarCounters();
       $("noteSavedTag").classList.remove("hidden");
-      $("noteToggleLabel").textContent = rec.note.trim() ? "编辑个人笔记" : "添加个人笔记";
+      $("noteToggleLabel").textContent = hasNoteNow
+        ? (state.mode === "notes" && state.noteOpen ? "收起编辑框" : "编辑个人笔记")
+        : "添加个人笔记";
       clearTimeout(notePreviewTimer);
       const nextNote = rec.note;
       notePreviewTimer = setTimeout(() => {
@@ -2640,6 +2697,194 @@
         `还有 ${objective - answered} 道客观题未作答${subjective ? `（另有 ${subjective} 道主观题待交卷后自评）` : ""}，确定现在交卷评分吗？`
       );
       if (ok) submitExam();
+    });
+
+    // Backup & Study Export helpers
+    function downloadTextFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function htmlToPlainText(html) {
+      const raw = String(html || "");
+      if (!raw) return "";
+      const withBreaks = raw
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
+        .replace(/<\/(td|th)>/gi, " | ");
+      const tpl = document.createElement("template");
+      tpl.innerHTML = withBreaks;
+      return (tpl.content.textContent || "")
+        .replace(/\r\n?/g, "\n")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    }
+
+    function formatExportField(zh, en) {
+      const zhText = htmlToPlainText(zh);
+      const enText = typeof en === "string" && en.trim() ? htmlToPlainText(en) : "";
+      if (!course.bilingual || !enText) return zhText;
+      if (language === "en") return enText;
+      if (language === "both") return zhText ? `${zhText}\n${enText}` : enText;
+      return zhText || enText;
+    }
+
+    function sanitizeTsvField(text) {
+      return htmlToPlainText(text)
+        .replace(/\t+/g, " ")
+        .replace(/\r\n|\r|\n/g, "<br>")
+        .replace(/ {2,}/g, " ")
+        .trim();
+    }
+
+    function getQuestionTypeLabel(q) {
+      if (q.subType === "X") return course.multiSelectLabel || "X 多选题";
+      if (q.type === "mcq") return course.singleSelectLabel || `${q.subType} 型题`;
+      return q.subType || "主观题";
+    }
+
+    function exportStudyMarkdown(questions, scopeLabel, fileTag = "notes") {
+      if (!questions.length) return false;
+      const stamp = new Date().toISOString().slice(0, 10);
+      const byChapter = new Map();
+      questions.forEach(q => {
+        if (!byChapter.has(q.chapter)) byChapter.set(q.chapter, []);
+        byChapter.get(q.chapter).push(q);
+      });
+      const chapterOrder = Array.from(byChapter.keys()).sort((a, b) => a - b);
+      const lines = [
+        `# ${DATA.meta.title} · ${scopeLabel}`,
+        "",
+        `> 导出日期：${stamp} · 共 ${questions.length} 题`,
+        "",
+      ];
+      chapterOrder.forEach(chNum => {
+        const ch = CHAPTER_MAP.get(chNum);
+        lines.push(`## ${ch ? ch.title : `第 ${chNum} 章`}`, "");
+        byChapter.get(chNum).forEach(q => {
+          const rec = getRec(q.id);
+          lines.push(`### 第 ${q.num} 题（${getQuestionTypeLabel(q)}）`, "");
+          if (q.groupPrompt) {
+            lines.push(`> ${htmlToPlainText(q.groupPrompt)}`, "");
+          }
+          lines.push(formatExportField(q.stem, q.stemEn), "");
+          if (q.type === "mcq" && q.options) {
+            Object.keys(q.options).sort().forEach(k => {
+              lines.push(`- **${k}.** ${formatExportField(q.options[k], q.optionsEn?.[k]).replace(/\n/g, " ")}`);
+            });
+            lines.push("");
+          }
+          const ansText = q.type === "mcq" ? String(q.answer || "") : formatExportField(q.answer, q.answerEn);
+          lines.push(`**参考答案**：${ansText}`, "");
+          const expText = formatExportField(q.explanation, q.explanationEn);
+          if (expText) {
+            lines.push(`**考点解析**：${expText}`, "");
+          }
+          const noteText = (rec.note || "").trim();
+          if (noteText) {
+            lines.push("**个人笔记**：", "", noteText, "");
+          }
+          lines.push("---", "");
+        });
+      });
+      downloadTextFile(lines.join("\n"), `${courseId}-${fileTag}-${stamp}.md`, "text/markdown;charset=utf-8");
+      return true;
+    }
+
+    function exportStudyAnkiTsv(questions, scopeLabel, fileTag = "notes") {
+      if (!questions.length) return false;
+      const stamp = new Date().toISOString().slice(0, 10);
+      const rows = questions.map(q => {
+        const rec = getRec(q.id);
+        const ch = CHAPTER_MAP.get(q.chapter);
+        const chLabel = ch ? ch.title : `第 ${q.chapter} 章`;
+        const frontParts = [`[${chLabel} · ${getQuestionTypeLabel(q)} 第${q.num}题]`];
+        if (q.groupPrompt) frontParts.push(htmlToPlainText(q.groupPrompt));
+        frontParts.push(formatExportField(q.stem, q.stemEn));
+        if (q.type === "mcq" && q.options) {
+          const opts = Object.keys(q.options).sort().map(k =>
+            `${k}. ${formatExportField(q.options[k], q.optionsEn?.[k]).replace(/\n/g, " ")}`
+          );
+          frontParts.push(opts.join("\n"));
+        }
+        const ansText = q.type === "mcq" ? String(q.answer || "") : formatExportField(q.answer, q.answerEn);
+        const backParts = [`答案：${ansText}`];
+        const expText = formatExportField(q.explanation, q.explanationEn);
+        if (expText) backParts.push(`解析：${expText}`);
+        const noteText = (rec.note || "").trim();
+        if (noteText) backParts.push(`个人笔记：\n${noteText}`);
+        const cleanTag = s => String(s || "").replace(/\s+/g, "_").replace(/\t/g, "");
+        const tags = [courseId, `ch${q.chapter}`, q.subType || q.type, fileTag].map(cleanTag).filter(Boolean).join(" ");
+        return [
+          sanitizeTsvField(frontParts.join("\n")),
+          sanitizeTsvField(backParts.join("\n\n")),
+          tags,
+        ].join("\t");
+      });
+      downloadTextFile("\uFEFF" + rows.join("\n"), `${courseId}-${fileTag}-anki-${stamp}.tsv`, "text/tab-separated-values;charset=utf-8");
+      return true;
+    }
+
+    function collectQuestionsByScope(scope) {
+      return QUESTIONS.filter(q => {
+        if (isExcluded(q)) return false;
+        const r = getRec(q.id);
+        if (scope === "notes") return !!(r.note && r.note.trim());
+        if (scope === "wrong") return isActiveWrong(r);
+        if (scope === "bookmark") return !!r.bookmarked;
+        return false;
+      });
+    }
+
+    function runStudyExport(scope, format, fromModal) {
+      const scopeLabels = { notes: "我的笔记", wrong: "错题本", bookmark: "收藏夹" };
+      const label = scopeLabels[scope] || "学习资料";
+      const exec = () => {
+        const list = scope === "currentNotes" ? state.list.slice() : collectQuestionsByScope(scope);
+        const fileTag = scope === "currentNotes" ? "notes" : scope;
+        const effectiveLabel = scope === "currentNotes" ? getStageTitle() : label;
+        if (!list.length) {
+          const msg = `当前「${label}」暂无可导出的题目。`;
+          if (fromModal) showModalFeedback(msg, true);
+          else showToast(msg);
+          return;
+        }
+        const ok = format === "anki"
+          ? exportStudyAnkiTsv(list, effectiveLabel, fileTag)
+          : exportStudyMarkdown(list, effectiveLabel, fileTag);
+        if (ok) {
+          const doneMsg = format === "anki"
+            ? `已导出 ${list.length} 道题目的 Anki TSV 文件。`
+            : `已导出 ${list.length} 道题目的 Markdown 复习讲义。`;
+          if (fromModal) showModalFeedback(doneMsg, false);
+          else showToast(doneMsg);
+        }
+      };
+      if (loader && !loader.isAllLoaded()) {
+        showToast("正在载入完整题库以导出…");
+        loader.ensureAll().then(exec);
+        return;
+      }
+      exec();
+    }
+
+    $("btnExportNotesMd")?.addEventListener("click", () => runStudyExport("currentNotes", "md", false));
+    $("btnExportNotesAnki")?.addEventListener("click", () => runStudyExport("currentNotes", "anki", false));
+    $("btnModalExportMd")?.addEventListener("click", () => {
+      const scope = $("studyExportScope")?.value || "notes";
+      runStudyExport(scope, "md", true);
+    });
+    $("btnModalExportAnki")?.addEventListener("click", () => {
+      const scope = $("studyExportScope")?.value || "notes";
+      runStudyExport(scope, "anki", true);
     });
 
     // Backup actions
@@ -2830,17 +3075,14 @@
           rec.note = rec.note && rec.note.trim() ? `${rec.note.trim()}\n\n[AI 助教]\n${clean}` : `[AI 助教]\n${clean}`;
           touchRec(rec, q.id);
           saveMemory(false, { sync: "scheduled" });
+          updateSidebarCounters();
           state.noteOpen = true;
           $("noteInput").value = rec.note;
           $("noteEditorWrap").classList.remove("hidden");
+          $("noteEditorWrap").closest(".note-section")?.classList.remove("note-reading-mode");
           $("noteSavedTag").classList.remove("hidden");
-          $("noteToggleLabel").textContent = "编辑个人笔记";
-          const preview = $("notePreview");
-          if (preview && window.QuizAiTutor?.renderMarkdown) {
-            preview.classList.add("rich-content");
-            preview.innerHTML = window.QuizAiTutor.renderMarkdown(rec.note);
-            preview.classList.remove("hidden");
-          }
+          $("noteToggleLabel").textContent = state.mode === "notes" ? "收起编辑框" : "编辑个人笔记";
+          renderNotePreview(rec.note);
           showToast("已写入本题个人笔记");
         },
       });

@@ -1153,6 +1153,17 @@ html[data-theme="dark"] .option-btn.wrong .opt-key { color: #240909; }
   user-select: text;
   padding: 10px 0;
 }
+.note-section.note-reading-mode .form-label,
+.note-section.note-reading-mode .note-input {
+  display: none;
+}
+.note-section.note-reading-mode .note-preview {
+  margin-top: 4px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
 
 /* Buttons */
 .btn-primary, .btn-secondary, .btn-danger-outline {
@@ -1697,6 +1708,25 @@ dialog.modal-dialog::backdrop {
   flex-direction: column;
   gap: 8px;
 }
+.study-export-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.study-export-row .compact-select {
+  width: 100%;
+  max-width: none;
+}
+.study-export-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .study-export-actions {
+    grid-template-columns: 1fr;
+  }
+}
 .file-label { cursor: pointer; }
 .modal-feedback {
   margin-top: 12px;
@@ -1965,13 +1995,46 @@ dialog.lightbox::backdrop {
   #sourcePage { font-size: 0.75rem; }
 }
 
-/* Out-of-Scope & Poop Exclusion Tags */
-.mode-btn-wide { grid-column: 1 / -1; }
-.chapter-tag-bar {
+/* Out-of-Scope & Poop Exclusion Tags & Notes Export Bar */
+.chapter-tag-bar,
+.notes-export-bar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+.export-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), opacity 140ms var(--ease);
+}
+.export-action-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--ink-2);
+}
+.export-action-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+.export-action-btn:hover:not(:disabled) svg {
+  color: var(--accent-ink);
+}
+.export-action-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 .ch-tag-btn {
   height: 30px;
@@ -2539,7 +2602,8 @@ html[data-theme="dark"] .excluded-note {
     gap: 8px;
   }
   .mobile-filters .compact-select,
-  #statusSelect {
+  #statusSelect,
+  #studyExportScope {
     max-width: 100%;
     min-width: 0;
     min-height: 40px;
