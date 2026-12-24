@@ -7,6 +7,7 @@ import {
   consumeRateLimit,
   getClientIpHash,
   getPassphraseAccount,
+  hasLegacySyncProfile,
   isAdminAccount,
   isAllowedOrigin,
   isTruthyFlag,
@@ -79,28 +80,6 @@ function emptyCoursesMap() {
     out[id] = { thumbsDown: 0, poop: 0, updatedAt: 0 };
   }
   return out;
-}
-
-async function hasLegacyRegisteredPassphrase(env, keyHash) {
-  try {
-    const row = await env.SYNC_DB.prepare(
-      "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?, ?, ?) LIMIT 1"
-    ).bind(
-      `sync:v1:${keyHash}`,
-      `histology:v1:${keyHash}`,
-      `immunology:v1:${keyHash}`,
-      `mayuan:v1:${keyHash}`,
-      `anatomy:v1:${keyHash}`
-    ).first();
-    if (row) return true;
-  } catch (err) {
-    if (!isMissingTableError(err)) throw err;
-  }
-  if (env.SYNC_KV) {
-    const legacy = await env.SYNC_KV.get(`sync:v1:${keyHash}`, "text");
-    if (legacy) return true;
-  }
-  return false;
 }
 
 export async function onRequestOptions(context) {
@@ -262,7 +241,7 @@ export async function onRequestPost(context) {
       // Unmanaged keys (legacy sync_users / KV-only profiles without a passphrase_accounts row)
       // are denied by default unless REACTIONS_ALLOW_UNMANAGED_KEYS is explicitly enabled.
       const legacyRegistered = isTruthyFlag(env?.REACTIONS_ALLOW_UNMANAGED_KEYS)
-        ? await hasLegacyRegisteredPassphrase(env, keyHash)
+        ? await hasLegacySyncProfile(env, keyHash, { ignoreMissingTable: true })
         : false;
       if (!legacyRegistered) {
         await noteAuthFailure();
