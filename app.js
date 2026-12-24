@@ -16,6 +16,27 @@
     return courseRoot + page;
   }
 
+  function setPressedState(el, pressed) {
+    if (!el) return;
+    const isPressed = !!pressed;
+    el.classList.toggle("active", isPressed);
+    el.setAttribute("aria-pressed", isPressed ? "true" : "false");
+  }
+
+  function setCurrentState(el, isCurrent, token = "page", className = "active") {
+    if (!el) return;
+    const active = !!isCurrent;
+    el.classList.toggle(className, active);
+    if (active) el.setAttribute("aria-current", token);
+    else el.removeAttribute("aria-current");
+  }
+
+  function setExpandedState(el, expanded, controlsId) {
+    if (!el) return;
+    el.setAttribute("aria-expanded", expanded ? "true" : "false");
+    if (controlsId) el.setAttribute("aria-controls", controlsId);
+  }
+
   const SAVE_DELAY_MS = 2000;
   const MAX_SAVE_WAIT_MS = 10000;
   const IDLE_PULL_MS = 60000;
@@ -489,17 +510,24 @@
     if (!btn) return;
     const hasKey = !!(CLOUD_SUPPORTED && syncCfg.key && syncCfg.key.length >= 6);
     if (!hasKey) {
-      btn.setAttribute("data-state", "idle");
-      btn.title = CLOUD_SUPPORTED ? "云同步与数据备份（未开启同步）" : "云同步与数据备份（离线模式仅支持本地备份）";
+      btn.setAttribute("data-state", "off");
+      const label = CLOUD_SUPPORTED ? "云同步与数据备份：未开启同步" : "云同步与数据备份：离线模式仅支持本地备份";
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
     } else {
-      btn.setAttribute("data-state", syncUiState === "synced" && syncCfg.pending ? "pending" : syncUiState);
+      const effectiveState = syncUiState === "synced" && syncCfg.pending
+        ? "pending"
+        : (syncUiState === "idle" ? "pending" : syncUiState);
+      btn.setAttribute("data-state", effectiveState);
       const labelMap = {
-        idle: "已开启云同步",
+        pending: syncCfg.pending ? "本机已保存，等待同步" : "已开启，等待同步",
         syncing: "正在同步…",
-        synced: syncCfg.pending ? "本机已保存，等待同步" : `已同步（${formatSyncTime(syncCfg.lastSyncedAt)}）`,
+        synced: `已同步（${formatSyncTime(syncCfg.lastSyncedAt)}）`,
         error: "同步失败，点击查看",
       };
-      btn.title = `云同步与数据备份：${labelMap[syncUiState] || ""}`;
+      const label = `云同步与数据备份：${labelMap[effectiveState] || ""}`;
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
     }
 
     const statusEl = $("syncStatusText");
@@ -1089,7 +1117,7 @@
     if ($("navNotesCount")) $("navNotesCount").textContent = st.notes;
     if ($("navExcludedCount")) $("navExcludedCount").textContent = st.excluded;
     document.querySelectorAll(".mode-btn").forEach(btn => {
-      btn.classList.toggle("active", state.view !== "home" && btn.dataset.mode === state.mode);
+      setCurrentState(btn, state.view !== "home" && btn.dataset.mode === state.mode, "page", "active");
     });
     $("btnAllChapters").classList.toggle("active", state.chapter === 0);
   }
@@ -1886,10 +1914,10 @@
     `).join("");
 
     const typePills = [
-      `<button type="button" class="chip${allTypesActive ? " active" : ""}" data-exam-type="all" aria-pressed="${allTypesActive}">全部题型</button>`,
+      `<button type="button" class="chip${allTypesActive ? " active" : ""}" data-exam-type="all" aria-pressed="${allTypesActive ? "true" : "false"}">全部题型</button>`,
       ...typeKeys.map(key => {
         const selected = !allTypesActive && types.has(key);
-        return `<button type="button" class="chip${selected ? " active" : ""}" data-exam-type="${escapeHtml(key)}" aria-pressed="${selected}">${escapeHtml(course.filters[key])}${isObjectiveExamKey(key) ? "" : " · 自评"}</button>`;
+        return `<button type="button" class="chip${selected ? " active" : ""}" data-exam-type="${escapeHtml(key)}" aria-pressed="${selected ? "true" : "false"}">${escapeHtml(course.filters[key])}${isObjectiveExamKey(key) ? "" : " · 自评"}</button>`;
       }),
     ].join("");
 
@@ -1936,10 +1964,10 @@
             <fieldset class="form-row">
               <legend>题目数量</legend>
               <div class="option-pills" id="examSizePills">
-                <button type="button" class="chip${!customActive && state.exam.size === 20 ? " active" : ""}" data-size="20">20 题</button>
-                <button type="button" class="chip${!customActive && state.exam.size === 50 ? " active" : ""}" data-size="50">50 题</button>
-                <button type="button" class="chip${!customActive && state.exam.size === 100 ? " active" : ""}" data-size="100">100 题</button>
-                <button type="button" class="chip${!customActive && state.exam.size === 0 ? " active" : ""}" data-size="0">全部</button>
+                <button type="button" class="chip${!customActive && state.exam.size === 20 ? " active" : ""}" data-size="20" aria-pressed="${!customActive && state.exam.size === 20 ? "true" : "false"}">20 题</button>
+                <button type="button" class="chip${!customActive && state.exam.size === 50 ? " active" : ""}" data-size="50" aria-pressed="${!customActive && state.exam.size === 50 ? "true" : "false"}">50 题</button>
+                <button type="button" class="chip${!customActive && state.exam.size === 100 ? " active" : ""}" data-size="100" aria-pressed="${!customActive && state.exam.size === 100 ? "true" : "false"}">100 题</button>
+                <button type="button" class="chip${!customActive && state.exam.size === 0 ? " active" : ""}" data-size="0" aria-pressed="${!customActive && state.exam.size === 0 ? "true" : "false"}">全部</button>
               </div>
               <div class="exam-custom-size">
                 <input id="examSizeInput" type="number" min="1" max="999" inputmode="numeric" value="${escapeHtml(state.exam.customSize)}" placeholder="自定义题数" aria-label="自定义题目数量" />
@@ -2057,7 +2085,7 @@
       }
       const customOn = /^[1-9]\d*$/.test(clean);
       $("examSizePills").querySelectorAll("[data-size]").forEach(b => {
-        b.classList.toggle("active", !customOn && parseInt(b.dataset.size, 10) === state.exam.size);
+        setPressedState(b, !customOn && parseInt(b.dataset.size, 10) === state.exam.size);
       });
     });
     $("btnStartExam").addEventListener("click", startExam);
@@ -2419,21 +2447,25 @@
 
   function syncFilterUI() {
     document.querySelectorAll("#typeFilters .chip").forEach(btn => {
-      const active = btn.dataset.type === state.typeFilter;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-pressed", String(active));
+      setPressedState(btn, btn.dataset.type === state.typeFilter);
     });
     const exGroup = $("excludedTagFilters");
     if (exGroup) {
       exGroup.classList.toggle("hidden", state.mode !== "excluded");
       exGroup.querySelectorAll(".chip").forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.exTag === state.excludedFilter);
+        setPressedState(btn, btn.dataset.exTag === state.excludedFilter);
       });
     }
     $("typeSelect").value = state.typeFilter;
     $("chapterSelect").value = String(state.chapter);
     $("statusSelect").value = state.statusFilter;
     syncResumeHintUI();
+  }
+
+  function syncNoteToggleUI(isOpen) {
+    const open = !!isOpen;
+    $("noteEditorWrap").classList.toggle("hidden", !open);
+    setExpandedState($("btnToggleNote"), open, "noteEditorWrap");
   }
 
   function syncVentVisibility() {
@@ -2693,10 +2725,16 @@
         existingBtns.forEach((btn, idx) => {
           const k = keys[idx];
           const cls = ["option-btn"];
+          let statusState = "";
           if (!showAnsPanel) {
             if (selected.includes(k)) cls.push("selected");
-          } else if (q.answer.includes(k)) cls.push("correct");
-          else if (localChoice?.includes(k)) cls.push("wrong");
+          } else if (q.answer.includes(k)) {
+            cls.push("correct");
+            statusState = "correct";
+          } else if (localChoice?.includes(k)) {
+            cls.push("wrong");
+            statusState = "wrong";
+          }
           const isDisabled = showAnsPanel;
           if (isDisabled) cls.push("is-disabled");
           btn.className = cls.join(" ");
@@ -2712,21 +2750,45 @@
             const textEl = btn.querySelector(".opt-text");
             if (textEl) textEl.innerHTML = bilingual(q.options[k], q.optionsEn?.[k]);
           }
+          btn.querySelectorAll(".opt-status, .opt-status-sr").forEach(el => el.remove());
+          if (statusState === "correct" || statusState === "wrong") {
+            const iconSpan = document.createElement("span");
+            iconSpan.className = "opt-status";
+            iconSpan.setAttribute("aria-hidden", "true");
+            iconSpan.textContent = statusState === "correct" ? "✓" : "×";
+            const srSpan = document.createElement("span");
+            srSpan.className = "sr-only opt-status-sr";
+            srSpan.textContent = statusState === "correct" ? "正确" : "错误";
+            btn.appendChild(iconSpan);
+            btn.appendChild(srSpan);
+          }
         });
         mcqWrap.dataset.lang = language;
       } else {
         mcqWrap.innerHTML = keys.map(k => {
           const cls = ["option-btn"];
+          let statusState = "";
           if (!showAnsPanel) {
             if (selected.includes(k)) cls.push("selected");
-          } else if (q.answer.includes(k)) cls.push("correct");
-          else if (localChoice?.includes(k)) cls.push("wrong");
+          } else if (q.answer.includes(k)) {
+            cls.push("correct");
+            statusState = "correct";
+          } else if (localChoice?.includes(k)) {
+            cls.push("wrong");
+            statusState = "wrong";
+          }
           const isDisabled = showAnsPanel;
           if (isDisabled) cls.push("is-disabled");
           const stateAttr = isDisabled ? ' aria-disabled="true"' : ` aria-pressed="${selected.includes(k)}"`;
+          const statusMarkup = statusState === "correct"
+            ? '<span class="opt-status" aria-hidden="true">✓</span><span class="sr-only opt-status-sr">正确</span>'
+            : statusState === "wrong"
+              ? '<span class="opt-status" aria-hidden="true">×</span><span class="sr-only opt-status-sr">错误</span>'
+              : "";
           return `<div class="${cls.join(" ")}" role="button" tabindex="${isDisabled ? "-1" : "0"}" data-opt="${escapeHtml(k)}"${stateAttr}>
             <span class="opt-key">${escapeHtml(k)}</span>
             <span class="opt-text">${bilingual(q.options[k], q.optionsEn?.[k])}</span>
+            ${statusMarkup}
           </div>`;
         }).join("");
         if (mcqWrap.dataset) {
@@ -2795,7 +2857,7 @@
         $("selfGradeBar").classList.remove("hidden");
         const activeGrade = examReview ? (state.exam.selfGrades[q.id] || "") : rec.status;
         $("selfGradeBar").querySelectorAll("[data-grade]").forEach(b => {
-          b.classList.toggle("active", activeGrade === b.dataset.grade);
+          setPressedState(b, activeGrade === b.dataset.grade);
         });
       }
 
@@ -2843,7 +2905,7 @@
     $("noteInput").value = rec.note || "";
     renderNotePreview(rec.note || "");
     const showNoteEditor = state.noteOpen || hasNote;
-    $("noteEditorWrap").classList.toggle("hidden", !showNoteEditor);
+    syncNoteToggleUI(showNoteEditor);
     $("noteEditorWrap")?.closest?.(".note-section")?.classList.toggle("note-reading-mode", noteReading);
     $("noteSavedTag").classList.add("hidden");
     if (aiTutor) aiTutor.syncContext();
@@ -2966,18 +3028,37 @@
     return !ws.classList.contains("right-collapsed");
   }
 
+  function getSheetCellStatus(q, examActive) {
+    if (examActive) {
+      if (state.exam.answers[q.id]) return { statusClass: "selected", statusLabel: "已作答" };
+      return { statusClass: "", statusLabel: "未作答" };
+    }
+    const r = getRec(q.id);
+    if (isMastered(r)) return { statusClass: "good", statusLabel: "已掌握" };
+    if (isBad(r)) return { statusClass: "bad", statusLabel: "错题" };
+    if (isFuzzy(r)) return { statusClass: "mid", statusLabel: "有点模糊" };
+    return { statusClass: "", statusLabel: "未作答" };
+  }
+
   function computeSheetCellClass(q, idx, examActive) {
     const cls = ["grid-cell"];
-    if (examActive) {
-      if (state.exam.answers[q.id]) cls.push("selected");
-    } else {
-      const r = getRec(q.id);
-      if (isMastered(r)) cls.push("good");
-      else if (isBad(r)) cls.push("bad");
-      else if (isFuzzy(r)) cls.push("mid");
-    }
+    const { statusClass } = getSheetCellStatus(q, examActive);
+    if (statusClass) cls.push(statusClass);
     if (state.view === "quiz" && idx === state.index) cls.push("current");
     return cls.join(" ");
+  }
+
+  function getSheetCellAriaLabel(q, idx, examActive) {
+    const { statusLabel } = getSheetCellStatus(q, examActive);
+    const displayNum = state.mode === "exam" ? idx + 1 : q.num;
+    return `第${displayNum}题，${q.subType}，${statusLabel}`;
+  }
+
+  function updateSheetCellState(cell, q, idx, examActive) {
+    if (!cell) return;
+    cell.className = computeSheetCellClass(q, idx, examActive);
+    setCurrentState(cell, state.view === "quiz" && idx === state.index, "step", "current");
+    cell.setAttribute("aria-label", getSheetCellAriaLabel(q, idx, examActive));
   }
 
   function updateRightSheetStats(list, examActive) {
@@ -3035,11 +3116,11 @@
       grid.children.length === total
     ) {
       if (renderedSheetCurrentIdx >= 0 && renderedSheetCurrentIdx < total) {
-        grid.children[renderedSheetCurrentIdx].classList.remove("current");
+        setCurrentState(grid.children[renderedSheetCurrentIdx], false, "step", "current");
       }
       const nextIdx = state.view === "quiz" ? state.index : -1;
       if (nextIdx >= 0 && nextIdx < total) {
-        grid.children[nextIdx].classList.add("current");
+        setCurrentState(grid.children[nextIdx], true, "step", "current");
         scrollGridCellIntoView(grid, grid.children[nextIdx]);
       }
       renderedSheetCurrentIdx = nextIdx;
@@ -3056,7 +3137,7 @@
       options.updatedIndex < total
     ) {
       updateRightSheetStats(list, examActive);
-      grid.children[options.updatedIndex].className = computeSheetCellClass(list[options.updatedIndex], options.updatedIndex, examActive);
+      updateSheetCellState(grid.children[options.updatedIndex], list[options.updatedIndex], options.updatedIndex, examActive);
       renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
       return;
     }
@@ -3073,9 +3154,11 @@
       return;
     }
 
-    const html = list.map((q, idx) =>
-      `<button class="${computeSheetCellClass(q, idx, examActive)}" data-goto="${idx}" title="${escapeHtml(q.subType)} 第${q.num}题">${state.mode === "exam" ? idx + 1 : q.num}</button>`
-    ).join("");
+    const html = list.map((q, idx) => {
+      const isCurrent = state.view === "quiz" && idx === state.index;
+      const ariaLabel = getSheetCellAriaLabel(q, idx, examActive);
+      return `<button type="button" class="${computeSheetCellClass(q, idx, examActive)}" data-goto="${idx}" title="${escapeHtml(q.subType)} 第${q.num}题" aria-label="${escapeHtml(ariaLabel)}"${isCurrent ? ' aria-current="step"' : ""}>${state.mode === "exam" ? idx + 1 : q.num}</button>`;
+    }).join("");
     grid.innerHTML = html;
 
     renderedSheetList = list;
@@ -3725,7 +3808,7 @@
       const hasNote = !!(rec && rec.note && rec.note.trim());
       state.noteOpen = !state.noteOpen;
       const noteReading = state.mode === "notes" && hasNote && !state.noteOpen;
-      $("noteEditorWrap").classList.toggle("hidden", !(state.noteOpen || noteReading));
+      syncNoteToggleUI(state.noteOpen || noteReading);
       $("noteEditorWrap")?.closest?.(".note-section")?.classList.toggle("note-reading-mode", noteReading);
       $("noteToggleLabel").textContent = hasNote
         ? (state.mode === "notes" && state.noteOpen ? "收起编辑框" : "编辑个人笔记")
@@ -4319,7 +4402,7 @@
           updateSidebarCounters();
           state.noteOpen = true;
           $("noteInput").value = rec.note;
-          $("noteEditorWrap").classList.remove("hidden");
+          syncNoteToggleUI(true);
           $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
           $("noteSavedTag").classList.remove("hidden");
           $("noteToggleLabel").textContent = state.mode === "notes" ? "收起编辑框" : "编辑个人笔记";

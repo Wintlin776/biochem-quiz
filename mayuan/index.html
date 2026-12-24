@@ -67,7 +67,7 @@
               <span class="overflow-item-label">切换字号</span>
             </button>
             <button id="btnTheme" class="icon-btn" type="button" data-theme-picker="icon" data-overflow-label="外观主题" title="切换外观主题" aria-label="切换外观主题"></button>
-            <button id="btnCloudSync" class="icon-btn sync-btn" type="button" title="云同步与数据备份（未开启同步）" aria-label="云同步与数据备份">
+            <button id="btnCloudSync" class="icon-btn sync-btn" type="button" data-state="off" title="云同步与数据备份：未开启同步" aria-label="云同步与数据备份：未开启同步">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
               <span class="overflow-item-label">云同步与数据备份</span>
               <span id="syncDot" class="sync-dot" aria-hidden="true"></span>
@@ -88,7 +88,7 @@
       <!-- Left Sidebar: Modes + Chapters -->
       <aside id="leftSidebar" class="sidebar-left" aria-label="章节目录">
         <nav class="mode-nav" aria-label="学习模式">
-          <button class="mode-btn active" data-mode="practice">
+          <button class="mode-btn active" data-mode="practice" aria-current="page">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             <span>刷题模式</span>
           </button>
@@ -183,9 +183,9 @@
               <select id="typeSelect" class="compact-select" aria-label="题型筛选"></select>
             </div>
             <div class="filter-group hidden" id="excludedTagFilters" role="group" aria-label="标签筛选">
-              <button class="chip active" data-ex-tag="all">全部已排除</button>
-              <button class="chip" data-ex-tag="outOfScope">仅看超纲</button>
-              <button class="chip" data-ex-tag="poop">仅看跳过</button>
+              <button class="chip active" data-ex-tag="all" aria-pressed="true">全部已排除</button>
+              <button class="chip" data-ex-tag="outOfScope" aria-pressed="false">仅看超纲</button>
+              <button class="chip" data-ex-tag="poop" aria-pressed="false">仅看跳过</button>
             </div>
             <div class="filter-group" id="typeFilters" role="group" aria-label="题型筛选"></div>
             <div class="filter-group" id="statusFilters" role="group" aria-label="状态筛选">
@@ -297,9 +297,9 @@
               <div id="selfGradeBar" class="self-grade-bar hidden">
                 <span class="self-grade-label">本次掌握程度（自动安排下次复习）：</span>
                 <div class="self-grade-btns">
-                  <button class="grade-btn bad" data-grade="unmastered">完全不会（立即复习）</button>
-                  <button class="grade-btn mid" data-grade="fuzzy">有点模糊（1 天后）</button>
-                  <button class="grade-btn good" data-grade="mastered">已掌握（间隔复习）</button>
+                  <button class="grade-btn bad" data-grade="unmastered" aria-pressed="false">完全不会（立即复习）</button>
+                  <button class="grade-btn mid" data-grade="fuzzy" aria-pressed="false">有点模糊（1 天后）</button>
+                  <button class="grade-btn good" data-grade="mastered" aria-pressed="false">已掌握（间隔复习）</button>
                 </div>
               </div>
               <div id="reviewScheduleHint" class="review-schedule-hint hidden"></div>
@@ -307,7 +307,7 @@
 
             <!-- Personal Note -->
             <div class="note-section">
-              <button id="btnToggleNote" class="note-toggle">
+              <button id="btnToggleNote" class="note-toggle" aria-expanded="false" aria-controls="noteEditorWrap">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
                 <span id="noteToggleLabel">添加个人笔记</span>
                 <span id="noteSavedTag" class="saved-tag hidden">已自动保存</span>

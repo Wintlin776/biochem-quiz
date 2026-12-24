@@ -193,6 +193,8 @@ function createMockElement(tagName, stats, id = "") {
     renderRich: s => String(s || ""),
     sanitizeRichHtml: s => String(s || ""),
     renderNotePreview() {},
+    syncNoteToggleUI() {},
+    setPressedState() {},
     formatRelativeReview: () => "",
     persistLastSession() {},
     Object,
