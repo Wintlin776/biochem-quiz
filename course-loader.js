@@ -111,6 +111,7 @@
           return res.json();
         })
         .then(qs => {
+          if (!Array.isArray(qs)) throw new Error("Invalid chapter data");
           loadedChapters.add(chNum);
           failedChapters.delete(chNum);
           chapterStates.set(chNum, "loaded");
@@ -118,8 +119,8 @@
           if (manifest && loadedChapters.size >= manifest.chapters.length) {
             allDone = true;
           }
-          if (Array.isArray(qs)) notifyChunk(chNum, qs);
-          return Array.isArray(qs) ? qs : [];
+          notifyChunk(chNum, qs);
+          return qs;
         })
         .catch(err => {
           failedChapters.add(chNum);
