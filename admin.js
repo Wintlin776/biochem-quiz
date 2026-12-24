@@ -501,14 +501,17 @@
     $("btnCloseCreatedModal").addEventListener("click", closeModal);
     $("btnDoneCreatedModal").addEventListener("click", closeModal);
     $("btnCopyCreatedKeys").addEventListener("click", async () => {
-      const text = $("createdKeysOutput").value;
-      try {
-        await navigator.clipboard.writeText(text);
-        showToast("已复制全部新口令");
-      } catch {
-        $("createdKeysOutput").select();
-        try { document.execCommand("copy"); showToast("已复制全部新口令"); } catch { showToast("请手动全选复制", true); }
+      const output = $("createdKeysOutput");
+      const text = output.value;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast("已复制全部新口令");
+          return;
+        } catch {}
       }
+      output.select();
+      showToast("请手动全选复制", true);
     });
   }
 

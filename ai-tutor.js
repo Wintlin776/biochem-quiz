@@ -566,29 +566,15 @@
 
   async function copyTextToClipboard(text) {
     const str = String(text || "");
-    if (!str) return false;
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      try {
-        await navigator.clipboard.writeText(str);
-        return true;
-      } catch {}
+    if (!str || !navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+      return false;
     }
-    const ta = document.createElement("textarea");
-    ta.value = str;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed";
-    ta.style.top = "-9999px";
-    ta.style.left = "-9999px";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    ta.setSelectionRange(0, str.length);
-    let ok = false;
     try {
-      ok = document.execCommand("copy");
-    } catch {}
-    document.body.removeChild(ta);
-    return ok;
+      await navigator.clipboard.writeText(str);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function resizeImageFile(file) {
