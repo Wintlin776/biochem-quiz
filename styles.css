@@ -2467,7 +2467,6 @@ dialog.lightbox::backdrop {
   border-color: var(--poop-border);
   color: var(--poop-ink);
 }
-.tool-btn.tag-poop.active svg { fill: none; }
 .ch-item.ch-excluded .ch-title {
   color: var(--muted);
   text-decoration: line-through;
