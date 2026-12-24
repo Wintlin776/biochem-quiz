@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
+import { createMockD1, createMockDb, sha256 } from "./_lib/mock-d1.mjs";
 import { onRequestOptions, onRequestPost } from "../functions/api/ai.js";
 
 // In-memory D1 + KV setup matching production schema
@@ -46,7 +46,8 @@ globalThis.fetch = async (url, init) => {
   return mockUpstreamResponder(url, init, body);
 };
 
-async function callAi(body, { key, env = baseEnv, ip = "198.51.100.1", origin } = {}) {
+const pendingWaitUntil = [];
+async function callAi(body, { key, env = baseEnv, ip = "198.51.100.1", origin, waitUntil } = {}) {
   const headers = {
     "Content-Type": "application/json",
     "CF-Connecting-IP": ip,
@@ -58,7 +59,21 @@ async function callAi(body, { key, env = baseEnv, ip = "198.51.100.1", origin } 
     headers,
     body: JSON.stringify(body),
   });
-  return onRequestPost({ request: req, env, waitUntil: p => p });
+  const ctx = { request: req, env };
+  if (waitUntil !== undefined) {
+    if (typeof waitUntil === "function") {
+      ctx.waitUntil = p => {
+        pendingWaitUntil.push(p);
+        return waitUntil(p);
+      };
+    }
+  } else {
+    ctx.waitUntil = p => {
+      pendingWaitUntil.push(p);
+      return p;
+    };
+  }
+  return onRequestPost(ctx);
 }
 
 function parseSse(text) {
@@ -226,9 +241,9 @@ try {
   assert.equal(upBody1.input[1].mime_type, "image/png");
   assert.equal(upBody1.input[1].data.length, Buffer.from(realFig).toString("base64").length);
 
-  // 4. Multi-turn follow-up with previous_interaction_id + non-spoiler-free context + KV-only auth
+  // 4. Same-user multi-turn follow-up with previous_interaction_id + non-spoiler-free context + KV-only auth
   capturedUpstream = [];
-  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["详细解析"]), {
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["详细解析"], "inter_002"), {
     status: 200,
     headers: { "Content-Type": "text/event-stream" },
   });
@@ -244,13 +259,34 @@ try {
       answer: "B",
       explanation: "按细胞层数和表层细胞形态分类",
     },
-  }, { key: kvOnlyKey });
+  }, { key: validKey });
   assert.equal(r2.status, 200);
   await r2.text();
   const upBody2 = capturedUpstream[0].body;
   assert.equal(upBody2.previous_interaction_id, "inter_001");
   assert(upBody2.system_instruction.includes("组织学与胚胎学"));
   assert(upBody2.input.includes("按细胞层数和表层细胞形态分类"));
+
+  // KV-only auth still works for its own new interaction
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["KV 回答"], "inter_kv_001"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const rKv = await callAi({
+    course: "histology",
+    language: "both",
+    spoilerFree: false,
+    prompt: "帮我总结一下",
+    question: {
+      stem: "被覆上皮分类",
+      answer: "B",
+      explanation: "按细胞层数和表层细胞形态分类",
+    },
+  }, { key: kvOnlyKey });
+  assert.equal(rKv.status, 200);
+  await rKv.text();
+  assert.equal(capturedUpstream.length, 1);
 
   // 5. Upstream 429 friendly Chinese error
   mockUpstreamResponder = async () => new Response(JSON.stringify({ error: { message: "Quota exceeded" } }), { status: 429 });
@@ -437,11 +473,395 @@ try {
     question: { chapter: 8, num: 1, stem: "Regarding axillary nerve, which is true" },
   }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.74" });
   assert.equal(anatomyRes.status, 200);
+  assert.equal(anatomyRes.headers.get("Cache-Control"), "no-store, no-transform");
+  assert.equal(
+    anatomyRes.headers.get("Access-Control-Expose-Headers"),
+    "Retry-After, X-RateLimit-Limit-Minute, X-RateLimit-Remaining-Minute, X-RateLimit-Limit-Day, X-RateLimit-Remaining-Day"
+  );
   await anatomyRes.text();
   assert(capturedUpstream[0].body.system_instruction.includes("人体解剖学（全英）"));
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts");
+  // 15. Cross-user interaction ownership binding (IDOR / CWE-639 protection)
+  sql.exec("DELETE FROM rate_limits");
+  const userAKey = "managed-user-a-key";
+  const userAHex = sha256(userAKey);
+  const userBKey = "managed-user-b-key";
+  const userBHex = sha256(userBKey);
+  const nowSeed = Date.now();
+  sql.prepare(
+    `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+     VALUES(?, 'User A', 'ma****ey', 'active', 0, 1, 1, ?, ?)`
+  ).run(userAHex, nowSeed, nowSeed);
+  sql.prepare(
+    `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+     VALUES(?, 'User B', 'mb****ey', 'active', 0, 1, 1, ?, ?)`
+  ).run(userBHex, nowSeed, nowSeed);
+
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["User A turn 1"], "inter_user_a_001"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const resA1 = await callAi({
+    prompt: "User A initial question",
+    question: { stem: "Glycolysis rate-limiting enzyme" },
+  }, { key: userAKey, env: strictEnv, ip: "198.51.100.80" });
+  assert.equal(resA1.status, 200);
+  const evA1 = parseSse(await resA1.text());
+  const userAInteractionId = evA1.find(e => e.event === "done")?.data?.interactionId;
+  assert.equal(userAInteractionId, "inter_user_a_001");
+
+  // User A can continue their own interaction
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["User A turn 2"], "inter_user_a_002"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const resA2 = await callAi({
+    prompt: "User A follow-up",
+    previousInteractionId: userAInteractionId,
+  }, { key: userAKey, env: strictEnv, ip: "198.51.100.80" });
+  assert.equal(resA2.status, 200);
+  await resA2.text();
+  assert.equal(capturedUpstream.length, 1);
+  assert.equal(capturedUpstream[0].body.previous_interaction_id, userAInteractionId);
+
+  // User B attempting to continue User A's interaction receives 403 and triggers no upstream call
+  capturedUpstream = [];
+  const resB = await callAi({
+    prompt: "test-marker-user-b-followup",
+    previousInteractionId: userAInteractionId,
+  }, { key: userBKey, env: strictEnv, ip: "198.51.100.81" });
+  assert.equal(resB.status, 403);
+  assert.equal((await resB.json()).code, "invalid_interaction");
+  assert.equal(capturedUpstream.length, 0);
+
+  // Unknown or malformed previousInteractionId is rejected with 403 and no upstream call
+  const resUnknown = await callAi({
+    prompt: "follow up unknown",
+    previousInteractionId: "inter_nonexistent_999",
+  }, { key: userAKey, env: strictEnv, ip: "198.51.100.80" });
+  assert.equal(resUnknown.status, 403);
+  assert.equal((await resUnknown.json()).code, "invalid_interaction");
+  assert.equal(capturedUpstream.length, 0);
+
+  const resMalformed = await callAi({
+    prompt: "follow up malformed",
+    previousInteractionId: "bad id with spaces!",
+  }, { key: userAKey, env: strictEnv, ip: "198.51.100.80" });
+  assert.equal(resMalformed.status, 403);
+  assert.equal((await resMalformed.json()).code, "invalid_interaction");
+  assert.equal(capturedUpstream.length, 0);
+
+  // Env-configured admin (no passphrase_accounts row) can create and continue their own interaction,
+  // while User B cannot continue the admin's interaction
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["Admin turn 1"], "inter_admin_001"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const resAdmin1 = await callAi({
+    prompt: "Admin initial",
+    question: { stem: "TCA cycle" },
+  }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.82" });
+  assert.equal(resAdmin1.status, 200);
+  await resAdmin1.text();
+
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["Admin turn 2"], "inter_admin_002"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const resAdmin2 = await callAi({
+    prompt: "Admin follow-up",
+    previousInteractionId: "inter_admin_001",
+  }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.82" });
+  assert.equal(resAdmin2.status, 200);
+  await resAdmin2.text();
+  assert.equal(capturedUpstream.length, 1);
+  assert.equal(capturedUpstream[0].body.previous_interaction_id, "inter_admin_001");
+
+  capturedUpstream = [];
+  const resUserBStealAdmin = await callAi({
+    prompt: "steal admin",
+    previousInteractionId: "inter_admin_001",
+  }, { key: userBKey, env: adminEnv, ip: "198.51.100.81" });
+  assert.equal(resUserBStealAdmin.status, 403);
+  assert.equal((await resUserBStealAdmin.json()).code, "invalid_interaction");
+  assert.equal(capturedUpstream.length, 0);
+
+  // Missing ai_interactions table fails closed on previousInteractionId without calling upstream
+  const { sql: noTableSql, db: noTableDb } = createMockD1();
+  try {
+    noTableSql.exec("DROP TABLE ai_interactions");
+    noTableSql.prepare(
+      `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+       VALUES(?, 'User A', 'ma****ey', 'active', 0, 1, 1, ?, ?)`
+    ).run(userAHex, nowSeed, nowSeed);
+    capturedUpstream = [];
+    const resNoTable = await callAi({
+      prompt: "follow up before migration",
+      previousInteractionId: "inter_user_a_001",
+      question: { stem: "s" },
+    }, { key: userAKey, env: { ...strictEnv, SYNC_DB: noTableDb }, ip: "198.51.100.83" });
+    assert.equal(resNoTable.status, 403);
+    assert.equal((await resNoTable.json()).code, "invalid_interaction");
+    assert.equal(capturedUpstream.length, 0);
+  } finally {
+    noTableSql.close();
+  }
+
+  // 16. Pre-flight D1 queries batch into 1 round trip + missing-table/no-batch fallback + userRpm before userDay
+  sql.exec("DELETE FROM rate_limits");
+  const managedKey = "managed-batch-ai-key";
+  const managedHex = sha256(managedKey);
+  const nowTs = Date.now();
+  sql.prepare(
+    `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, ai_daily_limit, created_at, updated_at)
+     VALUES(?, 'Batch Tester', 'ma****ey', 'active', 0, 1, 1, 50, ?, ?)`
+  ).run(managedHex, nowTs, nowTs);
+
+  const d1Calls = [];
+  const instrumentedDb = createMockDb(sql, (op, detail) => {
+    d1Calls.push({ op, detail });
+  });
+  capturedUpstream = [];
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["batch-ok"]), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const batchWaitTasks = [];
+  const batchRes = await callAi({
+    prompt: "测试预检批量查询",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, SYNC_DB: instrumentedDb, AI_RPM_LIMIT: "1", AI_DAILY_LIMIT: "50" },
+    ip: "198.51.100.80",
+    waitUntil: p => { batchWaitTasks.push(p); },
+  });
+  assert.equal(batchRes.status, 200);
+  const preStreamCalls = d1Calls.slice();
+  assert.equal(preStreamCalls[0].op, "batch");
+  assert.equal(preStreamCalls[0].detail, 3);
+  const firstCallsBeforeStream = preStreamCalls.filter(c => c.op === "first");
+  assert.equal(firstCallsBeforeStream.length, 2, "only userRpm and userDay should run as sequential .first() queries");
+  assert(!firstCallsBeforeStream.some(c => String(c.detail).includes("passphrase_accounts")), "should not re-query passphrase_accounts");
+  await batchRes.text();
+  await Promise.allSettled(batchWaitTasks);
+
+  // Verify userRpm burst block does not consume daily quota
+  const dayBucket = `ai:day:${managedHex}:${new Date().toISOString().slice(0, 10)}`;
+  const dayBeforeBurst = sql.prepare("SELECT count FROM rate_limits WHERE bucket = ?").get(dayBucket)?.count || 0;
+  const burstBlocked = await callAi({
+    prompt: "burst-blocked",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, SYNC_DB: instrumentedDb, AI_RPM_LIMIT: "1", AI_DAILY_LIMIT: "50" },
+    ip: "198.51.100.80",
+  });
+  assert.equal(burstBlocked.status, 429);
+  const dayAfterBurst = sql.prepare("SELECT count FROM rate_limits WHERE bucket = ?").get(dayBucket)?.count || 0;
+  assert.equal(dayAfterBurst, dayBeforeBurst, "burst-limited request must not consume daily quota");
+
+  // Fallback when db.batch is missing
+  sql.exec("DELETE FROM rate_limits");
+  const { batch: _noBatch, ...noBatchDb } = createMockDb(sql);
+  const noBatchRes = await callAi({
+    prompt: "no-batch fallback",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, SYNC_DB: noBatchDb },
+    ip: "198.51.100.81",
+  });
+  assert.equal(noBatchRes.status, 200);
+  await noBatchRes.text();
+
+  // Fallback when db.batch throws no such table (e.g. missing rate_limits table)
+  const { sql: missingTableSql, db: missingTableDb } = createMockD1();
+  try {
+    missingTableSql.exec("DROP TABLE rate_limits");
+    missingTableSql.prepare(
+      `INSERT INTO passphrase_accounts(key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, ai_daily_limit, created_at, updated_at)
+       VALUES(?, 'Fallback Tester', 'ma****ey', 'active', 0, 1, 1, 50, ?, ?)`
+    ).run(managedHex, nowTs, nowTs);
+    const missingTableTasks = [];
+    const missingTableRes = await callAi({
+      prompt: "missing rate_limits fallback",
+      question: { stem: "s" },
+    }, {
+      key: managedKey,
+      env: { ...strictEnv, SYNC_DB: missingTableDb },
+      ip: "198.51.100.82",
+      waitUntil: p => { missingTableTasks.push(p); },
+    });
+    assert.equal(missingTableRes.status, 200);
+    await missingTableRes.text();
+    await Promise.allSettled(missingTableTasks);
+  } finally {
+    missingTableSql.close();
+  }
+
+  // 17. Concurrent ordered asset fetches under 4-image cap and 3 MB limit
+  sql.exec("DELETE FROM rate_limits");
+  capturedUpstream = [];
+  const assetLog = [];
+  let inFlightAssets = 0;
+  let maxInFlightAssets = 0;
+  const imgA = Buffer.from("PNG-IMAGE-A");
+  const imgB = Buffer.from("PNG-IMAGE-B");
+  const oversizedImg = Buffer.alloc(3 * 1024 * 1024 + 1, 65);
+  const concurrentAssets = {
+    async fetch(url) {
+      const pathname = new URL(url).pathname;
+      assetLog.push(pathname);
+      inFlightAssets += 1;
+      maxInFlightAssets = Math.max(maxInFlightAssets, inFlightAssets);
+      try {
+        // Resolve earlier image slower than later images to test input-order preservation
+        const delayMs = pathname === "/assets/img1.png" ? 40 : pathname === "/assets/img4.png" ? 5 : 15;
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+        if (pathname === "/assets/img1.png") {
+          return new Response(imgA, { status: 200, headers: { "Content-Type": "image/png" } });
+        }
+        if (pathname === "/assets/missing.png") {
+          return new Response("Not found", { status: 404 });
+        }
+        if (pathname === "/assets/huge.png") {
+          return new Response(oversizedImg, { status: 200, headers: { "Content-Type": "image/png" } });
+        }
+        if (pathname === "/assets/img4.png") {
+          return new Response(imgB, { status: 200, headers: { "Content-Type": "image/webp" } });
+        }
+        return new Response(Buffer.from("EXTRA"), { status: 200, headers: { "Content-Type": "image/png" } });
+      } finally {
+        inFlightAssets -= 1;
+      }
+    },
+  };
+  const rConcurrentAssets = await callAi({
+    prompt: "对比这些图片",
+    question: {
+      stem: "多图并行加载测试",
+      assetImages: [
+        "../escape.png",
+        "assets/img1.png",
+        "/assets/img1.png", // duplicate after normalization
+        "assets/missing.png", // 404 -> skipped
+        "assets/huge.png", // > 3 MB -> skipped
+        "assets/img4.png",
+        "assets/img5_capped.png", // 5th valid path -> capped before fetch
+      ],
+    },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, ASSETS: concurrentAssets },
+    ip: "198.51.100.83",
+  });
+  assert.equal(rConcurrentAssets.status, 200);
+  await rConcurrentAssets.text();
+  assert.deepEqual(assetLog, [
+    "/assets/img1.png",
+    "/assets/missing.png",
+    "/assets/huge.png",
+    "/assets/img4.png",
+  ], "should validate, deduplicate, and cap to 4 paths before fetching");
+  assert(maxInFlightAssets >= 2, `expected concurrent asset fetches, got maxInFlight=${maxInFlightAssets}`);
+  const upConcurrentInput = capturedUpstream[0].body.input;
+  assert.equal(upConcurrentInput.length, 3, "text + 2 valid images (404 and >3MB skipped)");
+  assert.equal(upConcurrentInput[1].data, imgA.toString("base64"), "first image must preserve input order despite slower fetch");
+  assert.equal(upConcurrentInput[1].mime_type, "image/png");
+  assert.equal(upConcurrentInput[2].data, imgB.toString("base64"), "second surviving image must preserve input order");
+  assert.equal(upConcurrentInput[2].mime_type, "image/webp");
+
+  // 18. Non-blocking SSE stream close during delayed activity logging (with and without waitUntil)
+  sql.exec("DELETE FROM rate_limits");
+  let releaseActivityWrite;
+  const activityGate = new Promise(resolve => { releaseActivityWrite = resolve; });
+  let activityWriteCompleted = false;
+  const baseDelayedDb = createMockDb(sql);
+  const delayedActivityDb = {
+    prepare(text) {
+      const bound = baseDelayedDb.prepare(text);
+      return {
+        bind(...args) {
+          const stmt = bound.bind(...args);
+          return {
+            ...stmt,
+            _sqlText: text,
+          };
+        },
+      };
+    },
+    async batch(queries) {
+      const isActivityBatch = queries.some(q => String(q._sqlText || "").includes("activity_logs"));
+      if (isActivityBatch) {
+        await activityGate;
+        const res = await baseDelayedDb.batch(queries);
+        activityWriteCompleted = true;
+        return res;
+      }
+      return baseDelayedDb.batch(queries);
+    },
+  };
+  const deferredTasks = [];
+  const rDeferred = await callAi({
+    prompt: "流式关闭不等待日志写入",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, SYNC_DB: delayedActivityDb },
+    ip: "198.51.100.84",
+    waitUntil: p => { deferredTasks.push(p); },
+  });
+  assert.equal(rDeferred.status, 200);
+  const deferredSseText = await rDeferred.text();
+  const deferredEvents = parseSse(deferredSseText);
+  assert.equal(deferredEvents[deferredEvents.length - 1].event, "done");
+  assert.equal(activityWriteCompleted, false, "SSE stream must close before delayed activity write finishes");
+  releaseActivityWrite();
+  await Promise.all(deferredTasks);
+  assert.equal(activityWriteCompleted, true, "activity write should finish via waitUntil after stream close");
+
+  // Verify missing waitUntil still runs cleanly without unhandled rejections
+  const rNoWaitUntil = await callAi({
+    prompt: "no waitUntil test",
+    question: { stem: "s" },
+  }, {
+    key: managedKey,
+    env: strictEnv,
+    ip: "198.51.100.85",
+    waitUntil: null,
+  });
+  assert.equal(rNoWaitUntil.status, 200);
+  assert.equal(parseSse(await rNoWaitUntil.text()).at(-1).event, "done");
+
+  // 19. Missing rate_limits table fails open and logs rate_limit_table_missing
+  sql.exec("DROP TABLE rate_limits");
+  const loggedErrors = [];
+  const origConsoleError = console.error;
+  console.error = (...args) => { loggedErrors.push(args.join(" ")); };
+  try {
+    const missingTableRes = await callAi({
+      prompt: "test missing rate_limits table",
+      question: { chapter: 1, num: 1, stem: "test" },
+    }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.75" });
+    assert.equal(missingTableRes.status, 200);
+    await missingTableRes.text();
+  } finally {
+    console.error = origConsoleError;
+  }
+  const missingTableEvents = loggedErrors
+    .map(line => { try { return JSON.parse(line); } catch { return null; } })
+    .filter(ev => ev && ev.event === "rate_limit_table_missing");
+  assert(missingTableEvents.some(ev => ev.op === "consume"), "expected consume rate_limit_table_missing log");
+  assert(missingTableEvents.some(ev => ev.op === "peek"), "expected peek rate_limit_table_missing log");
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging & missing rate_limits table fail-open logging");
 } finally {
+  await Promise.allSettled(pendingWaitUntil);
   globalThis.fetch = origFetch;
   sql.close();
 }

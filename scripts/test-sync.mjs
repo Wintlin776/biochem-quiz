@@ -441,5 +441,66 @@ assert.equal(rpmBadKey.status, 429);
   }
 }
 
+// Invalid/missing X-Sync-Key runs 2-statement rate-limit batch and returns 429 before 400 when rate-limited
+{
+  const batchSizes = [];
+  const countedDb = createMockDb(sql, (kind, info) => {
+    if (kind === "batch") batchSizes.push(info);
+  });
+  const limitedEnv = { SYNC_DB: countedDb, SYNC_IP_RPM_LIMIT: "1" };
+  const badKey1 = await onRequestGet({
+    env: limitedEnv,
+    request: new Request("https://quiz.test/api/sync", { headers: { "CF-Connecting-IP": "203.0.113.51" } }),
+  });
+  assert.equal(badKey1.status, 400);
+  assert.deepEqual(batchSizes, [2]);
+  batchSizes.length = 0;
+  const badKey2 = await onRequestGet({
+    env: limitedEnv,
+    request: new Request("https://quiz.test/api/sync", { headers: { "CF-Connecting-IP": "203.0.113.51" } }),
+  });
+  assert.equal(badKey2.status, 429);
+  assert.deepEqual(batchSizes, [2]);
+}
+
+// Exam history analytics fields (missedIds, chapterStats) sync cleanly alongside legacy entries and stay capped at 20
+{
+  const examKey = "exam-analytics-sync-key";
+  seedManagedAccount(examKey, { label: "Exam Analytics" });
+  const legacyEntry = { date: 1000, total: 10, correct: 8, wrong: 2, blank: 0, pendingSelfGrade: 0, score: 80, elapsedSec: 120 };
+  const pendingEntry = {
+    date: 2000, total: 12, correct: 7, wrong: 3, blank: 0, pendingSelfGrade: 2, score: 70, elapsedSec: 240,
+    missedIds: ["q1", "q2", "q3"],
+    chapterStats: { "1": { total: 6, correct: 4, wrong: 2, blank: 0, pending: 0 }, "2": { total: 6, correct: 3, wrong: 1, blank: 0, pending: 2 } },
+  };
+  const gradedEntry = {
+    date: 2000, total: 12, correct: 8, wrong: 4, blank: 0, pendingSelfGrade: 0, score: 67, elapsedSec: 240,
+    missedIds: ["q1", "q2", "q3", "q9"],
+    chapterStats: { "1": { total: 6, correct: 4, wrong: 2, blank: 0, pending: 0 }, "2": { total: 6, correct: 4, wrong: 2, blank: 0, pending: 0 } },
+  };
+  await openApi(examKey, "/api/sync", { records: { q1: rec(10) }, examHistory: [pendingEntry, legacyEntry] });
+  const merged = await api(examKey, "/api/sync", { records: { q1: rec(11) }, examHistory: [gradedEntry] });
+  assert.equal(merged.data.examHistory.length, 2);
+  assert.equal(merged.data.examHistory[0].date, 2000);
+  assert.equal(merged.data.examHistory[0].pendingSelfGrade, 0);
+  assert.deepEqual(merged.data.examHistory[0].missedIds, ["q1", "q2", "q3", "q9"]);
+  assert.equal(merged.data.examHistory[0].chapterStats["2"].pending, 0);
+  assert.equal(merged.data.examHistory[1].date, 1000);
+  assert.equal(merged.data.examHistory[1].missedIds, undefined);
+
+  // Stale device pushing older pendingEntry must not clobber already self-graded entry
+  const afterStale = await api(examKey, "/api/sync", { records: { q1: rec(12) }, examHistory: [pendingEntry] });
+  assert.equal(afterStale.data.examHistory[0].pendingSelfGrade, 0);
+  assert.deepEqual(afterStale.data.examHistory[0].missedIds, ["q1", "q2", "q3", "q9"]);
+
+  // Cap at 20 entries (newest-first, including across merges)
+  const manyExams = Array.from({ length: 25 }, (_, i) => ({
+    date: 3000 + (24 - i) * 100, total: 5, correct: 4, wrong: 1, blank: 0, pendingSelfGrade: 0, score: 80, elapsedSec: 60, missedIds: [`m${i}`],
+  }));
+  const capped = await api(examKey, "/api/sync", { records: { q1: rec(13) }, examHistory: manyExams });
+  assert.equal(capped.data.examHistory.length, 20);
+  assert.equal(capped.data.examHistory[0].date, 3000 + 24 * 100);
+}
+
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, examHistory analytics sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback");
