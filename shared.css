@@ -270,3 +270,45 @@ dialog.modal-dialog::backdrop {
 .sync-status-text.good { color: var(--good); }
 .sync-status-text.bad { color: var(--bad); }
 .sync-status-text.mid { color: var(--mid); }
+
+/* Service Worker Update Banner */
+.sw-update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: min(520px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 30px rgba(12, 16, 24, 0.18);
+  color: var(--ink);
+  font-size: 0.84rem;
+}
+html[data-theme="dark"] .sw-update-banner {
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+}
+.sw-update-text {
+  flex: 1 1 200px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.sw-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.sw-update-btn {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 0.8rem;
+}
+
