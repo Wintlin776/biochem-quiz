@@ -63,7 +63,17 @@
     return language === "both" ? chinese + english : language === "en" ? english : chinese;
   }
   function languagePicker(container) {
-    if (!container || !course.bilingual) return;
+    if (!container) return;
+    if (!course.bilingual) {
+      container.innerHTML = "";
+      container.classList.add("hidden");
+      const row = container.closest(".lang-row");
+      if (row && !course.showSourcePage) row.classList.add("hidden");
+      return;
+    }
+    container.classList.remove("hidden");
+    const row = container.closest(".lang-row");
+    if (row) row.classList.remove("hidden");
     container.innerHTML = Object.entries(languages).map(([key, label]) =>
       '<button type="button" data-lang="' + key + '" aria-pressed="' + (language === key) + '">' + label + '</button>'
     ).join("");
@@ -283,6 +293,15 @@
   }
 
   let memory = loadMemory();
+  if (window.QuizTheme && typeof window.QuizTheme.readSavedPortalTheme === "function") {
+    const portalTheme = window.QuizTheme.readSavedPortalTheme();
+    if (portalTheme) memory.prefs.theme = portalTheme;
+  }
+  if (window.QuizTheme && typeof window.QuizTheme.subscribe === "function") {
+    window.QuizTheme.subscribe(theme => {
+      memory.prefs.theme = theme;
+    });
+  }
   let syncCfg = loadSyncConfig();
   let saveTimer = null;
   let syncTimer = null;
@@ -427,7 +446,16 @@
     });
     const examMap = new Map();
     [...(loc.examHistory || []), ...(rem.examHistory || [])].forEach(it => {
-      if (it && typeof it === "object" && it.date) examMap.set(it.date, it);
+      if (it && typeof it === "object" && it.date) {
+        const prev = examMap.get(it.date);
+        if (!prev) {
+          examMap.set(it.date, it);
+        } else {
+          const prevPending = Number(prev.pendingSelfGrade) || 0;
+          const nextPending = Number(it.pendingSelfGrade) || 0;
+          examMap.set(it.date, nextPending <= prevPending ? { ...prev, ...it } : { ...it, ...prev });
+        }
+      }
     });
     const examHistory = Array.from(examMap.values())
       .sort((x, y) => (Number(y.date) || 0) - (Number(x.date) || 0))
@@ -784,6 +812,7 @@
       types: null, // null = initialize to objective (auto-graded) types on first setup
     },
     lastExamSummary: null,
+    showAllExamHistory: false,
   };
 
   // DOM helpers
@@ -917,6 +946,127 @@
       if (isBad(r)) bad++;
     }
     return { total, done, good, bad, excluded };
+  }
+
+  function computeReviewForecast(days = 7) {
+    const count = Math.max(1, Number(days) || 7);
+    const now = Date.now();
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    const startMs = todayStart.getTime();
+    const todayEnd = startMs + DAY_MS;
+
+    const buckets = Array.from({ length: count }, (_, i) => ({
+      offset: i,
+      label: i === 0 ? "今天" : i === 1 ? "明天" : `第${i + 1}天`,
+      count: 0,
+    }));
+
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      const q = QUESTIONS[i];
+      if (isExcluded(q)) continue;
+      const r = getRec(q.id);
+      if (r.status === "unseen" || !(r.nextReviewAt > 0)) continue;
+      if (r.nextReviewAt < todayEnd) {
+        buckets[0].count++;
+      } else {
+        const offset = Math.floor((r.nextReviewAt - startMs) / DAY_MS);
+        if (offset >= 1 && offset < count) {
+          buckets[offset].count++;
+        }
+      }
+    }
+
+    let total = 0;
+    let max = 0;
+    for (let i = 0; i < buckets.length; i++) {
+      total += buckets[i].count;
+      if (buckets[i].count > max) max = buckets[i].count;
+    }
+    return { days: buckets, total, max };
+  }
+
+  function computeTypeAccuracy() {
+    const entries = Object.entries(course.filters || {});
+    const hasGranularMcq = entries.some(([key]) => key !== "mcq" && QUESTIONS.some(q => q.type === "mcq" && q.subType === key));
+    const activeEntries = hasGranularMcq ? entries.filter(([key]) => key !== "mcq") : entries;
+    const stats = activeEntries.map(([key, label]) => ({
+      key,
+      label: key === label && /^[AB]\d$/.test(key) ? `${label} 型题` : label,
+      total: 0,
+      done: 0,
+      good: 0,
+      bad: 0,
+      fuzzy: 0,
+      acc: null,
+    }));
+
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      const q = QUESTIONS[i];
+      if (isExcluded(q)) continue;
+      const r = getRec(q.id);
+      for (let j = 0; j < stats.length; j++) {
+        const item = stats[j];
+        if (q.type === item.key || q.subType === item.key) {
+          item.total++;
+          if (isDone(r)) item.done++;
+          if (isMastered(r)) item.good++;
+          if (isBad(r)) item.bad++;
+          if (isFuzzy(r)) item.fuzzy++;
+          break;
+        }
+      }
+    }
+
+    return stats
+      .filter(item => item.total > 0)
+      .map(item => {
+        const attempted = item.good + item.bad + item.fuzzy;
+        return {
+          ...item,
+          acc: attempted > 0 ? Math.round((item.good / attempted) * 100) : null,
+        };
+      });
+  }
+
+  function computeWeakChapters(limit = 5) {
+    const maxItems = Math.max(1, Number(limit) || 5);
+    const shortTitleFn = course.chapterShortTitle || (c => c.title);
+    const ranked = [];
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      const c = CHAPTERS[i];
+      if (isChapterExcluded(c.chapter)) continue;
+      const cs = computeChapterStats(c.chapter);
+      if (cs.total <= 0 || cs.done <= 0) continue;
+      const acc = Math.round((cs.good / cs.done) * 100);
+      ranked.push({
+        chapter: c.chapter,
+        title: c.title,
+        shortTitle: shortTitleFn(c),
+        total: cs.total,
+        done: cs.done,
+        good: cs.good,
+        bad: cs.done - cs.good,
+        acc,
+      });
+    }
+    ranked.sort((a, b) => (a.acc - b.acc) || (b.bad - a.bad) || (a.chapter - b.chapter));
+    return ranked.slice(0, maxItems);
+  }
+
+  function formatExamDate(ts) {
+    const num = Number(ts);
+    if (!Number.isFinite(num) || num <= 0) return { short: "—", full: "" };
+    const d = new Date(num);
+    if (Number.isNaN(d.getTime())) return { short: "—", full: "" };
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const min = String(d.getMinutes()).padStart(2, "0");
+    return {
+      short: `${mm}-${dd}`,
+      full: `${d.getFullYear()}-${mm}-${dd} ${hh}:${min}`,
+    };
   }
 
   function updateSidebarCounters() {
@@ -1258,6 +1408,95 @@
 
     const resumeChapter = lastCh?.title.split(lastCh.part === course.mockExamPart ? "（" : " ")[0] || "";
     const resumeType = course.resumeTypeLabels?.[lastQ?.subType] || lastQ?.subType;
+
+    // Course analytics data (all exclude outOfScope and poop questions)
+    const forecast = computeReviewForecast(7);
+    const typeAccList = computeTypeAccuracy();
+    const weakChapters = computeWeakChapters(5);
+    const examHistory = Array.isArray(memory.examHistory) ? memory.examHistory : [];
+    const visibleExams = state.showAllExamHistory ? examHistory : examHistory.slice(0, 5);
+
+    const forecastBarsHtml = forecast.days.map(d => {
+      const pct = forecast.max > 0 ? Math.round((d.count / forecast.max) * 100) : 0;
+      const barClass = d.count > 0 ? "forecast-bar" : "forecast-bar is-zero";
+      return `<div class="forecast-col" title="${escapeHtml(d.label)}待复习 ${d.count} 题">
+        <span class="forecast-val">${d.count}</span>
+        <div class="forecast-track"><div class="${barClass}" style="height:${d.count > 0 ? Math.max(pct, 8) : 3}%"></div></div>
+        <span class="forecast-day">${escapeHtml(d.label)}</span>
+      </div>`;
+    }).join("");
+
+    const typeAccHtml = typeAccList.length
+      ? typeAccList.map(item => {
+          const cls = item.acc === null ? "neutral" : item.acc >= 80 ? "good" : item.acc < 60 ? "bad" : "accent";
+          const pctLabel = item.acc === null ? "—" : `${item.acc}%`;
+          const fillW = item.acc === null ? 0 : item.acc;
+          return `<div class="type-acc-item">
+            <div class="type-acc-head">
+              <span class="type-acc-name">${escapeHtml(item.label)}</span>
+              <span class="type-acc-val ${cls}">${pctLabel}<em class="type-acc-sub">${item.done}/${item.total}</em></span>
+            </div>
+            <div class="type-acc-track"><div class="type-acc-fill ${cls}" style="width:${fillW}%"></div></div>
+          </div>`;
+        }).join("")
+      : `<p class="analytics-empty">暂无可统计题型</p>`;
+
+    const weakChHtml = weakChapters.length
+      ? `<ul class="weak-ch-list">${weakChapters.map(ch => {
+          const accCls = ch.acc < 60 ? "bad" : ch.acc >= 80 ? "good" : "";
+          return `<li class="weak-ch-row">
+            <div class="weak-ch-info">
+              <span class="weak-ch-name" title="${escapeHtml(ch.title)}">${escapeHtml(ch.shortTitle)}</span>
+              <span class="weak-ch-meta"><span class="weak-ch-acc ${accCls}">${ch.acc}%</span><em>${ch.good}/${ch.done}</em></span>
+            </div>
+            <button type="button" class="analytics-action-btn" data-weak-ch="${ch.chapter}">专项练习</button>
+          </li>`;
+        }).join("")}</ul>`
+      : `<p class="analytics-empty">暂无已作答章节，开始刷题后将自动识别薄弱章节。</p>`;
+
+    const examHistoryHtml = visibleExams.length
+      ? `<div class="analytics-table-wrap"><table class="analytics-table">
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>得分</th>
+              <th>对/错</th>
+              <th>用时</th>
+              <th class="col-action">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${visibleExams.map((item, idx) => {
+              const dt = formatExamDate(item.date);
+              const hasScore = typeof item.score === "number" && Number.isFinite(item.score);
+              const scoreCls = !hasScore ? "" : item.score >= 80 ? "good" : item.score < 60 ? "bad" : "";
+              const scoreText = hasScore ? `${item.score}分` : "—";
+              const correctNum = Number(item.correct) || 0;
+              const wrongNum = Number(item.wrong) || 0;
+              const durationText = Number.isFinite(Number(item.elapsedSec)) ? formatDuration(Number(item.elapsedSec)) : "—";
+              const hasMissedField = Array.isArray(item.missedIds);
+              let actionHtml = `<span class="analytics-muted">—</span>`;
+              if (hasMissedField) {
+                if (item.missedIds.length > 0) {
+                  actionHtml = `<button type="button" class="analytics-link-btn" data-retake-exam="${idx}">重做错题</button>`;
+                } else if ((Number(item.pendingSelfGrade) || 0) > 0) {
+                  actionHtml = `<span class="analytics-muted">待自评</span>`;
+                } else {
+                  actionHtml = `<span class="analytics-muted good">全对</span>`;
+                }
+              }
+              return `<tr>
+                <td class="col-date" title="${escapeHtml(dt.full)}">${escapeHtml(dt.short)}</td>
+                <td class="col-score ${scoreCls}">${scoreText}</td>
+                <td class="col-ratio">${correctNum}/${wrongNum}</td>
+                <td class="col-time">${durationText}</td>
+                <td class="col-action">${actionHtml}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>`
+      : `<p class="analytics-empty">暂无模拟自测记录，点击上方「模拟自测」开始第一套试卷。</p>`;
+
     $("homeView").innerHTML = `
       <nav class="course-switch" aria-label="切换题库">${Object.entries(courses).map(([id, item]) =>
         id === courseId ? `<span aria-current="page">${escapeHtml(item.name)}</span>`
@@ -1283,6 +1522,42 @@
         <div class="metric-box"><strong>${st.bookmarks} / ${st.notes}</strong><span>收藏 / 笔记</span></div>
       </div>
 
+      <section class="home-analytics-grid" aria-label="学习数据分析">
+        <div class="analytics-panel">
+          <div class="analytics-panel-head">
+            <h2>未来 7 天复习预测</h2>
+            <span class="analytics-panel-meta">总计 ${forecast.total} 题</span>
+          </div>
+          <div class="forecast-chart" role="img" aria-label="未来7天复习预测，总计${forecast.total}题">${forecastBarsHtml}</div>
+        </div>
+
+        <div class="analytics-panel">
+          <div class="analytics-panel-head">
+            <h2>题型正确率</h2>
+            <span class="analytics-panel-meta">有效题型统计</span>
+          </div>
+          <div class="type-acc-list">${typeAccHtml}</div>
+        </div>
+
+        <div class="analytics-panel">
+          <div class="analytics-panel-head">
+            <h2>薄弱章节专项</h2>
+            ${weakChapters.length ? `<button type="button" id="btnWeakExam" class="analytics-link-btn">薄弱章组卷</button>` : `<span class="analytics-panel-meta">按正确率由低到高</span>`}
+          </div>
+          ${weakChHtml}
+        </div>
+
+        <div class="analytics-panel">
+          <div class="analytics-panel-head">
+            <h2>模拟自测记录</h2>
+            ${examHistory.length > 5
+              ? `<button type="button" id="btnToggleExamHistory" class="analytics-link-btn">${state.showAllExamHistory ? "收起" : `查看全部 (${examHistory.length})`}</button>`
+              : `<span class="analytics-panel-meta">最近 ${examHistory.length} 次</span>`}
+          </div>
+          ${examHistoryHtml}
+        </div>
+      </section>
+
       <h2 class="home-section-title">全书章节进度</h2>
       <div class="home-part-list">${partsHtml}</div>
     `;
@@ -1302,6 +1577,36 @@
     $("homeNotesBtn").addEventListener("click", () => switchMode("notes", 0));
     $("homeExamBtn").addEventListener("click", () => openExamSetup());
     $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
+    $("btnWeakExam")?.addEventListener("click", () => {
+      state.exam.sourceMode = "preset";
+      state.exam.scope = "weak";
+      state.exam.chapters.clear();
+      openExamSetup();
+    });
+    $("btnToggleExamHistory")?.addEventListener("click", () => {
+      state.showAllExamHistory = !state.showAllExamHistory;
+      renderHome();
+    });
+    $("homeView").querySelectorAll("[data-weak-ch]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.mode = "practice";
+        state.chapter = parseInt(btn.dataset.weakCh, 10);
+        state.typeFilter = "all";
+        state.statusFilter = "all";
+        state.view = "quiz";
+        syncFilterUI();
+        rebuildListAndRender(true);
+      });
+    });
+    $("homeView").querySelectorAll("[data-retake-exam]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.retakeExam, 10);
+        const item = visibleExams[idx];
+        if (item && Array.isArray(item.missedIds)) {
+          startMissedRetake(item.missedIds);
+        }
+      });
+    });
     $("homeView").querySelectorAll("[data-home-ch]").forEach(btn => {
       btn.addEventListener("click", () => {
         state.mode = "practice";
@@ -1386,6 +1691,9 @@
         pool = pool.filter(q => q.chapter === ch);
       } else if (scope === "wrong") {
         pool = pool.filter(q => isActiveWrong(getRec(q.id)));
+      } else if (scope === "weak") {
+        const weakSet = new Set(computeWeakChapters(5).map(c => c.chapter));
+        pool = pool.filter(q => weakSet.has(q.chapter));
       }
     }
     return pool;
@@ -1404,6 +1712,7 @@
     }
     const scope = state.exam.scope;
     if (scope === "all") return "全书范围";
+    if (scope === "weak") return "薄弱章节专项";
     if (scope === "wrong") return "错题本专项重测";
     if (scope === "excluded") return "仅抽「超纲 / 💩」";
     if (scope === "outOfScope") return "仅抽「超纲」";
@@ -1507,11 +1816,15 @@
     const oosCount = typeMatched.filter(q => hasEffectiveTag(q, "outOfScope")).length;
     const poopCount = typeMatched.filter(q => hasEffectiveTag(q, "poop")).length;
     const wrongCount = activeTypeMatched.filter(q => isActiveWrong(getRec(q.id))).length;
+    const weakChapters = computeWeakChapters(5);
+    const weakChSet = new Set(weakChapters.map(c => c.chapter));
+    const weakCount = activeTypeMatched.filter(q => weakChSet.has(q.chapter)).length;
     const chapterCounts = new Map();
     activeTypeMatched.forEach(q => chapterCounts.set(q.chapter, (chapterCounts.get(q.chapter) || 0) + 1));
 
     const validScopes = new Set([
       "all",
+      ...(weakChapters.length > 0 ? ["weak"] : []),
       "wrong",
       ...course.parts.map((_, index) => `part${index + 1}`),
       ...(excludedCount > 0 ? ["excluded"] : []),
@@ -1531,6 +1844,7 @@
 
     const scopeOpts = [
       `<option value="all">全书范围（${activeTypeMatched.length} 题）</option>`,
+      ...(weakChapters.length > 0 ? [`<option value="weak">薄弱章节专项（前 ${weakChapters.length} 章 · ${weakCount} 题）</option>`] : []),
       ...course.parts.map((label, index) => `<option value="part${index + 1}">${escapeHtml(label)}</option>`),
       `<option value="wrong">错题本专项重测（${wrongCount} 题）</option>`,
       ...(excludedCount > 0 ? [`<option value="excluded">专项自测：仅抽「超纲 / 💩」（${excludedCount} 题）</option>`] : []),
@@ -1727,6 +2041,54 @@
     $("btnStartExam").addEventListener("click", startExam);
   }
 
+  function startExamWithQuestions(picked, toastMessage) {
+    cancelAutoNext();
+    state.exam.questions = picked;
+    state.exam.answers = {};
+    state.exam.selfGrades = {};
+    state.exam.selfGradeBaseline.clear();
+    state.exam.active = true;
+    state.exam.submitted = false;
+    state.exam.elapsedSec = 0;
+    state.exam.startTime = Date.now();
+    state.mode = "exam";
+    state.view = "quiz";
+    state.list = picked;
+    state.index = 0;
+    state.revealed = false;
+    state.noteOpen = false;
+    closeMobileDrawers();
+    startExamTimer();
+    render();
+    if (toastMessage) showToast(toastMessage);
+  }
+
+  function startMissedRetake(missedIds) {
+    if (!Array.isArray(missedIds) || !missedIds.length) {
+      showToast("该试卷暂无可重做的错题");
+      return;
+    }
+    if (loader && !loader.isAllLoaded()) {
+      showToast("正在载入完整题库…");
+      loader.ensureAll().then(() => startMissedRetake(missedIds));
+      return;
+    }
+    const seen = new Set();
+    const picked = [];
+    for (let i = 0; i < missedIds.length; i++) {
+      const id = missedIds[i];
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const q = QUESTION_MAP.get(id);
+      if (q && !isExcluded(q)) picked.push(q);
+    }
+    if (!picked.length) {
+      showToast("该试卷的错题均已排除或不在当前题库中");
+      return;
+    }
+    startExamWithQuestions(picked, `已载入本卷 ${picked.length} 道错题，开始重测`);
+  }
+
   function startExam() {
     const pool = buildExamPool();
     if (!pool.length) {
@@ -1742,21 +2104,10 @@
       [arr[i], arr[j]] = [arr[j], arr[i]];
     }
     const picked = arr.slice(0, examTargetSize(arr.length));
-    state.exam.questions = picked;
-    state.exam.answers = {};
-    state.exam.selfGrades = {};
-    state.exam.selfGradeBaseline.clear();
-    state.exam.active = true;
-    state.exam.submitted = false;
-    state.exam.elapsedSec = 0;
-    state.exam.startTime = Date.now();
-    state.mode = "exam";
-    state.view = "quiz";
-    state.list = picked;
-    state.index = 0;
-    startExamTimer();
-    render();
-    showToast(`已生成 ${picked.length} 题试卷，开始作答${picked.length < arr.length ? `（当前条件共 ${arr.length} 题）` : ""}`);
+    startExamWithQuestions(
+      picked,
+      `已生成 ${picked.length} 题试卷，开始作答${picked.length < arr.length ? `（当前条件共 ${arr.length} 题）` : ""}`
+    );
   }
 
   function startExamTimer() {
@@ -1799,34 +2150,53 @@
     let objectiveCorrect = 0;
     let subjectiveTotal = 0;
     let subjectiveGraded = 0;
+    const missedIds = [];
+    const chapterStats = {};
 
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
+      const chKey = String(q.chapter);
+      if (!chapterStats[chKey]) {
+        chapterStats[chKey] = { total: 0, correct: 0, wrong: 0, blank: 0, fuzzy: 0, pending: 0 };
+      }
+      const cs = chapterStats[chKey];
+      cs.total++;
       if (q.type !== "mcq") {
         subjectiveTotal++;
         const grade = selfGrades[q.id];
         if (grade === "mastered") {
           correct++;
           subjectiveGraded++;
+          cs.correct++;
         } else if (grade === "unmastered") {
           wrong++;
           subjectiveGraded++;
+          cs.wrong++;
+          missedIds.push(q.id);
         } else if (grade === "fuzzy") {
           fuzzy++;
           subjectiveGraded++;
+          cs.fuzzy++;
+          missedIds.push(q.id);
         } else {
           pendingSelfGrade++;
+          cs.pending++;
         }
       } else {
         objectiveTotal++;
         const choice = answers[q.id];
         if (!choice) {
           blank++;
+          cs.blank++;
+          missedIds.push(q.id);
         } else if (choice === q.answer) {
           correct++;
           objectiveCorrect++;
+          cs.correct++;
         } else {
           wrong++;
+          cs.wrong++;
+          missedIds.push(q.id);
         }
       }
     }
@@ -1848,6 +2218,8 @@
       subjectiveGraded,
       score,
       elapsedSec: meta.elapsedSec ?? 0,
+      missedIds,
+      chapterStats,
     };
   }
 
@@ -1895,6 +2267,47 @@
       openExamSetup();
       return;
     }
+    const missedIds = Array.isArray(s.missedIds) ? s.missedIds : null;
+    const hasRetakeMissed = !!(missedIds && missedIds.length > 0);
+    const chStats = s.chapterStats && typeof s.chapterStats === "object" ? s.chapterStats : null;
+    const chEntries = chStats
+      ? Object.entries(chStats).sort((a, b) => Number(a[0]) - Number(b[0]))
+      : [];
+
+    const chapterTableHtml = chEntries.length
+      ? `<div class="analytics-table-wrap"><table class="analytics-table">
+          <thead>
+            <tr>
+              <th>章节</th>
+              <th>题数</th>
+              <th>答对</th>
+              <th>错/未答</th>
+              <th class="col-action">正确率</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${chEntries.map(([chKey, cs]) => {
+              const ch = CHAPTER_MAP.get(Number(chKey));
+              const chLabel = ch ? (course.chapterShortTitle ? course.chapterShortTitle(ch) : ch.title) : `第 ${chKey} 章`;
+              const total = Number(cs.total) || 0;
+              const correctNum = Number(cs.correct) || 0;
+              const wrongOrBlank = (Number(cs.wrong) || 0) + (Number(cs.blank) || 0) + (Number(cs.fuzzy) || 0);
+              const pendingNum = Number(cs.pending) || 0;
+              const graded = total - pendingNum;
+              const accNum = graded > 0 ? Math.round((correctNum / graded) * 100) : null;
+              const accCls = accNum === null ? "" : accNum >= 80 ? "good" : accNum < 60 ? "bad" : "";
+              return `<tr>
+                <td class="col-ch" title="${escapeHtml(ch ? ch.title : chLabel)}">${escapeHtml(chLabel)}</td>
+                <td>${total}</td>
+                <td>${correctNum}</td>
+                <td>${wrongOrBlank}</td>
+                <td class="col-action col-score ${accCls}">${accNum === null ? "—" : `${accNum}%`}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>`
+      : `<p class="analytics-empty">分章节统计：—</p>`;
+
     const fuzzy = s.fuzzy || 0;
     const subjectiveTotal = s.subjectiveTotal ?? (s.pendingSelfGrade || 0);
     const subjectiveGraded = s.subjectiveGraded ?? Math.max(0, subjectiveTotal - (s.pendingSelfGrade || 0));
@@ -1939,8 +2352,13 @@
         </div>
         <div class="home-cta-row">
           <button id="btnReviewPaper" class="btn-primary">逐题查看解析</button>
+          ${hasRetakeMissed ? `<button id="btnRetakeMissed" class="btn-secondary">重做本卷错题（${missedIds.length}）</button>` : ""}
           <button id="btnRetakeExam" class="btn-secondary">重新组卷</button>
           <button id="btnGotoWrongFromExam" class="btn-secondary">打开错题本</button>
+        </div>
+        <div class="exam-chapter-breakdown">
+          <h2 class="home-section-title">分章节正确率统计</h2>
+          ${chapterTableHtml}
         </div>
       </div>
     `;
@@ -1950,6 +2368,7 @@
       state.index = 0;
       render();
     });
+    $("btnRetakeMissed")?.addEventListener("click", () => startMissedRetake(missedIds));
     $("btnRetakeExam").addEventListener("click", openExamSetup);
     $("btnGotoWrongFromExam").addEventListener("click", () => switchMode("wrong", 0));
   }
@@ -2622,7 +3041,16 @@
   }
 
   // Data Backup Modal
+  let pendingImport = null;
+
+  function clearPendingImport() {
+    pendingImport = null;
+    const banner = $("importConfirmBanner");
+    if (banner) banner.classList.add("hidden");
+  }
+
   function openDataModal(trigger) {
+    clearPendingImport();
     const st = computeGlobalStats();
     $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
     const scopeSel = $("studyExportScope");
@@ -2642,6 +3070,7 @@
     window.FocusManager.openModalDialog($("dataModal"), opener, $("btnCloseDataModal"));
   }
   function closeDataModal() {
+    clearPendingImport();
     window.FocusManager.closeModalDialog($("dataModal"));
   }
   function showModalFeedback(msg, isErr) {
@@ -2889,7 +3318,11 @@
     });
 
     $("btnTheme").addEventListener("click", () => {
-      memory.prefs.theme = memory.prefs.theme === "dark" ? "light" : "dark";
+      const next = memory.prefs.theme === "dark" ? "light" : "dark";
+      memory.prefs.theme = next;
+      if (window.QuizTheme && typeof window.QuizTheme.setTheme === "function") {
+        window.QuizTheme.setTheme(next, { skipCourseKey: STORAGE_KEY });
+      }
       touchPrefs();
       applyPrefs();
       saveMemory(false, { sync: "scheduled" });
@@ -2898,6 +3331,7 @@
     $("btnCloudSync").addEventListener("click", e => openDataModal(e.currentTarget));
     $("btnDataMenu").addEventListener("click", e => openDataModal(e.currentTarget));
     $("btnCloseDataModal").addEventListener("click", closeDataModal);
+    $("dataModal").addEventListener("close", clearPendingImport);
 
     // Cloud sync controls
     $("btnSyncNow").addEventListener("click", async () => {
@@ -3527,28 +3961,16 @@
       showModalFeedback("已导出备份 JSON 文件。", false);
     });
 
-    $("importJsonInput").addEventListener("change", e => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(String(reader.result));
-          if (!parsed || typeof parsed.records !== "object") {
-            throw new Error("格式无效");
-          }
-          if ((parsed.course || "biochem") !== courseId) {
-            throw new Error("请选择本科目的进度备份");
-          }
-          const base = defaultMemory();
-          const now = Date.now();
-          memory = {
-            version: 1,
-            updatedAt: now,
-            prefsUpdatedAt: now,
-            sessionUpdatedAt: now,
-            records: parsed.records,
-            prefs: Object.assign(base.prefs, parsed.prefs || {}, {
+    function applyImportedBackup(parsed) {
+      const base = defaultMemory();
+      const now = Date.now();
+      memory = {
+        version: 1,
+        updatedAt: now,
+        prefsUpdatedAt: now,
+        sessionUpdatedAt: now,
+        records: parsed.records,
+        prefs: Object.assign(base.prefs, parsed.prefs || {}, {
           chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
             ? parsed.prefs.chapterTags
             : {},
@@ -3556,24 +3978,79 @@
             ? parsed.prefs.keyboardShortcuts
             : true,
         }),
-            lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
-            examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
-          };
-          state.multiDrafts = {};
-          state.sessionAnswers = {};
-          saveMemory(true, { sync: "force" });
-          applyPrefs();
-          rebuildListAndRender(false);
-          const st = computeGlobalStats();
-          $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
-          showModalFeedback(syncCfg.key ? "导入成功，并正在覆盖同步至云端。" : "导入成功！所有做题记录与笔记已恢复。", false);
+        lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
+        examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
+      };
+      state.multiDrafts = {};
+      state.sessionAnswers = {};
+      if (window.QuizTheme && typeof window.QuizTheme.setTheme === "function" && memory.prefs.theme) {
+        window.QuizTheme.setTheme(memory.prefs.theme, { skipCourseKey: STORAGE_KEY });
+      }
+      saveMemory(true, { sync: "force" });
+      applyPrefs();
+      rebuildListAndRender(false);
+      const st = computeGlobalStats();
+      $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
+      showModalFeedback(syncCfg.key ? "导入成功，并正在覆盖同步至云端。" : "导入成功！所有做题记录与笔记已恢复。", false);
+    }
+
+    $("importJsonInput").addEventListener("change", e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      clearPendingImport();
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!parsed || typeof parsed.records !== "object" || Array.isArray(parsed.records)) {
+            throw new Error("格式无效");
+          }
+          if ((parsed.course || "biochem") !== courseId) {
+            throw new Error("请选择本科目的进度备份");
+          }
+          const importCount = Object.keys(parsed.records).length;
+          const currentCount = Object.keys(memory.records || {}).length;
+          pendingImport = parsed;
+          $("modalFeedback").classList.add("hidden");
+          const banner = $("importConfirmBanner");
+          const textEl = $("importConfirmText");
+          if (banner && textEl) {
+            textEl.textContent = `备份文件包含 ${importCount} 条记录，将覆盖当前本地 ${currentCount} 条记录${syncCfg.key ? "并同步覆盖云端进度" : ""}。确认覆盖导入吗？`;
+            banner.classList.remove("hidden");
+            const confirmBtn = $("btnConfirmImport");
+            if (confirmBtn) confirmBtn.focus();
+          } else {
+            applyImportedBackup(parsed);
+            pendingImport = null;
+          }
         } catch (err) {
-          showModalFeedback("导入失败：请选择本应用导出的有效 JSON 备份文件。", true);
+          clearPendingImport();
+          const detail = err instanceof SyntaxError
+            ? "JSON 文件格式无法解析，请检查备份文件。"
+            : (err && err.message ? err.message : "请选择本应用导出的有效 JSON 备份文件。");
+          showModalFeedback(`导入失败：${detail}`, true);
         }
       };
       reader.readAsText(file, "utf-8");
       e.target.value = "";
     });
+
+    const btnConfirmImport = $("btnConfirmImport");
+    if (btnConfirmImport) {
+      btnConfirmImport.addEventListener("click", () => {
+        if (!pendingImport) return;
+        const parsed = pendingImport;
+        clearPendingImport();
+        applyImportedBackup(parsed);
+      });
+    }
+    const btnCancelImport = $("btnCancelImport");
+    if (btnCancelImport) {
+      btnCancelImport.addEventListener("click", () => {
+        clearPendingImport();
+        showModalFeedback("已取消导入，当前本地进度未受影响。", false);
+      });
+    }
 
     $("btnResetChapter").addEventListener("click", () => {
       if (state.chapter <= 0) {
@@ -3672,6 +4149,9 @@
   // Initialize
   function init() {
     applyPrefs();
+    if (course.searchPlaceholder && $("globalSearch")) {
+      $("globalSearch").placeholder = course.searchPlaceholder;
+    }
     if (window.QuizAiTutor) {
       aiTutor = window.QuizAiTutor.mount({
         course: courseId,
