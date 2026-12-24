@@ -226,24 +226,24 @@
       trailHighlight: "255, 255, 255",
       trailGlow: "56, 189, 248",
       trailAlpha: 0.48,
-      snow: "224, 242, 254",
+      snow: "236, 246, 255",
       snowGlow: "147, 197, 253",
       snowCore: "255, 255, 255",
-      snowAlpha: 0.82,
+      snowAlpha: 0.9,
       sparkle: "147, 197, 253",
       sparkleGold: "251, 191, 36",
       sparkleCore: "255, 255, 255",
-      iceTop: "rgba(125, 200, 255, 0.16)",
-      iceMid: "rgba(64, 152, 230, 0.26)",
-      iceBottom: "rgba(130, 206, 255, 0.34)",
-      iceRim: "rgba(224, 244, 255, 0.82)",
-      iceRimStroke: "rgba(125, 211, 252, 0.58)",
-      iceRimGlow: "rgba(56, 189, 248, 0.36)",
-      iceSheen: "224, 244, 255",
-      iceSheenAlpha: 0.14,
-      iceScuff: "rgba(224, 242, 254, 0.18)",
-      iceGlint: "rgba(255, 255, 255, 0.86)",
-      reflectionAlpha: 0.31,
+      iceTop: "rgba(156, 222, 255, 0.26)",
+      iceMid: "rgba(82, 178, 248, 0.36)",
+      iceBottom: "rgba(164, 228, 255, 0.46)",
+      iceRim: "rgba(240, 250, 255, 0.95)",
+      iceRimStroke: "rgba(125, 211, 252, 0.74)",
+      iceRimGlow: "rgba(56, 189, 248, 0.48)",
+      iceSheen: "232, 247, 255",
+      iceSheenAlpha: 0.2,
+      iceScuff: "rgba(232, 246, 255, 0.32)",
+      iceGlint: "rgba(255, 255, 255, 0.94)",
+      reflectionAlpha: 0.38,
       shadow: "rgba(0, 6, 18, 0.44)",
       coat: "#3B82F6",
       coatShade: "#1D4ED8",
@@ -281,24 +281,24 @@
       trailHighlight: "255, 255, 255",
       trailGlow: "56, 189, 248",
       trailAlpha: 0.52,
-      snow: "212, 240, 255",
+      snow: "224, 244, 255",
       snowGlow: "125, 211, 252",
       snowCore: "255, 255, 255",
-      snowAlpha: 0.86,
+      snowAlpha: 0.92,
       sparkle: "124, 196, 250",
       sparkleGold: "252, 211, 77",
       sparkleCore: "255, 255, 255",
-      iceTop: "rgba(120, 206, 255, 0.18)",
-      iceMid: "rgba(42, 146, 224, 0.28)",
-      iceBottom: "rgba(116, 204, 255, 0.38)",
-      iceRim: "rgba(224, 246, 255, 0.88)",
-      iceRimStroke: "rgba(125, 211, 252, 0.65)",
-      iceRimGlow: "rgba(56, 189, 248, 0.42)",
-      iceSheen: "224, 246, 255",
-      iceSheenAlpha: 0.16,
-      iceScuff: "rgba(212, 240, 255, 0.2)",
-      iceGlint: "rgba(255, 255, 255, 0.9)",
-      reflectionAlpha: 0.34,
+      iceTop: "rgba(142, 218, 255, 0.28)",
+      iceMid: "rgba(62, 168, 244, 0.38)",
+      iceBottom: "rgba(148, 224, 255, 0.48)",
+      iceRim: "rgba(240, 250, 255, 0.96)",
+      iceRimStroke: "rgba(125, 211, 252, 0.78)",
+      iceRimGlow: "rgba(56, 189, 248, 0.52)",
+      iceSheen: "232, 248, 255",
+      iceSheenAlpha: 0.22,
+      iceScuff: "rgba(224, 245, 255, 0.34)",
+      iceGlint: "rgba(255, 255, 255, 0.95)",
+      reflectionAlpha: 0.4,
       shadow: "rgba(3, 10, 22, 0.5)",
       coat: "#38BDF8",
       coatShade: "#0284C7",
@@ -336,7 +336,7 @@
     if (typeof themeId === "string" && PALETTES[themeId]) {
       return PALETTES[themeId];
     }
-    return PALETTES.light;
+    return PALETTES.dark;
   }
 
   function detectActiveTheme() {
@@ -344,7 +344,7 @@
       return window.MedicalQuizTheme.getTheme();
     }
     const attr = document.documentElement && document.documentElement.getAttribute("data-theme");
-    return attr && PALETTES[attr] ? attr : "light";
+    return attr && PALETTES[attr] ? attr : "dark";
   }
 
   function readStorage(key) {
@@ -1102,21 +1102,55 @@
       ctx.fill();
     }
 
-    // 4. Subtle ambient ice micro-scratches / carved sheen arcs
+    // 4. Perspective horizontal frost glaze bands (receding flat-plane depth cue)
+    const bandFracs = [0.09, 0.23, 0.44, 0.72];
+    for (let i = 0; i < bandFracs.length; i += 1) {
+      const bf = bandFracs[i];
+      const by = rink.top + rink.height * bf;
+      const bandH = 3 + bf * 11;
+      ctx.fillStyle = `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * (0.48 - bf * 0.22)).toFixed(3)})`;
+      ctx.fillRect(0, by, viewW, bandH);
+    }
+
+    // 5. Crisp crystalline hairline ice cracks & carved skate-scuff arcs
     ctx.strokeStyle = palette.iceScuff;
-    ctx.lineWidth = 1.0;
+    ctx.lineWidth = 1.15;
     ctx.lineCap = "round";
-    for (let i = 0; i < 4; i += 1) {
-      const cx = viewW * (0.18 + i * 0.22);
-      const cy = rink.top + rink.height * (0.34 + (i % 2) * 0.26);
-      const rx = clamp(viewW * 0.1, 64, 150);
-      const ry = clamp(rink.height * 0.14, 14, 30);
+    for (let i = 0; i < 5; i += 1) {
+      const cx = viewW * (0.12 + i * 0.19);
+      const cy = rink.top + rink.height * (0.3 + (i % 2) * 0.28);
+      const rx = clamp(viewW * 0.11, 68, 165);
+      const ry = clamp(rink.height * 0.15, 16, 34);
       ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, (i % 2 === 0 ? -0.06 : 0.05), 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.ellipse(cx, cy, rx, ry, (i % 2 === 0 ? -0.06 : 0.05), 0.12 * Math.PI, 0.88 * Math.PI);
       ctx.stroke();
     }
 
-    // 5. Delicate twinkling frost crystal glints on the ice surface
+    // Delicate branching crystalline ice fractures near left & right rink edges
+    const crackSeeds = [
+      { x: viewW * 0.08, y: rink.top + rink.height * 0.52, dir: 1, scale: 1.0 },
+      { x: viewW * 0.34, y: rink.top + rink.height * 0.78, dir: 1, scale: 0.85 },
+      { x: viewW * 0.76, y: rink.top + rink.height * 0.62, dir: -1, scale: 0.95 },
+      { x: viewW * 0.92, y: rink.top + rink.height * 0.42, dir: -1, scale: 0.8 },
+    ];
+    ctx.strokeStyle = palette.iceScuff;
+    ctx.lineWidth = 1.05;
+    for (let i = 0; i < crackSeeds.length; i += 1) {
+      const c = crackSeeds[i];
+      const s = c.scale * clamp(viewW / 1200, 0.65, 1.15);
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x + c.dir * 26 * s, c.y + 8 * s);
+      ctx.lineTo(c.x + c.dir * 54 * s, c.y + 4 * s);
+      ctx.lineTo(c.x + c.dir * 78 * s, c.y + 15 * s);
+      ctx.moveTo(c.x + c.dir * 26 * s, c.y + 8 * s);
+      ctx.lineTo(c.x + c.dir * 42 * s, c.y + 21 * s);
+      ctx.moveTo(c.x + c.dir * 54 * s, c.y + 4 * s);
+      ctx.lineTo(c.x + c.dir * 66 * s, c.y - 7 * s);
+      ctx.stroke();
+    }
+
+    // 6. Delicate twinkling frost crystal glints on the ice surface
     const glintCount = viewW < 640 ? 6 : 11;
     for (let i = 0; i < glintCount; i += 1) {
       const pulse = Math.sin(t * 3.4 + i * 2.17);
@@ -1141,30 +1175,30 @@
 
     ctx.restore();
 
-    // 6. Crisp crystalline top-edge ice rim & frost highlight
+    // 7. Crisp crystalline top-edge ice rim & frosted horizon bevel
     const edgeY = rink.top + rink.arch;
     const ctrlY = rink.top - rink.arch * 0.45;
 
     // Soft outer frost halo
     ctx.strokeStyle = palette.iceRimGlow;
-    ctx.lineWidth = 7.0;
+    ctx.lineWidth = 9.0;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(0, edgeY);
     ctx.quadraticCurveTo(viewW * 0.5, ctrlY, viewW, edgeY);
     ctx.stroke();
 
-    // Subtle colored glacier edge definition
+    // Subtle colored glacier edge bevel
     ctx.strokeStyle = palette.iceRimStroke;
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.moveTo(0, edgeY + 1.0);
-    ctx.quadraticCurveTo(viewW * 0.5, ctrlY + 1.0, viewW, edgeY + 1.0);
+    ctx.moveTo(0, edgeY + 1.4);
+    ctx.quadraticCurveTo(viewW * 0.5, ctrlY + 1.4, viewW, edgeY + 1.4);
     ctx.stroke();
 
     // Bright crystalline top-edge specular highlight
     ctx.strokeStyle = palette.iceRim;
-    ctx.lineWidth = 1.65;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
     ctx.moveTo(0, edgeY);
     ctx.quadraticCurveTo(viewW * 0.5, ctrlY, viewW, edgeY);

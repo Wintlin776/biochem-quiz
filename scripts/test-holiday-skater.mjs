@@ -89,6 +89,7 @@ function createMockElement(tagName) {
         calls,
         setTransform: noop("setTransform"),
         clearRect: noop("clearRect"),
+        fillRect: noop("fillRect"),
         save: noop("save"),
         restore: noop("restore"),
         translate: noop("translate"),
@@ -515,6 +516,10 @@ function createSandbox({
       scriptRe.test(html),
       `${relFile} must include <script> with src="${expectedSrc}"`,
     );
+    assert.ok(
+      /<html\b[^>]*\bdata-theme=["']dark["'][^>]*>/i.test(html),
+      `${relFile} must default to data-theme="dark" for snow visibility`,
+    );
   }
 
   assert.ok(
@@ -523,4 +528,41 @@ function createSandbox({
   );
 }
 
-console.log("OK: christmas-skater toggle, persistence, reduced-motion, 5-theme palettes, visibility pause, and all repo HTML pages verified");
+// 7. theme.js defaults to dark theme on fresh load (empty storage)
+{
+  const themeSrc = readFileSync(path.join(ROOT_PATH, "theme.js"), "utf8");
+  const attrs = new Map();
+  const rootEl = {
+    style: {},
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+  };
+  const storage = new Map();
+  const mockWin = {
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => { storage.set(k, String(v)); },
+    },
+    matchMedia: () => ({ matches: false }),
+    addEventListener: () => {},
+    dispatchEvent: () => {},
+  };
+  const mockDoc = {
+    readyState: "complete",
+    documentElement: rootEl,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+  };
+  const ctx = vm.createContext({
+    window: mockWin,
+    document: mockDoc,
+    localStorage: mockWin.localStorage,
+    CustomEvent: class CustomEvent { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
+  });
+  vm.runInContext(themeSrc, ctx, { filename: "theme.js" });
+  assert.equal(mockWin.MedicalQuizTheme.getTheme(), "dark", "theme.js must default to dark theme");
+  assert.equal(attrs.get("data-theme"), "dark", "documentElement data-theme must default to dark");
+  assert.equal(mockWin.MedicalQuizTheme.normalizeTheme("unknown"), "dark", "normalizeTheme must fallback to dark");
+}
+
+console.log("OK: christmas-skater toggle, persistence, reduced-motion, 5-theme palettes, visibility pause, dark default theme, and all repo HTML pages verified");

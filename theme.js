@@ -16,8 +16,26 @@
 
   const THEMES = [
     {
+      id: "dark",
+      name: "默认暗黑",
+      desc: "夜间低亮 · 专注刷题",
+      scheme: "dark",
+      swatchBg: "#0C1018",
+      swatchSurface: "#141A26",
+      swatchAccent: "#93B4F8",
+    },
+    {
+      id: "midnight",
+      name: "静谧深蓝",
+      desc: "低眩光深蓝 · 温和护眼",
+      scheme: "dark",
+      swatchBg: "#0A1422",
+      swatchSurface: "#111F33",
+      swatchAccent: "#7CC4FA",
+    },
+    {
       id: "light",
-      name: "默认浅色",
+      name: "经典浅色",
       desc: "经典亮白 · 学院蓝",
       scheme: "light",
       swatchBg: "#F4F5F8",
@@ -42,31 +60,13 @@
       swatchSurface: "#F8FCFA",
       swatchAccent: "#0E6254",
     },
-    {
-      id: "dark",
-      name: "深邃暗黑",
-      desc: "夜间低亮 · 专注刷题",
-      scheme: "dark",
-      swatchBg: "#0C1018",
-      swatchSurface: "#141A26",
-      swatchAccent: "#93B4F8",
-    },
-    {
-      id: "midnight",
-      name: "静谧深蓝",
-      desc: "低眩光深蓝 · 温和护眼",
-      scheme: "dark",
-      swatchBg: "#0A1422",
-      swatchSurface: "#111F33",
-      swatchAccent: "#7CC4FA",
-    },
   ];
 
   const THEME_MAP = Object.create(null);
   THEMES.forEach(t => { THEME_MAP[t.id] = t; });
 
   function normalizeTheme(id) {
-    return typeof id === "string" && THEME_MAP[id] ? id : "light";
+    return typeof id === "string" && THEME_MAP[id] ? id : "dark";
   }
 
   function getThemeMeta(id) {
@@ -120,12 +120,7 @@
       return legacy;
     }
 
-    try {
-      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        return "dark";
-      }
-    } catch {}
-    return "light";
+    return "dark";
   }
 
   let currentTheme = detectInitialTheme();
