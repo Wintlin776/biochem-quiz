@@ -63,3 +63,9 @@ CREATE TABLE IF NOT EXISTS user_reactions (
   updated_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (key_hash, course)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS ai_interactions (
+  interaction_id TEXT PRIMARY KEY,
+  key_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_interactions_created ON ai_interactions(created_at);
