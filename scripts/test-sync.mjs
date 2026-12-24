@@ -389,5 +389,27 @@ assert.equal(rpmBadKey.status, 429);
   }
 }
 
+// Invalid/missing X-Sync-Key runs 2-statement rate-limit batch and returns 429 before 400 when rate-limited
+{
+  const batchSizes = [];
+  const countedDb = createMockDb(sql, (kind, info) => {
+    if (kind === "batch") batchSizes.push(info);
+  });
+  const limitedEnv = { SYNC_DB: countedDb, SYNC_IP_RPM_LIMIT: "1" };
+  const badKey1 = await onRequestGet({
+    env: limitedEnv,
+    request: new Request("https://quiz.test/api/sync", { headers: { "CF-Connecting-IP": "203.0.113.51" } }),
+  });
+  assert.equal(badKey1.status, 400);
+  assert.deepEqual(batchSizes, [2]);
+  batchSizes.length = 0;
+  const badKey2 = await onRequestGet({
+    env: limitedEnv,
+    request: new Request("https://quiz.test/api/sync", { headers: { "CF-Connecting-IP": "203.0.113.51" } }),
+  });
+  assert.equal(badKey2.status, 429);
+  assert.deepEqual(batchSizes, [2]);
+}
+
 sql.close();
 console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback");
