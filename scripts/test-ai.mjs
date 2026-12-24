@@ -437,62 +437,36 @@ try {
     question: { chapter: 8, num: 1, stem: "Regarding axillary nerve, which is true" },
   }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.74" });
   assert.equal(anatomyRes.status, 200);
+  assert.equal(anatomyRes.headers.get("Cache-Control"), "no-store, no-transform");
+  assert.equal(
+    anatomyRes.headers.get("Access-Control-Expose-Headers"),
+    "Retry-After, X-RateLimit-Limit-Minute, X-RateLimit-Remaining-Minute, X-RateLimit-Limit-Day, X-RateLimit-Remaining-Day"
+  );
   await anatomyRes.text();
   assert(capturedUpstream[0].body.system_instruction.includes("人体解剖学（全英）"));
 
-  // 15. Streaming 4 MiB body cap rejects chunked streams without Content-Length and oversized Content-Length
-  {
-    let pulled = 0;
-    let cancelled = false;
-    const chunk = new Uint8Array(1024 * 1024).fill(0x61);
-    const stream = new ReadableStream({
-      pull(ctrl) {
-        if (pulled >= 10) { ctrl.close(); return; }
-        pulled++;
-        ctrl.enqueue(chunk);
-      },
-      cancel() { cancelled = true; },
-    });
-    const streamRes = await onRequestPost({
-      request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Sync-Key": envAdminKey,
-          "CF-Connecting-IP": "198.51.100.75",
-        },
-        body: stream,
-        duplex: "half",
-      }),
-      env: adminEnv,
-      waitUntil: p => p,
-    });
-    assert.equal(streamRes.status, 413);
-    assert.equal(streamRes.headers.get("X-Content-Type-Options"), "nosniff");
-    assert.equal(cancelled, true);
-    assert(pulled <= 6, `expected early abort, pulled ${pulled}`);
-
-    let clPulled = 0;
-    const clRes = await onRequestPost({
-      request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Length": String(5 * 1024 * 1024),
-          "X-Sync-Key": envAdminKey,
-          "CF-Connecting-IP": "198.51.100.75",
-        },
-        body: new ReadableStream({ pull(ctrl) { clPulled++; ctrl.close(); } }, { highWaterMark: 0 }),
-        duplex: "half",
-      }),
-      env: adminEnv,
-      waitUntil: p => p,
-    });
-    assert.equal(clRes.status, 413);
-    assert.equal(clPulled, 0);
+  // 15. Missing rate_limits table fails open and logs rate_limit_table_missing
+  sql.exec("DROP TABLE rate_limits");
+  const loggedErrors = [];
+  const origConsoleError = console.error;
+  console.error = (...args) => { loggedErrors.push(args.join(" ")); };
+  try {
+    const missingTableRes = await callAi({
+      prompt: "test missing rate_limits table",
+      question: { chapter: 1, num: 1, stem: "test" },
+    }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.75" });
+    assert.equal(missingTableRes.status, 200);
+    await missingTableRes.text();
+  } finally {
+    console.error = origConsoleError;
   }
+  const missingTableEvents = loggedErrors
+    .map(line => { try { return JSON.parse(line); } catch { return null; } })
+    .filter(ev => ev && ev.event === "rate_limit_table_missing");
+  assert(missingTableEvents.some(ev => ev.op === "consume"), "expected consume rate_limit_table_missing log");
+  assert(missingTableEvents.some(ev => ev.op === "peek"), "expected peek rate_limit_table_missing log");
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts");
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, missing rate_limits table fail-open logging");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

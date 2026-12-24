@@ -7,7 +7,6 @@ const SAFE_HEX_RE = /^[0-9a-f]{64}$/;
 const UNMISTAKABLE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
 export const DEFAULT_MAX_MEMBER_KEYS = 10;
-export const DEFAULT_MAX_JSON_BODY_BYTES = 16 * 1024; // 16 KiB
 export const LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const LEGACY_KV_NAMESPACE = "sync";
 export const COURSE_SYNC_NAMESPACES = Object.freeze({
@@ -134,20 +133,18 @@ export function jsonWithSecurity(payload, status = 200, request = null, methods 
   });
 }
 
-export async function readJsonBody(request, maxBytes = DEFAULT_MAX_JSON_BODY_BYTES, opts = {}) {
-  const limit = parsePositiveInt(maxBytes, DEFAULT_MAX_JSON_BODY_BYTES);
-  const tooLargeError = opts.tooLargeError || "请求体过大，请精简后重试";
-  const invalidJsonError = opts.invalidJsonError || "JSON 请求格式无效";
+export async function readJsonBody(request, maxBytes) {
+  const limit = parsePositiveInt(maxBytes, 8 * 1024);
   const tooLarge = () => ({
     ok: false,
     status: 413,
-    error: tooLargeError,
+    error: "请求体过大，请精简后重试",
     code: "payload_too_large",
   });
   const invalidJson = () => ({
     ok: false,
     status: 400,
-    error: invalidJsonError,
+    error: "JSON 请求格式无效",
     code: "invalid_json",
   });
 
@@ -168,14 +165,11 @@ export async function readJsonBody(request, maxBytes = DEFAULT_MAX_JSON_BODY_BYT
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (!value) continue;
-        const chunk = value instanceof Uint8Array
-          ? value
-          : ArrayBuffer.isView(value)
-            ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
-            : value instanceof ArrayBuffer
-              ? new Uint8Array(value)
-              : new TextEncoder().encode(String(value));
+        const chunk = ArrayBuffer.isView(value)
+          ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+          : value instanceof ArrayBuffer
+            ? new Uint8Array(value)
+            : new TextEncoder().encode(String(value));
         totalBytes += chunk.byteLength;
         if (totalBytes > limit) {
           try { await reader.cancel(); } catch {}
@@ -233,13 +227,16 @@ export function parsePeekRateLimitRow(row, limit, nowMs) {
   };
 }
 
-export async function peekRateLimit(db, bucket, limit, nowMs) {
+export async function peekRateLimit(db, bucket, limit, nowMs, options = {}) {
   if (!db) return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
   try {
     const row = await preparePeekRateLimit(db, bucket).first();
     return parsePeekRateLimitRow(row, limit, nowMs);
   } catch (err) {
     if (isMissingTableError(err)) {
+      if (typeof options?.onMissingTable === "function") {
+        options.onMissingTable(err);
+      }
       return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
     }
     throw err;
@@ -268,13 +265,16 @@ export function parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs) {
   };
 }
 
-export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs) {
+export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs, options = {}) {
   if (!db) return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
   try {
     const row = await prepareConsumeRateLimit(db, bucket, expiresAtMs, nowMs).first();
     return parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs);
   } catch (err) {
     if (isMissingTableError(err)) {
+      if (typeof options?.onMissingTable === "function") {
+        options.onMissingTable(err);
+      }
       return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
     }
     throw err;

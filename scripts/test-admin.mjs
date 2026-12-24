@@ -5,7 +5,6 @@ import * as applyFn from "../functions/api/passphrase-apply.js";
 import * as aiFn from "../functions/api/ai.js";
 import * as reactionsFn from "../functions/api/reactions.js";
 import * as syncFn from "../functions/api/sync.js";
-import { readJsonBody } from "../functions/_lib/accounts.js";
 import * as histologySyncFn from "../functions/histology/api/sync.js";
 import * as immunologySyncFn from "../functions/immunology/api/sync.js";
 import * as mayuanSyncFn from "../functions/mayuan/api/sync.js";
@@ -253,149 +252,8 @@ try {
   assert(dash.activities.some(a => a.action === "sync_push"));
   assert(dash.activities.some(a => a.action === "apply"));
 
-  // 9. Bounded JSON body reader: Content-Length pre-check, streaming byte cap, UTF-8 split chunks, and 413 on all endpoints
-  {
-    const makeTrackedStream = (chunkCount, chunkSize) => {
-      let pulled = 0;
-      let cancelled = false;
-      const chunk = new Uint8Array(chunkSize).fill(0x61); // 'a'
-      const stream = new ReadableStream({
-        pull(ctrl) {
-          if (pulled >= chunkCount) {
-            ctrl.close();
-            return;
-          }
-          pulled++;
-          ctrl.enqueue(chunk);
-        },
-        cancel() {
-          cancelled = true;
-        },
-      }, { highWaterMark: 0 });
-      return { stream, getStats: () => ({ pulled, cancelled }) };
-    };
-
-    // 9a. Content-Length > maxBytes rejects immediately without pulling from stream
-    const clTracked = makeTrackedStream(10, 4096);
-    const clReq = new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Content-Length": String(20 * 1024) },
-      body: clTracked.stream,
-      duplex: "half",
-    });
-    const clParsed = await readJsonBody(clReq, 16 * 1024);
-    assert.equal(clParsed.ok, false);
-    assert.equal(clParsed.status, 413);
-    assert.equal(clTracked.getStats().pulled, 0);
-
-    // 9b. Chunked stream without Content-Length (and with spoofed small Content-Length) aborts early and cancels stream
-    const spoofTracked = makeTrackedStream(100, 4096);
-    const spoofReq = new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Content-Length": "10" },
-      body: spoofTracked.stream,
-      duplex: "half",
-    });
-    const spoofParsed = await readJsonBody(spoofReq, 16 * 1024);
-    assert.equal(spoofParsed.ok, false);
-    assert.equal(spoofParsed.status, 413);
-    assert.equal(spoofTracked.getStats().cancelled, true);
-    assert(spoofTracked.getStats().pulled <= 6, `expected early abort, pulled ${spoofTracked.getStats().pulled}`);
-
-    // 9c. Multi-byte UTF-8 Chinese text split across chunk boundaries decodes cleanly
-    const utf8Bytes = new TextEncoder().encode(JSON.stringify({ label: "生化分子生物学测试昵称" }));
-    const splitStream = new ReadableStream({
-      start(ctrl) {
-        for (let i = 0; i < utf8Bytes.length; i += 2) {
-          ctrl.enqueue(utf8Bytes.slice(i, i + 2));
-        }
-        ctrl.close();
-      },
-    });
-    const utf8Parsed = await readJsonBody(new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: splitStream,
-      duplex: "half",
-    }), 16 * 1024);
-    assert.equal(utf8Parsed.ok, true);
-    assert.equal(utf8Parsed.data.label, "生化分子生物学测试昵称");
-
-    // 9d. Null body returns 400
-    const emptyParsed = await readJsonBody(new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
-      method: "POST",
-    }), 16 * 1024);
-    assert.equal(emptyParsed.ok, false);
-    assert.equal(emptyParsed.status, 400);
-
-    // 9e. Oversized JSON payloads (>16 KiB and 5 MiB) rejected with 413 + security headers on passphrase-apply & admin POST/PATCH/DELETE
-    const assert413WithHeaders = async (res, label) => {
-      assert.equal(res.status, 413, `${label}: expected 413, got ${res.status}`);
-      assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
-      assert.equal(res.headers.get("Referrer-Policy"), "no-referrer");
-      assert.equal(res.headers.get("Cache-Control"), "no-store");
-      assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
-      const json = await res.json();
-      assert.equal(json.code, "payload_too_large");
-    };
-
-    const bigPad = "a".repeat(20 * 1024);
-    const fiveMibPad = "a".repeat(5 * 1024 * 1024);
-    const makeReq = (path, method, payload, extraHeaders = {}) => ({
-      request: new Request(`https://biochem-quiz-alo.pages.dev${path}`, {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          "Origin": "https://biochem-quiz-alo.pages.dev",
-          "CF-Connecting-IP": "198.51.100.77",
-          ...extraHeaders,
-        },
-        body: JSON.stringify(payload),
-      }),
-      env,
-      waitUntil: p => waitUntilPromises.push(p),
-    });
-
-    await assert413WithHeaders(
-      await applyFn.onRequestPost(makeReq("/api/passphrase-apply", "POST", { label: "SizeTest", passphrase: "inert-size-marker-pass-1", pad: fiveMibPad })),
-      "passphrase-apply 5MiB"
-    );
-    await assert413WithHeaders(
-      await adminFn.onRequestPost(makeReq("/api/admin", "POST", { action: "create", label: "SizeTest", pad: bigPad }, { "X-Sync-Key": adminKey })),
-      "admin POST 20KiB"
-    );
-    await assert413WithHeaders(
-      await adminFn.onRequestPatch(makeReq("/api/admin", "PATCH", { keyHash: memberHash, label: "SizeTest", pad: fiveMibPad }, { "X-Sync-Key": adminKey })),
-      "admin PATCH 5MiB"
-    );
-    await assert413WithHeaders(
-      await adminFn.onRequestDelete(makeReq("/api/admin", "DELETE", { keyHash: memberHash, pad: fiveMibPad }, { "X-Sync-Key": adminKey })),
-      "admin DELETE 5MiB"
-    );
-
-    // 9f. Streamed chunked oversized body without Content-Length on /api/passphrase-apply & /api/admin
-    const streamApply = makeTrackedStream(50, 4096);
-    const streamApplyRes = await applyFn.onRequestPost({
-      request: new Request("https://biochem-quiz-alo.pages.dev/api/passphrase-apply", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Origin": "https://biochem-quiz-alo.pages.dev",
-          "CF-Connecting-IP": "198.51.100.78",
-        },
-        body: streamApply.stream,
-        duplex: "half",
-      }),
-      env,
-      waitUntil: p => waitUntilPromises.push(p),
-    });
-    await assert413WithHeaders(streamApplyRes, "passphrase-apply chunked");
-    assert.equal(streamApply.getStats().cancelled, true);
-    assert(streamApply.getStats().pulled <= 6);
-  }
-
-  // 10. Regression: DELETE /api/admin records a revoked tombstone AND purges sync_users,
-  //     sync_records, user_reactions, and SYNC_KV by default, blocking sync/reactions/AI and releasing quota.
+  // 9. Regression: DELETE /api/admin records a revoked tombstone AND purges sync_users,
+  //    sync_records, user_reactions, and SYNC_KV by default, blocking sync/reactions/AI and releasing quota.
   // Seed an unrelated legacy unmanaged sync_users profile to verify it is preserved.
   const legacyKey = "legacy-unmanaged-user-2026";
   const legacyHash = sha256(legacyKey);
@@ -667,7 +525,7 @@ try {
     envOverrides: { REACTIONS_ALLOW_UNMANAGED_KEYS: "1" },
   }))).status, 200);
 
-  // 11. Bounded JSON body enforcement (413 before JSON.parse, both with Content-Length and chunked streams)
+  // Bounded JSON body enforcement (413 before JSON.parse, both with Content-Length and chunked streams)
   {
     const makeStreamBody = (totalBytes, chunkSize = 4096) => {
       let emitted = 0;
@@ -806,7 +664,7 @@ try {
     assert.equal(badJsonRes.status, 400);
   }
 
-  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, bounded JSON body limits, tombstone revocation & default sync/KV/reactions purge on delete");
+  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

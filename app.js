@@ -1101,7 +1101,7 @@
       renderQuizView(persist);
       renderRightSheet(state.list);
     }
-    if (aiTutor) aiTutor.syncContext();
+    if (aiTutor && state.view !== "quiz") aiTutor.syncContext();
   }
 
   // Render Home Overview
@@ -1678,6 +1678,7 @@
         $("emptyTitle").textContent = "当前筛选下暂无题目";
         $("emptyDesc").textContent = "试试切换筛选条件、清空搜索关键词或选择其他章节。";
       }
+      if (aiTutor) aiTutor.syncContext();
       return;
     }
 
@@ -1933,14 +1934,14 @@
       if (next) answers[q.id] = next;
       else delete answers[q.id];
       renderQuizView(false);
-      renderRightSheet(state.list);
+      renderRightSheet(state.list, { updatedIndex: state.index });
       return;
     }
     if (state.mode === "exam") {
       if (!state.exam.active) return;
       state.exam.answers[q.id] = optKey;
       renderQuizView();
-      renderRightSheet(state.list);
+      renderRightSheet(state.list, { updatedIndex: state.index });
       return;
     }
     if (state.sessionAnswers[q.id]) return;
@@ -2364,12 +2365,19 @@
     $("questionGrid").addEventListener("click", e => {
       const cell = e.target.closest("[data-goto]");
       if (!cell) return;
+      cancelAutoNext();
       state.index = parseInt(cell.dataset.goto, 10);
       state.revealed = false;
       state.noteOpen = false;
-      if (state.view === "examResult") state.view = "quiz";
-      closeMobileDrawers();
-      render();
+      if (state.view === "quiz") {
+        renderQuizView();
+        renderRightSheet(state.list, { onlyCurrent: true });
+        closeMobileDrawers();
+      } else {
+        if (state.view === "examResult") state.view = "quiz";
+        closeMobileDrawers();
+        render();
+      }
       $("mainStage").scrollTop = 0;
     });
 

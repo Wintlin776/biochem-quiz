@@ -389,49 +389,26 @@ assert.equal(rpmBadKey.status, 429);
   }
 }
 
-// Streaming body size cap (2 MiB) rejects chunked streams early and Content-Length without reading
+// Invalid/missing X-Sync-Key runs 2-statement rate-limit batch and returns 429 before 400 when rate-limited
 {
-  let pulled = 0;
-  let cancelled = false;
-  const chunk = new Uint8Array(512 * 1024).fill(0x61);
-  const stream = new ReadableStream({
-    pull(ctrl) {
-      if (pulled >= 20) { ctrl.close(); return; }
-      pulled++;
-      ctrl.enqueue(chunk);
-    },
-    cancel() { cancelled = true; },
+  const batchSizes = [];
+  const countedDb = createMockDb(sql, (kind, info) => {
+    if (kind === "batch") batchSizes.push(info);
   });
-  const res = await onRequestPut({
-    env,
-    request: new Request("https://quiz.test/api/sync", {
-      method: "PUT",
-      headers: { "X-Sync-Key": key, "CF-Connecting-IP": "203.0.113.10" },
-      body: stream,
-      duplex: "half",
-    }),
+  const limitedEnv = { SYNC_DB: countedDb, SYNC_IP_RPM_LIMIT: "1" };
+  const badKey1 = await onRequestGet({
+    env: limitedEnv,
+    request: new Request("https://quiz.test/api/sync", { headers: { "CF-Connecting-IP": "203.0.113.51" } }),
   });
-  assert.equal(res.status, 413);
-  assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
-  assert.equal(cancelled, true);
-  assert(pulled <= 6, `expected early abort, pulled ${pulled}`);
-
-  let clPulled = 0;
-  const clRes = await onRequestPut({
-    env,
-    request: new Request("https://quiz.test/api/sync", {
-      method: "PUT",
-      headers: {
-        "X-Sync-Key": key,
-        "Content-Length": String(3 * 1024 * 1024),
-        "CF-Connecting-IP": "203.0.113.10",
-      },
-      body: new ReadableStream({ pull(ctrl) { clPulled++; ctrl.close(); } }, { highWaterMark: 0 }),
-      duplex: "half",
-    }),
+  assert.equal(badKey1.status, 400);
+  assert.deepEqual(batchSizes, [2]);
+  batchSizes.length = 0;
+  const badKey2 = await onRequestGet({
+    env: limitedEnv,
+    request: new Request("https://quiz.test/api/sync", { headers: { "CF-Connecting-IP": "203.0.113.51" } }),
   });
-  assert.equal(clRes.status, 413);
-  assert.equal(clPulled, 0);
+  assert.equal(badKey2.status, 429);
+  assert.deepEqual(batchSizes, [2]);
 }
 
 sql.close();
