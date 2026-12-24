@@ -22,6 +22,45 @@
   const SCARF_SEG_LEN = 5.4;
   const SKATER_SCALE = 1.28;
   const FIXED_DT_CAP = 0.05;
+  const MELT_IN_SPEED = 8.5;
+  const REFREEZE_SPEED = 3.2;
+  const MELT_PAD_PX = 2;
+
+  const CARD_SELECTOR = [
+    "[data-holiday-card]",
+    ".portal-card",
+    ".course-card",
+    ".subject-card",
+    ".stat-card",
+    ".question-card",
+    ".q-card",
+    ".answer-panel",
+    ".metric-box",
+    ".analytics-panel",
+    ".panel-card",
+    ".exam-leave-card",
+    ".home-ch-item",
+    ".home-ch-row",
+    ".home-part-panel",
+    ".home-header",
+    ".note-section",
+    ".portal-shortcuts",
+    ".admin-panel",
+    ".admin-create-card",
+    ".admin-auth-gate",
+    ".admin-state-panel",
+    ".admin-card",
+    ".microscopy-panel",
+    ".microscopy-figure",
+    ".microscopy-card",
+    ".specimen-card",
+    ".sidebar-left",
+    ".sidebar-right",
+    ".sidebar-ai",
+    ".modal-card",
+    ".card",
+    ".panel",
+  ].join(", ");
 
   const SCRIPT_SRC = (function () {
     if (document.currentScript && document.currentScript.src) {
@@ -68,17 +107,25 @@
       sparkle: "37, 99, 235",
       sparkleGold: "245, 158, 11",
       sparkleCore: "255, 255, 255",
-      iceTop: "rgba(219, 241, 255, 0.34)",
-      iceMid: "rgba(173, 218, 252, 0.44)",
-      iceBottom: "rgba(132, 194, 248, 0.54)",
-      iceRim: "rgba(255, 255, 255, 0.92)",
-      iceRimStroke: "rgba(59, 130, 246, 0.42)",
-      iceRimGlow: "rgba(147, 197, 253, 0.42)",
+      frostTop: "rgba(186, 228, 255, 0.36)",
+      frostMid: "rgba(146, 206, 252, 0.42)",
+      frostBottom: "rgba(118, 188, 248, 0.48)",
+      frostEdge: "rgba(235, 248, 255, 0.56)",
+      frostCrack: "rgba(255, 255, 255, 0.62)",
+      frostCrackShadow: "rgba(37, 99, 235, 0.28)",
+      meltRim: "rgba(255, 255, 255, 0.96)",
+      meltRimGlow: "rgba(59, 130, 246, 0.45)",
+      iceTop: "rgba(219, 241, 255, 0.42)",
+      iceMid: "rgba(164, 214, 252, 0.52)",
+      iceBottom: "rgba(118, 186, 248, 0.62)",
+      iceRim: "rgba(255, 255, 255, 0.95)",
+      iceRimStroke: "rgba(59, 130, 246, 0.52)",
+      iceRimGlow: "rgba(147, 197, 253, 0.52)",
       iceSheen: "255, 255, 255",
-      iceSheenAlpha: 0.28,
-      iceScuff: "rgba(255, 255, 255, 0.38)",
-      iceGlint: "rgba(255, 255, 255, 0.88)",
-      reflectionAlpha: 0.25,
+      iceSheenAlpha: 0.34,
+      iceScuff: "rgba(255, 255, 255, 0.48)",
+      iceGlint: "rgba(255, 255, 255, 0.94)",
+      reflectionAlpha: 0.28,
       shadow: "rgba(17, 34, 64, 0.2)",
       coat: "#1D4ED8",
       coatShade: "#1E3A8A",
@@ -123,17 +170,25 @@
       sparkle: "40, 75, 122",
       sparkleGold: "217, 138, 22",
       sparkleCore: "255, 251, 240",
-      iceTop: "rgba(218, 234, 248, 0.34)",
-      iceMid: "rgba(176, 208, 236, 0.44)",
-      iceBottom: "rgba(140, 182, 220, 0.52)",
-      iceRim: "rgba(255, 253, 248, 0.9)",
-      iceRimStroke: "rgba(56, 98, 148, 0.38)",
-      iceRimGlow: "rgba(156, 194, 228, 0.38)",
+      frostTop: "rgba(196, 222, 246, 0.36)",
+      frostMid: "rgba(156, 198, 234, 0.42)",
+      frostBottom: "rgba(126, 174, 218, 0.48)",
+      frostEdge: "rgba(242, 248, 255, 0.52)",
+      frostCrack: "rgba(255, 253, 248, 0.58)",
+      frostCrackShadow: "rgba(40, 82, 132, 0.28)",
+      meltRim: "rgba(255, 253, 248, 0.95)",
+      meltRimGlow: "rgba(56, 98, 148, 0.42)",
+      iceTop: "rgba(214, 232, 248, 0.42)",
+      iceMid: "rgba(166, 202, 234, 0.52)",
+      iceBottom: "rgba(126, 174, 216, 0.6)",
+      iceRim: "rgba(255, 253, 248, 0.94)",
+      iceRimStroke: "rgba(56, 98, 148, 0.48)",
+      iceRimGlow: "rgba(156, 194, 228, 0.48)",
       iceSheen: "255, 253, 248",
-      iceSheenAlpha: 0.26,
-      iceScuff: "rgba(255, 253, 248, 0.34)",
-      iceGlint: "rgba(255, 253, 248, 0.85)",
-      reflectionAlpha: 0.24,
+      iceSheenAlpha: 0.32,
+      iceScuff: "rgba(255, 253, 248, 0.44)",
+      iceGlint: "rgba(255, 253, 248, 0.92)",
+      reflectionAlpha: 0.26,
       shadow: "rgba(38, 32, 25, 0.18)",
       coat: "#254D7F",
       coatShade: "#1A355B",
@@ -178,17 +233,25 @@
       sparkle: "13, 148, 136",
       sparkleGold: "245, 158, 11",
       sparkleCore: "255, 255, 255",
-      iceTop: "rgba(204, 245, 242, 0.34)",
-      iceMid: "rgba(153, 228, 224, 0.44)",
-      iceBottom: "rgba(104, 204, 206, 0.52)",
-      iceRim: "rgba(248, 255, 254, 0.92)",
-      iceRimStroke: "rgba(15, 118, 110, 0.38)",
-      iceRimGlow: "rgba(94, 234, 212, 0.38)",
+      frostTop: "rgba(182, 238, 236, 0.36)",
+      frostMid: "rgba(136, 218, 218, 0.42)",
+      frostBottom: "rgba(96, 196, 202, 0.48)",
+      frostEdge: "rgba(236, 255, 252, 0.54)",
+      frostCrack: "rgba(255, 255, 255, 0.6)",
+      frostCrackShadow: "rgba(15, 118, 110, 0.28)",
+      meltRim: "rgba(248, 255, 254, 0.96)",
+      meltRimGlow: "rgba(20, 184, 166, 0.42)",
+      iceTop: "rgba(198, 244, 242, 0.42)",
+      iceMid: "rgba(142, 224, 222, 0.52)",
+      iceBottom: "rgba(94, 198, 202, 0.6)",
+      iceRim: "rgba(248, 255, 254, 0.95)",
+      iceRimStroke: "rgba(15, 118, 110, 0.48)",
+      iceRimGlow: "rgba(94, 234, 212, 0.48)",
       iceSheen: "248, 255, 254",
-      iceSheenAlpha: 0.26,
-      iceScuff: "rgba(255, 255, 255, 0.36)",
-      iceGlint: "rgba(255, 255, 255, 0.88)",
-      reflectionAlpha: 0.24,
+      iceSheenAlpha: 0.32,
+      iceScuff: "rgba(255, 255, 255, 0.46)",
+      iceGlint: "rgba(255, 255, 255, 0.92)",
+      reflectionAlpha: 0.26,
       shadow: "rgba(18, 38, 32, 0.18)",
       coat: "#0F766E",
       coatShade: "#0B4F4A",
@@ -233,17 +296,25 @@
       sparkle: "147, 197, 253",
       sparkleGold: "251, 191, 36",
       sparkleCore: "255, 255, 255",
-      iceTop: "rgba(156, 222, 255, 0.26)",
-      iceMid: "rgba(82, 178, 248, 0.36)",
-      iceBottom: "rgba(164, 228, 255, 0.46)",
-      iceRim: "rgba(240, 250, 255, 0.95)",
-      iceRimStroke: "rgba(125, 211, 252, 0.74)",
-      iceRimGlow: "rgba(56, 189, 248, 0.48)",
-      iceSheen: "232, 247, 255",
-      iceSheenAlpha: 0.2,
-      iceScuff: "rgba(232, 246, 255, 0.32)",
-      iceGlint: "rgba(255, 255, 255, 0.94)",
-      reflectionAlpha: 0.38,
+      frostTop: "rgba(154, 220, 255, 0.34)",
+      frostMid: "rgba(96, 188, 250, 0.39)",
+      frostBottom: "rgba(128, 208, 255, 0.45)",
+      frostEdge: "rgba(218, 244, 255, 0.48)",
+      frostCrack: "rgba(240, 250, 255, 0.64)",
+      frostCrackShadow: "rgba(14, 116, 184, 0.42)",
+      meltRim: "rgba(240, 250, 255, 0.98)",
+      meltRimGlow: "rgba(56, 189, 248, 0.62)",
+      iceTop: "rgba(168, 228, 255, 0.34)",
+      iceMid: "rgba(94, 188, 252, 0.44)",
+      iceBottom: "rgba(176, 234, 255, 0.54)",
+      iceRim: "rgba(245, 252, 255, 0.98)",
+      iceRimStroke: "rgba(125, 211, 252, 0.85)",
+      iceRimGlow: "rgba(56, 189, 248, 0.6)",
+      iceSheen: "238, 249, 255",
+      iceSheenAlpha: 0.28,
+      iceScuff: "rgba(238, 249, 255, 0.46)",
+      iceGlint: "rgba(255, 255, 255, 0.98)",
+      reflectionAlpha: 0.42,
       shadow: "rgba(0, 6, 18, 0.44)",
       coat: "#3B82F6",
       coatShade: "#1D4ED8",
@@ -288,17 +359,25 @@
       sparkle: "124, 196, 250",
       sparkleGold: "252, 211, 77",
       sparkleCore: "255, 255, 255",
-      iceTop: "rgba(142, 218, 255, 0.28)",
-      iceMid: "rgba(62, 168, 244, 0.38)",
-      iceBottom: "rgba(148, 224, 255, 0.48)",
-      iceRim: "rgba(240, 250, 255, 0.96)",
-      iceRimStroke: "rgba(125, 211, 252, 0.78)",
-      iceRimGlow: "rgba(56, 189, 248, 0.52)",
-      iceSheen: "232, 248, 255",
-      iceSheenAlpha: 0.22,
-      iceScuff: "rgba(224, 245, 255, 0.34)",
-      iceGlint: "rgba(255, 255, 255, 0.95)",
-      reflectionAlpha: 0.4,
+      frostTop: "rgba(138, 214, 255, 0.35)",
+      frostMid: "rgba(74, 178, 248, 0.41)",
+      frostBottom: "rgba(116, 204, 255, 0.47)",
+      frostEdge: "rgba(210, 242, 255, 0.5)",
+      frostCrack: "rgba(238, 250, 255, 0.66)",
+      frostCrackShadow: "rgba(8, 102, 172, 0.44)",
+      meltRim: "rgba(240, 250, 255, 0.98)",
+      meltRimGlow: "rgba(56, 189, 248, 0.66)",
+      iceTop: "rgba(152, 222, 255, 0.36)",
+      iceMid: "rgba(76, 180, 250, 0.46)",
+      iceBottom: "rgba(160, 230, 255, 0.56)",
+      iceRim: "rgba(245, 252, 255, 0.98)",
+      iceRimStroke: "rgba(125, 211, 252, 0.88)",
+      iceRimGlow: "rgba(56, 189, 248, 0.64)",
+      iceSheen: "236, 249, 255",
+      iceSheenAlpha: 0.3,
+      iceScuff: "rgba(232, 248, 255, 0.48)",
+      iceGlint: "rgba(255, 255, 255, 0.98)",
+      reflectionAlpha: 0.44,
       shadow: "rgba(3, 10, 22, 0.5)",
       coat: "#38BDF8",
       coatShade: "#0284C7",
@@ -534,6 +613,202 @@
     active: false,
     lastMoveTime: 0,
   };
+
+  // Interactive card hover/focus/tap melt tracking
+  let hoveredCardEl = null;
+  let focusedCardEl = null;
+  let tappedCardEl = null;
+  const meltedCards = new Map();
+
+  function easeOutCubic(t) {
+    const inv = 1 - clamp(t, 0, 1);
+    return 1 - inv * inv * inv;
+  }
+
+  function resolveCardElement(node) {
+    if (!node) return null;
+    let el = node;
+    if (el.nodeType === 3) {
+      el = el.parentElement || el.parentNode;
+    }
+    if (!el || typeof el.closest !== "function") return null;
+    try {
+      return el.closest(CARD_SELECTOR);
+    } catch {
+      return null;
+    }
+  }
+
+  function resolveCardFromEvent(e) {
+    if (!e) return null;
+    const direct = resolveCardElement(e.target);
+    if (direct) return direct;
+    if (
+      typeof e.clientX === "number" &&
+      typeof e.clientY === "number" &&
+      typeof document.elementFromPoint === "function"
+    ) {
+      try {
+        return resolveCardElement(document.elementFromPoint(e.clientX, e.clientY));
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  function measureCardRect(el) {
+    if (!el || typeof el.getBoundingClientRect !== "function") return null;
+    const rect = el.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    let radius = 12;
+    if (typeof window.getComputedStyle === "function") {
+      try {
+        const cs = window.getComputedStyle(el);
+        const parsed = cs && cs.borderRadius ? parseFloat(cs.borderRadius) : NaN;
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          radius = parsed;
+        }
+      } catch {}
+    }
+    return {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      radius: clamp(radius, 0, Math.min(rect.width, rect.height) * 0.5),
+    };
+  }
+
+  function setCardMeltedAttr(el, melted) {
+    if (!el || typeof el.setAttribute !== "function") return;
+    try {
+      if (melted) {
+        el.setAttribute("data-holiday-melted", "true");
+      } else if (typeof el.removeAttribute === "function") {
+        el.removeAttribute("data-holiday-melted");
+      } else {
+        el.setAttribute("data-holiday-melted", "false");
+      }
+    } catch {}
+  }
+
+  function isElementConnected(el) {
+    if (!el) return false;
+    if (typeof el.isConnected === "boolean") return el.isConnected;
+    return true;
+  }
+
+  function syncActiveCardTargets() {
+    if (hoveredCardEl && !isElementConnected(hoveredCardEl)) {
+      hoveredCardEl = null;
+      if (pointer.active && typeof document.elementFromPoint === "function") {
+        try {
+          hoveredCardEl = resolveCardElement(document.elementFromPoint(pointer.x, pointer.y));
+        } catch {
+          hoveredCardEl = null;
+        }
+      }
+    }
+    if (focusedCardEl && !isElementConnected(focusedCardEl)) focusedCardEl = null;
+    if (tappedCardEl && !isElementConnected(tappedCardEl)) tappedCardEl = null;
+
+    const activeSet = new Set();
+    if (hoveredCardEl) activeSet.add(hoveredCardEl);
+    if (focusedCardEl) activeSet.add(focusedCardEl);
+    if (tappedCardEl) activeSet.add(tappedCardEl);
+
+    meltedCards.forEach(function (entry, el) {
+      entry.target = activeSet.has(el) ? 1 : 0;
+    });
+
+    activeSet.forEach(function (el) {
+      if (!meltedCards.has(el)) {
+        const rect = measureCardRect(el);
+        if (rect) {
+          meltedCards.set(el, {
+            el,
+            progress: 0,
+            target: 1,
+            rect,
+          });
+        }
+      }
+    });
+  }
+
+  function refreshMeltedCardRects() {
+    meltedCards.forEach(function (entry, el) {
+      if (!isElementConnected(el)) {
+        setCardMeltedAttr(el, false);
+        meltedCards.delete(el);
+        return;
+      }
+      const nextRect = measureCardRect(el);
+      if (nextRect) {
+        entry.rect = nextRect;
+      }
+    });
+  }
+
+  function updateCardMelts(dt) {
+    syncActiveCardTargets();
+    if (meltedCards.size === 0) return;
+
+    meltedCards.forEach(function (entry, el) {
+      if (!isElementConnected(el)) {
+        setCardMeltedAttr(el, false);
+        meltedCards.delete(el);
+        return;
+      }
+      const nextRect = measureCardRect(el);
+      if (nextRect) {
+        entry.rect = nextRect;
+      }
+      if (entry.target > entry.progress) {
+        entry.progress = Math.min(1, entry.progress + dt * MELT_IN_SPEED);
+      } else if (entry.target < entry.progress) {
+        entry.progress = Math.max(0, entry.progress - dt * REFREEZE_SPEED);
+      }
+
+      const isVisiblyMelted = entry.progress > 0.15;
+      if (entry.attrMelted !== isVisiblyMelted) {
+        entry.attrMelted = isVisiblyMelted;
+        setCardMeltedAttr(el, isVisiblyMelted);
+      }
+
+      if (entry.target === 0 && entry.progress <= 0.004) {
+        setCardMeltedAttr(el, false);
+        meltedCards.delete(el);
+      }
+    });
+  }
+
+  function clearAllCardMelts() {
+    meltedCards.forEach(function (_, el) {
+      setCardMeltedAttr(el, false);
+    });
+    meltedCards.clear();
+    hoveredCardEl = null;
+    focusedCardEl = null;
+    tappedCardEl = null;
+  }
+
+  function getMeltedCardsSnapshot() {
+    const out = [];
+    meltedCards.forEach(function (entry) {
+      out.push({
+        left: entry.rect.left,
+        top: entry.rect.top,
+        width: entry.rect.width,
+        height: entry.rect.height,
+        radius: entry.rect.radius,
+        progress: Number(entry.progress.toFixed(3)),
+        target: entry.target,
+      });
+    });
+    return out;
+  }
 
   function getRinkMetrics() {
     const height = Math.round(clamp(viewH * 0.27, 148, 244));
@@ -1023,6 +1298,225 @@
         f.x = -18;
       }
     }
+  }
+
+  function drawFullPageFrost(nowMs) {
+    const t = (nowMs || 0) * 0.00042;
+    ctx.save();
+
+    // 1. Bold full-viewport translucent frozen ice sheet / frosted winter glaze
+    if (typeof ctx.createLinearGradient === "function") {
+      const sheetGrad = ctx.createLinearGradient(0, 0, viewW * 0.28, viewH);
+      sheetGrad.addColorStop(0, palette.frostTop);
+      sheetGrad.addColorStop(0.52, palette.frostMid);
+      sheetGrad.addColorStop(1, palette.frostBottom);
+      ctx.fillStyle = sheetGrad;
+    } else {
+      ctx.fillStyle = palette.frostMid;
+    }
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // 2. Frosted perimeter vignette (crystalline frost buildup around viewport edges & corners)
+    if (typeof ctx.createRadialGradient === "function") {
+      const cornerR = Math.max(viewW, viewH) * 0.42;
+      const corners = [
+        [0, 0],
+        [viewW, 0],
+        [0, viewH],
+        [viewW, viewH],
+      ];
+      for (let i = 0; i < corners.length; i += 1) {
+        const cx = corners[i][0];
+        const cy = corners[i][1];
+        const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, cornerR);
+        cg.addColorStop(0, palette.frostEdge);
+        cg.addColorStop(0.45, `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * 0.42).toFixed(3)})`);
+        cg.addColorStop(1, `rgba(${palette.iceSheen}, 0)`);
+        ctx.fillStyle = cg;
+        ctx.fillRect(0, 0, viewW, viewH);
+      }
+    }
+
+    // 3. Wide diagonal glossy ice-sheen reflection bands sweeping across the entire viewport
+    const pageStreaks = [
+      { xFrac: 0.08, width: 118, alpha: 0.62 },
+      { xFrac: 0.28, width: 54, alpha: 0.48 },
+      { xFrac: 0.49, width: 148, alpha: 0.68 },
+      { xFrac: 0.72, width: 68, alpha: 0.5 },
+      { xFrac: 0.9, width: 112, alpha: 0.58 },
+    ];
+    const pageSlant = viewH * 0.46;
+    for (let i = 0; i < pageStreaks.length; i += 1) {
+      const s = pageStreaks[i];
+      const shimmer = 0.8 + 0.2 * Math.sin(t * 1.4 + i * 1.25);
+      const bx = viewW * s.xFrac + Math.sin(t * 0.8 + i) * 14;
+      ctx.fillStyle = `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * s.alpha * shimmer).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(bx, -16);
+      ctx.lineTo(bx + s.width, -16);
+      ctx.lineTo(bx + s.width - pageSlant, viewH + 16);
+      ctx.lineTo(bx - pageSlant, viewH + 16);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 4. Crystalline branching glacier cracks & frost veins across the frozen sheet
+    const pageCracks = [
+      { x: viewW * 0.04, y: viewH * 0.14, dx: 1, dy: 0.42, scale: 1.15 },
+      { x: viewW * 0.96, y: viewH * 0.18, dx: -1, dy: 0.5, scale: 1.1 },
+      { x: viewW * 0.06, y: viewH * 0.56, dx: 1, dy: -0.35, scale: 0.95 },
+      { x: viewW * 0.94, y: viewH * 0.58, dx: -1, dy: 0.32, scale: 1.0 },
+      { x: viewW * 0.44, y: viewH * 0.08, dx: 0.85, dy: 0.75, scale: 0.85 },
+      { x: viewW * 0.64, y: viewH * 0.44, dx: -0.9, dy: 0.45, scale: 0.8 },
+    ];
+    const crackScaleBase = clamp(viewW / 1280, 0.62, 1.18);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let i = 0; i < pageCracks.length; i += 1) {
+      const c = pageCracks[i];
+      const s = c.scale * crackScaleBase;
+      const p1x = c.x + c.dx * 36 * s;
+      const p1y = c.y + c.dy * 26 * s;
+      const p2x = p1x + c.dx * 42 * s;
+      const p2y = p1y + c.dy * 10 * s;
+      const p3x = p2x + c.dx * 34 * s;
+      const p3y = p2y + c.dy * 28 * s;
+      const b1x = p1x + c.dx * 22 * s;
+      const b1y = p1y + (c.dy >= 0 ? 28 : -28) * s;
+      const b2x = p2x + c.dx * 24 * s;
+      const b2y = p2y + (c.dy >= 0 ? -22 : 22) * s;
+
+      // Subtle ice-blue refraction depth behind the crack
+      ctx.strokeStyle = palette.frostCrackShadow;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y + 1);
+      ctx.lineTo(p1x, p1y + 1);
+      ctx.lineTo(p2x, p2y + 1);
+      ctx.lineTo(p3x, p3y + 1);
+      ctx.moveTo(p1x, p1y + 1);
+      ctx.lineTo(b1x, b1y + 1);
+      ctx.moveTo(p2x, p2y + 1);
+      ctx.lineTo(b2x, b2y + 1);
+      ctx.stroke();
+
+      // Crisp crystalline white hairline crack
+      ctx.strokeStyle = palette.frostCrack;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(p1x, p1y);
+      ctx.lineTo(p2x, p2y);
+      ctx.lineTo(p3x, p3y);
+      ctx.moveTo(p1x, p1y);
+      ctx.lineTo(b1x, b1y);
+      ctx.moveTo(p2x, p2y);
+      ctx.lineTo(b2x, b2y);
+      ctx.stroke();
+    }
+
+    // 5. Twinkling frost crystal sparkles across the frozen glass
+    const sparkCount = viewW < 640 ? 10 : 18;
+    for (let i = 0; i < sparkCount; i += 1) {
+      const pulse = Math.sin(t * 3.1 + i * 1.93);
+      if (pulse <= 0.3) continue;
+      const gx = viewW * ((i * 0.083 + 0.05) % 0.92 + 0.04);
+      const gy = viewH * ((i * 0.191 + 0.07) % 0.86 + 0.05);
+      const gAlpha = (pulse - 0.3) / 0.7;
+      const gSize = 2.2 + gAlpha * 2.6;
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.strokeStyle = palette.iceGlint;
+      ctx.globalAlpha = gAlpha * 0.78;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-gSize, 0);
+      ctx.lineTo(gSize, 0);
+      ctx.moveTo(0, -gSize);
+      ctx.lineTo(0, gSize);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawCardMeltCutouts(nowMs) {
+    if (meltedCards.size === 0) return;
+    const t = (nowMs || 0) * 0.0025;
+
+    meltedCards.forEach(function (entry) {
+      const alpha = easeOutCubic(entry.progress);
+      if (alpha <= 0.01) return;
+
+      const r = entry.rect;
+      const x = r.left - MELT_PAD_PX;
+      const y = r.top - MELT_PAD_PX;
+      const w = r.width + MELT_PAD_PX * 2;
+      const h = r.height + MELT_PAD_PX * 2;
+      const rad = clamp(r.radius + MELT_PAD_PX, 2, Math.min(w, h) * 0.5);
+
+      // Phase A: Smoothly melt / erase the ice & frost layer off the hovered card
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-out";
+
+      // Soft outer thawing feather rings for organic melted-ice transition
+      ctx.fillStyle = `rgba(0, 0, 0, ${(alpha * 0.24).toFixed(3)})`;
+      drawRoundedRect(ctx, x - 6, y - 6, w + 12, h + 12, rad + 5);
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(0, 0, 0, ${(alpha * 0.48).toFixed(3)})`;
+      drawRoundedRect(ctx, x - 3, y - 3, w + 6, h + 6, rad + 2.5);
+      ctx.fill();
+
+      // Core 100%-clear card reveal cutout
+      ctx.fillStyle = `rgba(0, 0, 0, ${alpha.toFixed(3)})`;
+      drawRoundedRect(ctx, x, y, w, h, rad);
+      ctx.fill();
+      ctx.restore();
+
+      // Phase B: Luminous melted-frost crystalline rim glow around the cleared card perimeter
+      ctx.save();
+      ctx.globalCompositeOperation = "source-over";
+
+      ctx.strokeStyle = palette.meltRimGlow;
+      ctx.globalAlpha = alpha * 0.68;
+      ctx.lineWidth = 7.0;
+      drawRoundedRect(ctx, x - 1, y - 1, w + 2, h + 2, rad + 1);
+      ctx.stroke();
+
+      ctx.strokeStyle = palette.meltRim;
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.lineWidth = 1.75;
+      drawRoundedRect(ctx, x, y, w, h, rad);
+      ctx.stroke();
+
+      // Subtle corner thaw sparkles on the melted frost rim
+      const cornerOffsets = [
+        [x + rad * 0.65, y + 1],
+        [x + w - rad * 0.65, y + 1],
+        [x + w - rad * 0.65, y + h - 1],
+        [x + rad * 0.65, y + h - 1],
+      ];
+      for (let i = 0; i < cornerOffsets.length; i += 1) {
+        const shimmer = 0.55 + 0.45 * Math.sin(t + i * 1.6);
+        const s = 3.2 * shimmer;
+        ctx.save();
+        ctx.translate(cornerOffsets[i][0], cornerOffsets[i][1]);
+        ctx.strokeStyle = palette.meltRim;
+        ctx.globalAlpha = alpha * 0.85 * shimmer;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(-s, 0);
+        ctx.lineTo(s, 0);
+        ctx.moveTo(0, -s);
+        ctx.lineTo(0, s);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    });
   }
 
   function traceIceRinkPath(rink) {
@@ -2184,12 +2678,17 @@
 
     updateSkater(dt, ts);
     updateParticles(dt, ts);
+    updateCardMelts(dt);
 
     ctx.clearRect(0, 0, viewW, viewH);
+    // Bold full-page frozen ice sheet, diagonal sheen & crystalline frost cracks
+    drawFullPageFrost(ts);
+    // Lower translucent icy skating rink plane, perspective frost bands & crystalline rim
+    drawIceRink(ts);
+    // Smoothly melt/clear the ice & frost overlay off hovered/focused cards
+    drawCardMeltCutouts(ts);
     // Background & midground full-page snow
     drawSnowflakes(0, 1);
-    // Translucent icy skating rink surface, diagonal sheen & crystalline rim
-    drawIceRink(ts);
     // Luminous dual-blade skate marks carved on the ice
     drawTrails();
     // Skater + vertical ice reflection + contact shadow
@@ -2217,6 +2716,7 @@
     skater.y = clamp(skater.y, rink.skateMinY, rink.skateMaxY);
     skater.trailBreak = true;
     syncSnowflakeCount();
+    refreshMeltedCardRects();
   }
 
   function ensureCanvas() {
@@ -2264,6 +2764,12 @@
     }
   }
 
+  function syncDocumentIceClass() {
+    if (document.documentElement && document.documentElement.classList) {
+      document.documentElement.classList.toggle("holiday-ice-active", Boolean(enabled && !destroyed));
+    }
+  }
+
   function setEnabled(nextEnabled, options) {
     const opts = options || {};
     const next = Boolean(nextEnabled);
@@ -2274,10 +2780,12 @@
     }
 
     syncToggleButtons();
+    syncDocumentIceClass();
 
     if (enabled) {
       startLoop();
     } else {
+      clearAllCardMelts();
       stopLoop(true);
     }
 
@@ -2373,16 +2881,62 @@
     pointer.y = e.clientY;
     pointer.active = true;
     pointer.lastMoveTime = performance.now();
+    if (e.pointerType !== "touch") {
+      hoveredCardEl = resolveCardFromEvent(e);
+      syncActiveCardTargets();
+    }
+  }
+
+  function onPointerOver(e) {
+    if (!enabled || !e || e.pointerType === "touch") return;
+    hoveredCardEl = resolveCardFromEvent(e);
+    syncActiveCardTargets();
+  }
+
+  function onPointerLeave() {
+    hoveredCardEl = null;
+    syncActiveCardTargets();
   }
 
   function onPointerDown(e) {
     if (!enabled || !e) return;
+    const targetCard = resolveCardFromEvent(e);
+    if (e.pointerType === "touch" || e.pointerType === "pen") {
+      tappedCardEl = targetCard;
+    } else {
+      hoveredCardEl = targetCard;
+      tappedCardEl = null;
+    }
+    syncActiveCardTargets();
+
     const dx = e.clientX - skater.x;
     const dy = e.clientY - skater.y;
     if (dx * dx + dy * dy <= 165 * 165) {
       triggerTwirl(dx >= 0 ? 1 : -1);
       emitIceSpray(skater.x, skater.y - 8, Math.atan2(dy, dx), 8, 1.1);
     }
+  }
+
+  function onFocusIn(e) {
+    if (!enabled || !e) return;
+    focusedCardEl = resolveCardElement(e.target);
+    syncActiveCardTargets();
+  }
+
+  function onFocusOut(e) {
+    if (!enabled) return;
+    focusedCardEl = e && e.relatedTarget ? resolveCardElement(e.relatedTarget) : null;
+    syncActiveCardTargets();
+  }
+
+  function onScroll() {
+    if (!enabled || meltedCards.size === 0) return;
+    refreshMeltedCardRects();
+  }
+
+  function onWindowBlur() {
+    hoveredCardEl = null;
+    syncActiveCardTargets();
   }
 
   function onVisibilityChange() {
@@ -2424,10 +2978,17 @@
     }
     window.addEventListener("mq-theme-change", onThemeEvent);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerover", onPointerOver, { passive: true });
     window.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    window.addEventListener("blur", onWindowBlur);
     window.addEventListener("storage", onStorage);
+    document.addEventListener("pointerleave", onPointerLeave, { passive: true });
+    document.addEventListener("focusin", onFocusIn, { passive: true });
+    document.addEventListener("focusout", onFocusOut, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
+    syncDocumentIceClass();
 
     if (enabled && !document.hidden) {
       startLoop();
@@ -2437,6 +2998,8 @@
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    clearAllCardMelts();
+    syncDocumentIceClass();
     stopLoop(true);
     if (resizeTimer) {
       window.clearTimeout(resizeTimer);
@@ -2448,9 +3011,15 @@
     }
     window.removeEventListener("mq-theme-change", onThemeEvent);
     window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerover", onPointerOver);
     window.removeEventListener("pointerdown", onPointerDown);
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("scroll", onScroll, { capture: true });
+    window.removeEventListener("blur", onWindowBlur);
     window.removeEventListener("storage", onStorage);
+    document.removeEventListener("pointerleave", onPointerLeave);
+    document.removeEventListener("focusin", onFocusIn);
+    document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("visibilitychange", onVisibilityChange);
     if (canvas && canvas.parentNode) {
       canvas.parentNode.removeChild(canvas);
@@ -2476,6 +3045,7 @@
 
   window.MedicalQuizHoliday = {
     STORAGE_KEY,
+    CARD_SELECTOR,
     PALETTES,
     getPalette,
     getRinkMetrics,
@@ -2487,6 +3057,7 @@
     get spriteUrl() { return customSprite.url; },
     set spriteUrl(nextUrl) { setSprite(nextUrl); },
     getState: function () {
+      const melted = getMeltedCardsSnapshot();
       return {
         enabled,
         theme: activeTheme,
@@ -2501,6 +3072,9 @@
         spriteUrl: customSprite.url,
         spriteLoaded: customSprite.loaded,
         spriteFrames: customSprite.frames,
+        hasActiveCard: Boolean(hoveredCardEl || focusedCardEl || tappedCardEl),
+        activeCardCount: melted.length,
+        meltedCards: melted,
       };
     },
     destroy,

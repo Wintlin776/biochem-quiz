@@ -43,6 +43,10 @@ function createMockElement(tagName) {
     },
     setAttribute(k, v) { attrs.set(k, String(v)); },
     getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+    removeAttribute(k) { attrs.delete(k); },
+    isConnected: true,
+    _rect: { left: 0, top: 0, width: 0, height: 0 },
+    getBoundingClientRect() { return el._rect; },
     appendChild(child) {
       if (child.parentNode) child.parentNode.removeChild(child);
       child.parentNode = el;
@@ -64,9 +68,16 @@ function createMockElement(tagName) {
       return child;
     },
     closest(selector) {
+      const parts = String(selector || "").split(",").map(s => s.trim()).filter(Boolean);
       let curr = el;
       while (curr) {
-        if (selector.startsWith(".") && curr.classList.contains(selector.slice(1))) return curr;
+        for (const part of parts) {
+          if (part.startsWith(".") && curr.classList.contains(part.slice(1))) return curr;
+          if (part.startsWith("[") && part.endsWith("]")) {
+            const attrName = part.slice(1, -1).split("=")[0].trim();
+            if (curr.getAttribute(attrName) !== null) return curr;
+          }
+        }
         curr = curr.parentNode;
       }
       return null;
@@ -368,11 +379,14 @@ function createSandbox({
   for (const themeId of themes) {
     const pal = api.getPalette(themeId);
     assert.ok(
-      pal && pal.trail && pal.snow && pal.snowGlow && pal.iceTop && pal.iceMid && pal.iceBottom &&
+      pal && pal.trail && pal.snow && pal.snowGlow &&
+      pal.frostTop && pal.frostMid && pal.frostBottom && pal.frostEdge && pal.frostCrack &&
+      pal.meltRim && pal.meltRimGlow &&
+      pal.iceTop && pal.iceMid && pal.iceBottom &&
       pal.iceRim && pal.iceSheen && typeof pal.reflectionAlpha === "number" &&
       pal.coat && pal.coatShade && pal.coatHighlight &&
       pal.hair && pal.skin && pal.gold && pal.hat && pal.scarfMain && pal.fur && pal.boot && pal.blade,
-      `Valid illustrated Christmas skater, ice rink & snow palette for ${themeId}`,
+      `Valid illustrated Christmas skater, full-page frost, ice rink & snow palette for ${themeId}`,
     );
     env.win.MedicalQuizTheme.emit(themeId);
     assert.equal(api.getState().theme, themeId, `State theme should update to ${themeId}`);
@@ -476,6 +490,70 @@ function createSandbox({
   env.doc.dispatchEvent("visibilitychange");
   assert.equal(api.getState().running, true, "RAF must resume when document becomes visible again");
   api.destroy();
+}
+
+// 5b. Card hover-to-clear / melt state tracking, focus & touch support, re-freeze, and destroy() cleanup
+{
+  const env = createSandbox({ reducedMotion: false, initialTheme: "dark" });
+  const api = env.win.MedicalQuizHoliday;
+  assert.ok(typeof api.CARD_SELECTOR === "string" && api.CARD_SELECTOR.includes(".course-card"), "CARD_SELECTOR should include .course-card");
+
+  const cardA = env.doc.createElement("article");
+  cardA.className = "course-card biochem";
+  cardA._rect = { left: 100, top: 180, width: 320, height: 220 };
+  const innerBtn = env.doc.createElement("button");
+  cardA.appendChild(innerBtn);
+  env.doc.body.appendChild(cardA);
+
+  const cardB = env.doc.createElement("div");
+  cardB.className = "question-card";
+  cardB._rect = { left: 460, top: 180, width: 520, height: 300 };
+  env.doc.body.appendChild(cardB);
+
+  // Initially no card is melted
+  assert.equal(api.getState().hasActiveCard, false);
+  assert.equal(api.getState().activeCardCount, 0);
+
+  // Hovering a child inside cardA resolves cardA and melts its ice rect
+  env.win.dispatchEvent("pointermove", { clientX: 200, clientY: 240, target: innerBtn, pointerType: "mouse" });
+  for (let i = 0; i < 12; i += 1) env.stepFrame(25);
+  let st = api.getState();
+  assert.equal(st.hasActiveCard, true, "Hovering inside a card should mark an active melted card");
+  assert.equal(st.activeCardCount, 1);
+  assert.equal(st.meltedCards[0].left, 100);
+  assert.equal(st.meltedCards[0].width, 320);
+  assert.ok(st.meltedCards[0].progress >= 0.95, `Expected cardA to melt quickly, got ${st.meltedCards[0].progress}`);
+  assert.equal(cardA.getAttribute("data-holiday-melted"), "true", "Melted card should carry data-holiday-melted=true");
+
+  // Leaving viewport re-freezes cardA smoothly back to 0
+  env.doc.dispatchEvent("pointerleave", {});
+  for (let i = 0; i < 24; i += 1) env.stepFrame(25);
+  st = api.getState();
+  assert.equal(st.hasActiveCard, false, "Leaving should deactivate hover melt");
+  assert.equal(st.activeCardCount, 0, "Card should be pruned once fully re-frozen");
+  assert.equal(cardA.getAttribute("data-holiday-melted"), null, "data-holiday-melted should be removed after re-freeze");
+
+  // Keyboard focusin melts cardB, focusout re-freezes it
+  env.doc.dispatchEvent("focusin", { target: cardB });
+  for (let i = 0; i < 10; i += 1) env.stepFrame(25);
+  st = api.getState();
+  assert.equal(st.hasActiveCard, true, "Keyboard focusin should melt focused card");
+  assert.equal(st.meltedCards[0].left, 460);
+  assert.equal(cardB.getAttribute("data-holiday-melted"), "true");
+
+  // Touch tap on cardA melts cardA
+  env.doc.dispatchEvent("focusout", { target: cardB, relatedTarget: null });
+  env.win.dispatchEvent("pointerdown", { clientX: 150, clientY: 220, target: cardA, pointerType: "touch" });
+  for (let i = 0; i < 10; i += 1) env.stepFrame(25);
+  assert.equal(cardA.getAttribute("data-holiday-melted"), "true", "Touch tap should melt tapped card");
+
+  // destroy() clears all melted cards and attributes cleanly
+  api.destroy();
+  st = api.getState();
+  assert.equal(st.hasActiveCard, false, "destroy() must clear active card state");
+  assert.equal(st.activeCardCount, 0, "destroy() must clear meltedCards map");
+  assert.equal(cardA.getAttribute("data-holiday-melted"), null, "destroy() must remove data-holiday-melted from cardA");
+  assert.equal(cardB.getAttribute("data-holiday-melted"), null, "destroy() must remove data-holiday-melted from cardB");
 }
 
 // 6. EVERY HTML page in the repository includes christmas-skater.js and build-dist allowlists it
