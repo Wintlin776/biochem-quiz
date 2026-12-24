@@ -207,7 +207,7 @@
       sessionUpdatedAt: 0,
       records: {},
       prefs: {
-        theme: "light",
+        theme: "dark",
         fontSize: "md",
         collapsedParts: {},
         chapterTags: {},
@@ -922,7 +922,7 @@
   function applyPrefs() {
     syncAutoNextUI();
     syncKeyboardShortcutsUI();
-    const theme = memory.prefs.theme || "light";
+    const theme = memory.prefs.theme || "dark";
     if (window.MedicalQuizTheme) {
       window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: true, source: "prefs" });
     } else {
