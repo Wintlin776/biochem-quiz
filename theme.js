@@ -1,0 +1,496 @@
+/* Shared appearance theme runtime & accessible theme picker.
+ * Loaded synchronously in <head> across all pages to apply the saved theme before first paint.
+ * Zero build step, zero external dependencies, full file:// compatibility.
+ */
+(function () {
+  "use strict";
+
+  const STORAGE_KEY = "portal_theme";
+  const COURSE_MEM_KEYS = [
+    "biochem_quiz_memory_v1",
+    "histology_quiz_memory_v1",
+    "immunology_quiz_memory_v1",
+    "mayuan_quiz_memory_v1",
+    "anatomy_quiz_memory_v1",
+  ];
+
+  const THEMES = [
+    {
+      id: "light",
+      name: "默认浅色",
+      desc: "经典亮白 · 学院蓝",
+      scheme: "light",
+      swatchBg: "#F4F5F8",
+      swatchSurface: "#FFFFFF",
+      swatchAccent: "#1E3A8A",
+    },
+    {
+      id: "paper",
+      name: "护眼暖纸",
+      desc: "低眩光暖纸 · 久读护眼",
+      scheme: "light",
+      swatchBg: "#F3EDE2",
+      swatchSurface: "#FAF6EE",
+      swatchAccent: "#284B7A",
+    },
+    {
+      id: "mint",
+      name: "清新薄荷",
+      desc: "柔和浅绿 · 临床清静",
+      scheme: "light",
+      swatchBg: "#ECF4F0",
+      swatchSurface: "#F8FCFA",
+      swatchAccent: "#0E6254",
+    },
+    {
+      id: "dark",
+      name: "深邃暗黑",
+      desc: "夜间低亮 · 专注刷题",
+      scheme: "dark",
+      swatchBg: "#0C1018",
+      swatchSurface: "#141A26",
+      swatchAccent: "#93B4F8",
+    },
+    {
+      id: "midnight",
+      name: "静谧深蓝",
+      desc: "低眩光深蓝 · 温和护眼",
+      scheme: "dark",
+      swatchBg: "#0A1422",
+      swatchSurface: "#111F33",
+      swatchAccent: "#7CC4FA",
+    },
+  ];
+
+  const THEME_MAP = Object.create(null);
+  THEMES.forEach(t => { THEME_MAP[t.id] = t; });
+
+  function normalizeTheme(id) {
+    return typeof id === "string" && THEME_MAP[id] ? id : "light";
+  }
+
+  function getThemeMeta(id) {
+    return THEME_MAP[normalizeTheme(id)];
+  }
+
+  function isDarkTheme(id) {
+    return getThemeMeta(id).scheme === "dark";
+  }
+
+  function readStorage(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  function writeStorage(key, val) {
+    try {
+      localStorage.setItem(key, val);
+    } catch {}
+  }
+
+  function readLegacyCourseTheme() {
+    const course = document.documentElement.getAttribute("data-course");
+    const keys = course
+      ? [`${course}_quiz_memory_v1`].concat(COURSE_MEM_KEYS.filter(k => k !== `${course}_quiz_memory_v1`))
+      : COURSE_MEM_KEYS;
+    for (let i = 0; i < keys.length; i++) {
+      const raw = readStorage(keys[i]);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw);
+        const candidate = parsed && parsed.prefs && parsed.prefs.theme;
+        if (typeof candidate === "string" && THEME_MAP[candidate]) {
+          return candidate;
+        }
+      } catch {}
+    }
+    return null;
+  }
+
+  function detectInitialTheme() {
+    const saved = readStorage(STORAGE_KEY);
+    if (saved && THEME_MAP[saved]) return saved;
+
+    const legacy = readLegacyCourseTheme();
+    if (legacy) {
+      writeStorage(STORAGE_KEY, legacy);
+      return legacy;
+    }
+
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        return "dark";
+      }
+    } catch {}
+    return "light";
+  }
+
+  let currentTheme = detectInitialTheme();
+  const listeners = new Set();
+  const mountedPickers = [];
+  let activeMenuCloser = null;
+
+  function applyDomTheme(id) {
+    const meta = getThemeMeta(id);
+    const root = document.documentElement;
+    root.setAttribute("data-theme", meta.id);
+    root.style.colorScheme = meta.scheme;
+    currentTheme = meta.id;
+  }
+
+  // Apply synchronously before first paint to prevent theme flash.
+  applyDomTheme(currentTheme);
+
+  function propagateToCourseMemories(themeId) {
+    const now = Date.now();
+    for (let i = 0; i < COURSE_MEM_KEYS.length; i++) {
+      const key = COURSE_MEM_KEYS[i];
+      const raw = readStorage(key);
+      if (!raw) continue;
+      try {
+        const mem = JSON.parse(raw);
+        if (mem && mem.prefs && typeof mem.prefs === "object" && mem.prefs.theme !== themeId) {
+          mem.prefs.theme = themeId;
+          mem.prefsUpdatedAt = now;
+          writeStorage(key, JSON.stringify(mem));
+        }
+      } catch {}
+    }
+  }
+
+  function syncPickerStates() {
+    const meta = getThemeMeta(currentTheme);
+    mountedPickers.forEach(p => {
+      if (p.dot) {
+        p.dot.style.background = `linear-gradient(135deg, ${meta.swatchBg} 48%, ${meta.swatchAccent} 52%)`;
+      }
+      if (p.label) {
+        p.label.textContent = meta.name;
+      }
+      if (p.trigger) {
+        p.trigger.title = `切换外观主题（当前：${meta.name}）`;
+        p.trigger.setAttribute("aria-label", `切换外观主题，当前：${meta.name}`);
+      }
+      p.items.forEach(item => {
+        const checked = item.dataset.themeId === meta.id;
+        item.setAttribute("aria-checked", checked ? "true" : "false");
+        item.classList.toggle("is-active", checked);
+      });
+    });
+  }
+
+  function notifyListeners(source) {
+    const detail = { theme: currentTheme, meta: getThemeMeta(currentTheme), source: source || "api" };
+    listeners.forEach(fn => {
+      try { fn(detail.theme, detail); } catch {}
+    });
+    try {
+      window.dispatchEvent(new CustomEvent("mq-theme-change", { detail }));
+    } catch {}
+  }
+
+  function setTheme(id, options) {
+    const opts = options || {};
+    const next = normalizeTheme(id);
+    const changed = next !== currentTheme || document.documentElement.getAttribute("data-theme") !== next;
+
+    applyDomTheme(next);
+    if (opts.persist !== false) {
+      writeStorage(STORAGE_KEY, next);
+      if (opts.propagateCourses !== false && opts.source !== "storage") {
+        propagateToCourseMemories(next);
+      }
+    }
+    syncPickerStates();
+    if (changed && !opts.silent) {
+      notifyListeners(opts.source || "user");
+    }
+    return next;
+  }
+
+  function buildSwatchEl(theme) {
+    const sw = document.createElement("span");
+    sw.className = "theme-option-swatch";
+    sw.setAttribute("aria-hidden", "true");
+    sw.style.background = theme.swatchBg;
+    sw.innerHTML =
+      `<span class="theme-option-swatch-card" style="background:${theme.swatchSurface}">` +
+        `<span class="theme-option-swatch-bar" style="background:${theme.swatchAccent}"></span>` +
+      `</span>`;
+    return sw;
+  }
+
+  function mountPicker(triggerEl) {
+    if (!triggerEl || triggerEl.dataset.themePickerMounted === "1") return null;
+    triggerEl.dataset.themePickerMounted = "1";
+
+    const variant = triggerEl.getAttribute("data-theme-picker") || "icon";
+    const overflowLabelText = triggerEl.getAttribute("data-overflow-label")
+      || (triggerEl.querySelector(".overflow-item-label") ? triggerEl.querySelector(".overflow-item-label").textContent.trim() : "");
+    const wrapper = document.createElement("div");
+    wrapper.className = "theme-picker";
+    triggerEl.parentNode.insertBefore(wrapper, triggerEl);
+    wrapper.appendChild(triggerEl);
+
+    triggerEl.classList.add("theme-trigger");
+    triggerEl.setAttribute("type", "button");
+    triggerEl.setAttribute("aria-haspopup", "menu");
+    triggerEl.setAttribute("aria-expanded", "false");
+
+    let dotEl = null;
+    let labelEl = null;
+
+    if (variant === "pill") {
+      triggerEl.innerHTML =
+        `<span class="theme-swatch-dot" aria-hidden="true"></span>` +
+        `<span class="theme-trigger-label"></span>` +
+        `<svg class="theme-trigger-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+      dotEl = triggerEl.querySelector(".theme-swatch-dot");
+      labelEl = triggerEl.querySelector(".theme-trigger-label");
+    } else {
+      triggerEl.innerHTML =
+        `<svg class="theme-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+          `<circle cx="13.5" cy="6.5" r="0.8" fill="currentColor"/>` +
+          `<circle cx="17.5" cy="10.5" r="0.8" fill="currentColor"/>` +
+          `<circle cx="8.5" cy="7.5" r="0.8" fill="currentColor"/>` +
+          `<circle cx="6.5" cy="12.5" r="0.8" fill="currentColor"/>` +
+          `<path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/>` +
+        `</svg>` +
+        (overflowLabelText ? `<span class="overflow-item-label"></span>` : "") +
+        `<span class="theme-swatch-dot theme-swatch-badge" aria-hidden="true"></span>`;
+      dotEl = triggerEl.querySelector(".theme-swatch-dot");
+      if (overflowLabelText) {
+        const overflowSpan = triggerEl.querySelector(".overflow-item-label");
+        if (overflowSpan) overflowSpan.textContent = overflowLabelText;
+      }
+    }
+
+    const menuId = triggerEl.id ? `${triggerEl.id}Menu` : `themeMenu_${mountedPickers.length + 1}`;
+    triggerEl.setAttribute("aria-controls", menuId);
+
+    const menu = document.createElement("div");
+    menu.id = menuId;
+    menu.className = "theme-menu hidden";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "选择外观主题");
+
+    const head = document.createElement("div");
+    head.className = "theme-menu-head";
+    head.textContent = "外观主题";
+    menu.appendChild(head);
+
+    const items = THEMES.map(theme => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "theme-option";
+      btn.setAttribute("role", "menuitemradio");
+      btn.setAttribute("aria-checked", "false");
+      btn.setAttribute("tabindex", "-1");
+      btn.dataset.themeId = theme.id;
+
+      btn.appendChild(buildSwatchEl(theme));
+
+      const textWrap = document.createElement("span");
+      textWrap.className = "theme-option-text";
+      const nameEl = document.createElement("span");
+      nameEl.className = "theme-option-name";
+      nameEl.textContent = theme.name;
+      const descEl = document.createElement("span");
+      descEl.className = "theme-option-desc";
+      descEl.textContent = theme.desc;
+      textWrap.appendChild(nameEl);
+      textWrap.appendChild(descEl);
+      btn.appendChild(textWrap);
+
+      const check = document.createElement("span");
+      check.className = "theme-option-check";
+      check.setAttribute("aria-hidden", "true");
+      check.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+      btn.appendChild(check);
+
+      btn.addEventListener("click", e => {
+        if (!wrapper.closest(".header-overflow-menu")) {
+          e.stopPropagation();
+        }
+        setTheme(theme.id, { source: "picker" });
+        if (window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
+          window.LiveAnnouncer.announce(`已切换至${theme.name}主题`, "polite");
+        }
+        closeMenu(!wrapper.closest(".header-overflow-menu"));
+      });
+
+      menu.appendChild(btn);
+      return btn;
+    });
+
+    wrapper.appendChild(menu);
+
+    let isOpen = false;
+
+    function clampMenuPosition() {
+      menu.style.transform = "";
+      if (window.getComputedStyle(menu).position === "static") return;
+      const rect = menu.getBoundingClientRect();
+      const pad = 8;
+      let shiftX = 0;
+      if (rect.left < pad) {
+        shiftX = pad - rect.left;
+      } else if (rect.right > window.innerWidth - pad) {
+        shiftX = (window.innerWidth - pad) - rect.right;
+      }
+      if (shiftX !== 0) {
+        menu.style.transform = `translateX(${Math.round(shiftX)}px)`;
+      }
+    }
+
+    function openMenu(focusTarget) {
+      if (activeMenuCloser && activeMenuCloser !== closeMenu) {
+        activeMenuCloser(false);
+      }
+      isOpen = true;
+      menu.classList.remove("hidden");
+      triggerEl.setAttribute("aria-expanded", "true");
+      activeMenuCloser = closeMenu;
+      clampMenuPosition();
+
+      if (focusTarget === "first") {
+        items[0].focus();
+      } else if (focusTarget === "last") {
+        items[items.length - 1].focus();
+      } else if (focusTarget === "active") {
+        const active = items.find(i => i.dataset.themeId === currentTheme) || items[0];
+        active.focus();
+      }
+    }
+
+    function closeMenu(restoreFocus) {
+      if (!isOpen) return;
+      isOpen = false;
+      menu.classList.add("hidden");
+      menu.style.transform = "";
+      triggerEl.setAttribute("aria-expanded", "false");
+      if (activeMenuCloser === closeMenu) {
+        activeMenuCloser = null;
+      }
+      if (restoreFocus) {
+        triggerEl.focus();
+      }
+    }
+
+    triggerEl.addEventListener("click", e => {
+      e.stopPropagation();
+      if (isOpen) {
+        closeMenu(false);
+      } else {
+        openMenu(e.detail === 0 ? "active" : null);
+      }
+    });
+
+    triggerEl.addEventListener("keydown", e => {
+      if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isOpen) {
+          openMenu(e.key === "ArrowDown" ? "first" : "active");
+        } else if (e.key === "ArrowDown") {
+          items[0].focus();
+        } else {
+          closeMenu(true);
+        }
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        openMenu("last");
+      } else if (e.key === "Escape" && isOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu(true);
+      }
+    });
+
+    menu.addEventListener("keydown", e => {
+      const idx = items.indexOf(document.activeElement);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu(true);
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        e.stopPropagation();
+        items[(idx + 1 + items.length) % items.length].focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        items[(idx - 1 + items.length) % items.length].focus();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        e.stopPropagation();
+        items[0].focus();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        e.stopPropagation();
+        items[items.length - 1].focus();
+      } else if (e.key === "Enter" || e.key === " ") {
+        if (idx >= 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          setTheme(items[idx].dataset.themeId, { source: "picker" });
+          closeMenu(true);
+        }
+      } else if (e.key === "Tab") {
+        closeMenu(false);
+      }
+    });
+
+    const record = { wrapper, trigger: triggerEl, dot: dotEl, label: labelEl, menu, items, closeMenu };
+    mountedPickers.push(record);
+    syncPickerStates();
+    return record;
+  }
+
+  function mountPickers() {
+    document.querySelectorAll("[data-theme-picker]").forEach(el => mountPicker(el));
+    syncPickerStates();
+  }
+
+  document.addEventListener("click", e => {
+    if (!activeMenuCloser) return;
+    const hit = mountedPickers.some(p => p.wrapper.contains(e.target));
+    if (!hit) activeMenuCloser(false);
+  });
+
+  window.addEventListener("resize", () => {
+    if (activeMenuCloser) activeMenuCloser(false);
+  });
+
+  window.addEventListener("storage", e => {
+    if (e.key !== STORAGE_KEY || !e.newValue) return;
+    if (THEME_MAP[e.newValue] && e.newValue !== currentTheme) {
+      setTheme(e.newValue, { persist: false, propagateCourses: false, source: "storage" });
+    }
+  });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mountPickers, { once: true });
+  } else {
+    mountPickers();
+  }
+
+  window.MedicalQuizTheme = {
+    STORAGE_KEY,
+    THEMES: THEMES.slice(),
+    normalizeTheme,
+    getThemeMeta,
+    isDarkTheme,
+    getTheme: () => currentTheme,
+    setTheme,
+    mountPickers,
+    onChange(fn) {
+      if (typeof fn === "function") listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+})();

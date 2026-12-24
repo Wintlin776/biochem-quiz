@@ -2,7 +2,7 @@
   "use strict";
 
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
-  const MODEL_STORAGE_KEY = "medical_quiz_ai_model_v1";
+  const MODEL_PREF_STORAGE_NAME = "medical_quiz_ai_model_v1";
   const MAX_ATTACHMENTS = 2;
   const MAX_IMAGE_DIM = 1400;
 
@@ -75,6 +75,34 @@
     { id: "gemini-3.5-flash-lite", label: "Flash-Lite（最快）" },
     { id: "gemini-4-neon", label: "Gemini 4 Neon（深度）" },
   ];
+
+  const MODEL_LABEL_MAP = new Map(MODELS.map(m => [m.id, m.label]));
+
+  function resolveModelId(modelId) {
+    for (const m of MODELS) {
+      if (m.id === modelId) return m.id;
+    }
+    return "";
+  }
+
+  function getModelLabel(modelId) {
+    const id = String(modelId || "").trim();
+    if (!id) return "";
+    return MODEL_LABEL_MAP.get(id) || id;
+  }
+
+  function cloneAttachments(list) {
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter(a => a && typeof a.mimeType === "string" && typeof a.data === "string")
+      .slice(0, MAX_ATTACHMENTS)
+      .map(a => ({
+        mimeType: a.mimeType,
+        data: a.data,
+        previewUrl: a.previewUrl || `data:${a.mimeType};base64,${a.data}`,
+        name: a.name || "图片",
+      }));
+  }
 
   function escapeHtml(str) {
     return String(str || "")
@@ -637,11 +665,12 @@
 
     const portalSyncHref = config.portalSyncHref || (course === "biochem" ? "index.html?sync=1" : "../index.html?sync=1");
     const cloudSupported = location.protocol === "http:" || location.protocol === "https:";
-    const threads = new Map(); // qid -> { interactionId, spoilerFreeAtStart, messages: [], revision }
+    const threads = new Map(); // qid -> { interactionId, spoilerFreeAtStart, messages: [], revision, draftText, draftAttachments }
     let open = false;
+    let sheetExpanded = false;
     let currentCtx = null;
     let katexGeneration = 0;
-    let lastRenderedMsgState = null; // { qid, count, revision, katexGen }
+    let lastRenderedMsgState = null; // { qid, count, revision, katexGen, emptyState }
     let pendingAttachments = [];
     let activeController = null;
     let streaming = false;
@@ -655,10 +684,13 @@
     let pendingStreamUpdate = null;
     let cooldownUntil = 0;
     let cooldownTimer = null;
+    let clearConfirmArmed = false;
+    let clearConfirmTimer = null;
+    let lastNoticeText = "";
     let selectedModel = "gemini-helium";
     try {
-      const saved = localStorage.getItem(MODEL_STORAGE_KEY);
-      if (MODELS.some(m => m.id === saved)) selectedModel = saved;
+      const saved = resolveModelId(localStorage.getItem(MODEL_PREF_STORAGE_NAME));
+      if (saved) selectedModel = saved;
     } catch {}
 
     function getSharedKey() {
@@ -669,11 +701,90 @@
       }
     }
 
+    function getAvailabilityState() {
+      if (!cloudSupported) return "offline";
+      if (getSharedKey().length < 6) return "no_key";
+      if (streaming) return "streaming";
+      if (cooldownUntil > Date.now()) return "cooldown";
+      return "ready";
+    }
+
     function getThread(qid) {
       if (!threads.has(qid)) {
-        threads.set(qid, { interactionId: "", spoilerFreeAtStart: true, messages: [], revision: 0 });
+        threads.set(qid, {
+          interactionId: "",
+          spoilerFreeAtStart: true,
+          messages: [],
+          revision: 0,
+          draftText: "",
+          draftAttachments: [],
+        });
       }
       return threads.get(qid);
+    }
+
+    function saveDraftForQuestion(qid) {
+      if (!qid) return;
+      const inputEl = container.querySelector("#aiPromptInput");
+      const text = inputEl ? inputEl.value : "";
+      const attachments = cloneAttachments(pendingAttachments);
+      if (!threads.has(qid) && !text && !attachments.length) return;
+      const thread = getThread(qid);
+      thread.draftText = text;
+      thread.draftAttachments = attachments;
+    }
+
+    function loadDraftForQuestion(qid) {
+      const inputEl = container.querySelector("#aiPromptInput");
+      if (qid && threads.has(qid)) {
+        const thread = threads.get(qid);
+        if (inputEl) inputEl.value = thread.draftText || "";
+        pendingAttachments = cloneAttachments(thread.draftAttachments);
+      } else {
+        if (inputEl) inputEl.value = "";
+        pendingAttachments = [];
+      }
+      renderAttachments();
+    }
+
+    function updateClearButton() {
+      const btn = container.querySelector("#aiClearBtn");
+      if (!btn) return;
+      const qid = currentCtx?.q?.id;
+      const hasMessages = !!(qid && threads.has(qid) && threads.get(qid).messages.length > 0);
+      if (!hasMessages) {
+        if (clearConfirmTimer) {
+          clearTimeout(clearConfirmTimer);
+          clearConfirmTimer = null;
+        }
+        clearConfirmArmed = false;
+        btn.disabled = true;
+        btn.textContent = "清空";
+        btn.classList.remove("is-confirming");
+        btn.setAttribute("title", "当前暂无对话可清空");
+        return;
+      }
+      btn.disabled = false;
+      if (clearConfirmArmed) {
+        btn.textContent = "确认清空？";
+        btn.classList.add("is-confirming");
+        btn.setAttribute("title", "再次点击确认清空本题对话");
+      } else {
+        btn.textContent = "清空";
+        btn.classList.remove("is-confirming");
+        btn.setAttribute("title", "清空本题对话");
+      }
+    }
+
+    function resetClearConfirm() {
+      if (clearConfirmTimer) {
+        clearTimeout(clearConfirmTimer);
+        clearConfirmTimer = null;
+      }
+      if (clearConfirmArmed) {
+        clearConfirmArmed = false;
+      }
+      updateClearButton();
     }
 
     function normalizeAssetPath(src) {
@@ -791,6 +902,10 @@
             </span>
             <div class="ai-header-actions">
               <button id="aiClearBtn" class="ai-mini-btn" type="button" title="清空本题对话">清空</button>
+              <button id="aiExpandBtn" class="ai-mini-btn ai-expand-btn" type="button" aria-pressed="false" title="展开助教" aria-label="展开助教">
+                <svg class="ai-expand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                <span class="ai-expand-label">展开</span>
+              </button>
               <button id="aiCloseBtn" class="ai-mini-btn" type="button" title="收起助教" aria-label="收起助教">
                 <span class="ai-close-label">收起</span>
                 <svg class="ai-close-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -806,7 +921,7 @@
         </div>
         <div id="aiNoticeBanner" class="ai-status-banner hidden"></div>
         <div id="aiQuickPrompts" class="ai-quick-prompts"></div>
-        <div id="aiMessages" class="ai-messages"></div>
+        <div id="aiMessages" class="ai-messages" role="log" aria-live="polite"></div>
         <div class="ai-composer-wrap">
           <div id="aiAttachmentPreview" class="ai-attachments hidden"></div>
           <div class="ai-composer">
@@ -831,24 +946,58 @@
       const modelSelect = container.querySelector("#aiModelSelect");
       modelSelect.value = selectedModel;
       modelSelect.addEventListener("change", () => {
-        selectedModel = modelSelect.value;
-        try { localStorage.setItem(MODEL_STORAGE_KEY, selectedModel); } catch {}
+        const nextModel = resolveModelId(modelSelect.value);
+        if (!nextModel) return;
+        selectedModel = nextModel;
+        try { localStorage.setItem(MODEL_PREF_STORAGE_NAME, selectedModel); } catch {}
       });
 
+      const expandBtn = container.querySelector("#aiExpandBtn");
+      if (expandBtn) {
+        expandBtn.addEventListener("click", () => {
+          setSheetExpanded(!sheetExpanded);
+        });
+      }
+
       container.querySelector("#aiCloseBtn").addEventListener("click", () => {
+        resetClearConfirm();
         open = false;
         renderVisibility();
       });
 
       container.querySelector("#aiClearBtn").addEventListener("click", () => {
         if (!currentCtx?.q) return;
+        const thread = threads.get(currentCtx.q.id);
+        if (!thread || !thread.messages.length) {
+          updateClearButton();
+          return;
+        }
+        if (!clearConfirmArmed) {
+          clearConfirmArmed = true;
+          updateClearButton();
+          clearConfirmTimer = setTimeout(() => {
+            clearConfirmTimer = null;
+            clearConfirmArmed = false;
+            updateClearButton();
+          }, 3000);
+          return;
+        }
+        resetClearConfirm();
         stopStreaming();
-        threads.delete(currentCtx.q.id);
+        thread.interactionId = "";
+        thread.spoilerFreeAtStart = true;
+        thread.messages = [];
+        thread.revision++;
+        if (!thread.draftText && (!thread.draftAttachments || !thread.draftAttachments.length)) {
+          threads.delete(currentCtx.q.id);
+        }
         lastRenderedMsgState = null;
         renderContent();
       });
 
       container.querySelector("#aiAttachBtn").addEventListener("click", () => {
+        const state = getAvailabilityState();
+        if (state === "offline" || state === "no_key") return;
         container.querySelector("#aiFileInput").click();
       });
 
@@ -859,6 +1008,11 @@
       });
 
       const input = container.querySelector("#aiPromptInput");
+      input.addEventListener("input", () => {
+        if (currentCtx?.q?.id) {
+          saveDraftForQuestion(currentCtx.q.id);
+        }
+      });
       input.addEventListener("keydown", e => {
         if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
           e.preventDefault();
@@ -866,6 +1020,8 @@
         }
       });
       input.addEventListener("paste", async e => {
+        const state = getAvailabilityState();
+        if (state === "offline" || state === "no_key") return;
         const items = Array.from(e.clipboardData?.items || []);
         const imageFiles = items
           .filter(it => it.type && it.type.startsWith("image/"))
@@ -887,6 +1043,8 @@
     }
 
     async function addImageFiles(files) {
+      const state = getAvailabilityState();
+      if (state === "offline" || state === "no_key") return;
       const remaining = MAX_ATTACHMENTS - pendingAttachments.length;
       if (remaining <= 0) {
         config.showToast?.(`每次提问最多附加 ${MAX_ATTACHMENTS} 张图片`);
@@ -899,6 +1057,9 @@
         } catch (err) {
           config.showToast?.(err?.message || "图片处理失败");
         }
+      }
+      if (currentCtx?.q?.id) {
+        saveDraftForQuestion(currentCtx.q.id);
       }
       renderAttachments();
     }
@@ -921,6 +1082,9 @@
       wrap.querySelectorAll("[data-rm-att]").forEach(btn => {
         btn.addEventListener("click", () => {
           pendingAttachments.splice(Number(btn.dataset.rmAtt), 1);
+          if (currentCtx?.q?.id) {
+            saveDraftForQuestion(currentCtx.q.id);
+          }
           renderAttachments();
         });
       });
@@ -980,6 +1144,7 @@
         activeController = null;
       }
       streaming = false;
+      container.querySelector("#aiMessages")?.setAttribute("aria-busy", "false");
       updateSendButton();
     }
 
@@ -990,13 +1155,17 @@
       }
       const remainMs = cooldownUntil - Date.now();
       if (remainMs <= 0) return;
+      const msToNextSecond = remainMs % 1000;
+      const delay = msToNextSecond > 0
+        ? Math.min(remainMs, msToNextSecond) + 20
+        : Math.min(remainMs, 1000) + 20;
       cooldownTimer = setTimeout(() => {
         cooldownTimer = null;
         if (Date.now() < cooldownUntil) {
           scheduleCooldownRefresh();
         }
         updateSendButton();
-      }, Math.min(remainMs + 30, 1000));
+      }, delay);
     }
 
     function applyCooldown(ms) {
@@ -1007,22 +1176,52 @@
     }
 
     function updateSendButton() {
+      const state = getAvailabilityState();
+      const unavailable = state === "offline" || state === "no_key";
+      const sendBlocked = state !== "ready";
+
       const btn = container.querySelector("#aiSendBtn");
-      if (!btn) return;
-      const remainSec = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
-      if (streaming) {
-        btn.textContent = "停止";
-        btn.classList.add("is-stop");
-        btn.disabled = false;
-      } else if (remainSec >= 2) {
-        btn.textContent = `稍候 ${remainSec}s`;
-        btn.classList.remove("is-stop");
-        btn.disabled = true;
-      } else {
-        btn.textContent = "发送";
-        btn.classList.remove("is-stop");
-        btn.disabled = !cloudSupported || getSharedKey().length < 6;
+      if (btn) {
+        const cooldownRemainMs = Math.max(0, cooldownUntil - Date.now());
+        if (state === "streaming") {
+          btn.textContent = "停止";
+          btn.classList.add("is-stop");
+          btn.disabled = false;
+        } else if (cooldownRemainMs > 0) {
+          const remainSec = Math.max(1, Math.ceil(cooldownRemainMs / 1000));
+          btn.textContent = `稍候 ${remainSec}s`;
+          btn.classList.remove("is-stop");
+          btn.disabled = true;
+        } else {
+          btn.textContent = "发送";
+          btn.classList.remove("is-stop");
+          btn.disabled = unavailable;
+        }
       }
+
+      const inputEl = container.querySelector("#aiPromptInput");
+      if (inputEl) {
+        inputEl.disabled = unavailable;
+      }
+
+      const attachBtn = container.querySelector("#aiAttachBtn");
+      if (attachBtn) {
+        attachBtn.disabled = unavailable;
+      }
+
+      container.querySelectorAll("#aiQuickPrompts .ai-qp-chip").forEach(chip => {
+        chip.disabled = sendBlocked;
+      });
+
+      container.querySelectorAll("#aiMessages [data-retry-idx], #aiMessages [data-continue-idx]").forEach(actionBtn => {
+        actionBtn.disabled = sendBlocked;
+      });
+
+      container.querySelectorAll("#aiMessages [data-restore-idx]").forEach(restoreBtn => {
+        restoreBtn.disabled = unavailable;
+      });
+
+      updateClearButton();
     }
 
     function updateStreamingMessage(idx, msg) {
@@ -1119,6 +1318,36 @@
       }
     }
 
+    function restoreToComposer(retryPayload) {
+      if (!retryPayload) return;
+      const state = getAvailabilityState();
+      if (state === "offline" || state === "no_key") return;
+      const inputEl = container.querySelector("#aiPromptInput");
+      if (inputEl) {
+        inputEl.value = retryPayload.prompt || "";
+      }
+      pendingAttachments = cloneAttachments(retryPayload.attachments);
+      const restoredModel = resolveModelId(retryPayload.model);
+      if (restoredModel) {
+        selectedModel = restoredModel;
+        const modelSelect = container.querySelector("#aiModelSelect");
+        if (modelSelect) modelSelect.value = selectedModel;
+        try { localStorage.setItem(MODEL_PREF_STORAGE_NAME, selectedModel); } catch {}
+      }
+      if (currentCtx?.q?.id) {
+        saveDraftForQuestion(currentCtx.q.id);
+      }
+      renderAttachments();
+      if (inputEl && !inputEl.disabled) {
+        inputEl.focus({ preventScroll: true });
+        try {
+          const end = inputEl.value.length;
+          inputEl.setSelectionRange(end, end);
+        } catch {}
+      }
+      config.showToast?.("已恢复到输入框");
+    }
+
     function renderMessages() {
       cancelPendingScroll();
       resetStreamState();
@@ -1126,14 +1355,26 @@
       if (!wrap || !currentCtx?.q) return;
       const qid = currentCtx.q.id;
       const thread = getThread(qid);
+      const state = getAvailabilityState();
+      const emptyState = thread.messages.length
+        ? ""
+        : (state === "offline" || state === "no_key" ? state : "ready");
       lastRenderedMsgState = {
         qid,
         count: thread.messages.length,
         revision: thread.revision,
         katexGen: katexGeneration,
+        emptyState,
       };
       if (!thread.messages.length) {
-        wrap.innerHTML = `<div class="ai-empty-hint">已准备就绪，点上方快捷按钮或直接输入关于本题的疑问即可开始对话。</div>`;
+        if (state === "offline") {
+          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">当前为本地离线文件（<code>file://</code>），AI 助教仅在线上 Cloudflare 站点可用。请通过线上地址访问后再提问。</div>`;
+        } else if (state === "no_key") {
+          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">尚未设置已注册的云同步口令，AI 助教暂不可用。请先前往首页完成配置。<div class="ai-empty-actions"><a class="ai-empty-link" href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a></div></div>`;
+        } else {
+          wrap.innerHTML = `<div class="ai-empty-hint">已准备就绪，点上方快捷按钮或直接输入关于本题的疑问即可开始对话。</div>`;
+        }
+        updateClearButton();
         return;
       }
       wrap.innerHTML = thread.messages.map((m, idx) => {
@@ -1141,7 +1382,8 @@
           const attTag = m.attachmentsCount ? `<span class="ai-att-badge">附 ${m.attachmentsCount} 张图</span>` : "";
           return `<div class="ai-msg user" data-msg-idx="${idx}" data-role="user"><div class="ai-msg-body">${attTag}${escapeHtml(m.text).replace(/\n/g, "<br>")}</div></div>`;
         }
-        const modelTag = m.model ? `<span class="ai-msg-meta">${escapeHtml(m.model)}</span>` : "";
+        const modelLabel = getModelLabel(m.model);
+        const modelTag = modelLabel ? `<span class="ai-msg-meta">${escapeHtml(modelLabel)}</span>` : "";
         let bodyHtml = "";
         if (m.text) {
           if (!m.streaming) {
@@ -1163,8 +1405,33 @@
         } else if (m.streaming) {
           bodyHtml = '<span class="ai-thinking">正在思考并解析当前题目…</span>';
         }
-        const errorHtml = m.error ? `<div class="ai-msg-error">${escapeHtml(m.error)}</div>` : "";
-        const continueBtn = (!m.streaming && m.truncated)
+
+        let statusHtml = "";
+        if (!m.streaming && m.failed) {
+          const errText = m.error || "请求失败，未收到完整回复";
+          const recoveryActions = m.retryPayload
+            ? `<div class="ai-recovery-actions">
+                 <button type="button" class="ai-recovery-btn is-primary" data-retry-idx="${idx}">重试</button>
+                 <button type="button" class="ai-recovery-btn" data-restore-idx="${idx}">恢复到输入框</button>
+               </div>`
+            : "";
+          statusHtml = `<div class="ai-msg-recovery"><p class="ai-recovery-text">${escapeHtml(errText)}</p>${recoveryActions}</div>`;
+        } else if (!m.streaming && m.aborted) {
+          const stoppedText = m.text ? "已停止生成" : "已停止生成，尚未收到回复内容";
+          const primaryAction = m.text
+            ? `<button type="button" class="ai-recovery-btn is-primary" data-continue-idx="${idx}">继续生成</button>`
+            : (m.retryPayload
+              ? `<button type="button" class="ai-recovery-btn is-primary" data-retry-idx="${idx}">重新发送</button>`
+              : "");
+          const restoreAction = m.retryPayload
+            ? `<button type="button" class="ai-recovery-btn" data-restore-idx="${idx}">恢复到输入框</button>`
+            : "";
+          statusHtml = `<div class="ai-msg-stopped"><p class="ai-recovery-text">${escapeHtml(stoppedText)}</p><div class="ai-recovery-actions">${primaryAction}${restoreAction}</div></div>`;
+        } else if (m.error) {
+          statusHtml = `<div class="ai-msg-error">${escapeHtml(m.error)}</div>`;
+        }
+
+        const continueBtn = (!m.streaming && m.truncated && !m.aborted)
           ? `<button type="button" class="ai-act-btn ai-continue-btn" data-continue-idx="${idx}">继续生成</button>`
           : "";
         const actions = (!m.streaming && m.text)
@@ -1174,13 +1441,37 @@
                <button type="button" class="ai-act-btn" data-copy-idx="${idx}">复制</button>
                <button type="button" class="ai-act-btn" data-note-idx="${idx}">写入个人笔记</button>
              </div>`
-          : (modelTag ? `<div class="ai-msg-actions">${modelTag}</div>` : "");
-        return `<div class="ai-msg assistant${m.streaming ? " streaming" : ""}" data-msg-idx="${idx}" data-role="assistant"><div class="ai-msg-body rich-content">${bodyHtml}${errorHtml}</div>${actions}</div>`;
+          : (modelTag && !m.failed && !m.aborted ? `<div class="ai-msg-actions">${modelTag}</div>` : "");
+        return `<div class="ai-msg assistant${m.streaming ? " streaming" : ""}" data-msg-idx="${idx}" data-role="assistant"><div class="ai-msg-body rich-content">${bodyHtml}${statusHtml}</div>${actions}</div>`;
       }).join("");
+
+      wrap.querySelectorAll("[data-retry-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.retryIdx);
+          const m = thread.messages[idx];
+          if (!m?.retryPayload) return;
+          sendPrompt(m.retryPayload.prompt, {
+            attachments: m.retryPayload.attachments,
+            model: m.retryPayload.model,
+            skipClearComposer: true,
+            retryAssistantIdx: idx,
+          });
+        });
+      });
+
+      wrap.querySelectorAll("[data-restore-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const m = thread.messages[Number(btn.dataset.restoreIdx)];
+          if (!m?.retryPayload) return;
+          restoreToComposer(m.retryPayload);
+        });
+      });
 
       wrap.querySelectorAll("[data-continue-idx]").forEach(btn => {
         btn.addEventListener("click", () => {
-          sendPrompt("请从刚才中断的位置继续说完，不要重复前文。");
+          sendPrompt("请从刚才中断的位置继续说完，不要重复前文。", {
+            skipClearComposer: true,
+          });
         });
       });
 
@@ -1201,6 +1492,7 @@
         });
       });
 
+      updateSendButton();
       wrap.scrollTop = wrap.scrollHeight;
       stickyBottom = true;
     }
@@ -1233,6 +1525,14 @@
       } else {
         notice.classList.add("hidden");
         notice.innerHTML = "";
+        lastNoticeText = "";
+      }
+      if (!notice.classList.contains("hidden")) {
+        const noticeText = (notice.textContent || "").replace(/\s+/g, " ").trim();
+        if (noticeText && noticeText !== lastNoticeText) {
+          lastNoticeText = noticeText;
+          window.LiveAnnouncer?.announce(noticeText, "assertive");
+        }
       }
 
       const qp = container.querySelector("#aiQuickPrompts");
@@ -1244,24 +1544,43 @@
         qp.querySelectorAll("[data-qp-idx]").forEach(btn => {
           btn.addEventListener("click", () => {
             const p = prompts[Number(btn.dataset.qpIdx)];
-            if (p) sendPrompt(p.prompt);
+            if (p) sendPrompt(p.prompt, { skipClearComposer: true });
           });
         });
       }
 
       renderAttachments();
       const thread = getThread(q.id);
+      const availState = getAvailabilityState();
+      const emptyState = thread.messages.length
+        ? ""
+        : (availState === "offline" || availState === "no_key" ? availState : "ready");
       const messagesUnchanged = !!(
         lastRenderedMsgState &&
         lastRenderedMsgState.qid === q.id &&
         lastRenderedMsgState.count === thread.messages.length &&
         lastRenderedMsgState.revision === thread.revision &&
-        lastRenderedMsgState.katexGen === katexGeneration
+        lastRenderedMsgState.katexGen === katexGeneration &&
+        lastRenderedMsgState.emptyState === emptyState
       );
       if (!skipMessages && !messagesUnchanged) {
         renderMessages();
       }
       updateSendButton();
+    }
+
+    function setSheetExpanded(next) {
+      sheetExpanded = !!next && mobileSheetLayout.matches;
+      container.classList.toggle("is-expanded", sheetExpanded);
+      const btn = container.querySelector("#aiExpandBtn");
+      if (!btn) return;
+      btn.setAttribute("aria-pressed", sheetExpanded ? "true" : "false");
+      const labelText = sheetExpanded ? "还原" : "展开";
+      const titleText = sheetExpanded ? "还原助教高度" : "展开助教";
+      btn.title = titleText;
+      btn.setAttribute("aria-label", titleText);
+      const labelEl = btn.querySelector(".ai-expand-label");
+      if (labelEl) labelEl.textContent = labelText;
     }
 
     function updateSheetViewport() {
@@ -1280,6 +1599,9 @@
       const promptInput = container.querySelector("#aiPromptInput");
       if (promptInput) {
         promptInput.placeholder = (next && mobileSheetLayout.matches) ? "针对本题提问…" : desktopPromptHint;
+      }
+      if (!mobileSheetLayout.matches && sheetExpanded) {
+        setSheetExpanded(false);
       }
       if (next === overlayModalOpen) {
         updateSheetViewport();
@@ -1341,7 +1663,10 @@
         mobileToggle.classList.toggle("hidden", hiddenByExam || !currentCtx?.q);
         mobileToggle.setAttribute("aria-expanded", String(showPanel));
       }
-      if (!showPanel) reconcileOverlayModal(false);
+      if (!showPanel) {
+        setSheetExpanded(false);
+        reconcileOverlayModal(false);
+      }
       container.classList.toggle("hidden", !showPanel);
       toggleBtn.classList.toggle("active", showPanel);
       toggleBtn.setAttribute("aria-expanded", showPanel ? "true" : "false");
@@ -1355,7 +1680,7 @@
       config.onVisibilityChange?.(showPanel);
     }
 
-    async function sendPrompt(rawPrompt) {
+    async function sendPrompt(rawPrompt, opts) {
       if (streaming || !currentCtx?.q) return;
       const cooldownRemainMs = cooldownUntil - Date.now();
       if (cooldownRemainMs > 0) {
@@ -1378,6 +1703,8 @@
         return;
       }
 
+      resetClearConfirm();
+
       const q = currentCtx.q;
       const info = buildQuestionPayload(currentCtx);
       const thread = getThread(q.id);
@@ -1386,19 +1713,69 @@
         thread.spoilerFreeAtStart = info.spoilerFree;
       }
 
-      const sentAttachments = pendingAttachments.map(a => ({ mimeType: a.mimeType, data: a.data }));
-      pendingAttachments = [];
-      renderAttachments();
-      const inputEl = container.querySelector("#aiPromptInput");
-      if (inputEl) inputEl.value = "";
+      const skipClearComposer = !!(opts && opts.skipClearComposer);
+      const requestModel = (opts && resolveModelId(opts.model)) || selectedModel;
+      const requestAttachments = opts && Array.isArray(opts.attachments)
+        ? cloneAttachments(opts.attachments)
+        : (skipClearComposer ? [] : cloneAttachments(pendingAttachments));
+      const sentAttachments = requestAttachments.map(a => ({ mimeType: a.mimeType, data: a.data }));
+      const retryPayload = {
+        prompt,
+        attachments: cloneAttachments(requestAttachments),
+        model: requestModel,
+      };
 
-      thread.messages.push({ role: "user", text: prompt, attachmentsCount: sentAttachments.length });
-      const assistantMsg = { role: "assistant", text: "", model: selectedModel, streaming: true, truncated: false, error: "" };
-      const assistantIdx = thread.messages.push(assistantMsg) - 1;
+      if (!skipClearComposer) {
+        pendingAttachments = [];
+        renderAttachments();
+        const inputEl = container.querySelector("#aiPromptInput");
+        if (inputEl) inputEl.value = "";
+        thread.draftText = "";
+        thread.draftAttachments = [];
+      }
+
+      const canReuseAssistant =
+        opts &&
+        typeof opts.retryAssistantIdx === "number" &&
+        opts.retryAssistantIdx === thread.messages.length - 1 &&
+        thread.messages[opts.retryAssistantIdx]?.role === "assistant";
+
+      let assistantMsg;
+      let assistantIdx;
+      if (canReuseAssistant) {
+        assistantIdx = opts.retryAssistantIdx;
+        assistantMsg = thread.messages[assistantIdx];
+        assistantMsg.text = "";
+        assistantMsg.model = requestModel;
+        assistantMsg.streaming = true;
+        assistantMsg.truncated = false;
+        assistantMsg.failed = false;
+        assistantMsg.aborted = false;
+        assistantMsg.error = "";
+        assistantMsg.retryPayload = retryPayload;
+      } else {
+        thread.messages.push({ role: "user", text: prompt, attachmentsCount: sentAttachments.length });
+        assistantMsg = {
+          role: "assistant",
+          text: "",
+          model: requestModel,
+          streaming: true,
+          truncated: false,
+          failed: false,
+          aborted: false,
+          error: "",
+          retryPayload,
+        };
+        assistantIdx = thread.messages.push(assistantMsg) - 1;
+      }
+
       thread.revision++;
       streaming = true;
       updateSendButton();
+      const messagesWrap = container.querySelector("#aiMessages");
+      if (messagesWrap) messagesWrap.setAttribute("aria-busy", "true");
       renderMessages();
+      window.LiveAnnouncer?.announce("正在思考并解析当前题目…", "polite");
 
       const controller = new AbortController();
       activeController = controller;
@@ -1413,7 +1790,7 @@
           body: JSON.stringify({
             course,
             language: currentCtx.language || "zh",
-            model: selectedModel,
+            model: requestModel,
             spoilerFree: info.spoilerFree,
             prompt,
             previousInteractionId: thread.interactionId || undefined,
@@ -1474,6 +1851,7 @@
             }
           } else if (ev === "error") {
             clearPendingStreamRender();
+            assistantMsg.failed = true;
             assistantMsg.error = parsed.error || "生成中断";
           }
         };
@@ -1490,8 +1868,12 @@
         if (buffer.trim()) handleBlock(buffer);
       } catch (err) {
         if (err && err.name === "AbortError") {
-          assistantMsg.error = assistantMsg.text ? "已停止生成" : "已取消生成";
+          assistantMsg.aborted = true;
+          assistantMsg.failed = false;
+          assistantMsg.error = "";
         } else {
+          assistantMsg.failed = true;
+          assistantMsg.aborted = false;
           assistantMsg.error = err?.message || "网络异常，请稍后重试";
         }
       } finally {
@@ -1505,6 +1887,13 @@
         applyCooldown(1500);
         renderMessages();
         updateSendButton();
+        const messagesEl = container.querySelector("#aiMessages");
+        if (messagesEl) messagesEl.setAttribute("aria-busy", "false");
+        if (assistantMsg.error) {
+          window.LiveAnnouncer?.announce(assistantMsg.error, "assertive");
+        } else if (assistantMsg.text) {
+          window.LiveAnnouncer?.announce("AI 助教已回复完成", "polite");
+        }
       }
     }
 
@@ -1533,15 +1922,20 @@
     return {
       toggle() {
         open = !open;
+        if (!open) resetClearConfirm();
         renderVisibility();
         if (open && !overlayLayout.matches) {
           setTimeout(() => {
-            container.querySelector("#aiPromptInput")?.focus({ preventScroll: true });
+            const inputEl = container.querySelector("#aiPromptInput");
+            if (inputEl && !inputEl.disabled) {
+              inputEl.focus({ preventScroll: true });
+            }
           }, 40);
         }
       },
       close() {
         if (!open) return;
+        resetClearConfirm();
         open = false;
         renderVisibility();
       },
@@ -1553,10 +1947,17 @@
         const prevId = currentCtx?.q?.id;
         const nextId = nextCtx?.q?.id;
         const sameQuestion = !!(prevId && nextId && prevId === nextId);
-        if (prevId && nextId && prevId !== nextId && streaming) {
-          stopStreaming();
+        if (prevId && prevId !== nextId) {
+          saveDraftForQuestion(prevId);
+          resetClearConfirm();
+          if (streaming) {
+            stopStreaming();
+          }
         }
         currentCtx = nextCtx;
+        if (!sameQuestion) {
+          loadDraftForQuestion(nextId);
+        }
         renderVisibility({ skipMessages: streaming && sameQuestion });
       },
     };
@@ -1564,6 +1965,7 @@
 
   window.QuizAiTutor = {
     mount,
+    getModelLabel,
     htmlToReadableText,
     renderMarkdown: renderSafeMarkdown,
     createIncrementalRenderer: createIncrementalMarkdownRenderer,

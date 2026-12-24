@@ -60,7 +60,7 @@ try {
     "anatomy/data/questions.js",
     "histology/index.html",
     "histology/subject.html",
-    "histology/subject-theme.js",
+    "theme.js",
     "histology/microscopy/index.html",
     "histology/microscopy/microscopy.js",
     "immunology/index.html",
