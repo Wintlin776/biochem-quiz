@@ -24,22 +24,15 @@
         <span class="portal-brand-text"><span class="portal-brand-title">医学基础题库</span><span class="portal-brand-sep" aria-hidden="true"> · </span><span class="portal-brand-sub">刷题工作台</span></span>
       </a>
       <div class="portal-header-right">
-        <div class="header-overflow-wrap">
-          <button id="btnPortalOverflow" class="icon-btn header-overflow-btn" type="button" title="更多操作" aria-label="更多操作" aria-expanded="false" aria-controls="portalOverflowMenu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
-          </button>
-          <div id="portalOverflowMenu" class="header-overflow-menu" role="region" aria-label="更多操作">
-            <a id="btnPortalAdmin" class="sync-pill-btn hidden" href="admin.html" title="管理成员口令与 Gemini 权限">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              <span>管理后台</span>
-            </a>
-            <button id="btnPortalSync" class="sync-pill-btn" type="button" data-state="off" title="统一云同步口令（未开启）" aria-label="统一云同步口令：未开启">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
-              <span id="portalSyncDot" class="sync-dot" aria-hidden="true"></span>
-              <span id="portalSyncBtnLabel">云同步口令</span>
-            </button>
-          </div>
-        </div>
+        <a id="btnPortalAdmin" class="sync-pill-btn portal-admin-link hidden" href="admin.html" title="管理成员口令与 Gemini 权限" aria-label="管理后台">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>管理后台</span>
+        </a>
+        <button id="btnPortalSync" class="icon-btn portal-sync-btn" type="button" data-state="off" title="统一云同步口令（未开启）" aria-label="统一云同步口令：未开启">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+          <span id="portalSyncDot" class="sync-dot" aria-hidden="true"></span>
+          <span id="portalSyncBtnLabel" class="sr-only">云同步口令</span>
+        </button>
         <button id="btnPortalTheme" class="icon-btn" type="button" data-theme-picker="icon" title="切换外观主题" aria-label="切换外观主题"></button>
       </div>
     </div>
@@ -85,13 +78,41 @@
       </section>
     </details>
 
-    <h2 class="section-head">全部学科</h2>
-    <section class="course-grid">
+    <div class="section-bar">
+      <h2 class="section-head">全部学科</h2>
+      <div class="view-toggle" role="group" aria-label="学科显示方式">
+        <button id="btnViewCard" class="view-toggle-btn active" type="button" data-view="card" aria-pressed="true" title="卡片视图">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>
+            <rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+          </svg>
+          <span>卡片</span>
+        </button>
+        <button id="btnViewList" class="view-toggle-btn" type="button" data-view="list" aria-pressed="false" title="列表视图">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="8" y1="6" x2="20" y2="6"/>
+            <line x1="8" y1="12" x2="20" y2="12"/>
+            <line x1="8" y1="18" x2="20" y2="18"/>
+            <circle cx="4.2" cy="6" r="1.1" fill="currentColor" stroke="none"/>
+            <circle cx="4.2" cy="12" r="1.1" fill="currentColor" stroke="none"/>
+            <circle cx="4.2" cy="18" r="1.1" fill="currentColor" stroke="none"/>
+          </svg>
+          <span>列表</span>
+        </button>
+      </div>
+    </div>
+    <section id="courseGrid" class="course-grid" data-view="card">
       <!-- Biochemistry Card -->
       <article class="course-card biochem">
         <div class="course-top">
           <div class="course-title"><h3 id="bioTitle">生物化学与分子生物学（中英双语）</h3></div>
-          <button id="bioSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          <button id="bioSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+            <i class="sync-dot" aria-hidden="true"></i>
+            <span class="sr-only">未开启同步</span>
+          </button>
         </div>
 
         <div class="course-progress">
@@ -128,7 +149,11 @@
       <article class="course-card histology">
         <div class="course-top">
           <div class="course-title"><h3 id="histoTitle">组织学与胚胎学（中英双语）</h3></div>
-          <button id="histoSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          <button id="histoSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+            <i class="sync-dot" aria-hidden="true"></i>
+            <span class="sr-only">未开启同步</span>
+          </button>
         </div>
 
         <div class="course-progress">
@@ -165,7 +190,11 @@
       <article class="course-card immunology">
         <div class="course-top">
           <div class="course-title"><h3 id="immunoTitle">医学免疫学</h3></div>
-          <button id="immunoSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          <button id="immunoSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+            <i class="sync-dot" aria-hidden="true"></i>
+            <span class="sr-only">未开启同步</span>
+          </button>
         </div>
 
         <div class="course-progress">
@@ -202,7 +231,11 @@
       <article class="course-card mayuan">
         <div class="course-top">
           <div class="course-title"><h3 id="mayuanTitle">马克思主义基本原理</h3></div>
-          <button id="mayuanSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          <button id="mayuanSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+            <i class="sync-dot" aria-hidden="true"></i>
+            <span class="sr-only">未开启同步</span>
+          </button>
         </div>
 
         <div class="course-progress">
@@ -239,7 +272,11 @@
       <article class="course-card anatomy">
         <div class="course-top">
           <div class="course-title"><h3 id="anaTitle">人体解剖学（中英双语）</h3></div>
-          <button id="anaSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          <button id="anaSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+            <i class="sync-dot" aria-hidden="true"></i>
+            <span class="sr-only">未开启同步</span>
+          </button>
         </div>
 
         <div class="course-progress">
