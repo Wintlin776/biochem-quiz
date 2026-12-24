@@ -2,7 +2,6 @@
   "use strict";
 
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
-  const THEME_KEY = "portal_theme";
   let adminKey = "";
   let latestAccounts = [];
   let toastTimer = null;
@@ -25,12 +24,6 @@
     el.className = "admin-toast" + (isErr ? " is-err" : "");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
-  }
-
-  function applyTheme(theme) {
-    const t = theme === "dark" ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", t);
-    try { localStorage.setItem(THEME_KEY, t); } catch {}
   }
 
   function formatRelTime(ts) {
@@ -333,10 +326,6 @@
   }
 
   function bindEvents() {
-    $("btnPortalTheme").addEventListener("click", () => {
-      applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
-    });
-
     $("btnAdminRefresh").addEventListener("click", async () => {
       const btn = $("btnAdminRefresh");
       const labelEl = btn.querySelector("span");
@@ -513,8 +502,6 @@
   }
 
   // Init
-  const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
-  applyTheme(savedTheme || "light");
   adminKey = (() => { try { return (localStorage.getItem(SHARED_SYNC_KEY) || "").trim(); } catch { return ""; } })();
   bindEvents();
   loadDashboard();
