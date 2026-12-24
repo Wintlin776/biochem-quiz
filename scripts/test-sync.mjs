@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, createMockDb, sha256 } from "./_lib/mock-d1.mjs";
 import { onRequestGet, onRequestPut } from "../functions/api/sync.js";
 import { onRequestGet as histoGet, onRequestPut as histoPut } from "../functions/histology/api/sync.js";
 import { onRequestGet as immunoGet, onRequestPut as immunoPut } from "../functions/immunology/api/sync.js";
@@ -9,59 +8,12 @@ import { onRequestGet as mayuanGet, onRequestPut as mayuanPut } from "../functio
 import { onRequestGet as anatomyGet, onRequestPut as anatomyPut } from "../functions/anatomy/api/sync.js";
 
 // Exercise the production SQL and handlers without touching remote bindings.
-const sql = new DatabaseSync(":memory:");
-sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
-function createMockDb(sqliteDb, onRoundTrip = null) {
-  return {
-    prepare(text) {
-      const statement = sqliteDb.prepare(text);
-      const returnsRows = RETURNS_ROWS_RE.test(text);
-      return {
-        bind(...args) {
-          return {
-            first: async () => {
-              onRoundTrip?.("first", text);
-              return statement.get(...args);
-            },
-            all: async () => {
-              onRoundTrip?.("all", text);
-              return { results: statement.all(...args) };
-            },
-            run: () => {
-              onRoundTrip?.("run", text);
-              return { meta: statement.run(...args) };
-            },
-            _batchExec: () => returnsRows
-              ? { results: statement.all(...args), success: true, meta: { changes: 0 } }
-              : { results: [], success: true, meta: statement.run(...args) },
-          };
-        },
-      };
-    },
-    async batch(queries) {
-      onRoundTrip?.("batch", queries.length);
-      sqliteDb.exec("BEGIN");
-      try {
-        const results = queries.map(q => q._batchExec());
-        sqliteDb.exec("COMMIT");
-        return results;
-      } catch (err) {
-        sqliteDb.exec("ROLLBACK");
-        throw err;
-      }
-    },
-  };
-}
-const db = createMockDb(sql);
+const { sql, db } = createMockD1();
 const kv = new Map();
 const env = { SYNC_DB: db, SYNC_KV: { get: async k => kv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "100" };
 const legacyEnv = { ...env, ALLOW_LEGACY_UNMANAGED_SYNC: "1" };
 const openEnv = { ...env, ALLOW_NEW_SYNC_KEYS: "1" };
 
-function sha256(str) {
-  return createHash("sha256").update(str).digest("hex");
-}
 function seedManagedAccount(syncKey, { label = "Member", status = "active", syncEnabled = 1, aiEnabled = 0, isAdmin = 0 } = {}) {
   const hex = sha256(syncKey);
   sql.prepare(
@@ -402,7 +354,7 @@ assert.equal(rpmBadKey.status, 429);
 // D1 round-trip regression test: PUT <= 3 RTs, no-op GET <= 1 RT, waitUntil activity in 1 batch
 {
   const perfKey = "perf-roundtrip-key";
-  const perfHex = createHash("sha256").update(perfKey).digest("hex");
+  const perfHex = sha256(perfKey);
   const now = Date.now();
   sql.prepare(
     `INSERT INTO passphrase_accounts (
@@ -470,19 +422,23 @@ assert.equal(rpmBadKey.status, 429);
 
 // Missing-table fallback: DB with only sync_users and sync_records still serves PUT and GET
 {
-  const minimalSql = new DatabaseSync(":memory:");
-  minimalSql.exec(`
-    CREATE TABLE sync_users (owner TEXT PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, meta TEXT NOT NULL, token TEXT NOT NULL);
-    CREATE TABLE sync_records (owner TEXT NOT NULL, qid TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (owner, qid)) WITHOUT ROWID;
-  `);
-  const minimalEnv = { SYNC_DB: createMockDb(minimalSql), ALLOW_OPEN_SYNC_REGISTRATION: "1" };
-  const minPut = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", "/api/sync", { records: { q1: rec(50) } });
-  assert.equal(minPut.status, 200);
-  assert.equal(minPut.body.data.records.q1.note, "test50");
-  const minGet = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", `/api/sync?since=${minPut.body.rev}`);
-  assert.equal(minGet.status, 200);
-  assert.equal(minGet.body.data, null);
-  minimalSql.close();
+  const { sql: minimalSql, db: minimalDb } = createMockD1({
+    transformSchema: () => `
+      CREATE TABLE sync_users (owner TEXT PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, meta TEXT NOT NULL, token TEXT NOT NULL);
+      CREATE TABLE sync_records (owner TEXT NOT NULL, qid TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (owner, qid)) WITHOUT ROWID;
+    `,
+  });
+  try {
+    const minimalEnv = { SYNC_DB: minimalDb, ALLOW_OPEN_SYNC_REGISTRATION: "1" };
+    const minPut = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", "/api/sync", { records: { q1: rec(50) } });
+    assert.equal(minPut.status, 200);
+    assert.equal(minPut.body.data.records.q1.note, "test50");
+    const minGet = await rawApiWith(onRequestGet, onRequestPut, minimalEnv, "minimal-key-123", `/api/sync?since=${minPut.body.rev}`);
+    assert.equal(minGet.status, 200);
+    assert.equal(minGet.body.data, null);
+  } finally {
+    minimalSql.close();
+  }
 }
 
 sql.close();

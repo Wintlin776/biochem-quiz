@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import * as adminFn from "../functions/api/admin.js";
 import * as applyFn from "../functions/api/passphrase-apply.js";
 import * as aiFn from "../functions/api/ai.js";
@@ -12,48 +10,7 @@ import * as immunologySyncFn from "../functions/immunology/api/sync.js";
 import * as mayuanSyncFn from "../functions/mayuan/api/sync.js";
 import * as anatomySyncFn from "../functions/anatomy/api/sync.js";
 
-const sql = new DatabaseSync(":memory:");
-sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-
-const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
-const db = {
-  prepare(text) {
-    const stmt = sql.prepare(text);
-    const returnsRows = RETURNS_ROWS_RE.test(text);
-    const makeRunner = args => ({
-      first: async () => stmt.get(...args),
-      all: async () => ({ results: stmt.all(...args) }),
-      run: async () => ({ meta: stmt.run(...args) }),
-      _batchExec: () => returnsRows
-        ? { results: stmt.all(...args), success: true, meta: { changes: 0 } }
-        : { results: [], success: true, meta: stmt.run(...args) },
-    });
-    return {
-      first: async () => stmt.get(),
-      all: async () => ({ results: stmt.all() }),
-      run: async () => ({ meta: stmt.run() }),
-      _batchExec: () => returnsRows
-        ? { results: stmt.all(), success: true, meta: { changes: 0 } }
-        : { results: [], success: true, meta: stmt.run() },
-      bind: (...args) => makeRunner(args),
-      _raw: stmt,
-    };
-  },
-  async batch(items) {
-    sql.exec("BEGIN");
-    try {
-      const out = [];
-      for (const it of items) out.push(it._batchExec());
-      sql.exec("COMMIT");
-      return out;
-    } catch (err) {
-      sql.exec("ROLLBACK");
-      throw err;
-    }
-  },
-};
-
-const sha256 = s => createHash("sha256").update(s).digest("hex");
+const { sql, db } = createMockD1();
 const adminKey = "owner-admin-pass-999";
 const adminHash = sha256(adminKey);
 const now = Date.now();
@@ -589,6 +546,145 @@ try {
     body: { course: "biochem", poop: 1 },
     envOverrides: { REACTIONS_ALLOW_UNMANAGED_KEYS: "1" },
   }))).status, 200);
+
+  // Bounded JSON body enforcement (413 before JSON.parse, both with Content-Length and chunked streams)
+  {
+    const makeStreamBody = (totalBytes, chunkSize = 4096) => {
+      let emitted = 0;
+      let cancelled = false;
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        pull(controller) {
+          if (emitted >= totalBytes) {
+            controller.close();
+            return;
+          }
+          const size = Math.min(chunkSize, totalBytes - emitted);
+          controller.enqueue(enc.encode("a".repeat(size)));
+          emitted += size;
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return { stream, wasCancelled: () => cancelled, bytesEmitted: () => emitted };
+    };
+
+    const pad = "a".repeat(1024 * 1024);
+    const origJsonParse = JSON.parse;
+    let parseCalls = 0;
+    JSON.parse = (...args) => {
+      parseCalls++;
+      return origJsonParse(...args);
+    };
+    try {
+      // POST /api/passphrase-apply with 1 MiB JSON + Content-Length
+      const applyBody = JSON.stringify({ label: "VerifyUser", passphrase: "verify-pass-123", pad });
+      const applyClRes = await applyFn.onRequestPost({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/passphrase-apply", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "CF-Connecting-IP": "198.51.100.70",
+            Origin: "https://biochem-quiz-alo.pages.dev",
+            "Content-Length": String(Buffer.byteLength(applyBody, "utf8")),
+          },
+          body: applyBody,
+        }),
+        env,
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      assert.equal(applyClRes.status, 413);
+      assert.equal(applyClRes.headers.get("X-Content-Type-Options"), "nosniff");
+      assert.equal(applyClRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+      assert.equal(parseCalls, 0);
+
+      // POST /api/passphrase-apply with chunked stream (no Content-Length)
+      const applyStream = makeStreamBody(1024 * 1024);
+      const applyStreamRes = await applyFn.onRequestPost({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/passphrase-apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.71" },
+          body: applyStream.stream,
+          duplex: "half",
+        }),
+        env,
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      assert.equal(applyStreamRes.status, 413);
+      assert.equal(applyStream.wasCancelled(), true);
+      assert.ok(applyStream.bytesEmitted() < 1024 * 1024, "stream should abort before reading 1 MiB");
+      assert.equal(parseCalls, 0);
+
+      // POST / PATCH / DELETE /api/admin with 1 MiB JSON + Content-Length and chunked streams
+      const adminCases = [
+        { method: "POST", fn: adminFn.onRequestPost, payload: { label: "AdminCreated", passphrase: "admin-created-123", pad } },
+        { method: "PATCH", fn: adminFn.onRequestPatch, payload: { keyHash: memberHash, label: "Updated", pad } },
+        { method: "DELETE", fn: adminFn.onRequestDelete, payload: { keyHash: memberHash, pad } },
+      ];
+      for (const { method, fn, payload } of adminCases) {
+        const serialized = JSON.stringify(payload);
+        const clRes = await fn({
+          request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+            method,
+            headers: {
+              "Content-Type": "application/json",
+              "X-Sync-Key": adminKey,
+              "CF-Connecting-IP": "198.51.100.72",
+              Origin: "https://biochem-quiz-alo.pages.dev",
+              "Content-Length": String(Buffer.byteLength(serialized, "utf8")),
+            },
+            body: serialized,
+          }),
+          env,
+          waitUntil: p => waitUntilPromises.push(p),
+        });
+        assert.equal(clRes.status, 413, `${method} /api/admin with Content-Length should return 413`);
+        assert.equal(clRes.headers.get("X-Content-Type-Options"), "nosniff");
+        assert.equal(clRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+        assert.equal(parseCalls, 0, `${method} /api/admin must not invoke JSON.parse on 413`);
+
+        const chunked = makeStreamBody(1024 * 1024);
+        const streamRes = await fn({
+          request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+            method,
+            headers: {
+              "Content-Type": "application/json",
+              "X-Sync-Key": adminKey,
+              "CF-Connecting-IP": "198.51.100.73",
+              "Content-Length": "16", // underestimated Content-Length must still be caught by stream reader
+            },
+            body: chunked.stream,
+            duplex: "half",
+          }),
+          env,
+          waitUntil: p => waitUntilPromises.push(p),
+        });
+        assert.equal(streamRes.status, 413, `${method} /api/admin stream should return 413`);
+        assert.equal(chunked.wasCancelled(), true);
+        assert.ok(chunked.bytesEmitted() < 1024 * 1024);
+        assert.equal(parseCalls, 0);
+      }
+    } finally {
+      JSON.parse = origJsonParse;
+    }
+
+    // Small malformed JSON still returns 400
+    const badJsonRes = await adminFn.onRequestPost({
+      request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Sync-Key": adminKey,
+          "CF-Connecting-IP": "198.51.100.74",
+        },
+        body: "{bad-json",
+      }),
+      env,
+      waitUntil: p => waitUntilPromises.push(p),
+    });
+    assert.equal(badJsonRes.status, 400);
+  }
 
   console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");
 } finally {
