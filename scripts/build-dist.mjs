@@ -28,6 +28,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "portal.css",
   "portal.js",
   "focus-manager.js",
+  "theme-sync.js",
   "styles.css",
   "_headers",
   "_routes.json",
