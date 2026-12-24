@@ -1057,7 +1057,14 @@
     updateSidebarCounters();
     renderChapterTree();
 
-    $("homeView").classList.toggle("hidden", state.view !== "home");
+    const isHome = state.view === "home";
+    const btnGoHome = $("btnGoHome");
+    if (btnGoHome) {
+      btnGoHome.classList.toggle("active", isHome);
+      if (isHome) btnGoHome.setAttribute("aria-current", "page");
+      else btnGoHome.removeAttribute("aria-current");
+    }
+    $("homeView").classList.toggle("hidden", !isHome);
     $("examSetupView").classList.toggle("hidden", state.view !== "examSetup");
     $("examResultView").classList.toggle("hidden", state.view !== "examResult");
     $("quizView").classList.toggle("hidden", state.view !== "quiz");
@@ -2285,8 +2292,11 @@
     });
 
     $("btnGoHome").addEventListener("click", () => {
+      cancelAutoNext();
+      closeMobileDrawers();
       state.view = "home";
       render();
+      $("mainStage").scrollTop = 0;
     });
 
     $("btnReviewQueue").addEventListener("click", () => switchMode("review", 0));
