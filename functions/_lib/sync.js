@@ -269,44 +269,51 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     }
     const db = env.SYNC_DB;
     const nowMs = Date.now();
-    const ipHash = await getClientIpHash(request);
+    const [ipHash, keyInfo] = await Promise.all([
+      getClientIpHash(request),
+      resolveStorageKey(request, namespace),
+    ]);
+    const { owner, hex, error: keyError } = keyInfo;
     const ipRpmLimit = parsePositiveInt(env?.SYNC_IP_RPM_LIMIT, DEFAULT_IP_RPM_LIMIT);
     const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
     const ipBucket = `sync:ip:${ipHash}`;
     const authFailLimit = parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
     const failBucket = `sync:authfail:${ipHash}`;
-    const { owner, hex, error: keyError } = await resolveStorageKey(request, namespace);
 
     let ipRate;
     let failLock;
     let account = null;
     let prefetchedHead = null;
-    try {
-      const preflightQueries = [
-        prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
-        preparePeekRateLimit(db, failBucket),
-      ];
-      if (!keyError) {
-        preflightQueries.push(
-          prepareGetPassphraseAccount(db, hex),
-          prepareProfile(db, owner),
-        );
+    let prefetchedAccountAndHead = false;
+
+    if (typeof db.batch === "function") {
+      try {
+        const preflightQueries = [
+          prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
+          preparePeekRateLimit(db, failBucket),
+        ];
+        if (!keyError) {
+          preflightQueries.push(
+            prepareGetPassphraseAccount(db, hex),
+            prepareProfile(db, owner),
+          );
+        }
+        const preflightResults = await db.batch(preflightQueries);
+        ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
+        failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
+        if (!keyError) {
+          account = preflightResults[2]?.results?.[0] || null;
+          prefetchedHead = preflightResults[3]?.results?.[0] || null;
+          prefetchedAccountAndHead = true;
+        }
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+        failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
       }
-      const preflightResults = await db.batch(preflightQueries);
-      ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
-      failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
-      if (!keyError) {
-        account = preflightResults[2]?.results?.[0] || null;
-        prefetchedHead = preflightResults[3]?.results?.[0] || null;
-      }
-    } catch (err) {
-      if (!isMissingTableError(err)) throw err;
+    } else {
       ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
       failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
-      if (!keyError) {
-        account = await getPassphraseAccount(db, hex);
-        prefetchedHead = await profile(db, owner);
-      }
     }
 
     if (!ipRate.allowed) {
@@ -346,6 +353,9 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
       }
       input = normalizeMemory(raw);
     }
+    if (!prefetchedAccountAndHead) {
+      account = await getPassphraseAccount(db, hex);
+    }
     if (account) {
       if (account.status === "pending") {
         await noteAuthFailure();
@@ -356,7 +366,9 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
         return jsonResponse({ error: "该口令的云同步权限已被管理员停用", code: "sync_disabled" }, 403, request);
       }
     }
-    let head = migrateLegacyKv ? await loadProfile(env, owner, prefetchedHead) : prefetchedHead;
+    let head = prefetchedAccountAndHead
+      ? (migrateLegacyKv ? await loadProfile(env, owner, prefetchedHead) : prefetchedHead)
+      : (migrateLegacyKv ? await loadProfile(env, owner) : await profile(db, owner));
     if (!account && !head && !isAdminAccount(env, account, hex)) {
       const registered = await hasLegacySyncProfile(env, hex);
       if (!registered) await noteAuthFailure();
@@ -389,7 +401,9 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     }
     const rev = head?.rev || 0;
     const reply = { backend: "d1", ok: true, exists: !!head, updatedAt: rev, rev };
-    if (!head || since === rev) return jsonResponse({ ...reply, data: null }, 200, request);
+    if (!head || since === rev) {
+      return jsonResponse({ ...reply, data: null }, 200, request);
+    }
 
     // Clients without a cursor (including older builds) receive a full snapshot.
     const reset = typeof head.reset === "boolean" ? head.reset : (base < head.epoch || base > rev);
