@@ -101,7 +101,7 @@
           <div class="mini-stat"><b id="bioWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+        <div class="course-vent-bar hidden" aria-label="全站科目拉情绪累计">
           <span class="course-vent-label">科目拉</span>
           <div class="course-vent-counts">
             <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="bioVentDown">0</b></span>
@@ -138,7 +138,7 @@
           <div class="mini-stat"><b id="histoWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+        <div class="course-vent-bar hidden" aria-label="全站科目拉情绪累计">
           <span class="course-vent-label">科目拉</span>
           <div class="course-vent-counts">
             <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="histoVentDown">0</b></span>
@@ -175,7 +175,7 @@
           <div class="mini-stat"><b id="immunoWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+        <div class="course-vent-bar hidden" aria-label="全站科目拉情绪累计">
           <span class="course-vent-label">科目拉</span>
           <div class="course-vent-counts">
             <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="immunoVentDown">0</b></span>
@@ -212,7 +212,7 @@
           <div class="mini-stat"><b id="mayuanWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+        <div class="course-vent-bar hidden" aria-label="全站科目拉情绪累计">
           <span class="course-vent-label">科目拉</span>
           <div class="course-vent-counts">
             <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="mayuanVentDown">0</b></span>
@@ -249,7 +249,7 @@
           <div class="mini-stat"><b id="anaWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+        <div class="course-vent-bar hidden" aria-label="全站科目拉情绪累计">
           <span class="course-vent-label">科目拉</span>
           <div class="course-vent-counts">
             <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="anaVentDown">0</b></span>
@@ -705,13 +705,16 @@
           const res = await fetch("/api/reactions", { method: "GET", cache: "no-store" });
           if (!res.ok) return;
           const data = await res.json();
-          const map = data && data.courses && typeof data.courses === "object" ? data.courses : {};
+          if (!data || !data.courses || typeof data.courses !== "object" || Array.isArray(data.courses)) return;
+          const map = data.courses;
           COURSES.forEach(c => {
             const entry = map[c.key] || {};
             const downEl = document.getElementById(c.pfx + "VentDown");
             const poopEl = document.getElementById(c.pfx + "VentPoop");
             if (downEl) downEl.textContent = Math.max(0, Number(entry.thumbsDown) || 0).toLocaleString();
             if (poopEl) poopEl.textContent = Math.max(0, Number(entry.poop) || 0).toLocaleString();
+            const bar = (downEl || poopEl)?.closest(".course-vent-bar");
+            if (bar) bar.classList.remove("hidden");
           });
         } catch {}
       }
