@@ -594,29 +594,15 @@
 
   async function copyTextToClipboard(text) {
     const str = String(text || "");
-    if (!str) return false;
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      try {
-        await navigator.clipboard.writeText(str);
-        return true;
-      } catch {}
+    if (!str || !navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+      return false;
     }
-    const ta = document.createElement("textarea");
-    ta.value = str;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed";
-    ta.style.top = "-9999px";
-    ta.style.left = "-9999px";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    ta.setSelectionRange(0, str.length);
-    let ok = false;
     try {
-      ok = document.execCommand("copy");
-    } catch {}
-    document.body.removeChild(ta);
-    return ok;
+      await navigator.clipboard.writeText(str);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function resizeImageFile(file) {
@@ -679,9 +665,11 @@
 
     const portalSyncHref = config.portalSyncHref || (course === "biochem" ? "index.html?sync=1" : "../index.html?sync=1");
     const cloudSupported = location.protocol === "http:" || location.protocol === "https:";
-    const threads = new Map(); // qid -> { interactionId, spoilerFreeAtStart, messages: [], draftText, draftAttachments }
+    const threads = new Map(); // qid -> { interactionId, spoilerFreeAtStart, messages: [], revision, draftText, draftAttachments }
     let open = false;
     let currentCtx = null;
+    let katexGeneration = 0;
+    let lastRenderedMsgState = null; // { qid, count, revision, katexGen, emptyState }
     let pendingAttachments = [];
     let activeController = null;
     let streaming = false;
@@ -725,6 +713,7 @@
           interactionId: "",
           spoilerFreeAtStart: true,
           messages: [],
+          revision: 0,
           draftText: "",
           draftAttachments: [],
         });
@@ -824,10 +813,18 @@
       return Array.from(set).slice(0, 4);
     }
 
+    function getQuestionMeta(ctx) {
+      const q = ctx.q;
+      return {
+        spoilerFree: !ctx.showAnsPanel,
+        hasTable: /<table/i.test(q.stem || "") || /<table/i.test(q.answer || ""),
+        assetImages: collectAssetImages(q),
+      };
+    }
+
     function buildQuestionPayload(ctx) {
       const q = ctx.q;
-      const spoilerFree = !ctx.showAnsPanel;
-      const assetImages = collectAssetImages(q);
+      const { spoilerFree, hasTable, assetImages } = getQuestionMeta(ctx);
       const options = {};
       const optionsEn = {};
       if (q.options && typeof q.options === "object") {
@@ -836,7 +833,6 @@
           if (q.optionsEn && q.optionsEn[k]) optionsEn[k] = htmlToReadableText(q.optionsEn[k]);
         });
       }
-      const hasTable = /<table/i.test(q.stem || "") || /<table/i.test(q.answer || "");
       return {
         spoilerFree,
         hasTable,
@@ -978,9 +974,11 @@
         thread.interactionId = "";
         thread.spoilerFreeAtStart = true;
         thread.messages = [];
+        thread.revision++;
         if (!thread.draftText && (!thread.draftAttachments || !thread.draftAttachments.length)) {
           threads.delete(currentCtx.q.id);
         }
+        lastRenderedMsgState = null;
         renderContent();
       });
 
@@ -1341,8 +1339,19 @@
       resetStreamState();
       const wrap = container.querySelector("#aiMessages");
       if (!wrap || !currentCtx?.q) return;
-      const thread = getThread(currentCtx.q.id);
+      const qid = currentCtx.q.id;
+      const thread = getThread(qid);
       const state = getAvailabilityState();
+      const emptyState = thread.messages.length
+        ? ""
+        : (state === "offline" || state === "no_key" ? state : "ready");
+      lastRenderedMsgState = {
+        qid,
+        count: thread.messages.length,
+        revision: thread.revision,
+        katexGen: katexGeneration,
+        emptyState,
+      };
       if (!thread.messages.length) {
         if (state === "offline") {
           wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">当前为本地离线文件（<code>file://</code>），AI 助教仅在线上 Cloudflare 站点可用。请通过线上地址访问后再提问。</div>`;
@@ -1361,9 +1370,27 @@
         }
         const modelLabel = getModelLabel(m.model);
         const modelTag = modelLabel ? `<span class="ai-msg-meta">${escapeHtml(modelLabel)}</span>` : "";
-        const bodyHtml = m.text
-          ? renderSafeMarkdown(m.text)
-          : (m.streaming ? '<span class="ai-thinking">正在思考并解析当前题目…</span>' : "");
+        let bodyHtml = "";
+        if (m.text) {
+          if (!m.streaming) {
+            if (
+              m._renderedText === m.text &&
+              m._renderedKatexGen === katexGeneration &&
+              typeof m._renderedHtml === "string"
+            ) {
+              bodyHtml = m._renderedHtml;
+            } else {
+              bodyHtml = renderSafeMarkdown(m.text);
+              m._renderedHtml = bodyHtml;
+              m._renderedText = m.text;
+              m._renderedKatexGen = katexGeneration;
+            }
+          } else {
+            bodyHtml = renderSafeMarkdown(m.text);
+          }
+        } else if (m.streaming) {
+          bodyHtml = '<span class="ai-thinking">正在思考并解析当前题目…</span>';
+        }
 
         let statusHtml = "";
         if (!m.streaming && m.failed) {
@@ -1460,7 +1487,7 @@
       if (!currentCtx?.q) return;
       const skipMessages = !!(opts && opts.skipMessages);
       const q = currentCtx.q;
-      const info = buildQuestionPayload(currentCtx);
+      const info = getQuestionMeta(currentCtx);
       const chipParts = [];
       if (q.chapter !== undefined && q.num !== undefined) {
         chipParts.push(`第 ${q.chapter} 章 第 ${q.num} 题`);
@@ -1501,7 +1528,20 @@
       }
 
       renderAttachments();
-      if (!skipMessages) {
+      const thread = getThread(q.id);
+      const availState = getAvailabilityState();
+      const emptyState = thread.messages.length
+        ? ""
+        : (availState === "offline" || availState === "no_key" ? availState : "ready");
+      const messagesUnchanged = !!(
+        lastRenderedMsgState &&
+        lastRenderedMsgState.qid === q.id &&
+        lastRenderedMsgState.count === thread.messages.length &&
+        lastRenderedMsgState.revision === thread.revision &&
+        lastRenderedMsgState.katexGen === katexGeneration &&
+        lastRenderedMsgState.emptyState === emptyState
+      );
+      if (!skipMessages && !messagesUnchanged) {
         renderMessages();
       }
       updateSendButton();
@@ -1687,6 +1727,7 @@
         assistantIdx = thread.messages.push(assistantMsg) - 1;
       }
 
+      thread.revision++;
       streaming = true;
       updateSendButton();
       renderMessages();
@@ -1793,6 +1834,7 @@
       } finally {
         clearPendingStreamRender();
         assistantMsg.streaming = false;
+        thread.revision++;
         if (activeController === controller) {
           activeController = null;
           streaming = false;
@@ -1819,6 +1861,7 @@
     });
 
     onKatexReady(() => {
+      katexGeneration++;
       if (open && currentCtx && currentCtx.q && !streaming) {
         renderMessages();
       }
