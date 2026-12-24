@@ -63,3 +63,21 @@ CREATE TABLE IF NOT EXISTS user_reactions (
   updated_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (key_hash, course)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS question_errata (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  course TEXT NOT NULL,
+  chapter TEXT NOT NULL DEFAULT '',
+  question_id TEXT NOT NULL,
+  question_num TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  stem_excerpt TEXT NOT NULL DEFAULT '',
+  reporter_key_hash TEXT NOT NULL DEFAULT '',
+  ip_hash TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open',
+  resolution_note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS question_errata_status_time ON question_errata(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS question_errata_course_status ON question_errata(course, status, created_at DESC);

@@ -1291,3 +1291,267 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
 }
 
 .subject-card .course-actions { margin-top: auto; }
+
+/* Shared Errata Report Dialog (Microscopy & Portal) */
+dialog.modal-dialog.errata-dialog {
+  width: min(540px, calc(100vw - 24px));
+}
+.errata-modal-card {
+  max-width: 540px;
+}
+.errata-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.errata-meta-strip {
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.errata-meta-title {
+  font-size: 0.82rem;
+  font-weight: 680;
+  color: var(--navy-ink);
+  font-variant-numeric: tabular-nums;
+}
+.errata-meta-excerpt {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: var(--ink-2);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.errata-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.errata-field-label {
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+.errata-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.errata-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.84rem;
+  font-weight: 560;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+.errata-pill:hover {
+  border-color: var(--navy);
+  color: var(--navy-ink);
+}
+.errata-pill.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #FFFFFF;
+}
+html[data-theme="dark"] .errata-pill.active {
+  color: #0B152B;
+}
+.errata-textarea-wrap {
+  position: relative;
+}
+.errata-textarea {
+  width: 100%;
+  padding: 10px 12px 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  resize: vertical;
+  min-height: 104px;
+}
+.errata-textarea:focus {
+  outline: none;
+  border-color: var(--navy);
+  background: var(--surface);
+}
+.errata-char-count {
+  position: absolute;
+  right: 11px;
+  bottom: 8px;
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.errata-feedback {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.83rem;
+  line-height: 1.5;
+  background: var(--good-soft);
+  color: var(--good);
+}
+.errata-feedback.is-error {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.errata-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 13px 18px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+}
+
+/* Admin Errata Triage Queue */
+.admin-errata-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.admin-errata-controls {
+  align-items: center;
+}
+.admin-errata-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 540px;
+  overflow-y: auto;
+}
+.admin-errata-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.admin-errata-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.admin-errata-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.admin-errata-loc {
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+.admin-errata-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.admin-errata-excerpt {
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.5;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.admin-errata-note {
+  font-size: 0.86rem;
+  color: var(--ink);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.admin-errata-note.is-empty {
+  color: var(--muted);
+  font-style: italic;
+}
+.admin-errata-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.admin-errata-res-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.8rem;
+}
+.admin-errata-res-input:focus {
+  outline: none;
+  border-color: var(--navy);
+  background: var(--surface);
+}
+.admin-mini-btn.good {
+  color: var(--good);
+  border-color: var(--good-border);
+}
+.admin-mini-btn.good:hover {
+  background: var(--good-soft);
+}
+@media (max-width: 760px) {
+  .errata-textarea,
+  .admin-errata-res-input,
+  .admin-errata-controls .admin-select {
+    font-size: 16px;
+  }
+  .admin-errata-controls {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .admin-errata-controls .admin-select {
+    width: 100%;
+    min-width: 0;
+    flex: none;
+  }
+  .admin-errata-controls #filterErrataCategory {
+    grid-column: 1 / -1;
+  }
+  .admin-errata-controls .sync-pill-btn {
+    width: 100%;
+    justify-content: center;
+    height: 36px;
+  }
+  .admin-errata-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .admin-errata-res-input {
+    flex: 0 0 auto;
+    width: 100%;
+    height: 38px;
+  }
+  .admin-errata-footer .admin-row-ops {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+}

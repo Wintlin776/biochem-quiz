@@ -5,7 +5,29 @@
   const THEME_KEY = "portal_theme";
   let adminKey = "";
   let latestAccounts = [];
+  let latestErrata = [];
   let toastTimer = null;
+
+  const ERRATA_COURSE_LABELS = {
+    biochem: "生化",
+    histology: "组胚",
+    immunology: "免疫",
+    mayuan: "马原",
+    anatomy: "解剖",
+    microscopy: "标本识图",
+  };
+  const ERRATA_CATEGORY_LABELS = {
+    wrong_answer: "答案有误",
+    typo: "题干/选项错别字",
+    translation: "双语翻译问题",
+    broken_image: "配图缺失/模糊",
+    other: "其他问题",
+  };
+  const ERRATA_STATUS_META = {
+    open: { text: "待处理", cls: "warn" },
+    resolved: { text: "已修复", cls: "good" },
+    dismissed: { text: "已忽略", cls: "" },
+  };
 
   const $ = id => document.getElementById(id);
 
@@ -266,6 +288,170 @@
     }).join("");
   }
 
+  function renderErrata(items, openCount) {
+    latestErrata = Array.isArray(items) ? items : [];
+    const badge = $("errataOpenBadge");
+    if (badge) {
+      const n = Number(openCount || 0);
+      badge.textContent = `${n} 待处理`;
+      badge.className = "admin-badge " + (n > 0 ? "warn" : "good");
+    }
+    const list = $("errataList");
+    if (!list) return;
+    if (!latestErrata.length) {
+      list.innerHTML = `<div class="admin-empty">暂无符合筛选条件的题目勘误记录。</div>`;
+      return;
+    }
+    list.innerHTML = latestErrata.map(item => {
+      const st = ERRATA_STATUS_META[item.status] || { text: item.status, cls: "" };
+      const courseLabel = ERRATA_COURSE_LABELS[item.course] || item.course;
+      const catLabel = ERRATA_CATEGORY_LABELS[item.category] || item.category;
+      const locParts = [courseLabel];
+      if (item.chapter) locParts.push(item.chapter);
+      if (item.questionNum) locParts.push(`第 ${item.questionNum} 题`);
+      const locText = locParts.join(" · ");
+
+      const statusBtns = [];
+      if (item.status !== "resolved") {
+        statusBtns.push(`<button type="button" class="admin-mini-btn good" data-errata-status="resolved" data-errata-id="${item.id}">标为已修复</button>`);
+      }
+      if (item.status !== "dismissed") {
+        statusBtns.push(`<button type="button" class="admin-mini-btn" data-errata-status="dismissed" data-errata-id="${item.id}">忽略</button>`);
+      }
+      if (item.status !== "open") {
+        statusBtns.push(`<button type="button" class="admin-mini-btn" data-errata-status="open" data-errata-id="${item.id}">重新打开</button>`);
+      }
+      statusBtns.push(`<button type="button" class="admin-mini-btn danger" data-errata-delete="${item.id}">删除</button>`);
+
+      return `
+        <div class="admin-errata-item" data-errata-row="${item.id}">
+          <div class="admin-errata-head">
+            <div class="admin-errata-tags">
+              <span class="admin-badge ${st.cls}">${escapeHtml(st.text)}</span>
+              <span class="admin-badge accent">${escapeHtml(catLabel)}</span>
+              <strong class="admin-errata-loc">${escapeHtml(locText)}</strong>
+              <code class="admin-code">${escapeHtml(item.questionId)}</code>
+            </div>
+            <div class="admin-errata-meta">
+              <span>${escapeHtml(item.reporterLabel || "匿名访客")}</span>
+              <span>·</span>
+              <span title="${escapeHtml(formatExactTime(item.createdAt))}">${escapeHtml(formatRelTime(item.createdAt))}</span>
+            </div>
+          </div>
+          ${item.stemExcerpt ? `<div class="admin-errata-excerpt">${escapeHtml(item.stemExcerpt)}</div>` : ""}
+          ${item.note ? `<div class="admin-errata-note">反馈说明：${escapeHtml(item.note)}</div>` : `<div class="admin-errata-note is-empty">未填写补充说明</div>`}
+          <div class="admin-errata-footer">
+            <input type="text" maxlength="500" class="admin-errata-res-input" data-errata-note-input="${item.id}" value="${escapeHtml(item.resolutionNote || "")}" placeholder="处理备注（选填，点击右侧按钮保存）" aria-label="第 ${item.id} 条勘误处理备注" />
+            <div class="admin-row-ops">${statusBtns.join("")}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  async function loadErrata() {
+    if (!adminKey) return;
+    const qs = new URLSearchParams({ resource: "errata" });
+    const fc = $("filterErrataCourse")?.value || "";
+    const fs = $("filterErrataStatus")?.value || "";
+    const fcat = $("filterErrataCategory")?.value || "";
+    if (fc) qs.set("course", fc);
+    if (fs) qs.set("status", fs);
+    if (fcat) qs.set("category", fcat);
+    try {
+      const data = await apiFetch("GET", `/api/admin?${qs.toString()}`);
+      renderErrata(data.errata || [], data.openCount ?? 0);
+    } catch (err) {
+      if (err.status !== 401 && err.status !== 403) {
+        showToast(err.message || "加载勘误队列失败", true);
+      }
+    }
+  }
+
+  async function updateErrata(id, status) {
+    const input = document.querySelector(`[data-errata-note-input="${id}"]`);
+    const resolutionNote = input ? input.value.trim() : "";
+    try {
+      await apiFetch("PATCH", "/api/admin", {
+        resource: "errata",
+        errataId: Number(id),
+        status,
+        resolutionNote,
+      });
+      const label = status === "resolved" ? "已标为已修复" : (status === "dismissed" ? "已忽略该勘误" : "已重新打开该勘误");
+      showToast(label);
+      await loadErrata();
+    } catch (err) {
+      showToast(err.message || "更新勘误状态失败", true);
+    }
+  }
+
+  async function deleteErrata(id) {
+    if (!window.confirm("确定删除这条勘误记录吗？此操作不可撤销。")) return;
+    try {
+      await apiFetch("DELETE", "/api/admin", { resource: "errata", errataId: Number(id) });
+      showToast("已删除该勘误记录");
+      await loadErrata();
+    } catch (err) {
+      showToast(err.message || "删除勘误记录失败", true);
+    }
+  }
+
+  function exportErrataJson() {
+    if (!latestErrata.length) {
+      showToast("当前筛选结果为空，暂无可导出的勘误", true);
+      return;
+    }
+    const blob = new Blob([JSON.stringify(latestErrata, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    a.href = url;
+    a.download = `question-errata-${today}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`已导出 ${latestErrata.length} 条勘误（JSON）`);
+  }
+
+  async function exportErrataMarkdown() {
+    if (!latestErrata.length) {
+      showToast("当前筛选结果为空，暂无可复制的勘误", true);
+      return;
+    }
+    const lines = [
+      `# 题目勘误清单（共 ${latestErrata.length} 条）`,
+      "",
+      ...latestErrata.map(item => {
+        const check = item.status === "resolved" ? "x" : " ";
+        const courseLabel = ERRATA_COURSE_LABELS[item.course] || item.course;
+        const catLabel = ERRATA_CATEGORY_LABELS[item.category] || item.category;
+        const loc = [courseLabel, item.chapter, item.questionNum ? `第 ${item.questionNum} 题` : ""].filter(Boolean).join(" · ");
+        const notePart = item.note ? ` — ${item.note}` : "";
+        const resPart = item.resolutionNote ? `（处理：${item.resolutionNote}）` : "";
+        return `- [${check}] **${loc}** \`${item.questionId}\` [${catLabel}]${notePart}${resPart}`;
+      }),
+    ];
+    const md = lines.join("\n");
+    try {
+      await navigator.clipboard.writeText(md);
+      showToast(`已复制 ${latestErrata.length} 条勘误（Markdown）`);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = md;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast(`已复制 ${latestErrata.length} 条勘误（Markdown）`);
+      } catch {
+        showToast("复制失败，请使用导出 JSON", true);
+      }
+      ta.remove();
+    }
+  }
+
   let refreshResetTimer = null;
 
   async function loadDashboard() {
@@ -299,6 +485,7 @@
       renderPending(data.accounts || []);
       renderAccounts(data.accounts || []);
       renderActivities(data.activities || []);
+      await loadErrata();
       return true;
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
@@ -496,6 +683,23 @@
 
     $("filterMemberSelect").addEventListener("change", loadDashboard);
     $("filterActionSelect").addEventListener("change", loadDashboard);
+
+    $("filterErrataCourse")?.addEventListener("change", loadErrata);
+    $("filterErrataStatus")?.addEventListener("change", loadErrata);
+    $("filterErrataCategory")?.addEventListener("change", loadErrata);
+    $("btnExportErrataJson")?.addEventListener("click", exportErrataJson);
+    $("btnExportErrataMd")?.addEventListener("click", exportErrataMarkdown);
+    $("errataList")?.addEventListener("click", e => {
+      const statusBtn = e.target.closest("[data-errata-status]");
+      if (statusBtn) {
+        updateErrata(statusBtn.dataset.errataId, statusBtn.dataset.errataStatus);
+        return;
+      }
+      const delBtn = e.target.closest("[data-errata-delete]");
+      if (delBtn) {
+        deleteErrata(delBtn.dataset.errataDelete);
+      }
+    });
 
     const closeModal = () => window.FocusManager.closeModalDialog($("createdModal"));
     $("btnCloseCreatedModal").addEventListener("click", closeModal);

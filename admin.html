@@ -75,6 +75,44 @@
         <div id="pendingList" class="admin-pending-list"></div>
       </section>
 
+      <!-- Question Errata Triage Queue -->
+      <section id="errataSection" class="admin-panel">
+        <div class="admin-panel-head">
+          <div class="admin-errata-title-wrap">
+            <h2>题目勘误队列</h2>
+            <span id="errataOpenBadge" class="admin-badge warn">0 待处理</span>
+          </div>
+          <div class="admin-filter-row admin-errata-controls">
+            <select id="filterErrataCourse" class="admin-select" aria-label="按学科筛选勘误">
+              <option value="">全部学科</option>
+              <option value="biochem">生化与分子生物学</option>
+              <option value="histology">组织学与胚胎学</option>
+              <option value="immunology">医学免疫学</option>
+              <option value="mayuan">马克思主义基本原理</option>
+              <option value="anatomy">人体解剖学</option>
+              <option value="microscopy">标本识图</option>
+            </select>
+            <select id="filterErrataStatus" class="admin-select" aria-label="按状态筛选勘误">
+              <option value="">全部状态</option>
+              <option value="open">待处理</option>
+              <option value="resolved">已修复</option>
+              <option value="dismissed">已忽略</option>
+            </select>
+            <select id="filterErrataCategory" class="admin-select" aria-label="按问题类型筛选勘误">
+              <option value="">全部类型</option>
+              <option value="wrong_answer">答案有误</option>
+              <option value="typo">题干或选项错别字</option>
+              <option value="translation">双语翻译问题</option>
+              <option value="broken_image">配图缺失或模糊</option>
+              <option value="other">其他问题</option>
+            </select>
+            <button id="btnExportErrataJson" class="sync-pill-btn admin-btn-sm" type="button">导出 JSON</button>
+            <button id="btnExportErrataMd" class="sync-pill-btn admin-btn-sm" type="button">复制 Markdown</button>
+          </div>
+        </div>
+        <div id="errataList" class="admin-errata-list"></div>
+      </section>
+
       <!-- Create / Batch Create -->
       <section class="admin-panel">
         <div class="admin-panel-head">

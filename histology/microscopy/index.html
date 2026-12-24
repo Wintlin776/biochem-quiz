@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="../../portal.css">
   <link rel="stylesheet" href="microscopy.css">
   <script src="../subject-theme.js" defer></script>
+  <script src="../../focus-manager.js" defer></script>
   <script src="microscopy.js" defer></script>
 </head>
 <body>
@@ -50,7 +51,8 @@
         <div id="question" hidden>
           <div class="microscopy-toolbar">
             <span id="progress" aria-live="polite"></span>
-            <div>
+            <div class="microscopy-toolbar-actions">
+              <button type="button" id="btnErrata" class="microscopy-errata-btn" title="报告图片或标注错误">报错/勘误</button>
               <button type="button" id="prev">上一题</button>
               <button type="button" id="next">下一题</button>
             </div>
@@ -91,5 +93,46 @@
     <div class="microscopy-dialog-toolbar"><button type="button" id="close">关闭 ×</button></div>
     <div id="zoom-photo" class="frame"></div>
   </dialog>
+  <dialog id="errataModal" class="modal-dialog errata-dialog" aria-labelledby="errataModalTitle">
+    <div class="modal-card errata-modal-card">
+      <div class="modal-header">
+        <h2 id="errataModalTitle">题目报错 / 勘误</h2>
+        <button id="btnCloseErrataModal" class="icon-btn" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="errataForm" class="errata-form" novalidate>
+        <div class="modal-body errata-modal-body">
+          <div class="errata-meta-strip">
+            <div id="errataMetaTitle" class="errata-meta-title"></div>
+            <p id="errataMetaExcerpt" class="errata-meta-excerpt"></p>
+          </div>
+          <div class="errata-field">
+            <span id="errataCategoryLabel" class="errata-field-label">问题类型</span>
+            <div id="errataCategoryGroup" class="errata-pill-group" role="radiogroup" aria-labelledby="errataCategoryLabel">
+              <button type="button" class="errata-pill active" role="radio" aria-checked="true" data-category="wrong_answer">答案有误</button>
+              <button type="button" class="errata-pill" role="radio" aria-checked="false" data-category="typo">题干或选项错别字</button>
+              <button type="button" class="errata-pill" role="radio" aria-checked="false" data-category="translation">双语翻译问题</button>
+              <button type="button" class="errata-pill" role="radio" aria-checked="false" data-category="broken_image">配图缺失或模糊</button>
+              <button type="button" class="errata-pill" role="radio" aria-checked="false" data-category="other">其他问题</button>
+            </div>
+          </div>
+          <div class="errata-field">
+            <label for="errataNoteInput" class="errata-field-label">补充说明（选填）</label>
+            <div class="errata-textarea-wrap">
+              <textarea id="errataNoteInput" class="errata-textarea" rows="4" maxlength="500" placeholder="请描述具体错误或图谱参考页码（最多 500 字）"></textarea>
+              <span id="errataCharCount" class="errata-char-count" aria-live="polite">0 / 500</span>
+            </div>
+          </div>
+          <div id="errataFeedback" class="errata-feedback hidden" role="alert"></div>
+        </div>
+        <div class="errata-modal-footer">
+          <button id="btnCancelErrata" class="btn-secondary" type="button">取消</button>
+          <button id="btnSubmitErrata" class="btn-primary" type="submit">提交勘误</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+  <div id="microscopyToast" class="admin-toast hidden" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -2185,6 +2185,152 @@
     el.className = "modal-feedback" + (isErr ? " error" : "");
   }
 
+  // Question Errata Modal
+  const errataState = { question: null, category: "wrong_answer", submitting: false };
+
+  function setErrataCategory(cat) {
+    errataState.category = cat || "wrong_answer";
+    const group = $("errataCategoryGroup");
+    if (!group) return;
+    group.querySelectorAll(".errata-pill").forEach(btn => {
+      const active = btn.dataset.category === errataState.category;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+    });
+  }
+
+  function updateErrataCharCount() {
+    const input = $("errataNoteInput");
+    const counter = $("errataCharCount");
+    if (!input || !counter) return;
+    counter.textContent = `${input.value.length} / 500`;
+  }
+
+  function showErrataFeedback(msg, isErr) {
+    const el = $("errataFeedback");
+    if (!el) return;
+    if (!msg) {
+      el.textContent = "";
+      el.className = "modal-feedback hidden";
+      return;
+    }
+    el.textContent = msg;
+    el.className = "modal-feedback" + (isErr ? " error" : "");
+  }
+
+  function openErrataModal(trigger) {
+    const modal = $("errataModal");
+    const q = state.list[state.index];
+    if (!modal || !q) return;
+
+    errataState.question = q;
+    errataState.submitting = false;
+
+    const chapterLabel = course.chapterBadge?.(q.chapter) || `第 ${q.chapter} 章`;
+    const metaTitle = $("errataMetaTitle");
+    if (metaTitle) {
+      metaTitle.textContent = `${course.name} · ${chapterLabel} · 第 ${q.num} 题`;
+    }
+    const rawStem = language === "en" && q.stemEn ? q.stemEn : (q.stem || q.stemEn || "");
+    const cleanStem = stripHtml(rawStem);
+    const excerpt = cleanStem.length > 120 ? `${cleanStem.slice(0, 120)}……` : cleanStem;
+    const metaExcerpt = $("errataMetaExcerpt");
+    if (metaExcerpt) {
+      metaExcerpt.textContent = excerpt || `题目编号：${q.id}`;
+    }
+
+    setErrataCategory("wrong_answer");
+    const noteInput = $("errataNoteInput");
+    if (noteInput) noteInput.value = "";
+    updateErrataCharCount();
+    showErrataFeedback("", false);
+
+    const submitBtn = $("btnSubmitErrata");
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "提交勘误";
+    }
+
+    const errataBtn = $("btnErrata");
+    if (errataBtn) errataBtn.classList.add("active");
+
+    const opener = trigger instanceof HTMLElement ? trigger : errataBtn;
+    const firstActivePill = modal.querySelector(".errata-pill.active") || $("btnCloseErrataModal");
+    window.FocusManager.openModalDialog(modal, opener, firstActivePill);
+  }
+
+  function closeErrataModal() {
+    const modal = $("errataModal");
+    if (modal && modal.open) {
+      window.FocusManager.closeModalDialog(modal);
+    }
+    const errataBtn = $("btnErrata");
+    if (errataBtn) errataBtn.classList.remove("active");
+  }
+
+  async function submitErrata() {
+    if (errataState.submitting) return;
+    const q = errataState.question;
+    if (!q) return;
+
+    const note = ($("errataNoteInput")?.value || "").trim();
+    if (note.length > 500) {
+      showErrataFeedback("补充说明不能超过 500 字，请精简后再提交。", true);
+      return;
+    }
+
+    if (!CLOUD_SUPPORTED) {
+      showErrataFeedback("当前为离线本地模式（file://），无法连接勘误服务器。请联网访问在线版后提交勘误。", true);
+      return;
+    }
+
+    const chapterLabel = course.chapterBadge?.(q.chapter) || `第 ${q.chapter} 章`;
+    const rawStem = language === "en" && q.stemEn ? q.stemEn : (q.stem || q.stemEn || "");
+    const stemExcerpt = stripHtml(rawStem).slice(0, 240);
+
+    errataState.submitting = true;
+    const submitBtn = $("btnSubmitErrata");
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "提交中…";
+    }
+    showErrataFeedback("", false);
+
+    try {
+      const headers = { "Content-Type": "application/json" };
+      if (syncCfg.key) headers["X-Sync-Key"] = syncCfg.key;
+      const res = await fetch("/api/errata", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          course: courseId,
+          chapter: chapterLabel,
+          questionId: String(q.id),
+          questionNum: String(q.num ?? ""),
+          category: errataState.category,
+          note,
+          stemExcerpt,
+        }),
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErrataFeedback(data.error || `提交失败（HTTP ${res.status}），请稍后重试。`, true);
+        return;
+      }
+      closeErrataModal();
+      showToast("感谢反馈，勘误已提交");
+    } catch {
+      showErrataFeedback("无法连接勘误服务器，请检查网络或稍后重试。", true);
+    } finally {
+      errataState.submitting = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "提交勘误";
+      }
+    }
+  }
+
   function syncSidebarInertState() {
     const ws = document.querySelector(".workspace");
     if (!ws) return;
@@ -2533,6 +2679,28 @@
       showToast(rec.bookmarked ? "已加入收藏夹" : "已取消收藏");
     });
 
+    const errataBtn = $("btnErrata");
+    if (errataBtn) {
+      errataBtn.addEventListener("click", () => openErrataModal(errataBtn));
+    }
+    const errataModal = $("errataModal");
+    if (errataModal) {
+      errataModal.addEventListener("close", () => {
+        if (errataBtn) errataBtn.classList.remove("active");
+      });
+      $("btnCloseErrataModal")?.addEventListener("click", closeErrataModal);
+      $("btnCancelErrata")?.addEventListener("click", closeErrataModal);
+      $("errataCategoryGroup")?.addEventListener("click", e => {
+        const pill = e.target.closest(".errata-pill[data-category]");
+        if (pill) setErrataCategory(pill.dataset.category);
+      });
+      $("errataNoteInput")?.addEventListener("input", updateErrataCharCount);
+      $("errataForm")?.addEventListener("submit", e => {
+        e.preventDefault();
+        submitErrata();
+      });
+    }
+
     $("btnWrongResolve").addEventListener("click", () => {
       const q = state.list[state.index];
       if (!q) return;
@@ -2746,9 +2914,11 @@
         }
         closeLightbox();
         closeDataModal();
+        closeErrataModal();
         closeMobileDrawers();
         return;
       }
+      if ($("errataModal")?.open || $("dataModal")?.open || $("lightbox")?.open) return;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 

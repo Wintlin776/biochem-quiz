@@ -108,8 +108,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
+}
+.microscopy-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.microscopy-workspace button.microscopy-errata-btn {
+  color: var(--navy-ink);
+  border-color: var(--navy-border);
+  background: var(--navy-soft);
 }
 
 #progress, .microscopy-chapters span { font-variant-numeric: tabular-nums; }

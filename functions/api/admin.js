@@ -13,6 +13,7 @@ import {
   getUtcDateKey,
   isAdminAccount,
   isAllowedOrigin,
+  isMissingTableError,
   isValidKeyHash,
   jsonWithSecurity,
   maskPassphrase,
@@ -22,6 +23,11 @@ import {
   serializeAccount,
   sha256Hex,
 } from "../_lib/accounts.js";
+import {
+  ALLOWED_CATEGORY_SET,
+  ALLOWED_COURSE_SET,
+  ensureErrataTable,
+} from "./errata.js";
 
 const METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
 const MAX_BODY_BYTES = 16 * 1024; // 16 KB
@@ -29,6 +35,30 @@ const ADMIN_IP_RPM = 60;
 const ADMIN_AUTH_FAIL_LIMIT = 15;
 const MINUTE_MS = 60_000;
 const AUTH_FAIL_WINDOW_MS = 600_000;
+const ERRATA_STATUS_SET = new Set(["open", "resolved", "dismissed"]);
+const MAX_RESOLUTION_NOTE_LENGTH = 500;
+
+function serializeErrataRow(row, labelMap) {
+  if (!row) return null;
+  const keyHash = String(row.reporter_key_hash || "");
+  return {
+    id: Number(row.id || 0),
+    course: String(row.course || ""),
+    chapter: String(row.chapter || ""),
+    questionId: String(row.question_id || ""),
+    questionNum: String(row.question_num || ""),
+    category: String(row.category || ""),
+    note: String(row.note || ""),
+    stemExcerpt: String(row.stem_excerpt || ""),
+    reporterKeyHash: keyHash,
+    reporterLabel: keyHash ? (labelMap?.get(keyHash) || "已注册成员") : "匿名访客",
+    ipHash: row.ip_hash ? String(row.ip_hash).slice(0, 8) : "",
+    status: String(row.status || "open"),
+    resolutionNote: String(row.resolution_note || ""),
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
 
 async function authorizeAdmin(context) {
   const { request, env } = context;
@@ -156,10 +186,81 @@ export async function onRequestGet(context) {
       return jsonWithSecurity({ ok: true, isAdmin: true }, 200, request, METHODS);
     }
 
+    if (url.searchParams.get("resource") === "errata") {
+      const filterCourse = (url.searchParams.get("course") || "").trim();
+      const filterStatus = (url.searchParams.get("status") || "").trim();
+      const filterCategory = (url.searchParams.get("category") || "").trim();
+      const limit = Math.min(200, Math.max(1, parsePositiveInt(url.searchParams.get("limit"), 100)));
+
+      if (filterCourse && !ALLOWED_COURSE_SET.has(filterCourse)) {
+        return jsonWithSecurity({ error: "无效的学科筛选条件", code: "invalid_course" }, 400, request, METHODS);
+      }
+      if (filterStatus && !ERRATA_STATUS_SET.has(filterStatus)) {
+        return jsonWithSecurity({ error: "无效的状态筛选条件", code: "invalid_status" }, 400, request, METHODS);
+      }
+      if (filterCategory && !ALLOWED_CATEGORY_SET.has(filterCategory)) {
+        return jsonWithSecurity({ error: "无效的问题类型筛选条件", code: "invalid_category" }, 400, request, METHODS);
+      }
+
+      const where = [];
+      const params = [];
+      if (filterCourse) {
+        where.push("course = ?");
+        params.push(filterCourse);
+      }
+      if (filterStatus) {
+        where.push("status = ?");
+        params.push(filterStatus);
+      }
+      if (filterCategory) {
+        where.push("category = ?");
+        params.push(filterCategory);
+      }
+      const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+
+      let rows = [];
+      const counts = { open: 0, resolved: 0, dismissed: 0, total: 0 };
+      try {
+        const [listRes, countRes, labelRes] = await Promise.all([
+          db.prepare(
+            `SELECT id, course, chapter, question_id, question_num, category, note,
+                    stem_excerpt, reporter_key_hash, ip_hash, status, resolution_note,
+                    created_at, updated_at
+             FROM question_errata ${whereSql}
+             ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'resolved' THEN 1 ELSE 2 END,
+                      created_at DESC
+             LIMIT ?`
+          ).bind(...params, limit).all(),
+          db.prepare(
+            "SELECT status, COUNT(*) AS cnt FROM question_errata GROUP BY status"
+          ).all(),
+          db.prepare("SELECT key_hash, label FROM passphrase_accounts").all().catch(() => ({ results: [] })),
+        ]);
+        const labelMap = new Map((labelRes.results || []).map(r => [r.key_hash, r.label]));
+        rows = (listRes.results || []).map(r => serializeErrataRow(r, labelMap));
+        for (const c of (countRes.results || [])) {
+          const n = Number(c.cnt || 0);
+          if (c.status === "open" || c.status === "resolved" || c.status === "dismissed") {
+            counts[c.status] = n;
+          }
+          counts.total += n;
+        }
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+      }
+
+      return jsonWithSecurity({
+        ok: true,
+        openCount: counts.open,
+        counts,
+        errata: rows,
+      }, 200, request, METHODS);
+    }
+
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const todayKey = getUtcDateKey(nowMs);
 
-    const [acctRes, recordRes, rateRes, ventRes] = await Promise.all([
+    const [acctRes, recordRes, rateRes, ventRes, openErrataRes] = await Promise.all([
       db.prepare(
         `SELECT key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
                 ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
@@ -177,6 +278,9 @@ export async function onRequestGet(context) {
       db.prepare(
         "SELECT key_hash, course, thumbs_down, poop FROM user_reactions"
       ).all().catch(() => ({ results: [] })),
+      db.prepare(
+        "SELECT COUNT(*) AS cnt FROM question_errata WHERE status = 'open'"
+      ).first().catch(() => ({ cnt: 0 })),
     ]);
 
     const recordCounts = new Map();
@@ -277,6 +381,7 @@ export async function onRequestGet(context) {
       aiEnabledCount: members.filter(a => a.status === "active" && a.aiEnabled).length,
       totalAiRequests: accounts.reduce((s, a) => s + a.aiRequestsTotal, 0),
       totalAiTokens: accounts.reduce((s, a) => s + a.aiTokensTotal, 0),
+      openErrataCount: Number(openErrataRes?.cnt || 0),
     };
 
     return jsonWithSecurity({ ok: true, summary, accounts, activities }, 200, request, METHODS);
@@ -394,6 +499,72 @@ export async function onRequestPatch(context) {
     }
     const body = parsed.data;
 
+    if (body?.resource === "errata" || body?.errataId !== undefined) {
+      const id = parsePositiveInt(body?.errataId ?? body?.id, 0);
+      if (!id) {
+        return jsonWithSecurity({ error: "无效的勘误记录 ID", code: "invalid_errata_id" }, 400, request, METHODS);
+      }
+
+      const updates = ["updated_at = ?"];
+      const binds = [nowMs];
+
+      if (body.status !== undefined) {
+        const nextStatus = String(body.status).trim();
+        if (!ERRATA_STATUS_SET.has(nextStatus)) {
+          return jsonWithSecurity({ error: "无效的勘误状态", code: "invalid_status" }, 400, request, METHODS);
+        }
+        updates.push("status = ?");
+        binds.push(nextStatus);
+      }
+
+      if (body.resolutionNote !== undefined) {
+        if (body.resolutionNote !== null && typeof body.resolutionNote !== "string") {
+          return jsonWithSecurity({ error: "处理备注格式无效", code: "invalid_resolution_note" }, 400, request, METHODS);
+        }
+        const resNote = typeof body.resolutionNote === "string" ? body.resolutionNote.trim() : "";
+        if (resNote.length > MAX_RESOLUTION_NOTE_LENGTH) {
+          return jsonWithSecurity({ error: `处理备注不能超过 ${MAX_RESOLUTION_NOTE_LENGTH} 字`, code: "resolution_note_too_long" }, 400, request, METHODS);
+        }
+        updates.push("resolution_note = ?");
+        binds.push(resNote);
+      }
+
+      if (updates.length === 1) {
+        return jsonWithSecurity({ error: "未提供需要更新的字段" }, 400, request, METHODS);
+      }
+
+      try {
+        await ensureErrataTable(db);
+        const existing = await db.prepare("SELECT id FROM question_errata WHERE id = ? LIMIT 1").bind(id).first();
+        if (!existing) {
+          return jsonWithSecurity({ error: "未找到该勘误记录", code: "not_found" }, 404, request, METHODS);
+        }
+        binds.push(id);
+        await db.prepare(
+          `UPDATE question_errata SET ${updates.join(", ")} WHERE id = ?`
+        ).bind(...binds).run();
+
+        const updatedRow = await db.prepare(
+          `SELECT id, course, chapter, question_id, question_num, category, note,
+                  stem_excerpt, reporter_key_hash, ip_hash, status, resolution_note,
+                  created_at, updated_at
+           FROM question_errata WHERE id = ? LIMIT 1`
+        ).bind(id).first();
+
+        const labelMap = new Map();
+        if (updatedRow?.reporter_key_hash) {
+          const acc = await getPassphraseAccount(db, updatedRow.reporter_key_hash);
+          if (acc) labelMap.set(acc.key_hash, acc.label);
+        }
+        return jsonWithSecurity({ ok: true, item: serializeErrataRow(updatedRow, labelMap) }, 200, request, METHODS);
+      } catch (err) {
+        if (isMissingTableError(err)) {
+          return jsonWithSecurity({ error: "未找到该勘误记录", code: "not_found" }, 404, request, METHODS);
+        }
+        throw err;
+      }
+    }
+
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {
       return jsonWithSecurity({ error: "无效的口令 ID" }, 400, request, METHODS);
@@ -492,6 +663,26 @@ export async function onRequestDelete(context) {
       return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
+
+    if (body?.resource === "errata" || body?.errataId !== undefined) {
+      const id = parsePositiveInt(body?.errataId ?? body?.id, 0);
+      if (!id) {
+        return jsonWithSecurity({ error: "无效的勘误记录 ID", code: "invalid_errata_id" }, 400, request, METHODS);
+      }
+      try {
+        const existing = await db.prepare("SELECT id FROM question_errata WHERE id = ? LIMIT 1").bind(id).first();
+        if (!existing) {
+          return jsonWithSecurity({ error: "未找到该勘误记录", code: "not_found" }, 404, request, METHODS);
+        }
+        await db.prepare("DELETE FROM question_errata WHERE id = ?").bind(id).run();
+        return jsonWithSecurity({ ok: true, id }, 200, request, METHODS);
+      } catch (err) {
+        if (isMissingTableError(err)) {
+          return jsonWithSecurity({ error: "未找到该勘误记录", code: "not_found" }, 404, request, METHODS);
+        }
+        throw err;
+      }
+    }
 
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {

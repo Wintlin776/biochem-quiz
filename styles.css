@@ -2718,3 +2718,130 @@ html[data-theme="dark"] .vent-btn.vent-poop:hover .vent-count {
     transition: none;
   }
 }
+
+/* Question Errata Report Dialog */
+.tool-btn.errata-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+.tool-btn.errata-btn.active svg {
+  fill: none;
+}
+dialog.modal-dialog.errata-dialog {
+  width: min(540px, calc(100vw - 24px));
+}
+.errata-modal-card {
+  max-width: 540px;
+}
+.errata-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.errata-meta-strip {
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.errata-meta-title {
+  font-size: 0.82rem;
+  font-weight: 680;
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.errata-meta-excerpt {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: var(--ink-2);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.errata-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.errata-field-label {
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+.errata-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.errata-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.84rem;
+  font-weight: 560;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+.errata-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.errata-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #FFFFFF);
+}
+.errata-textarea-wrap {
+  position: relative;
+}
+.errata-textarea {
+  width: 100%;
+  padding: 10px 12px 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  resize: vertical;
+  min-height: 104px;
+}
+.errata-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+}
+.errata-char-count {
+  position: absolute;
+  right: 11px;
+  bottom: 8px;
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.errata-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 13px 18px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 600px) {
+  .errata-textarea {
+    font-size: 16px;
+  }
+  .errata-pill {
+    padding: 7px 12px;
+    font-size: 0.82rem;
+  }
+}

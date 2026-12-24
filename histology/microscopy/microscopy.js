@@ -409,14 +409,191 @@
       $("zoom-photo").replaceChildren(),
     );
     $("close").onclick = () => $("zoom").close();
+
+    // Errata reporting modal
+    const CLOUD_SUPPORTED =
+      location.protocol === "http:" || location.protocol === "https:";
+    const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
+    let errataCategory = "wrong_answer";
+    let errataSubmitting = false;
+    let toastTimer = null;
+
+    function showToast(msg, isErr) {
+      const el = $("microscopyToast");
+      if (!el) return;
+      el.textContent = msg;
+      el.className = "admin-toast" + (isErr ? " is-err" : "");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+    }
+
+    function setErrataCategory(cat) {
+      errataCategory = cat || "wrong_answer";
+      const group = $("errataCategoryGroup");
+      if (!group) return;
+      group.querySelectorAll(".errata-pill").forEach((btn) => {
+        const active = btn.dataset.category === errataCategory;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-checked", active ? "true" : "false");
+      });
+    }
+
+    function updateErrataCharCount() {
+      const input = $("errataNoteInput");
+      const counter = $("errataCharCount");
+      if (input && counter) {
+        counter.textContent = `${input.value.length} / 500`;
+      }
+    }
+
+    function showErrataFeedback(msg, isErr) {
+      const el = $("errataFeedback");
+      if (!el) return;
+      if (!msg) {
+        el.textContent = "";
+        el.className = "errata-feedback hidden";
+        return;
+      }
+      el.textContent = msg;
+      el.className = "errata-feedback" + (isErr ? " is-error" : "");
+    }
+
+    function openErrataModal(trigger) {
+      const modal = $("errataModal");
+      if (!modal || !current) return;
+      const chapterName = bank.chapters[current.c] || "";
+      const chapterText = `第 ${current.c + 1} 章${chapterName ? " " + chapterName : ""}`;
+      const metaTitle = $("errataMetaTitle");
+      if (metaTitle) {
+        metaTitle.textContent = `标本识图（${title}） · ${chapterText} · 标本 #${current.id}`;
+      }
+      const metaExcerpt = $("errataMetaExcerpt");
+      if (metaExcerpt) {
+        const promptText = $("prompt")?.textContent || "";
+        const srcText = current.src ? `（${current.src}）` : "";
+        metaExcerpt.textContent = `${promptText}${srcText}`.trim();
+      }
+      const imgFailed = !$("retry-image").hidden;
+      setErrataCategory(imgFailed ? "broken_image" : "wrong_answer");
+      if ($("errataNoteInput")) $("errataNoteInput").value = "";
+      updateErrataCharCount();
+      showErrataFeedback("", false);
+      if ($("btnSubmitErrata")) {
+        $("btnSubmitErrata").disabled = false;
+        $("btnSubmitErrata").textContent = "提交勘误";
+      }
+      const opener = trigger instanceof HTMLElement ? trigger : $("btnErrata");
+      const firstActive = modal.querySelector(".errata-pill.active") || $("btnCloseErrataModal");
+      if (window.FocusManager) {
+        window.FocusManager.openModalDialog(modal, opener, firstActive);
+      } else {
+        modal.showModal();
+      }
+    }
+
+    function closeErrataModal() {
+      const modal = $("errataModal");
+      if (!modal || !modal.open) return;
+      if (window.FocusManager) {
+        window.FocusManager.closeModalDialog(modal);
+      } else {
+        modal.close();
+      }
+    }
+
+    async function submitErrata() {
+      if (errataSubmitting || !current) return;
+      const note = ($("errataNoteInput")?.value || "").trim();
+      if (note.length > 500) {
+        showErrataFeedback("补充说明不能超过 500 字，请精简后再提交。", true);
+        return;
+      }
+      if (!CLOUD_SUPPORTED) {
+        showErrataFeedback(
+          "当前为离线本地模式（file://），无法连接勘误服务器。请联网访问在线版后提交勘误。",
+          true,
+        );
+        return;
+      }
+      const chapterName = bank.chapters[current.c] || "";
+      const chapterPayload = `${type} · 第 ${current.c + 1} 章${chapterName ? " " + chapterName : ""}`;
+      const promptText = $("prompt")?.textContent || "";
+      const stemExcerpt = `${promptText}${current.src ? " · " + current.src : ""}`.slice(0, 240);
+
+      errataSubmitting = true;
+      const submitBtn = $("btnSubmitErrata");
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "提交中…";
+      }
+      showErrataFeedback("", false);
+
+      try {
+        const headers = { "Content-Type": "application/json" };
+        let syncKey = "";
+        try {
+          syncKey = (localStorage.getItem(SHARED_SYNC_KEY) || "").trim();
+        } catch {}
+        if (syncKey) headers["X-Sync-Key"] = syncKey;
+        const res = await fetch("/api/errata", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            course: "microscopy",
+            chapter: chapterPayload,
+            questionId: `${type}:${current.id}`,
+            questionNum: String(current.id),
+            category: errataCategory,
+            note,
+            stemExcerpt,
+          }),
+          cache: "no-store",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showErrataFeedback(
+            data.error || `提交失败（HTTP ${res.status}），请稍后重试。`,
+            true,
+          );
+          return;
+        }
+        closeErrataModal();
+        showToast("感谢反馈，勘误已提交");
+      } catch {
+        showErrataFeedback("无法连接勘误服务器，请检查网络或稍后重试。", true);
+      } finally {
+        errataSubmitting = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "提交勘误";
+        }
+      }
+    }
+
+    $("btnErrata")?.addEventListener("click", (e) =>
+      openErrataModal(e.currentTarget),
+    );
+    $("btnCloseErrataModal")?.addEventListener("click", closeErrataModal);
+    $("btnCancelErrata")?.addEventListener("click", closeErrataModal);
+    $("errataCategoryGroup")?.addEventListener("click", (e) => {
+      const pill = e.target.closest(".errata-pill[data-category]");
+      if (pill) setErrataCategory(pill.dataset.category);
+    });
+    $("errataNoteInput")?.addEventListener("input", updateErrataCharCount);
+    $("errataForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitErrata();
+    });
+
     document.addEventListener("keydown", (e) => {
       if (!current || e.defaultPrevented) return;
       if (
         $("zoom").open ||
+        $("errataModal")?.open ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
-        e.target.closest("input,select") ||
+        e.target.closest("input,select,textarea") ||
         (e.key === " " && e.target.closest("button"))
       )
         return;
