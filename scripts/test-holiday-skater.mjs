@@ -1,0 +1,382 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { ALLOWLISTED_ROOT_FILES } from "./build-dist.mjs";
+
+const ROOT = new URL("../", import.meta.url);
+const scriptSource = readFileSync(new URL("christmas-skater.js", ROOT), "utf8");
+
+function createMockElement(tagName) {
+  const attrs = new Map();
+  const listeners = new Map();
+  const classes = new Set();
+  const el = {
+    tagName: tagName.toUpperCase(),
+    children: [],
+    parentNode: null,
+    innerHTML: "",
+    title: "",
+    type: "",
+    width: 0,
+    height: 0,
+    style: {},
+    classList: {
+      add(...names) { names.forEach(n => classes.add(n)); },
+      remove(...names) { names.forEach(n => classes.delete(n)); },
+      toggle(name, force) {
+        if (force === undefined) {
+          if (classes.has(name)) { classes.delete(name); return false; }
+          classes.add(name); return true;
+        }
+        if (force) classes.add(name); else classes.delete(name);
+        return Boolean(force);
+      },
+      contains(name) { return classes.has(name); },
+    },
+    get className() { return [...classes].join(" "); },
+    set className(val) {
+      classes.clear();
+      String(val || "").split(/\s+/).filter(Boolean).forEach(n => classes.add(n));
+    },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+    appendChild(child) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = el;
+      el.children.push(child);
+      return child;
+    },
+    insertBefore(child, ref) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = el;
+      const idx = el.children.indexOf(ref);
+      if (idx === -1) el.children.push(child);
+      else el.children.splice(idx, 0, child);
+      return child;
+    },
+    removeChild(child) {
+      const idx = el.children.indexOf(child);
+      if (idx >= 0) el.children.splice(idx, 1);
+      child.parentNode = null;
+      return child;
+    },
+    closest(selector) {
+      let curr = el;
+      while (curr) {
+        if (selector.startsWith(".") && curr.classList.contains(selector.slice(1))) return curr;
+        curr = curr.parentNode;
+      }
+      return null;
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (listeners.has(type)) listeners.get(type).delete(fn);
+    },
+    click() {
+      const set = listeners.get("click");
+      if (set) set.forEach(fn => fn({ target: el }));
+    },
+    getContext() {
+      const calls = [];
+      const noop = (name) => (...args) => calls.push([name, args.length]);
+      return {
+        calls,
+        setTransform: noop("setTransform"),
+        clearRect: noop("clearRect"),
+        save: noop("save"),
+        restore: noop("restore"),
+        translate: noop("translate"),
+        rotate: noop("rotate"),
+        scale: noop("scale"),
+        beginPath: noop("beginPath"),
+        closePath: noop("closePath"),
+        moveTo: noop("moveTo"),
+        lineTo: noop("lineTo"),
+        quadraticCurveTo: noop("quadraticCurveTo"),
+        arc: noop("arc"),
+        ellipse: noop("ellipse"),
+        stroke: noop("stroke"),
+        fill: noop("fill"),
+      };
+    },
+  };
+  return el;
+}
+
+function createSandbox({
+  reducedMotion = false,
+  savedPref = null,
+  initialTheme = "light",
+  withThemePicker = true,
+  headerClass = "portal-header-right",
+} = {}) {
+  const storage = new Map();
+  if (savedPref !== null) storage.set("medical_quiz_holiday_skater_v1", savedPref);
+
+  const winListeners = new Map();
+  const docListeners = new Map();
+  let nextRafId = 1;
+  const rafQueue = new Map();
+  let now = 1000;
+
+  const body = createMockElement("body");
+  const headerContainer = createMockElement("div");
+  headerContainer.className = headerClass;
+  body.appendChild(headerContainer);
+
+  let themeTrigger = null;
+  if (withThemePicker) {
+    themeTrigger = createMockElement("button");
+    themeTrigger.setAttribute("data-theme-picker", "icon");
+    headerContainer.appendChild(themeTrigger);
+  }
+
+  let activeTheme = initialTheme;
+  const themeCallbacks = new Set();
+  const announcements = [];
+
+  const doc = {
+    readyState: "complete",
+    hidden: false,
+    body,
+    documentElement: {
+      getAttribute(name) { return name === "data-theme" ? activeTheme : null; },
+    },
+    createElement: createMockElement,
+    querySelector(sel) {
+      if (sel === "[data-theme-picker]") return themeTrigger;
+      if (sel === "[data-holiday-toggle]") {
+        const stack = [body];
+        while (stack.length) {
+          const node = stack.pop();
+          if (node.getAttribute && node.getAttribute("data-holiday-toggle") !== null) return node;
+          if (node.children) stack.push(...node.children);
+        }
+        return null;
+      }
+      return null;
+    },
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, new Set());
+      docListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (docListeners.has(type)) docListeners.get(type).delete(fn);
+    },
+    dispatchEvent(type, ev) {
+      const set = docListeners.get(type);
+      if (set) set.forEach(fn => fn(ev));
+    },
+  };
+
+  const win = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    devicePixelRatio: 2,
+    document: doc,
+    performance: { now: () => now },
+    localStorage: {
+      getItem(k) { return storage.has(k) ? storage.get(k) : null; },
+      setItem(k, v) { storage.set(k, String(v)); },
+    },
+    matchMedia(query) {
+      return {
+        matches: query.includes("prefers-reduced-motion") ? reducedMotion : false,
+      };
+    },
+    requestAnimationFrame(cb) {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    },
+    cancelAnimationFrame(id) {
+      rafQueue.delete(id);
+    },
+    setTimeout,
+    clearTimeout,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (winListeners.has(type)) winListeners.get(type).delete(fn);
+    },
+    dispatchEvent(type, ev) {
+      const set = winListeners.get(type);
+      if (set) set.forEach(fn => fn(ev));
+    },
+    LiveAnnouncer: {
+      announce(msg) { announcements.push(msg); },
+    },
+    MedicalQuizTheme: {
+      getTheme: () => activeTheme,
+      onChange(fn) {
+        themeCallbacks.add(fn);
+        return () => themeCallbacks.delete(fn);
+      },
+      emit(next) {
+        activeTheme = next;
+        themeCallbacks.forEach(fn => fn(next));
+      },
+    },
+  };
+
+  const context = vm.createContext({
+    window: win,
+    document: doc,
+    performance: win.performance,
+    Math,
+    Date,
+    setTimeout,
+    clearTimeout,
+  });
+
+  vm.runInContext(scriptSource, context, { filename: "christmas-skater.js" });
+
+  return {
+    win,
+    doc,
+    storage,
+    rafQueue,
+    announcements,
+    headerContainer,
+    stepFrame(deltaMs = 16.67) {
+      now += deltaMs;
+      const entries = [...rafQueue.entries()];
+      rafQueue.clear();
+      for (const [, cb] of entries) cb(now);
+    },
+  };
+}
+
+// 1. Default enabled state when reduced motion is off
+{
+  const env = createSandbox({ reducedMotion: false });
+  const api = env.win.MedicalQuizHoliday;
+  assert.ok(api, "window.MedicalQuizHoliday should be exposed");
+  assert.equal(api.isEnabled(), true, "Should be enabled by default when reduced motion is false");
+  assert.equal(api.getState().running, true, "Animation loop should start automatically");
+
+  // Run 40 frames and verify bounded trails/snowflakes and zero runtime errors
+  for (let i = 0; i < 40; i += 1) env.stepFrame(20);
+  const st = api.getState();
+  assert.ok(st.trailCount > 0 && st.trailCount <= 220, `Expected bounded trails, got ${st.trailCount}`);
+  assert.ok(st.snowflakeCount > 0 && st.snowflakeCount <= 28, `Expected bounded snowflakes, got ${st.snowflakeCount}`);
+  assert.ok(st.sparkleCount <= 60, `Expected bounded sparkles, got ${st.sparkleCount}`);
+
+  // Toggle button mounted in header with accessible state
+  const toggleBtn = env.doc.querySelector("[data-holiday-toggle]");
+  assert.ok(toggleBtn, "Toggle button should be mounted");
+  assert.equal(toggleBtn.getAttribute("aria-pressed"), "true");
+
+  // Clicking toggle turns effect off and persists
+  toggleBtn.click();
+  assert.equal(api.isEnabled(), false);
+  assert.equal(api.getState().running, false);
+  assert.equal(toggleBtn.getAttribute("aria-pressed"), "false");
+  assert.equal(env.storage.get(api.STORAGE_KEY), "off");
+  assert.equal(env.announcements.length, 1);
+
+  api.destroy();
+  assert.equal(env.doc.querySelector("[data-holiday-toggle]"), null, "destroy() should remove toggle button");
+}
+
+// 2. Respects prefers-reduced-motion: reduce by default, allows explicit user override
+{
+  const env = createSandbox({ reducedMotion: true });
+  const api = env.win.MedicalQuizHoliday;
+  assert.equal(api.isEnabled(), false, "Should not auto-animate under prefers-reduced-motion: reduce");
+  assert.equal(api.getState().running, false);
+
+  api.toggle();
+  assert.equal(api.isEnabled(), true, "Explicit toggle should enable even under reduced motion");
+  assert.equal(env.storage.get(api.STORAGE_KEY), "on");
+  assert.equal(api.getState().running, true);
+  api.destroy();
+}
+
+// 3. Honors saved localStorage preference ("off" and "on") and cross-tab storage sync
+{
+  const envOff = createSandbox({ reducedMotion: false, savedPref: "off" });
+  assert.equal(envOff.win.MedicalQuizHoliday.isEnabled(), false);
+
+  // Cross-tab storage event turns it on
+  envOff.win.dispatchEvent("storage", { key: envOff.win.MedicalQuizHoliday.STORAGE_KEY, newValue: "on" });
+  assert.equal(envOff.win.MedicalQuizHoliday.isEnabled(), true);
+  assert.equal(envOff.win.MedicalQuizHoliday.getState().running, true);
+
+  // Cross-tab storage event turns it off
+  envOff.win.dispatchEvent("storage", { key: envOff.win.MedicalQuizHoliday.STORAGE_KEY, newValue: "off" });
+  assert.equal(envOff.win.MedicalQuizHoliday.isEnabled(), false);
+  envOff.win.MedicalQuizHoliday.destroy();
+
+  const envOn = createSandbox({ reducedMotion: true, savedPref: "on" });
+  assert.equal(envOn.win.MedicalQuizHoliday.isEnabled(), true, "Saved 'on' overrides reduced-motion default");
+  envOn.win.MedicalQuizHoliday.destroy();
+}
+
+// 4. All 5 themes have distinct palettes and update dynamically on theme change
+{
+  const env = createSandbox({ initialTheme: "light" });
+  const api = env.win.MedicalQuizHoliday;
+  const themes = ["light", "paper", "mint", "dark", "midnight"];
+  for (const themeId of themes) {
+    const pal = api.getPalette(themeId);
+    assert.ok(pal && pal.trail && pal.snow && pal.coat && pal.hat, `Valid palette for ${themeId}`);
+    env.win.MedicalQuizTheme.emit(themeId);
+    assert.equal(api.getState().theme, themeId, `State theme should update to ${themeId}`);
+  }
+  assert.equal(api.getPalette("dark").scheme, "dark");
+  assert.equal(api.getPalette("midnight").scheme, "dark");
+  assert.equal(api.getPalette("light").scheme, "light");
+  api.destroy();
+}
+
+// 5. Pauses RAF loop on document.hidden and resumes on visible
+{
+  const env = createSandbox({ reducedMotion: false });
+  const api = env.win.MedicalQuizHoliday;
+  assert.equal(api.getState().running, true);
+
+  env.doc.hidden = true;
+  env.doc.dispatchEvent("visibilitychange");
+  assert.equal(api.getState().running, false, "RAF must pause when document.hidden is true");
+
+  env.doc.hidden = false;
+  env.doc.dispatchEvent("visibilitychange");
+  assert.equal(api.getState().running, true, "RAF must resume when document becomes visible again");
+  api.destroy();
+}
+
+// 6. All 9 HTML entry pages include christmas-skater.js and build-dist allowlists it
+{
+  const EXPECTED_ENTRIES = [
+    ["index.html", "christmas-skater.js"],
+    ["admin.html", "christmas-skater.js"],
+    ["biochem.html", "christmas-skater.js"],
+    ["histology/index.html", "../christmas-skater.js"],
+    ["histology/subject.html", "../christmas-skater.js"],
+    ["histology/microscopy/index.html", "../../christmas-skater.js"],
+    ["immunology/index.html", "../christmas-skater.js"],
+    ["mayuan/index.html", "../christmas-skater.js"],
+    ["anatomy/index.html", "../christmas-skater.js"],
+  ];
+
+  for (const [file, expectedSrc] of EXPECTED_ENTRIES) {
+    const html = readFileSync(new URL(file, ROOT), "utf8");
+    assert.ok(
+      html.includes(`src="${expectedSrc}"`),
+      `${file} must include script with src="${expectedSrc}"`,
+    );
+  }
+
+  assert.ok(
+    ALLOWLISTED_ROOT_FILES.includes("christmas-skater.js"),
+    "build-dist.mjs ALLOWLISTED_ROOT_FILES must include christmas-skater.js",
+  );
+}
+
+console.log("OK: christmas-skater toggle, persistence, reduced-motion, 5-theme palettes, visibility pause, and all 9 entry pages verified");

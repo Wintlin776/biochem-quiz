@@ -576,3 +576,94 @@ dialog.modal-dialog::backdrop {
     padding: 6px 8px;
   }
 }
+
+/* Festive Christmas Ice-Skater Overlay & Header Toggle */
+.holiday-skater-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 48;
+  display: block;
+}
+.holiday-toggle-btn {
+  position: relative;
+}
+.holiday-toggle-btn.is-active {
+  color: var(--accent-ink);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.holiday-toggle-btn.is-active:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.holiday-toggle-dot {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: #DC2626;
+  border: 1.5px solid var(--surface);
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+  transition: opacity 140ms var(--ease), transform 140ms var(--ease);
+}
+.holiday-toggle-btn.is-active .holiday-toggle-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+.holiday-header-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.holiday-toggle-fab {
+  position: fixed;
+  right: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  z-index: 80;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+.holiday-toggle-fab svg {
+  width: 16px;
+  height: 16px;
+}
+.holiday-toggle-fab .holiday-toggle-dot {
+  position: static;
+  margin-left: 2px;
+}
+@media (max-width: 480px) {
+  .header-overflow-menu .holiday-toggle-btn {
+    justify-content: flex-start;
+  }
+  .header-overflow-menu .holiday-toggle-btn .holiday-toggle-dot {
+    position: static;
+    width: 8px;
+    height: 8px;
+    margin-left: auto;
+    border-color: var(--surface);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holiday-toggle-dot {
+    transition: none;
+  }
+}

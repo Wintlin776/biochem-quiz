@@ -108,6 +108,7 @@ const STATIC_ASSETS = [
   "/course-config.js",
   "/course-loader.js",
   "/theme.js",
+  "/christmas-skater.js",
 ];
 
 for (const asset of STATIC_ASSETS) {
