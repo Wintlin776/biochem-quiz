@@ -28,9 +28,48 @@
   ]);
   const ALLOWED_SPAN_CLASSES = new Set(["math", "frac", "num", "den"]);
 
+  function applySavedBootTheme() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const theme = parsed && parsed.prefs && parsed.prefs.theme;
+        if (theme === "dark" || theme === "light") {
+          document.documentElement.dataset.theme = theme;
+        }
+      }
+    } catch {}
+  }
+
+  function renderBootError() {
+    applySavedBootTheme();
+    const homeHref = courseRoot + "index.html";
+    const courseName = course && course.name ? course.name : "题库";
+    document.body.innerHTML = `
+      <main class="boot-error-shell" role="alert">
+        <section class="boot-error-card">
+          <div class="boot-error-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 8v4m0 4h.01"/>
+            </svg>
+          </div>
+          <h1 class="boot-error-title">${courseName}暂时无法加载</h1>
+          <p class="boot-error-desc">请检查网络连接后重试，或返回首页选择其他科目继续学习。</p>
+          <div class="boot-error-actions">
+            <button id="btnBootReload" type="button" class="btn-primary">重新加载</button>
+            <a class="btn-secondary" href="${homeHref}">返回首页</a>
+          </div>
+        </section>
+      </main>
+    `;
+    const reloadBtn = document.getElementById("btnBootReload");
+    if (reloadBtn) reloadBtn.addEventListener("click", () => location.reload());
+  }
+
   function boot(DATA, loader) {
   if (!DATA || !Array.isArray(DATA.questions) || !Array.isArray(DATA.chapters)) {
-    document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;text-align:center;"><h2>题库数据未加载</h2><p>请确认 <code>data/questions.js</code> 文件位于与 <code>index.html</code> 相同的目录下。</p></div>';
+    renderBootError();
     return;
   }
 
@@ -905,13 +944,41 @@
   }
 
   const openChapterParts = new Set();
+  let navRequestId = 0;
+  let pendingLoadAction = null;
 
-  function selectChapter(chapter) {
+  function applySelectChapter(chapter) {
     state.chapter = chapter;
     if (state.mode === "exam") state.mode = "practice";
     state.view = "quiz";
     closeMobileDrawers();
     rebuildListAndRender(true);
+  }
+
+  function selectChapter(chapter) {
+    cancelAutoNext();
+    closeMobileDrawers();
+    const reqId = ++navRequestId;
+    if (loader) {
+      const needAll = chapter === 0 && !loader.isAllLoaded();
+      const needChapter = chapter > 0 && !loader.isChapterLoaded(chapter);
+      if (needAll || needChapter) {
+        pendingLoadAction = () => {
+          if (reqId === navRequestId) applySelectChapter(chapter);
+        };
+        const p = needAll ? loader.ensureAll() : loader.ensureChapter(chapter);
+        p.then(() => {
+          if (reqId !== navRequestId) return;
+          pendingLoadAction = null;
+          applySelectChapter(chapter);
+        }).catch(() => {
+          if (reqId === navRequestId) syncFilterUI();
+        });
+        return;
+      }
+    }
+    pendingLoadAction = null;
+    applySelectChapter(chapter);
   }
 
   // Render chapter tree in left sidebar
@@ -1152,13 +1219,39 @@
 
     languagePicker($("homeLanguage"));
     $("homeContinueBtn").addEventListener("click", () => {
-      state.mode = memory.lastSession.mode && memory.lastSession.mode !== "exam" ? memory.lastSession.mode : "practice";
-      state.chapter = memory.lastSession.chapter ?? 1;
-      state.typeFilter = memory.lastSession.typeFilter || "all";
-      state.statusFilter = memory.lastSession.statusFilter || "all";
-      state.view = "quiz";
-      syncFilterUI();
-      rebuildListAndRender(false, memory.lastSession.questionId);
+      const targetMode = memory.lastSession.mode && memory.lastSession.mode !== "exam" ? memory.lastSession.mode : "practice";
+      const targetCh = memory.lastSession.chapter ?? 1;
+      const targetType = memory.lastSession.typeFilter || "all";
+      const targetStatus = memory.lastSession.statusFilter || "all";
+      const targetQid = memory.lastSession.questionId;
+      const applyContinue = () => {
+        state.mode = targetMode;
+        state.chapter = targetCh;
+        state.typeFilter = targetType;
+        state.statusFilter = targetStatus;
+        state.view = "quiz";
+        syncFilterUI();
+        rebuildListAndRender(false, targetQid);
+      };
+      const reqId = ++navRequestId;
+      if (loader) {
+        const needAll = (targetCh === 0 || targetMode === "wrong" || targetMode === "bookmark" || targetMode === "review" || targetMode === "excluded") && !loader.isAllLoaded();
+        const needChapter = targetCh > 0 && !loader.isChapterLoaded(targetCh);
+        if (needAll || needChapter) {
+          pendingLoadAction = () => {
+            if (reqId === navRequestId) applyContinue();
+          };
+          const p = needAll ? loader.ensureAll() : loader.ensureChapter(targetCh);
+          p.then(() => {
+            if (reqId !== navRequestId) return;
+            pendingLoadAction = null;
+            applyContinue();
+          }).catch(() => {});
+          return;
+        }
+      }
+      pendingLoadAction = null;
+      applyContinue();
     });
     $("homeReviewBtn").addEventListener("click", () => switchMode("review", 0));
     $("homeWrongBtn").addEventListener("click", () => switchMode("wrong", 0));
@@ -1166,13 +1259,32 @@
     $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
     $("homeView").querySelectorAll("[data-home-ch]").forEach(btn => {
       btn.addEventListener("click", () => {
-        state.mode = "practice";
-        state.chapter = parseInt(btn.dataset.homeCh, 10);
-        state.typeFilter = "all";
-        state.statusFilter = "all";
-        state.view = "quiz";
-        syncFilterUI();
-        rebuildListAndRender(true);
+        const ch = parseInt(btn.dataset.homeCh, 10);
+        const applyHomeChapter = () => {
+          state.mode = "practice";
+          state.chapter = ch;
+          state.typeFilter = "all";
+          state.statusFilter = "all";
+          state.view = "quiz";
+          syncFilterUI();
+          rebuildListAndRender(true);
+        };
+        const reqId = ++navRequestId;
+        if (loader && ch > 0 && !loader.isChapterLoaded(ch)) {
+          pendingLoadAction = () => {
+            if (reqId === navRequestId) applyHomeChapter();
+          };
+          loader.ensureChapter(ch)
+            .then(() => {
+              if (reqId !== navRequestId) return;
+              pendingLoadAction = null;
+              applyHomeChapter();
+            })
+            .catch(() => {});
+          return;
+        }
+        pendingLoadAction = null;
+        applyHomeChapter();
       });
     });
     $("homeView").querySelectorAll("[data-ch-tag-oos]").forEach(btn => {
@@ -1184,17 +1296,31 @@
   }
 
   // Render Exam Setup
-  function openExamSetup() {
-    cancelAutoNext();
-    if (loader && !loader.isAllLoaded()) {
-      showToast("正在载入完整题库…");
-      loader.ensureAll().then(() => openExamSetup());
-      return;
-    }
+  function applyOpenExamSetup() {
     stopExamTimer();
     state.mode = "exam";
     state.view = "examSetup";
     render();
+  }
+
+  function openExamSetup() {
+    cancelAutoNext();
+    const reqId = ++navRequestId;
+    if (loader && !loader.isAllLoaded()) {
+      pendingLoadAction = () => {
+        if (reqId === navRequestId) applyOpenExamSetup();
+      };
+      loader.ensureAll()
+        .then(() => {
+          if (reqId !== navRequestId) return;
+          pendingLoadAction = null;
+          applyOpenExamSetup();
+        })
+        .catch(() => {});
+      return;
+    }
+    pendingLoadAction = null;
+    applyOpenExamSetup();
   }
 
   function examTypeKeys() {
@@ -2115,26 +2241,7 @@
   }
 
   // Mode switching
-  function switchMode(mode, chapterOverride) {
-    cancelAutoNext();
-    if (mode === "exam") {
-      openExamSetup();
-      closeMobileDrawers();
-      return;
-    }
-    if (loader && !loader.isAllLoaded()) {
-      const targetCh = chapterOverride !== undefined ? chapterOverride : state.chapter;
-      const needAll = mode === "wrong" || mode === "bookmark" || mode === "review" || mode === "excluded" || targetCh === 0;
-      if (needAll) {
-        showToast("正在载入完整题库…");
-        loader.ensureAll().then(() => switchMode(mode, chapterOverride));
-        return;
-      }
-      if (targetCh > 0 && !loader.isChapterLoaded(targetCh)) {
-        loader.ensureChapter(targetCh).then(() => switchMode(mode, chapterOverride));
-        return;
-      }
-    }
+  function applySwitchMode(mode, chapterOverride) {
     if (state.exam.active) {
       stopExamTimer();
       state.exam.active = false;
@@ -2154,6 +2261,48 @@
     state.sessionAnswers = {};
     closeMobileDrawers();
     rebuildListAndRender(true);
+  }
+
+  function switchMode(mode, chapterOverride) {
+    cancelAutoNext();
+    if (mode === "exam") {
+      openExamSetup();
+      closeMobileDrawers();
+      return;
+    }
+    const reqId = ++navRequestId;
+    if (loader && !loader.isAllLoaded()) {
+      const targetCh = chapterOverride !== undefined ? chapterOverride : state.chapter;
+      const needAll = mode === "wrong" || mode === "bookmark" || mode === "review" || mode === "excluded" || targetCh === 0;
+      if (needAll) {
+        pendingLoadAction = () => {
+          if (reqId === navRequestId) applySwitchMode(mode, chapterOverride);
+        };
+        loader.ensureAll()
+          .then(() => {
+            if (reqId !== navRequestId) return;
+            pendingLoadAction = null;
+            applySwitchMode(mode, chapterOverride);
+          })
+          .catch(() => {});
+        return;
+      }
+      if (targetCh > 0 && !loader.isChapterLoaded(targetCh)) {
+        pendingLoadAction = () => {
+          if (reqId === navRequestId) applySwitchMode(mode, chapterOverride);
+        };
+        loader.ensureChapter(targetCh)
+          .then(() => {
+            if (reqId !== navRequestId) return;
+            pendingLoadAction = null;
+            applySwitchMode(mode, chapterOverride);
+          })
+          .catch(() => {});
+        return;
+      }
+    }
+    pendingLoadAction = null;
+    applySwitchMode(mode, chapterOverride);
   }
 
   // Lightbox
@@ -2351,6 +2500,18 @@
       if (topbarEl.contains(e.target)) return;
       if (!$("globalSearch").value.trim()) setSearchOpen(false);
     });
+    function applyGlobalSearch(v) {
+      state.searchQuery = v;
+      if (v.trim()) {
+        state.view = "quiz";
+        if (state.mode !== "excluded") state.mode = "practice";
+        state.chapter = 0;
+        state.typeFilter = "all";
+        state.statusFilter = "all";
+      }
+      rebuildListAndRender(true);
+    }
+
     $("globalSearch").addEventListener("input", e => {
       const v = e.target.value;
       $("btnClearSearch").classList.toggle("hidden", !v);
@@ -2358,24 +2519,16 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         if (v.trim() && loader && !loader.isAllLoaded()) {
-          showToast("正在载入完整题库以进行全书搜索…");
-          loader.ensureAll().then(() => {
-            if ($("globalSearch").value === v) {
-              state.searchQuery = v;
-              rebuildListAndRender(true);
-            }
-          });
+          loader.ensureAll()
+            .then(() => {
+              if ($("globalSearch").value === v) applyGlobalSearch(v);
+            })
+            .catch(() => {
+              if ($("globalSearch").value === v) applyGlobalSearch(v);
+            });
           return;
         }
-        state.searchQuery = v;
-        if (v.trim()) {
-          state.view = "quiz";
-          if (state.mode !== "excluded") state.mode = "practice";
-          state.chapter = 0;
-          state.typeFilter = "all";
-          state.statusFilter = "all";
-        }
-        rebuildListAndRender(true);
+        applyGlobalSearch(v);
       }, 180);
     });
     $("btnClearSearch").addEventListener("click", () => {
@@ -3040,16 +3193,145 @@
     });
   }
 
+  // Top status & recovery banner docked inside #mainStage
+  let loadStatusBanner = null;
+  let bannerDismissed = false;
+  let lastBannerStatus = "idle";
+
+  function ensureLoadStatusBanner() {
+    if (loadStatusBanner) return loadStatusBanner;
+    const stage = $("mainStage");
+    if (!stage) return null;
+    const el = document.createElement("div");
+    el.id = "loadStatusBanner";
+    el.className = "load-status-banner hidden";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    stage.prepend(el);
+    loadStatusBanner = el;
+    return el;
+  }
+
+  function runBannerRecovery(mode) {
+    if (!loader) return;
+    bannerDismissed = false;
+    const fn = mode === "full" && typeof loader.loadFullBundle === "function"
+      ? loader.loadFullBundle()
+      : typeof loader.retry === "function"
+        ? loader.retry()
+        : loader.ensureAll();
+    fn.then(() => {
+      const action = pendingLoadAction;
+      pendingLoadAction = null;
+      if (typeof action === "function") action();
+    }).catch(() => {});
+  }
+
+  function renderLoadStatusBanner(status, detail) {
+    const el = ensureLoadStatusBanner();
+    if (!el) return;
+    if (status !== lastBannerStatus) {
+      bannerDismissed = false;
+      lastBannerStatus = status;
+    }
+    if (!status || status === "idle" || status === "ready" || bannerDismissed) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+
+    const info = detail || {};
+    const isError = status === "error";
+    const isFallback = status === "fallback_loading";
+    el.className = "load-status-banner " + (isError ? "is-error" : isFallback ? "is-fallback" : "is-loading");
+
+    let text = "正在加载章节题目…";
+    if (isError) {
+      text = "部分章节分片加载受阻，当前已保留已加载内容。可重试或切换完整题库。";
+    } else if (isFallback) {
+      text = "部分章节分片加载受阻，正在自动切换完整题库…";
+    } else if (info.scope === "all") {
+      text = "正在载入完整题库，请稍候…";
+    } else if (info.chapter) {
+      const ch = CHAPTER_MAP.get(info.chapter);
+      text = ch ? `正在加载「${ch.title}」…` : "正在加载章节题目…";
+    }
+
+    const iconSvg = isError
+      ? '<svg class="status-banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>'
+      : '<span class="status-banner-spinner" aria-hidden="true"></span>';
+
+    const actionsHtml = isError
+      ? `<div class="status-banner-actions">
+          <button type="button" class="status-banner-btn primary" data-banner-action="retry">重新加载</button>
+          <button type="button" class="status-banner-btn secondary" data-banner-action="full">切换完整题库</button>
+          <button type="button" class="status-banner-close" data-banner-action="dismiss" aria-label="关闭提示">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>`
+      : "";
+
+    el.innerHTML = `<div class="status-banner-main">${iconSvg}<p class="status-banner-text">${escapeHtml(text)}</p></div>${actionsHtml}`;
+    el.classList.remove("hidden");
+
+    const retryBtn = el.querySelector('[data-banner-action="retry"]');
+    if (retryBtn) retryBtn.addEventListener("click", () => runBannerRecovery("retry"));
+    const fullBtn = el.querySelector('[data-banner-action="full"]');
+    if (fullBtn) fullBtn.addEventListener("click", () => runBannerRecovery("full"));
+    const dismissBtn = el.querySelector('[data-banner-action="dismiss"]');
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", () => {
+        bannerDismissed = true;
+        el.classList.add("hidden");
+      });
+    }
+  }
+
   // Hook progressive background shards cleanly without resetting active question
   let chunkRefreshTimer = null;
-  function scheduleChunkRefresh() {
+  const pendingRefreshChapters = new Set();
+  function scheduleChunkRefresh(chNum) {
+    if (chNum) pendingRefreshChapters.add(chNum);
     if (chunkRefreshTimer !== null) return;
     chunkRefreshTimer = setTimeout(() => {
       chunkRefreshTimer = null;
+      const arrived = new Set(pendingRefreshChapters);
+      pendingRefreshChapters.clear();
       updateSidebarCounters();
-      if (state.view === "home") renderHome();
-      else renderChapterTree();
+      if (state.view === "home") {
+        renderHome();
+      } else {
+        renderChapterTree();
+        if (state.view === "quiz" && state.mode !== "exam") {
+          const affectsActive = state.chapter === 0 || arrived.has(state.chapter) || state.list.length === 0;
+          if (affectsActive) {
+            const wasEmpty = state.list.length === 0;
+            const curId = state.list[state.index] ? state.list[state.index].id : null;
+            const nextList = buildFilteredList();
+            if (wasEmpty) {
+              if (nextList.length > 0) rebuildListAndRender(true);
+            } else {
+              state.list = nextList;
+              if (curId) {
+                const idx = state.list.findIndex(q => q.id === curId);
+                state.index = idx >= 0 ? idx : Math.min(state.index, Math.max(0, state.list.length - 1));
+              } else if (state.index >= state.list.length) {
+                state.index = Math.max(0, state.list.length - 1);
+              }
+              $("navFooter").classList.toggle("hidden", !state.list.length);
+              renderQuizView(false);
+              renderRightSheet(state.list);
+            }
+          }
+        }
+      }
     }, 120);
+  }
+
+  if (loader && typeof loader.onStatus === "function") {
+    loader.onStatus((status, detail) => {
+      renderLoadStatusBanner(status, detail);
+    });
   }
 
   if (loader && typeof loader.onChunk === "function") {
@@ -3069,7 +3351,7 @@
       if (added > 0) {
         CHAPTER_QUESTIONS.set(chNum, bucket);
         searchIndexCache = null;
-        scheduleChunkRefresh();
+        scheduleChunkRefresh(chNum);
       }
     });
   }
@@ -3085,8 +3367,9 @@
   }
 
   init();
+  ensureLoadStatusBanner();
   if (loader && typeof loader.startBackgroundPrefetch === "function") {
-    loader.startBackgroundPrefetch();
+    loader.startBackgroundPrefetch().catch(() => {});
   }
   } // end boot()
 
@@ -3098,8 +3381,8 @@
     });
     loader.loadInitial()
       .then(data => boot(data, loader))
-      .catch(err => {
-        document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;text-align:center;"><h2>题库加载失败</h2><p>' + String(err && err.message ? err.message : err) + '</p></div>';
+      .catch(() => {
+        renderBootError();
       });
   } else {
     boot(window[course.globalKey], null);

@@ -15,15 +15,24 @@
       return Promise.resolve(window[globalKey]);
     }
     return new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-fallback-bundle="' + globalKey + '"]');
+      if (existing) existing.remove();
       const s = document.createElement("script");
       s.src = bundleUrl;
       s.async = true;
+      s.dataset.fallbackBundle = globalKey;
       s.onload = () => {
         const d = window[globalKey];
         if (d && Array.isArray(d.questions) && Array.isArray(d.chapters)) resolve(d);
-        else reject(new Error("题库数据格式无效"));
+        else {
+          s.remove();
+          reject(new Error("题库数据格式无效"));
+        }
       };
-      s.onerror = () => reject(new Error("加载题库失败：" + bundleUrl));
+      s.onerror = () => {
+        s.remove();
+        reject(new Error("题库加载失败"));
+      };
       document.head.appendChild(s);
     });
   }
@@ -43,11 +52,35 @@
     const loadedChapters = new Set();
     const pendingChapters = new Map();
     const chunkListeners = [];
+    const statusListeners = [];
     let manifest = null;
     let shardPattern = "data/shards/ch{num}.json";
     let allPromise = null;
+    let kickoffPrefetch = null;
     let allDone = false;
     let usedFallback = false;
+    let fallbackPromise = null;
+    let fallbackFailed = false;
+    let currentStatus = "idle";
+
+    function getTotalChapters() {
+      return manifest ? manifest.chapters.length : loadedChapters.size;
+    }
+
+    function emitStatus(nextStatus, detail) {
+      currentStatus = nextStatus;
+      const payload = Object.assign(
+        {
+          loaded: loadedChapters.size,
+          total: getTotalChapters(),
+          usedFallback,
+        },
+        detail || {}
+      );
+      for (let i = 0; i < statusListeners.length; i++) {
+        try { statusListeners[i](nextStatus, payload); } catch {}
+      }
+    }
 
     function readLastChapter(chapters) {
       try {
@@ -83,8 +116,62 @@
       }
     }
 
+    function promoteToFallback(opts) {
+      const force = !!(opts && opts.force);
+      if (usedFallback && allDone) {
+        emitStatus("ready");
+        return Promise.resolve(window[globalKey]);
+      }
+      if (fallbackPromise) return fallbackPromise;
+      if (fallbackFailed && !force) {
+        emitStatus("error", { reason: "fallback_failed" });
+        return Promise.reject(new Error("题库加载失败"));
+      }
+      fallbackFailed = false;
+      emitStatus("fallback_loading", { reason: force ? "manual" : "shard_failed" });
+      const baseUrl = versioned(bundleUrl);
+      const url = force
+        ? baseUrl + (baseUrl.includes("?") ? "&" : "?") + "retry=" + Date.now()
+        : baseUrl;
+      fallbackPromise = loadFallbackBundle(url, globalKey)
+        .then(full => {
+          usedFallback = true;
+          allDone = true;
+          fallbackFailed = false;
+          allPromise = null;
+          kickoffPrefetch = null;
+          const byCh = new Map();
+          for (let i = 0; i < full.questions.length; i++) {
+            const q = full.questions[i];
+            if (!byCh.has(q.chapter)) byCh.set(q.chapter, []);
+            byCh.get(q.chapter).push(q);
+          }
+          full.chapters.forEach(c => {
+            const wasLoaded = loadedChapters.has(c.chapter);
+            loadedChapters.add(c.chapter);
+            if (!wasLoaded) {
+              const qs = byCh.get(c.chapter) || [];
+              if (qs.length) notifyChunk(c.chapter, qs);
+            }
+          });
+          emitStatus("ready", { fallback: true });
+          return full;
+        })
+        .catch(err => {
+          fallbackPromise = null;
+          allPromise = null;
+          kickoffPrefetch = null;
+          fallbackFailed = true;
+          emitStatus("error", { reason: "fallback_failed" });
+          throw err;
+        });
+      return fallbackPromise;
+    }
+
     function fetchShard(chNum) {
       if (usedFallback || loadedChapters.has(chNum)) return Promise.resolve([]);
+      if (fallbackPromise) return fallbackPromise.then(() => []);
+      if (fallbackFailed) return Promise.reject(new Error("题库加载失败"));
       if (pendingChapters.has(chNum)) return pendingChapters.get(chNum);
       const p = fetch(versioned(shardUrlFor(chNum)))
         .then(res => {
@@ -95,6 +182,9 @@
           loadedChapters.add(chNum);
           pendingChapters.delete(chNum);
           if (Array.isArray(qs)) notifyChunk(chNum, qs);
+          if (manifest && loadedChapters.size >= manifest.chapters.length) {
+            allDone = true;
+          }
           return Array.isArray(qs) ? qs : [];
         })
         .catch(err => {
@@ -105,9 +195,15 @@
       return p;
     }
 
-    function startBackgroundPrefetch() {
+    function startBackgroundPrefetch(opts) {
+      const immediate = !!(opts && opts.immediate);
       if (usedFallback || allDone || !manifest) return Promise.resolve();
-      if (allPromise) return allPromise;
+      if (fallbackPromise) return fallbackPromise.then(() => {});
+      if (fallbackFailed) return Promise.reject(new Error("题库加载失败"));
+      if (allPromise) {
+        if (immediate && kickoffPrefetch) kickoffPrefetch();
+        return allPromise;
+      }
       const queue = manifest.chapters
         .map(c => c.chapter)
         .filter(ch => !loadedChapters.has(ch));
@@ -115,33 +211,84 @@
         allDone = true;
         return Promise.resolve();
       }
-      allPromise = new Promise(resolve => {
+      allPromise = new Promise((resolve, reject) => {
         let cursor = 0;
         let inFlight = 0;
+        let started = false;
+        let settled = false;
+        let aborted = false;
         const CONCURRENCY = 4;
+
+        const finishSuccess = () => {
+          if (settled) return;
+          settled = true;
+          kickoffPrefetch = null;
+          allDone = loadedChapters.size >= manifest.chapters.length || usedFallback;
+          if (!allDone) allPromise = null;
+          resolve();
+        };
+
+        const triggerFallback = () => {
+          if (aborted || settled) return;
+          aborted = true;
+          kickoffPrefetch = null;
+          promoteToFallback()
+            .then(() => {
+              if (!settled) {
+                settled = true;
+                resolve();
+              }
+            })
+            .catch(err => {
+              if (!settled) {
+                settled = true;
+                allPromise = null;
+                reject(err);
+              }
+            });
+        };
+
         const pump = () => {
-          while (inFlight < CONCURRENCY && cursor < queue.length) {
+          if (aborted || settled) return;
+          if (usedFallback || allDone) {
+            finishSuccess();
+            return;
+          }
+          if (fallbackPromise) {
+            triggerFallback();
+            return;
+          }
+          while (inFlight < CONCURRENCY && cursor < queue.length && !aborted) {
             const ch = queue[cursor++];
             if (loadedChapters.has(ch)) continue;
             inFlight++;
             fetchShard(ch)
-              .catch(() => {})
+              .catch(() => {
+                triggerFallback();
+              })
               .finally(() => {
                 inFlight--;
+                if (aborted || settled) return;
                 if (cursor < queue.length) pump();
-                else if (inFlight === 0) {
-                  allDone = loadedChapters.size >= manifest.chapters.length;
-                  resolve();
-                }
+                else if (inFlight === 0) finishSuccess();
               });
           }
-          if (inFlight === 0 && cursor >= queue.length) {
-            allDone = loadedChapters.size >= manifest.chapters.length;
-            resolve();
+          if (!aborted && inFlight === 0 && cursor >= queue.length) {
+            finishSuccess();
           }
         };
-        const kickoff = () => pump();
-        if (typeof window.requestIdleCallback === "function") {
+
+        const kickoff = () => {
+          if (started || settled) return;
+          started = true;
+          kickoffPrefetch = null;
+          pump();
+        };
+        kickoffPrefetch = kickoff;
+
+        if (immediate) {
+          kickoff();
+        } else if (typeof window.requestIdleCallback === "function") {
           window.requestIdleCallback(kickoff, { timeout: 300 });
         } else {
           setTimeout(kickoff, 40);
@@ -193,11 +340,44 @@
       startBackgroundPrefetch,
       ensureChapter(chNum) {
         if (usedFallback || !chNum || loadedChapters.has(chNum)) return Promise.resolve();
-        return fetchShard(chNum).then(() => {});
+        if (fallbackPromise) return fallbackPromise.then(() => {});
+        if (fallbackFailed) {
+          emitStatus("error", { reason: "fallback_failed", chapter: chNum });
+          return Promise.reject(new Error("题库加载失败"));
+        }
+        emitStatus("loading", { scope: "chapter", chapter: chNum });
+        return fetchShard(chNum)
+          .then(() => {
+            if (!fallbackPromise && !fallbackFailed && currentStatus === "loading") {
+              emitStatus("ready", { scope: "chapter", chapter: chNum });
+            }
+          })
+          .catch(() => promoteToFallback().then(() => {}));
       },
       ensureAll() {
         if (usedFallback || allDone) return Promise.resolve();
-        return startBackgroundPrefetch();
+        if (fallbackPromise) return fallbackPromise.then(() => {});
+        if (fallbackFailed) {
+          emitStatus("error", { reason: "fallback_failed", scope: "all" });
+          return Promise.reject(new Error("题库加载失败"));
+        }
+        emitStatus("loading", { scope: "all" });
+        return startBackgroundPrefetch({ immediate: true })
+          .then(() => {
+            if (!fallbackPromise && !fallbackFailed && (usedFallback || allDone)) {
+              emitStatus("ready", { scope: "all" });
+            }
+          });
+      },
+      retry() {
+        if (usedFallback && allDone) {
+          emitStatus("ready");
+          return Promise.resolve();
+        }
+        return promoteToFallback({ force: true }).then(() => {});
+      },
+      loadFullBundle() {
+        return promoteToFallback({ force: true }).then(() => {});
       },
       isChapterLoaded(chNum) {
         return usedFallback || allDone || loadedChapters.has(chNum);
@@ -209,10 +389,16 @@
         return loadedChapters.size;
       },
       totalChapters() {
-        return manifest ? manifest.chapters.length : loadedChapters.size;
+        return getTotalChapters();
+      },
+      getStatus() {
+        return currentStatus;
       },
       onChunk(fn) {
         if (typeof fn === "function") chunkListeners.push(fn);
+      },
+      onStatus(fn) {
+        if (typeof fn === "function") statusListeners.push(fn);
       },
     };
   }
