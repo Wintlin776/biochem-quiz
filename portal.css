@@ -575,12 +575,20 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding:
+    max(16px, env(safe-area-inset-top, 0px))
+    max(16px, env(safe-area-inset-right, 0px))
+    max(16px, env(safe-area-inset-bottom, 0px))
+    max(16px, env(safe-area-inset-left, 0px));
   z-index: 80;
 }
 .modal-card {
   width: 100%;
   max-width: 472px;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -588,15 +596,24 @@ kbd {
   overflow: hidden;
 }
 .modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 15px 18px;
   border-bottom: 1px solid var(--border);
 }
 .modal-header h2 { margin: 0; font-size: 1.02rem; font-weight: 720; }
-.modal-header .icon-btn { border-color: transparent; }
-.modal-body { padding: 18px; }
+.modal-header .icon-btn { border-color: transparent; flex-shrink: 0; }
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 18px;
+}
 .modal-desc { margin: 0 0 12px; font-size: 0.88rem; color: var(--ink-2); line-height: 1.6; }
 .modal-desc code {
   font-family: var(--font-mono);
@@ -1007,6 +1024,22 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   font-size: 0.82rem;
   line-height: 1.6;
   resize: vertical;
+}
+@media (max-height: 500px) {
+  .modal-overlay {
+    padding:
+      max(10px, env(safe-area-inset-top, 0px))
+      max(12px, env(safe-area-inset-right, 0px))
+      max(10px, env(safe-area-inset-bottom, 0px))
+      max(12px, env(safe-area-inset-left, 0px));
+  }
+  .modal-card {
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+  .modal-header { padding: 11px 16px; }
+  .modal-body { padding: 12px 16px; }
+  .admin-keys-textarea { max-height: 120px; }
 }
 .admin-toast {
   position: fixed;
