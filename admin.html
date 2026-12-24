@@ -173,7 +173,7 @@
   </main>
 
   <!-- One-time Created Passphrases Modal -->
-  <div id="createdModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="createdModalTitle">
+  <dialog id="createdModal" class="modal-dialog" aria-labelledby="createdModalTitle">
     <div class="modal-card admin-modal-wide">
       <div class="modal-header">
         <h2 id="createdModalTitle">新生成的成员口令（仅显示这一次）</h2>
@@ -193,10 +193,11 @@
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <div id="adminToast" class="admin-toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="focus-manager.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>
