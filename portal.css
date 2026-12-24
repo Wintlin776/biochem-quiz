@@ -685,9 +685,6 @@ html[data-theme="dark"] .btn-primary { color: #0B152B; }
 .sync-status-text.good { color: var(--good); }
 .sync-status-text.bad { color: var(--bad); }
 .sync-status-text.mid { color: var(--mid); }
-@media (max-width: 480px) {
-  .sync-input { font-size: 16px; }
-}
 
 /* Self-service passphrase application box on portal modal */
 .apply-box {
@@ -1038,6 +1035,8 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   .admin-create-grid { grid-template-columns: minmax(0, 1fr); }
   .admin-act-row { flex-wrap: wrap; gap: 6px; }
   .admin-act-desc { flex: 1 1 100%; }
+  .sync-input, .admin-select { font-size: 16px; }
+  .admin-select { height: 36px; }
 }
 @media (max-width: 760px) {
   .admin-main {

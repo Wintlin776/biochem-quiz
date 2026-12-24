@@ -1872,7 +1872,7 @@ dialog.lightbox::backdrop {
   .filter-bar { gap: 7px; }
   .filter-group { gap: 5px; }
   .compact-select { height: 34px; }
-  .note-input, .sync-input, .exam-custom-size input { font-size: 16px; }
+  .draft-input, .note-input, .sync-input, .exam-custom-size input, #globalSearch { font-size: 16px; }
   .home-metrics, .exam-score-grid, .exam-score-grid.has-self-grade { grid-template-columns: repeat(2, 1fr); }
   .home-ch-row { grid-template-columns: minmax(0, 1fr) 64px; }
   .home-ch-row .ch-bar, .home-ch-row .home-ch-acc { display: none; }
@@ -1898,7 +1898,7 @@ dialog.lightbox::backdrop {
     flex: 1 0 100%;
     max-width: none;
   }
-  #globalSearch { height: 36px; font-size: 16px; }
+  #globalSearch { height: 36px; }
   .app-shell:has(.topbar.search-open) .toast { top: 108px; }
 }
 
@@ -2474,6 +2474,7 @@ html[data-theme="dark"] .excluded-note {
     border-radius: 50%;
   }
   .ai-messages { overscroll-behavior: contain; }
+  .ai-model-select { font-size: 16px; height: 36px; }
   .ai-input { font-size: 16px; }
   .ai-composer-wrap {
     padding-bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px));
