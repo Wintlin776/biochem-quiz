@@ -43,17 +43,42 @@
       ? url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(dataVersion)
       : url;
 
+    const DEFAULT_SHARD_PATTERN = "data/shards/ch{num}.json";
     const loadedChapters = new Set();
     const failedChapters = new Set();
     const chapterStates = new Map(); // chNum -> "idle" | "loading" | "loaded" | "error"
     const pendingChapters = new Map();
     const chunkListeners = [];
     let manifest = null;
-    let shardPattern = "data/shards/ch{num}.json";
+    let shardPattern = DEFAULT_SHARD_PATTERN;
     let allPromise = null;
     let bundlePromise = null;
     let allDone = false;
     let usedFallback = false;
+
+    function predictInitialChapter() {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const sess = parsed && parsed.lastSession;
+          const ch = Number(sess && sess.chapter);
+          if (Number.isInteger(ch) && ch > 0) return ch;
+          const qid = sess && typeof sess.questionId === "string" ? sess.questionId : "";
+          const m = qid.match(/^ch(\d+)-/);
+          if (m) {
+            const qCh = Number(m[1]);
+            if (Number.isInteger(qCh) && qCh > 0) return qCh;
+          }
+          const mockM = qid.match(/^mock(\d+)-/);
+          if (mockM) {
+            const mCh = 20 + Number(mockM[1]);
+            if (Number.isInteger(mCh) && mCh > 0) return mCh;
+          }
+        }
+      } catch {}
+      return 1;
+    }
 
     function readLastChapter(chapters) {
       try {
@@ -96,7 +121,7 @@
         .filter(ch => !loadedChapters.has(ch));
     }
 
-    function fetchShard(chNum) {
+    function fetchShard(chNum, isCancelled) {
       if (usedFallback || loadedChapters.has(chNum)) {
         chapterStates.set(chNum, "loaded");
         failedChapters.delete(chNum);
@@ -105,17 +130,22 @@
       if (pendingChapters.has(chNum)) return pendingChapters.get(chNum);
       chapterStates.set(chNum, "loading");
       failedChapters.delete(chNum);
-      const p = fetch(versioned(shardUrlFor(chNum)))
+      let p;
+      p = fetch(versioned(shardUrlFor(chNum)))
         .then(res => {
           if (!res.ok) throw new Error("HTTP " + res.status);
           return res.json();
         })
         .then(qs => {
+          if (pendingChapters.get(chNum) === p) pendingChapters.delete(chNum);
+          if (isCancelled && isCancelled()) {
+            if (chapterStates.get(chNum) === "loading") chapterStates.set(chNum, "idle");
+            return [];
+          }
           if (!Array.isArray(qs)) throw new Error("Invalid chapter data");
           loadedChapters.add(chNum);
           failedChapters.delete(chNum);
           chapterStates.set(chNum, "loaded");
-          pendingChapters.delete(chNum);
           if (manifest && loadedChapters.size >= manifest.chapters.length) {
             allDone = true;
           }
@@ -123,9 +153,13 @@
           return qs;
         })
         .catch(err => {
+          if (pendingChapters.get(chNum) === p) pendingChapters.delete(chNum);
+          if (isCancelled && isCancelled()) {
+            if (chapterStates.get(chNum) === "loading") chapterStates.set(chNum, "idle");
+            throw err;
+          }
           failedChapters.add(chNum);
           chapterStates.set(chNum, "error");
-          pendingChapters.delete(chNum);
           throw err;
         });
       pendingChapters.set(chNum, p);
@@ -241,13 +275,23 @@
         return full;
       }
 
+      let cancelSpeculative = false;
       try {
-        const manRes = await fetch(versioned(manifestUrl));
+        const predictedCh = predictInitialChapter();
+        const manifestPromise = fetch(versioned(manifestUrl));
+        const speculativePromise = fetchShard(predictedCh, () => cancelSpeculative)
+          .then(qs => ({ ok: true, qs }))
+          .catch(() => ({ ok: false, qs: null }));
+
+        const manRes = await manifestPromise;
         if (!manRes.ok) throw new Error("HTTP " + manRes.status);
         manifest = await manRes.json();
         if (!manifest || !Array.isArray(manifest.chapters) || !manifest.meta) {
           throw new Error("Invalid manifest");
         }
+        const patternMatchesDefault =
+          typeof manifest.shardPattern !== "string" ||
+          manifest.shardPattern === DEFAULT_SHARD_PATTERN;
         if (typeof manifest.shardPattern === "string") {
           shardPattern = manifest.shardPattern;
         }
@@ -255,7 +299,18 @@
           if (!chapterStates.has(c.chapter)) chapterStates.set(c.chapter, "idle");
         });
         const initialCh = readLastChapter(manifest.chapters);
-        const firstQs = await fetchShard(initialCh);
+        let firstQs;
+        if (initialCh === predictedCh && patternMatchesDefault) {
+          const spec = await speculativePromise;
+          firstQs = spec.ok ? spec.qs : await fetchShard(initialCh);
+        } else {
+          cancelSpeculative = true;
+          loadedChapters.delete(predictedCh);
+          pendingChapters.delete(predictedCh);
+          failedChapters.delete(predictedCh);
+          chapterStates.set(predictedCh, "idle");
+          firstQs = await fetchShard(initialCh);
+        }
         if (manifest.chapters.length <= 1) allDone = true;
         return {
           meta: manifest.meta,
@@ -264,7 +319,10 @@
         };
       } catch {
         // Safe fallback to full bundle if shards/manifest are unreachable
+        cancelSpeculative = true;
         usedFallback = true;
+        loadedChapters.clear();
+        pendingChapters.clear();
         const full = await loadFallbackBundle(versioned(bundleUrl), globalKey);
         allDone = true;
         failedChapters.clear();
