@@ -137,6 +137,14 @@ sub { bottom: -0.22em; }
   align-items: center;
   gap: 5px;
 }
+.header-overflow-wrap,
+.header-overflow-menu {
+  display: contents;
+}
+.header-overflow-wrap .header-overflow-btn,
+.overflow-item-label {
+  display: none;
+}
 
 .topbar-center {
   display: none;
@@ -259,7 +267,7 @@ sub { bottom: -0.22em; }
 #globalSearch {
   width: 100%;
   height: 36px;
-  padding: 0 32px 0 34px;
+  padding: 0 36px 0 34px;
   border: 1px solid var(--border-control);
   border-radius: 10px;
   background: var(--bg);
@@ -281,14 +289,19 @@ sub { bottom: -0.22em; }
 #globalSearch:focus:not(:focus-visible) {
   outline: none;
 }
+.search-clear,
+.ai-att-remove {
+  min-width: 24px;
+  min-height: 24px;
+}
 .search-clear {
   position: absolute;
   right: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 0;
   border-radius: 99px;
   background: transparent;
@@ -2019,6 +2032,71 @@ dialog.lightbox::backdrop {
   }
 }
 
+@media (max-width: 480px) {
+  .header-overflow-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .header-overflow-wrap .header-overflow-btn {
+    display: inline-flex;
+  }
+  .header-overflow-btn[aria-expanded="true"] {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--ink);
+  }
+  .header-overflow-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 196px;
+    max-width: calc(100vw - 56px);
+    padding: 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+    z-index: 60;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .header-overflow-menu.is-open {
+    display: flex;
+  }
+  .topbar .header-overflow-menu .icon-btn,
+  .topbar .header-overflow-menu .pill-btn {
+    width: 100%;
+    height: auto;
+    min-height: 38px;
+    padding: 8px 10px;
+    justify-content: flex-start;
+    gap: 10px;
+    border-radius: 8px;
+    text-align: left;
+  }
+  .header-overflow-menu .overflow-item-label,
+  .header-overflow-menu .pill-label {
+    display: inline;
+    font-size: 0.85rem;
+    font-weight: 560;
+    white-space: nowrap;
+  }
+  .header-overflow-menu .badge-num {
+    margin-left: auto;
+  }
+  .header-overflow-menu .sync-btn .sync-dot {
+    position: static;
+    margin-left: auto;
+    border: 0;
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+  }
+}
+
 @media (max-width: 440px) {
   .topbar .icon-btn { width: 30px; height: 32px; }
   .topbar .portal-back { width: 30px; height: 32px; padding: 0; justify-content: center; }
@@ -2639,15 +2717,15 @@ html[data-theme="dark"] .excluded-note {
 .ai-att-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ai-att-remove {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 18px;
-  height: 18px;
+  top: 3px;
+  right: 3px;
+  width: 24px;
+  height: 24px;
   border: 0;
   border-radius: 99px;
   background: rgba(17, 24, 39, 0.78);
   color: #FFFFFF;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1;
   display: grid;
   place-items: center;

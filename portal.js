@@ -58,6 +58,10 @@
     }
   });
 
+  if (window.FocusManager && typeof window.FocusManager.initHeaderOverflowMenus === "function") {
+    window.FocusManager.initHeaderOverflowMenus();
+  }
+
   const courseMems = COURSES.map(c => readJson(c.memKey));
 
   // Populate live stats, titles, and entry links from course-config.js
