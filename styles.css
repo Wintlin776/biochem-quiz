@@ -1229,6 +1229,17 @@ html[data-theme="dark"] .option-btn.wrong .opt-key { color: #240909; }
   user-select: text;
   padding: 10px 0;
 }
+.note-section.note-reading-mode .form-label,
+.note-section.note-reading-mode .note-input {
+  display: none;
+}
+.note-section.note-reading-mode .note-preview {
+  margin-top: 4px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
 
 /* Buttons */
 .btn-primary, .btn-secondary, .btn-danger-outline {
@@ -1941,6 +1952,25 @@ dialog.modal-dialog::backdrop {
   flex-direction: column;
   gap: 8px;
 }
+.study-export-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.study-export-row .compact-select {
+  width: 100%;
+  max-width: none;
+}
+.study-export-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .study-export-actions {
+    grid-template-columns: 1fr;
+  }
+}
 .import-confirm-banner {
   margin-top: 12px;
   padding: 12px 13px;
@@ -2319,13 +2349,46 @@ dialog.lightbox::backdrop {
   #sourcePage { font-size: 0.75rem; }
 }
 
-/* Out-of-Scope & Poop Exclusion Tags */
-.mode-btn-wide { grid-column: 1 / -1; }
-.chapter-tag-bar {
+/* Out-of-Scope & Poop Exclusion Tags & Notes Export Bar */
+.chapter-tag-bar,
+.notes-export-bar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+.export-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), opacity 140ms var(--ease);
+}
+.export-action-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--ink-2);
+}
+.export-action-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+.export-action-btn:hover:not(:disabled) svg {
+  color: var(--accent-ink);
+}
+.export-action-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 .ch-tag-btn {
   height: 30px;
@@ -2905,7 +2968,8 @@ html[data-theme="dark"] .excluded-note {
     gap: 8px;
   }
   .mobile-filters .compact-select,
-  #statusSelect {
+  #statusSelect,
+  #studyExportScope {
     max-width: 100%;
     min-width: 0;
     min-height: 40px;
@@ -3123,6 +3187,328 @@ html[data-theme="dark"] .vent-btn.vent-poop:hover .vent-count {
   .vent-btn.is-popping,
   .vent-floater {
     animation: none;
+    transition: none;
+  }
+}
+
+/* Course Analytics Dashboard & Exam Breakdown */
+.home-analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.analytics-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.analytics-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.analytics-panel-head h2 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.analytics-panel-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.analytics-link-btn {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 6px;
+  color: var(--accent-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.analytics-link-btn:hover {
+  background: var(--accent-soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.analytics-action-btn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--accent-ink);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+.analytics-action-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.analytics-empty {
+  margin: 8px 0 4px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+/* 7-Day SRS Forecast Bar Chart */
+.forecast-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  flex: 1;
+  align-items: end;
+  padding-top: 6px;
+}
+.forecast-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.forecast-val {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.forecast-track {
+  width: 100%;
+  height: 112px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+.forecast-bar {
+  width: min(26px, 78%);
+  background: var(--accent);
+  border-radius: 4px 4px 0 0;
+  transition: height 220ms var(--ease);
+}
+.forecast-bar.is-zero {
+  background: var(--surface-3);
+}
+.forecast-day {
+  font-size: 0.74rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Question-Type Accuracy Bars */
+.type-acc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  margin: auto 0;
+}
+.type-acc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.type-acc-name {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.type-acc-val {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 0.84rem;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+}
+.type-acc-val.good { color: var(--good); }
+.type-acc-val.bad { color: var(--bad); }
+.type-acc-val.accent { color: var(--ink); }
+.type-acc-val.neutral { color: var(--muted); }
+.type-acc-sub {
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.type-acc-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.type-acc-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+  transition: width 240ms var(--ease);
+}
+.type-acc-fill.good { background: var(--good); }
+.type-acc-fill.bad { background: var(--bad); }
+
+/* Weak Chapters Launcher */
+.weak-ch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.weak-ch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.weak-ch-row:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+.weak-ch-row:last-child {
+  padding-bottom: 2px;
+}
+.weak-ch-info {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+}
+.weak-ch-name {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.weak-ch-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.weak-ch-acc {
+  font-size: 0.84rem;
+  font-weight: 680;
+  color: var(--ink);
+}
+.weak-ch-acc.bad { color: var(--bad); }
+.weak-ch-acc.good { color: var(--good); }
+.weak-ch-meta em {
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+/* Mock Exam History & Exam Result Chapter Breakdown Tables */
+.analytics-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.analytics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+.analytics-table th {
+  padding: 0 6px 9px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+}
+.analytics-table td {
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.analytics-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.analytics-table th:first-child,
+.analytics-table td:first-child {
+  padding-left: 0;
+}
+.analytics-table th:last-child,
+.analytics-table td:last-child {
+  padding-right: 0;
+}
+.analytics-table .col-action { text-align: right; }
+.analytics-table .col-date,
+.analytics-table .col-time { color: var(--muted); }
+.analytics-table .col-score { font-weight: 680; }
+.analytics-table .col-score.good { color: var(--good); }
+.analytics-table .col-score.bad { color: var(--bad); }
+.analytics-table .col-ch {
+  white-space: normal;
+  word-break: break-word;
+  min-width: 120px;
+}
+.analytics-muted {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.analytics-muted.good {
+  color: var(--good);
+  font-weight: 600;
+}
+.exam-chapter-breakdown {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 760px) {
+  .home-analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .analytics-panel {
+    padding: 14px;
+  }
+  .forecast-chart {
+    gap: 4px;
+  }
+  .forecast-day {
+    font-size: 0.7rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .forecast-bar,
+  .type-acc-fill {
     transition: none;
   }
 }

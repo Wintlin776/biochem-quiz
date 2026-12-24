@@ -100,14 +100,6 @@ function logError(event, err, extra, apiKey = "") {
   }));
 }
 
-const PEEK_RATE_LIMIT_OPTS = {
-  onMissingTable: err => logError("rate_limit_table_missing", err, { op: "peek" }),
-};
-
-const CONSUME_RATE_LIMIT_OPTS = {
-  onMissingTable: err => logError("rate_limit_table_missing", err, { op: "consume" }),
-};
-
 function maybeCleanupRateLimits(db, context, nowMs) {
   if (!db || Math.random() >= 0.02) return;
   const task = Promise.resolve()
@@ -459,12 +451,12 @@ export async function onRequestPost(context) {
         }
       } catch (err) {
         if (!isMissingTableError(err)) throw err;
-        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs, CONSUME_RATE_LIMIT_OPTS);
-        authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs, PEEK_RATE_LIMIT_OPTS);
+        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+        authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs);
       }
     } else {
-      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs, CONSUME_RATE_LIMIT_OPTS);
-      authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs, PEEK_RATE_LIMIT_OPTS);
+      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+      authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs);
     }
 
     if (!ipRate.allowed) {
@@ -503,8 +495,7 @@ export async function onRequestPost(context) {
           `ai:authfail:${ipHash}`,
           authFailLimit,
           nowMs + AUTH_FAIL_WINDOW_MS,
-          nowMs,
-          CONSUME_RATE_LIMIT_OPTS
+          nowMs
         );
         if (!failRate.allowed) {
           return jsonResponse({
@@ -603,8 +594,7 @@ export async function onRequestPost(context) {
       `ai:rpm:${auth.hex}`,
       userRpmLimit,
       nowMs + MINUTE_WINDOW_MS,
-      nowMs,
-      CONSUME_RATE_LIMIT_OPTS
+      nowMs
     );
     if (!userRpm.allowed) {
       return jsonResponse({
@@ -623,8 +613,7 @@ export async function onRequestPost(context) {
       `ai:day:${auth.hex}:${getUtcDateKey(nowMs)}`,
       userDailyLimit,
       getNextUtcMidnightMs(nowMs),
-      nowMs,
-      CONSUME_RATE_LIMIT_OPTS
+      nowMs
     );
     if (!userDay.allowed) {
       return jsonResponse({
@@ -883,6 +872,10 @@ export async function onRequestPost(context) {
     });
   } catch (err) {
     logError("ai_handler_failed", err, undefined, apiKey);
-    return jsonResponse({ error: "AI 助教服务暂不可用，请稍后重试" }, 500, request);
+    const status = err?.status === 503 ? 503 : 500;
+    return jsonResponse({
+      error: "AI 助教服务暂不可用，请稍后重试",
+      ...(err?.code ? { code: err.code } : {}),
+    }, status, request);
   }
 }
