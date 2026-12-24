@@ -87,6 +87,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   margin: -1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
 }
@@ -388,6 +389,8 @@ button.sync-pill:hover { filter: brightness(0.95); }
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  margin-block: 0;
+  padding-block: 2px;
   opacity: 1;
   transform: none;
   pointer-events: auto;
@@ -414,7 +417,11 @@ button.sync-pill:hover { filter: brightness(0.95); }
   line-height: 1.25;
   color: var(--ink);
 }
-.mini-stat span { font-size: 0.72rem; color: var(--muted); }
+.mini-stat span {
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
 
 .course-vent-bar {
   display: flex;
@@ -626,7 +633,6 @@ dialog.modal-dialog::backdrop {
   font-family: var(--font-mono);
 }
 .sync-input:focus {
-  outline: none;
   border-color: var(--navy);
   background: var(--surface);
 }
@@ -679,9 +685,6 @@ html[data-theme="dark"] .btn-primary { color: #0B152B; }
 .sync-status-text.good { color: var(--good); }
 .sync-status-text.bad { color: var(--bad); }
 .sync-status-text.mid { color: var(--mid); }
-@media (max-width: 480px) {
-  .sync-input { font-size: 16px; }
-}
 
 /* Self-service passphrase application box on portal modal */
 .apply-box {
@@ -916,7 +919,14 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   width: 38px;
   height: 22px;
 }
-.admin-switch input { opacity: 0; width: 0; height: 0; }
+.admin-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
 .admin-slider {
   position: absolute;
   inset: 0;
@@ -938,6 +948,10 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
 }
 .admin-switch input:checked + .admin-slider { background: var(--navy); }
 .admin-switch input:checked + .admin-slider::before { transform: translateX(16px); }
+.admin-switch input:focus-visible + .admin-slider {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
 .admin-switch input:disabled + .admin-slider { opacity: 0.45; cursor: not-allowed; }
 .admin-num-cell b { font-variant-numeric: tabular-nums; }
 .admin-sep { color: var(--muted); margin: 0 4px; }
@@ -1032,6 +1046,8 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   .admin-create-grid { grid-template-columns: minmax(0, 1fr); }
   .admin-act-row { flex-wrap: wrap; gap: 6px; }
   .admin-act-desc { flex: 1 1 100%; }
+  .sync-input, .admin-select { font-size: 16px; }
+  .admin-select { height: 36px; }
 }
 @media (max-width: 760px) {
   .admin-main {
