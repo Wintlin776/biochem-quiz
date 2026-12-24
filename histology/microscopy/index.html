@@ -57,10 +57,10 @@
           </div>
           <div class="microscopy-question">
             <div class="microscopy-figure">
-              <button type="button" class="stage" id="stage" aria-label="放大照片" disabled>
+              <figure class="stage">
                 <span id="photo" class="frame"></span>
-                <span class="expand">放大</span>
-              </button>
+                <button type="button" id="stage" class="expand" disabled>放大<span class="sr-only">照片</span></button>
+              </figure>
               <p id="image-status" role="status"></p>
               <button type="button" id="retry-image" hidden>重新加载图片</button>
             </div>

@@ -181,6 +181,7 @@
         collapsedParts: {},
         chapterTags: {},
         autoNext: false,
+        keyboardShortcuts: true,
         leftCollapsed: false,
         rightCollapsed: false,
       },
@@ -211,6 +212,9 @@
           chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
             ? parsed.prefs.chapterTags
             : {},
+          keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
+            ? parsed.prefs.keyboardShortcuts
+            : true,
         }),
         lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
         examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory.slice(0, 20) : [],
@@ -437,6 +441,9 @@
     mergedPrefs.chapterTags = mergedPrefs.chapterTags && typeof mergedPrefs.chapterTags === "object" && !Array.isArray(mergedPrefs.chapterTags)
       ? mergedPrefs.chapterTags
       : {};
+    mergedPrefs.keyboardShortcuts = typeof mergedPrefs.keyboardShortcuts === "boolean"
+      ? mergedPrefs.keyboardShortcuts
+      : true;
     return {
       version: 1,
       updatedAt: Math.max(Number(loc.updatedAt) || 0, Number(rem.updatedAt) || 0),
@@ -825,16 +832,33 @@
       }
     }, delayMs);
   }
+  function isKeyboardShortcutsEnabled() {
+    return !(memory.prefs && memory.prefs.keyboardShortcuts === false);
+  }
   function syncAutoNextUI() {
     const btn = $("btnAutoNext");
     if (!btn) return;
     const on = !!memory.prefs.autoNext;
     btn.setAttribute("aria-checked", String(on));
   }
+  function syncKeyboardShortcutsUI() {
+    const on = isKeyboardShortcutsEnabled();
+    const btn = $("btnKeyboardShortcuts");
+    if (btn) {
+      btn.setAttribute("aria-pressed", String(on));
+    }
+    const hint = document.querySelector(".shortcut-hint");
+    if (hint) {
+      hint.innerHTML = on
+        ? "<kbd>A–E</kbd> / <kbd>1–5</kbd> 作答 · <kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · <kbd>F</kbd> 收藏"
+        : "<kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · 单字符快捷键已关闭";
+    }
+  }
 
   // Apply theme & font size
   function applyPrefs() {
     syncAutoNextUI();
+    syncKeyboardShortcutsUI();
     const theme = memory.prefs.theme || "light";
     if (window.MedicalQuizTheme) {
       window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: true, source: "prefs" });
@@ -2313,6 +2337,17 @@
         showToast(next ? "已开启：答对/已掌握自动跳下一题" : "已关闭自动下一题");
       });
     }
+    const keyboardShortcutsBtn = $("btnKeyboardShortcuts");
+    if (keyboardShortcutsBtn) {
+      keyboardShortcutsBtn.addEventListener("click", () => {
+        const next = !isKeyboardShortcutsEnabled();
+        memory.prefs.keyboardShortcuts = next;
+        memory.prefsUpdatedAt = Date.now();
+        syncKeyboardShortcutsUI();
+        saveMemory(true, { sync: "scheduled" });
+        showToast(next ? "已开启单字符快捷键" : "已关闭单字符快捷键（方向键、空格与 Esc 仍可用）");
+      });
+    }
     $("btnToggleNav").addEventListener("click", toggleLeftNav);
     $("btnToggleSheet").addEventListener("click", toggleRightSheet);
     $("navProgress").addEventListener("click", toggleRightSheet);
@@ -2696,6 +2731,9 @@
           chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
             ? parsed.prefs.chapterTags
             : {},
+          keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
+            ? parsed.prefs.keyboardShortcuts
+            : true,
         }),
             lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
             examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
@@ -2766,7 +2804,10 @@
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+      const charShortcutsEnabled = isKeyboardShortcutsEnabled();
+
       if (e.key === "/") {
+        if (!charShortcutsEnabled) return;
         e.preventDefault();
         setSearchOpen(true, { focus: true });
         return;
@@ -2781,6 +2822,7 @@
         e.preventDefault();
         $("btnNext").click();
       } else if (e.key.toLowerCase() === "f") {
+        if (!charShortcutsEnabled) return;
         e.preventDefault();
         $("btnBookmark").click();
       } else if (e.key === " " && e.target.tagName !== "BUTTON") {
@@ -2792,6 +2834,7 @@
           renderQuizView();
         }
       } else if (q.type === "mcq") {
+        if (!charShortcutsEnabled) return;
         const up = e.key.toUpperCase();
         const numMap = { "1": "A", "2": "B", "3": "C", "4": "D", "5": "E", "6": "F", "7": "G", "8": "H" };
         const letter = numMap[up] || up;
