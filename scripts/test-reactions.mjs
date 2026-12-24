@@ -300,4 +300,68 @@ assert.equal(badCourseGet.status, 400);
   assert.equal(afterDel.body.poop, 12);
 }
 
+// Bounded JSON body enforcement on POST /api/reactions (413 before JSON.parse)
+{
+  const pad = "a".repeat(1024 * 1024);
+  const bigBody = JSON.stringify({ course: "biochem", thumbsDown: 1, pad });
+  const origJsonParse = JSON.parse;
+  let parseCalls = 0;
+  JSON.parse = (...args) => {
+    parseCalls++;
+    return origJsonParse(...args);
+  };
+  try {
+    // 1 MiB body with Content-Length -> 413 + security headers
+    const clReq = new Request("https://quiz.test/api/reactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": userA,
+        Origin: "https://biochem-quiz-alo.pages.dev",
+        "Content-Length": String(Buffer.byteLength(bigBody, "utf8")),
+      },
+      body: bigBody,
+    });
+    const clRes = await onRequestPost({ env, request: clReq });
+    assert.equal(clRes.status, 413);
+    assert.equal(clRes.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(clRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+    assert.equal(parseCalls, 0);
+
+    // 1 MiB chunked stream with omitted Content-Length -> 413 + early cancel
+    let emitted = 0;
+    let cancelled = false;
+    const enc = new TextEncoder();
+    const stream = new ReadableStream({
+      pull(controller) {
+        if (emitted >= 1024 * 1024) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(enc.encode("x".repeat(4096)));
+        emitted += 4096;
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const streamReq = new Request("https://quiz.test/api/reactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": userA,
+      },
+      body: stream,
+      duplex: "half",
+    });
+    const streamRes = await onRequestPost({ env, request: streamReq });
+    assert.equal(streamRes.status, 413);
+    assert.equal(cancelled, true);
+    assert.ok(emitted < 1024 * 1024, "stream should abort before reading 1 MiB");
+    assert.equal(parseCalls, 0);
+  } finally {
+    JSON.parse = origJsonParse;
+  }
+}
+
 console.log("test-reactions.mjs: all assertions passed!");
