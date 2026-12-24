@@ -765,6 +765,7 @@
       questions: [],
       answers: {},
       selfGrades: {},
+      selfGradeBaseline: new Map(),
       startTime: 0,
       elapsedSec: 0,
       timerHandle: null,
@@ -1448,6 +1449,7 @@
     state.exam.questions = picked;
     state.exam.answers = {};
     state.exam.selfGrades = {};
+    state.exam.selfGradeBaseline.clear();
     state.exam.active = true;
     state.exam.submitted = false;
     state.exam.elapsedSec = 0;
@@ -1982,19 +1984,34 @@
     if (!q) return;
     const inExamReview = state.mode === "exam" && state.exam.submitted;
     if (state.mode === "exam" && state.exam.active) return;
+    const isExamGrade = inExamReview && state.lastExamSummary && q.type !== "mcq";
+    const previousGrade = isExamGrade ? state.exam.selfGrades[q.id] : null;
+    if (previousGrade === grade) return;
     const rec = ensureRec(q.id);
-    rec.attempts = (rec.attempts || 0) + 1;
+    if (!previousGrade) rec.attempts = (rec.attempts || 0) + 1;
+    if (isExamGrade) {
+      const baselines = state.exam.selfGradeBaseline;
+      if (!baselines.has(q.id)) {
+        baselines.set(q.id, {
+          correctStreak: rec.correctStreak,
+          intervalDays: rec.intervalDays,
+          wrongResolved: rec.wrongResolved,
+        });
+      } else {
+        Object.assign(rec, baselines.get(q.id));
+      }
+      rec.wrongCount = Math.max(0, (rec.wrongCount || 0) - Number(previousGrade === "unmastered"));
+    }
     rec.status = grade;
     if (grade === "unmastered") rec.wrongCount = (rec.wrongCount || 0) + 1;
     scheduleNextReview(rec, grade);
     touchRec(rec, q.id);
-    if (inExamReview && state.lastExamSummary && q.type !== "mcq") {
+    if (isExamGrade) {
       state.exam.selfGrades[q.id] = grade;
       const s = state.lastExamSummary;
       Object.assign(s, computeExamSummaryMetrics());
-      if (memory.examHistory[0] && memory.examHistory[0].date === s.date) {
-        Object.assign(memory.examHistory[0], s);
-      }
+      const historyEntry = memory.examHistory.find(entry => entry.date === s.date);
+      if (historyEntry) Object.assign(historyEntry, s);
       saveMemory(true, { sync: "scheduled" });
       renderExamResult();
     } else {
