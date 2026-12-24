@@ -21,7 +21,7 @@ Agents do not share live chat transcripts, so coordinate strictly through GitHub
 ## 3. Repository Map
 
 - **Portal & Admin Console**: `index.html`, `admin.html`, `admin.js`, `portal.css`
-- **Shared quiz frontend** — `app.js` handles practice, exams, local progress, and sync. `styles.css` provides shared layout and the default theme. `course-config.js` registers course metadata and presentation options. `course-loader.js` loads manifests, chapter shards, and the offline bundle.
+- **Shared quiz frontend** — `app.js` handles practice, exams, local progress, and sync. `styles.css` provides shared layout and the default theme. `course-config.js` registers course metadata and presentation options. `course-shell.js` synchronously renders the shared quiz shell (`#app`, `#dataModal`, `#lightbox`, `#toast`) before `app.js` boots. `course-loader.js` loads manifests, chapter shards, and the offline bundle.
 - **Course entry pages** — `biochem.html`, `histology/index.html`, and `immunology/index.html` retain course titles, metadata, and branding. All three entry pages load the same navy theme from the shared stylesheet.
 - **Shared AI Tutor & Vendored KaTeX**: `ai-tutor.js`, `vendor/katex/` (self-hosted KaTeX + `mhchem` with `woff2` fonts — **keep self-hosted/offline, do not swap to a CDN**)
 - **Cloudflare Pages Functions**:
@@ -62,7 +62,7 @@ Run these before committing or merging:
 
 ```bash
 # Syntax check
-for file in admin.js ai-tutor.js app.js course-config.js course-loader.js functions/_lib/sync.js; do
+for file in admin.js ai-tutor.js app.js course-config.js course-loader.js course-shell.js functions/_lib/sync.js; do
   node --check "$file" || exit 1
 done
 
@@ -81,8 +81,8 @@ node scripts/test-admin.mjs
 ## 7. Add a Course
 
 1. **Choose a permanent course ID.** Use a lowercase slug such as `pathology` for `pathology/`, `data-course="pathology"`, the config key, and the sync adapter. Progress, sync configuration, and question language use `<id>_quiz_memory_v1`, `<id>_quiz_sync_cfg_v1`, and `<id>_question_language`. Backups store the same course ID. Keep IDs stable after release.
-2. **Reuse a course entry page.** Start with `histology/index.html`. Set its `data-course`, title, metadata, favicon, and visible branding. Keep the shared quiz elements and IDs. Load the shared `../styles.css` and load `../course-loader.js`, `../ai-tutor.js`, `../course-config.js`, and `../app.js` in that order. Use the shared palette for new courses. Keep quiz behavior and layout in the shared files.
-3. **Register presentation in `course-config.js`.** Supply `name`, `globalKey`, `filters`, `parts`, and `summary(meta)`. The filter keys match question `type` or `subType`. The `parts` array follows one-based chapter part numbers for exam scopes. Enable `bilingual` and `showSourcePage` only when the dataset and page support them. Set `multiSelectLabel` for exams with X-type questions. The course switcher reads the registry automatically.
+2. **Reuse a course entry page.** Start with `histology/index.html`. Set its `data-course`, `<title>`, metadata, and favicon. The shared quiz shell (`#app`, `#dataModal`, `#lightbox`, `#toast`) is rendered synchronously by `course-shell.js`. Load the shared `../styles.css` and load `../course-loader.js`, `../focus-manager.js`, `../ai-tutor.js`, `../course-config.js`, `../course-shell.js`, and `../app.js` in that order. Use the shared palette for new courses. Keep quiz behavior and layout in the shared files.
+3. **Register presentation in `course-config.js`.** Supply `name`, `globalKey`, `filters`, `parts`, `summary(meta)`, and `shell` (`brandHeading`, `searchPlaceholder`, `backHref`, `backLabel`, `backTitle`, `initialStageTitle`, `missingAnswerBadgeText`, `missingAnswerBadgeTitle`, `explanationSubtitle`). The filter keys match question `type` or `subType`. The `parts` array follows one-based chapter part numbers for exam scopes. Enable `bilingual` and `showSourcePage` only when the dataset and page support them. Set `multiSelectLabel` for exams with X-type questions. The course switcher reads the registry automatically.
 4. **Build and verify the question bank.** Add `<id>/data/questions.js` assigning the configured global key to an object containing `meta`, `chapters`, and `questions`. Use stable question IDs, matching chapter numbers, and the existing question fields. Store X-type answers as sorted option letters, such as `AC`. Register the directory in `scripts/build_shards.py` and run `python3 scripts/build_shards.py`. Review the generated manifest and shards. Keep the bundle for `file://` mode.
 5. **Wire the portal and Cloudflare routes.** Add the course card and its entry in the portal registry in `index.html`. Copy a thin sync adapter from `functions/histology/api/sync.js` into `functions/<id>/api/sync.js`, setting the course ID. The default D1 owner prefix is `<id>:v1:`; keep the existing Biochemistry `sync:v1:` namespace and its legacy KV migration. Register `/<id>/api/*` in `_routes.json` and apply the course asset cache rules in `_headers`. Keep raw source files out of public paths.
 6. **Integrate AI Tutor and admin.** Update the course handling in `ai-tutor.js` and `functions/api/ai.js`, including the course label, prompt, and asset allowlist when the course has images. Update progress totals and account cleanup in `functions/api/admin.js` and the display in `admin.js`. Preserve the shared passphrase and per-course owner isolation. Review legacy-account compatibility if the course can contain pre-existing accounts.
