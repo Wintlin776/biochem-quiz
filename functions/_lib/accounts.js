@@ -8,6 +8,19 @@ const UNMISTAKABLE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
 export const DEFAULT_MAX_MEMBER_KEYS = 10;
 export const LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+export const LEGACY_KV_NAMESPACE = "sync";
+export const COURSE_SYNC_NAMESPACES = Object.freeze({
+  biochem: LEGACY_KV_NAMESPACE,
+  histology: "histology",
+  immunology: "immunology",
+  mayuan: "mayuan",
+  anatomy: "anatomy",
+});
+const SYNC_NAMESPACE_LIST = Object.freeze(Object.values(COURSE_SYNC_NAMESPACES));
+
+export function syncOwnersForHash(keyHash) {
+  return SYNC_NAMESPACE_LIST.map(ns => `${ns}:v1:${keyHash}`);
+}
 
 export function isTruthyFlag(val) {
   const v = String(val ?? "").trim().toLowerCase();
@@ -219,13 +232,16 @@ export function parsePeekRateLimitRow(row, limit, nowMs) {
   };
 }
 
-export async function peekRateLimit(db, bucket, limit, nowMs) {
+export async function peekRateLimit(db, bucket, limit, nowMs, options = {}) {
   if (!db) return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
   try {
     const row = await preparePeekRateLimit(db, bucket).first();
     return parsePeekRateLimitRow(row, limit, nowMs);
   } catch (err) {
     if (isMissingTableError(err)) {
+      if (typeof options?.onMissingTable === "function") {
+        options.onMissingTable(err);
+      }
       return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
     }
     throw err;
@@ -254,13 +270,16 @@ export function parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs) {
   };
 }
 
-export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs) {
+export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs, options = {}) {
   if (!db) return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
   try {
     const row = await prepareConsumeRateLimit(db, bucket, expiresAtMs, nowMs).first();
     return parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs);
   } catch (err) {
     if (isMissingTableError(err)) {
+      if (typeof options?.onMissingTable === "function") {
+        options.onMissingTable(err);
+      }
       return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
     }
     throw err;
@@ -289,6 +308,35 @@ export async function getPassphraseAccount(db, keyHash) {
     }
     throw err;
   }
+}
+
+export async function hasLegacySyncProfile(
+  env,
+  keyHash,
+  { includeKv = true, ignoreMissingTable = false } = {}
+) {
+  if (!env || !keyHash) return false;
+  if (env.SYNC_DB) {
+    const owners = syncOwnersForHash(keyHash);
+    if (owners.length > 0) {
+      const placeholders = owners.map(() => "?").join(", ");
+      try {
+        const row = await env.SYNC_DB.prepare(
+          `SELECT 1 AS ok FROM sync_users WHERE owner IN (${placeholders}) LIMIT 1`
+        ).bind(...owners).first();
+        if (row) return true;
+      } catch (err) {
+        if (!ignoreMissingTable || !isMissingTableError(err)) {
+          throw err;
+        }
+      }
+    }
+  }
+  if (includeKv && env.SYNC_KV) {
+    const legacy = await env.SYNC_KV.get(`${LEGACY_KV_NAMESPACE}:v1:${keyHash}`, "text");
+    if (legacy) return true;
+  }
+  return false;
 }
 
 export function isAdminAccount(env, account, keyHash) {
