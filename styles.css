@@ -2598,8 +2598,8 @@ html[data-theme="dark"] .excluded-note {
     height: 28px;
     padding: 0 8px;
     border-radius: 999px;
-    background: var(--accent-soft);
-    border: 1px solid var(--accent-border);
+    background: transparent;
+    border: 1px solid transparent;
     color: var(--accent-ink);
   }
   .topbar .brand.active {
@@ -2612,7 +2612,7 @@ html[data-theme="dark"] .excluded-note {
       background: var(--accent-soft);
       border-color: var(--accent);
       color: var(--accent-ink);
-      box-shadow: none;
+      box-shadow: var(--shadow-sm);
     }
     .topbar .brand.active:hover {
       background: var(--accent-hover);
