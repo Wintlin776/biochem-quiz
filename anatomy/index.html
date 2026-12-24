@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="../styles.css?v=topbar-search" />
 </head>
 <body>
+  <a class="skip-link" href="#main-content">跳转到主要内容</a>
   <div id="app" class="app-shell">
     <!-- Top Header -->
     <header class="topbar">
@@ -19,7 +20,14 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
           <span>首页</span>
         </a>
-        <button id="btnGoHome" class="brand" title="返回学习总览">
+        <button id="btnGoHome" class="brand" type="button" title="返回学习总览" aria-label="返回学习总览">
+          <svg class="brand-overview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>
+            <rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+          </svg>
+          <span class="brand-compact-label">总览</span>
           <span class="brand-text">
             <strong>人体解剖学题库</strong>
           </span>
@@ -124,7 +132,7 @@
       </aside>
 
       <!-- Center Content Stage -->
-      <main class="study-column">
+      <main id="main-content" class="study-column" tabindex="-1">
         <div id="mainStage" class="main-stage">
         <!-- Dashboard / Home View -->
         <section id="homeView" class="home-view hidden"></section>
@@ -448,6 +456,30 @@
     </div>
   </dialog>
 
+  <!-- Exam Leave Confirmation Modal -->
+  <dialog id="examLeaveModal" class="modal-dialog" aria-labelledby="examLeaveModalTitle">
+    <div class="modal-card exam-leave-card">
+      <div class="modal-header">
+        <h2 id="examLeaveModalTitle">离开当前模拟自测？</h2>
+        <button id="btnCloseExamLeaveModal" class="icon-btn" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="exam-leave-summary">
+          <span>已作答 <strong id="examLeaveAnswered">0 / 0</strong> 题</span>
+          <span>用时 <strong id="examLeaveElapsed">00:00</strong></span>
+        </div>
+        <p class="exam-leave-desc">直接离开将清空本次未交卷的作答记录，你可以继续作答或立即交卷评分。</p>
+      </div>
+      <div class="modal-footer">
+        <button id="btnExamLeaveAbandon" class="btn-danger-outline" type="button">放弃本次自测</button>
+        <button id="btnExamLeaveSubmit" class="btn-secondary" type="button">交卷评分</button>
+        <button id="btnExamLeaveContinue" class="btn-primary" type="button">继续作答</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Image Lightbox -->
   <dialog id="lightbox" class="lightbox" aria-label="图片放大预览">
     <button id="btnCloseLightbox" class="lightbox-close" type="button" aria-label="关闭预览">
@@ -460,10 +492,10 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
-  <script src="../course-loader.js?v=anatomy-bilingual"></script>
-  <script src="../focus-manager.js"></script>
-  <script src="../ai-tutor.js?v=ai-sheet"></script>
-  <script src="../course-config.js?v=anatomy-bilingual"></script>
-  <script src="../app.js?v=anatomy-bilingual"></script>
+  <script defer src="../course-loader.js?v=anatomy-bilingual"></script>
+  <script defer src="../focus-manager.js"></script>
+  <script defer src="../ai-tutor.js?v=ai-sheet"></script>
+  <script defer src="../course-config.js?v=anatomy-bilingual"></script>
+  <script defer src="../app.js?v=anatomy-bilingual"></script>
 </body>
 </html>
