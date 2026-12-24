@@ -1101,7 +1101,7 @@
       renderQuizView(persist);
       renderRightSheet(state.list);
     }
-    if (aiTutor) aiTutor.syncContext();
+    if (aiTutor && state.view !== "quiz") aiTutor.syncContext();
   }
 
   // Render Home Overview
@@ -1678,6 +1678,7 @@
         $("emptyTitle").textContent = "当前筛选下暂无题目";
         $("emptyDesc").textContent = "试试切换筛选条件、清空搜索关键词或选择其他章节。";
       }
+      if (aiTutor) aiTutor.syncContext();
       return;
     }
 
