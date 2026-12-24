@@ -32,6 +32,7 @@
   --radius-sm: 10px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --portal-header-height: 61px;
+  --portal-scroll-offset: var(--portal-header-height);
 }
 
 html[data-theme="dark"] {
@@ -65,7 +66,7 @@ html[data-theme="dark"] {
 
 *, *::before, *::after { box-sizing: border-box; }
 html {
-  scroll-padding-top: calc(var(--portal-header-height) + env(safe-area-inset-top, 0px) + 16px);
+  scroll-padding-top: calc(var(--portal-scroll-offset) + env(safe-area-inset-top, 0px) + 16px);
 }
 html, body {
   margin: 0;
@@ -81,9 +82,6 @@ html, body {
 
 button, a { font: inherit; }
 :focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-a, button, input, select, textarea, summary, [tabindex] {
-  scroll-margin-top: calc(var(--portal-header-height) + env(safe-area-inset-top, 0px) + 16px);
-}
 html[data-theme="light"] .icon-sun { display: none; }
 html[data-theme="dark"] .icon-moon { display: none; }
 .sr-only {
@@ -1217,6 +1215,7 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   }
 }
 @media (max-width: 640px) {
+  :root { --portal-scroll-offset: 100px; }
   .portal-header-inner {
     padding: 8px 12px;
     gap: 8px;
