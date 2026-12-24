@@ -182,7 +182,7 @@
   const modal = document.getElementById("portalSyncModal");
   const keyInput = document.getElementById("portalSyncInput");
 
-  function openSyncModal() {
+  function openSyncModal(trigger) {
     activeSharedKey = resolveSharedKey();
     refreshSyncIndicators(activeSharedKey);
     keyInput.value = activeSharedKey;
@@ -192,30 +192,29 @@
     } else {
       setSyncStatus("当前状态：未开启云同步（仅保存在本机浏览器）", "");
     }
-    modal.classList.remove("hidden");
-    setTimeout(() => keyInput.focus(), 20);
+    window.FocusManager.openModalDialog(
+      modal,
+      trigger instanceof HTMLElement ? trigger : document.activeElement,
+      keyInput
+    );
   }
 
   function closeSyncModal() {
-    modal.classList.add("hidden");
+    window.FocusManager.closeModalDialog(modal);
   }
 
-  document.getElementById("btnPortalSync").addEventListener("click", openSyncModal);
+  document.getElementById("btnPortalSync").addEventListener("click", e => openSyncModal(e.currentTarget));
   COURSES.forEach(c => {
     const pill = document.getElementById(c.pfx + "SyncPill");
-    if (pill) pill.addEventListener("click", openSyncModal);
+    if (pill) pill.addEventListener("click", e => openSyncModal(e.currentTarget));
   });
   document.getElementById("btnClosePortalSync").addEventListener("click", closeSyncModal);
   if (new URLSearchParams(location.search).get("sync") === "1") {
-    openSyncModal();
+    openSyncModal(document.getElementById("btnPortalSync"));
     if (location.protocol !== "file:") {
       try { history.replaceState(null, "", location.pathname); } catch (e) {}
     }
   }
-  modal.addEventListener("click", e => { if (e.target === modal) closeSyncModal(); });
-  document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && !modal.classList.contains("hidden")) closeSyncModal();
-  });
 
   document.getElementById("btnPortalSyncVis").addEventListener("click", () => {
     keyInput.type = keyInput.type === "password" ? "text" : "password";
