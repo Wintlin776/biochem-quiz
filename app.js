@@ -776,6 +776,7 @@
       startTime: 0,
       elapsedSec: 0,
       timerHandle: null,
+      sourceMode: "preset", // "preset" | "chapters"
       scope: "all",
       size: 50,
       customSize: "",
@@ -1251,12 +1252,18 @@
   }
 
   function buildExamPool(opts = {}) {
-    const scope = state.exam.scope;
     const types = state.exam.types;
     let pool = QUESTIONS.filter(q => examMatchesTypes(q, types));
-    if (!opts.ignoreChapters && state.exam.chapters.size > 0) {
-      return pool.filter(q => !isExcluded(q) && state.exam.chapters.has(q.chapter));
+    const mode = opts.sourceMode || state.exam.sourceMode || "preset";
+    if (mode === "chapters") {
+      pool = pool.filter(q => !isExcluded(q));
+      if (!opts.ignoreChapters) {
+        if (state.exam.chapters.size === 0) return [];
+        pool = pool.filter(q => state.exam.chapters.has(q.chapter));
+      }
+      return pool;
     }
+    const scope = state.exam.scope;
     if (scope === "excluded") {
       pool = pool.filter(q => isExcluded(q));
     } else if (scope === "outOfScope") {
@@ -1285,6 +1292,107 @@
     return state.exam.size > 0 ? Math.min(state.exam.size, poolLength) : poolLength;
   }
 
+  function getExamSourceSummary() {
+    if (state.exam.sourceMode === "chapters") {
+      const n = state.exam.chapters.size;
+      return n > 0 ? `自选 ${n} 个章节` : "未选章节";
+    }
+    const scope = state.exam.scope;
+    if (scope === "all") return "全书范围";
+    if (scope === "wrong") return "错题本专项重测";
+    if (scope === "excluded") return "仅抽「超纲 / 💩」";
+    if (scope === "outOfScope") return "仅抽「超纲」";
+    if (scope === "poop") return "仅抽「💩」";
+    if (scope.startsWith("part")) {
+      const pNum = parseInt(scope.replace("part", ""), 10);
+      return course.parts[pNum - 1] || `第 ${pNum} 部分`;
+    }
+    if (scope.startsWith("ch:")) {
+      const ch = parseInt(scope.replace("ch:", ""), 10);
+      const item = CHAPTER_MAP.get(ch);
+      const shortTitle = course.chapterShortTitle || (c => c.title);
+      return item ? shortTitle(item) : `第 ${ch} 章`;
+    }
+    return "全书范围";
+  }
+
+  function computeExamPreview(pool) {
+    const avail = pool.length;
+    const target = examTargetSize(avail);
+    let objPool = 0;
+    for (let i = 0; i < avail; i++) {
+      if (pool[i].type === "mcq") objPool++;
+    }
+    const subjPool = avail - objPool;
+    const isMixedSample = avail > target && objPool > 0 && subjPool > 0;
+    let objDisplay = 0;
+    let subjDisplay = 0;
+    if (avail === 0 || target === 0) {
+      objDisplay = 0;
+      subjDisplay = 0;
+    } else if (subjPool === 0) {
+      objDisplay = target;
+      subjDisplay = 0;
+    } else if (objPool === 0) {
+      objDisplay = 0;
+      subjDisplay = target;
+    } else if (target === avail) {
+      objDisplay = objPool;
+      subjDisplay = subjPool;
+    } else {
+      objDisplay = Math.round((target * objPool) / avail);
+      subjDisplay = target - objDisplay;
+    }
+    const prefix = isMixedSample ? "约 " : "";
+    let note = "";
+    if (avail === 0) {
+      note = state.exam.sourceMode === "chapters" && state.exam.chapters.size === 0
+        ? "请先勾选至少 1 个章节后再开始组卷。"
+        : "当前范围与题型组合暂无可用题目，请调整筛选条件。";
+    } else if (objPool === 0) {
+      note = "本卷全为主观题，交卷后显示「待自评」，复盘修改自评自动重算得分";
+    } else if (subjPool === 0) {
+      note = "本卷全为客观题，交卷后自动评分并将错题收录进错题本。";
+    } else {
+      note = `客观题交卷后自动评分，主观题在复盘时对照参考答案自评并实时重算综合得分。`;
+    }
+    return {
+      sourceLabel: getExamSourceSummary(),
+      avail,
+      target,
+      objPool,
+      subjPool,
+      objText: `${prefix}${objDisplay} 题`,
+      subjText: `${prefix}${subjDisplay} 题`,
+      note,
+      subjectiveOnly: avail > 0 && objPool === 0,
+    };
+  }
+
+  function updateExamPreviewDOM(pool) {
+    const p = computeExamPreview(pool);
+    const set = (id, text) => {
+      const el = $(id);
+      if (el) el.textContent = text;
+    };
+    set("examPreviewSource", p.sourceLabel);
+    set("examPreviewAvail", `${p.avail} 题`);
+    set("examPreviewTarget", `${p.target} 题`);
+    set("examPreviewObj", p.objText);
+    set("examPreviewSubj", p.subjText);
+    set("examPreviewNote", p.note);
+    const noteEl = $("examPreviewNote");
+    if (noteEl) noteEl.classList.toggle("is-warn", p.avail === 0);
+    const hintEl = $("examSizeHint");
+    if (hintEl) hintEl.textContent = p.avail > 0 ? `可输入 1–${p.avail} 之间的题数，留空则使用上方预设` : "当前暂无可用题目，请先调整来源或题型";
+    const poolInfo = $("examPoolInfo");
+    if (poolInfo) {
+      poolInfo.innerHTML = `客观题 <b>${p.objText}</b> · 主观自评 <b>${p.subjText}</b>${p.avail > p.target ? "（随机抽取）" : ""}`;
+    }
+    const startBtn = $("btnStartExam");
+    if (startBtn) startBtn.disabled = p.avail === 0;
+  }
+
   function renderExamSetup() {
     initExamTypes();
     const types = state.exam.types;
@@ -1294,16 +1402,27 @@
     const oosCount = typeMatched.filter(q => hasEffectiveTag(q, "outOfScope")).length;
     const poopCount = typeMatched.filter(q => hasEffectiveTag(q, "poop")).length;
     const wrongCount = activeTypeMatched.filter(q => isActiveWrong(getRec(q.id))).length;
-    const hasCustomChapters = state.exam.chapters.size > 0;
     const chapterCounts = new Map();
     activeTypeMatched.forEach(q => chapterCounts.set(q.chapter, (chapterCounts.get(q.chapter) || 0) + 1));
+
+    const validScopes = new Set([
+      "all",
+      "wrong",
+      ...course.parts.map((_, index) => `part${index + 1}`),
+      ...(excludedCount > 0 ? ["excluded"] : []),
+      ...(oosCount > 0 ? ["outOfScope"] : []),
+      ...(poopCount > 0 ? ["poop"] : []),
+      ...CHAPTERS.map(c => `ch:${c.chapter}`),
+    ]);
+    if (!validScopes.has(state.exam.scope)) state.exam.scope = "all";
+
     const pool = buildExamPool();
-    const targetSize = examTargetSize(pool.length);
+    const preview = computeExamPreview(pool);
     const typeKeys = examTypeKeys();
     const allTypesActive = !types.size || types.size === typeKeys.length;
-    const subjectiveOnly = !allTypesActive && types.size > 0 && [...types].every(k => !isObjectiveExamKey(k));
     const customActive = /^[1-9]\d*$/.test(state.exam.customSize);
     const shortTitle = course.chapterShortTitle || (c => c.title);
+    const isChaptersMode = state.exam.sourceMode === "chapters";
 
     const scopeOpts = [
       `<option value="all">全书范围（${activeTypeMatched.length} 题）</option>`,
@@ -1314,7 +1433,7 @@
       ...(poopCount > 0 ? [`<option value="poop">专项自测：仅抽「💩」（${poopCount} 题）</option>`] : []),
       ...CHAPTERS.map(c => {
         const lbl = chapterTagLabel(c.chapter);
-        const cnt = activeTypeMatched.filter(q => q.chapter === c.chapter).length;
+        const cnt = chapterCounts.get(c.chapter) || 0;
         return `<option value="ch:${c.chapter}">${escapeHtml(c.title)}（${lbl ? `已标${lbl} · ` : ""}${cnt} 题）</option>`;
       }),
     ].join("");
@@ -1339,71 +1458,110 @@
     const typePills = [
       `<button type="button" class="chip${allTypesActive ? " active" : ""}" data-exam-type="all" aria-pressed="${allTypesActive}">全部题型</button>`,
       ...typeKeys.map(key => {
-        const active = !allTypesActive && types.has(key);
-        return `<button type="button" class="chip${active ? " active" : ""}" data-exam-type="${escapeHtml(key)}" aria-pressed="${active}">${escapeHtml(course.filters[key])}${isObjectiveExamKey(key) ? "" : " · 自评"}</button>`;
+        const selected = !allTypesActive && types.has(key);
+        return `<button type="button" class="chip${selected ? " active" : ""}" data-exam-type="${escapeHtml(key)}" aria-pressed="${selected}">${escapeHtml(course.filters[key])}${isObjectiveExamKey(key) ? "" : " · 自评"}</button>`;
       }),
     ].join("");
 
     $("examSetupView").innerHTML = `
       <div class="panel-card">
-        <h1>模拟自测</h1>
-        <p class="panel-desc">自由组合章节、题型与题量随机组卷；客观题交卷后自动评分，主观题在复盘时对照参考答案自评，错题自动收录进错题本。${course.multiSelectLabel ? "多选题必须完全选对才得分。" : ""}</p>
-        ${excludedCount > 0 ? `<p class="excluded-note">当前已自动排除 ${excludedCount} 道「超纲 / 💩」题；如需专项练习，可在下方抽题范围中单独选择。</p>` : ""}
-
-        <div class="form-row${hasCustomChapters ? " is-overridden" : ""}">
-          <div class="exam-scope-head">
-            <label for="examScopeSelect">抽题范围（快捷预设）</label>
-            ${hasCustomChapters ? `<span class="exam-scope-note">已启用自选章节，此项暂不生效</span><button type="button" id="btnExamResetScope" class="exam-reset-scope">恢复预设范围</button>` : ""}
-          </div>
-          <select id="examScopeSelect" class="form-select${hasCustomChapters ? " is-overridden" : ""}"${hasCustomChapters ? " disabled" : ""}>${scopeOpts}</select>
+        <div class="exam-setup-header">
+          <h1>模拟自测</h1>
+          <p class="panel-desc">自由组合章节、题型与题量随机组卷；客观题交卷后自动评分，主观题在复盘时对照参考答案自评，错题自动收录进错题本。${course.multiSelectLabel ? "多选题必须完全选对才得分。" : ""}</p>
+          ${excludedCount > 0 ? `<p class="excluded-note">当前已自动排除 ${excludedCount} 道「超纲 / 💩」题；如需专项练习，可在「按预设范围」中单独选择。</p>` : ""}
         </div>
 
-        <fieldset class="form-row">
-          <legend>自选章节（可多选，勾选后优先于上方范围）</legend>
-          <div class="exam-picks-head">
-            <span class="${hasCustomChapters ? "exam-picks-status is-active" : "muted-small"}">${hasCustomChapters ? `已选 ${state.exam.chapters.size} 个章节（优先于上方范围）` : "未勾选则采用上方抽题范围"}</span>
-            <div class="exam-picks-actions">
-              <button type="button" class="chip" id="btnExamChAll">全选</button>
-              <button type="button" class="chip" id="btnExamChNone">清空</button>
+        <div class="exam-setup-layout">
+          <div class="exam-setup-config">
+            <fieldset class="form-row">
+              <legend>抽题来源</legend>
+              <div id="examSourceSwitch" class="exam-source-switch" role="group" aria-label="抽题来源模式">
+                <button type="button" class="exam-source-btn${!isChaptersMode ? " active" : ""}" data-source-mode="preset" aria-pressed="${!isChaptersMode}">按预设范围</button>
+                <button type="button" class="exam-source-btn${isChaptersMode ? " active" : ""}" data-source-mode="chapters" aria-pressed="${isChaptersMode}">按自选章节</button>
+              </div>
+            </fieldset>
+
+            <div id="examPresetRow" class="form-row${isChaptersMode ? " hidden" : ""}">
+              <label for="examScopeSelect">预设范围</label>
+              <select id="examScopeSelect" class="form-select">${scopeOpts}</select>
             </div>
-          </div>
-          <div id="examChapterPicks" class="exam-picks">${chapterPicks}</div>
-        </fieldset>
 
-        <fieldset class="form-row">
-          <legend>题型（可多选）</legend>
-          <div class="option-pills" id="examTypePills">${typePills}</div>
-          ${subjectiveOnly ? `<p class="exam-type-hint">仅含主观题，交卷后显示「待自评」，可在复盘页随时修改自评。</p>` : ""}
-        </fieldset>
+            <fieldset id="examChaptersRow" class="form-row${isChaptersMode ? "" : " hidden"}">
+              <legend>自选章节</legend>
+              <div class="exam-picks-head">
+                <span class="exam-picks-count">${state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "请勾选至少 1 个章节"}</span>
+                <div class="exam-picks-actions">
+                  <button type="button" class="chip" id="btnExamChAll">全选</button>
+                  <button type="button" class="chip" id="btnExamChNone">清空</button>
+                </div>
+              </div>
+              <div id="examChapterPicks" class="exam-picks">${chapterPicks}</div>
+            </fieldset>
 
-        <fieldset class="form-row">
-          <legend>题目数量</legend>
-          <div class="option-pills" id="examSizePills">
-            <button type="button" class="chip${!customActive && state.exam.size === 20 ? " active" : ""}" data-size="20">20 题</button>
-            <button type="button" class="chip${!customActive && state.exam.size === 50 ? " active" : ""}" data-size="50">50 题</button>
-            <button type="button" class="chip${!customActive && state.exam.size === 100 ? " active" : ""}" data-size="100">100 题</button>
-            <button type="button" class="chip${!customActive && state.exam.size === 0 ? " active" : ""}" data-size="0">全部</button>
-          </div>
-          <div class="exam-custom-size">
-            <input id="examSizeInput" type="number" min="1" max="999" inputmode="numeric" value="${escapeHtml(state.exam.customSize)}" placeholder="自定义题数" aria-label="自定义题目数量" />
-            <span id="examSizeHint" class="muted-small">可输入 1–${pool.length} 之间的题数，留空则使用上方预设</span>
-          </div>
-        </fieldset>
+            <fieldset class="form-row">
+              <legend>题型（可多选）</legend>
+              <div class="option-pills" id="examTypePills">${typePills}</div>
+            </fieldset>
 
-        <div class="exam-submit-row">
-          <p id="examPoolInfo" class="exam-pool-info">当前条件可用 <b>${pool.length}</b> 题，将抽取 <b>${targetSize}</b> 题${pool.length > targetSize ? "（随机抽取）" : ""}</p>
-          <button id="btnStartExam" class="btn-primary">开始模拟自测</button>
+            <fieldset class="form-row">
+              <legend>题目数量</legend>
+              <div class="option-pills" id="examSizePills">
+                <button type="button" class="chip${!customActive && state.exam.size === 20 ? " active" : ""}" data-size="20">20 题</button>
+                <button type="button" class="chip${!customActive && state.exam.size === 50 ? " active" : ""}" data-size="50">50 题</button>
+                <button type="button" class="chip${!customActive && state.exam.size === 100 ? " active" : ""}" data-size="100">100 题</button>
+                <button type="button" class="chip${!customActive && state.exam.size === 0 ? " active" : ""}" data-size="0">全部</button>
+              </div>
+              <div class="exam-custom-size">
+                <input id="examSizeInput" type="number" min="1" max="999" inputmode="numeric" value="${escapeHtml(state.exam.customSize)}" placeholder="自定义题数" aria-label="自定义题目数量" />
+                <span id="examSizeHint" class="muted-small">${preview.avail > 0 ? `可输入 1–${preview.avail} 之间的题数，留空则使用上方预设` : "当前暂无可用题目，请先调整来源或题型"}</span>
+              </div>
+            </fieldset>
+          </div>
+
+          <aside id="examPreviewPanel" class="exam-preview-panel" aria-label="组卷预览">
+            <h2 class="exam-preview-title">组卷预览</h2>
+            <dl class="exam-preview-list">
+              <div class="exam-preview-row">
+                <dt>抽题来源</dt>
+                <dd id="examPreviewSource">${escapeHtml(preview.sourceLabel)}</dd>
+              </div>
+              <div class="exam-preview-row">
+                <dt>可用题库</dt>
+                <dd id="examPreviewAvail">${preview.avail} 题</dd>
+              </div>
+              <div class="exam-preview-row">
+                <dt>本次抽题</dt>
+                <dd id="examPreviewTarget" class="accent">${preview.target} 题</dd>
+              </div>
+              <div class="exam-preview-row">
+                <dt>客观题自动评分</dt>
+                <dd id="examPreviewObj">${preview.objText}</dd>
+              </div>
+              <div class="exam-preview-row">
+                <dt>主观题复盘自评</dt>
+                <dd id="examPreviewSubj">${preview.subjText}</dd>
+              </div>
+            </dl>
+            <p id="examPoolInfo" class="exam-pool-info">客观题 <b>${preview.objText}</b> · 主观自评 <b>${preview.subjText}</b>${preview.avail > preview.target ? "（随机抽取）" : ""}</p>
+            <div id="examPreviewNote" class="exam-preview-note${preview.avail === 0 ? " is-warn" : ""}">${escapeHtml(preview.note)}</div>
+            <button id="btnStartExam" class="btn-primary exam-start-btn"${preview.avail === 0 ? " disabled" : ""}>开始模拟自测</button>
+          </aside>
         </div>
       </div>
     `;
 
+    $("examSourceSwitch").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-source-mode]");
+      if (!btn) return;
+      const next = btn.dataset.sourceMode;
+      if (next !== "preset" && next !== "chapters") return;
+      if (state.exam.sourceMode === next) return;
+      state.exam.sourceMode = next;
+      renderExamSetup();
+    });
     $("examScopeSelect").value = state.exam.scope;
     $("examScopeSelect").addEventListener("change", e => {
       state.exam.scope = e.target.value;
-      renderExamSetup();
-    });
-    $("btnExamResetScope")?.addEventListener("click", () => {
-      state.exam.chapters.clear();
       renderExamSetup();
     });
     $("btnExamChAll").addEventListener("click", () => {
@@ -1455,11 +1613,11 @@
       const clean = e.target.value.replace(/[^\d]/g, "").slice(0, 4);
       if (e.target.value !== clean) e.target.value = clean;
       state.exam.customSize = clean;
-      const avail = buildExamPool().length;
-      const num = examTargetSize(avail);
-      $("examSizeHint").textContent = `可输入 1–${avail} 之间的题数，留空则使用上方预设`;
-      $("examPoolInfo").innerHTML = `当前条件可用 <b>${avail}</b> 题，将抽取 <b>${num}</b> 题${avail > num ? "（随机抽取）" : ""}`;
-      $("examSizePills").querySelectorAll("[data-size]").forEach(b => b.classList.remove("active"));
+      updateExamPreviewDOM(buildExamPool());
+      const customOn = /^[1-9]\d*$/.test(clean);
+      $("examSizePills").querySelectorAll("[data-size]").forEach(b => {
+        b.classList.toggle("active", !customOn && parseInt(b.dataset.size, 10) === state.exam.size);
+      });
     });
     $("btnStartExam").addEventListener("click", startExam);
   }
@@ -1467,7 +1625,9 @@
   function startExam() {
     const pool = buildExamPool();
     if (!pool.length) {
-      showToast("当前范围与题型组合暂无可用题目");
+      showToast(state.exam.sourceMode === "chapters" && state.exam.chapters.size === 0
+        ? "请先勾选至少 1 个章节"
+        : "当前范围与题型组合暂无可用题目");
       return;
     }
     // Fisher-Yates shuffle
@@ -1520,31 +1680,66 @@
     $("examTimer").textContent = formatDuration(state.exam.elapsedSec);
   }
 
-  function computeExamSummaryMetrics() {
-    let correct = 0, wrong = 0, blank = 0, fuzzy = 0, pendingSelfGrade = 0;
-    const selfGrades = state.exam.selfGrades || {};
-    state.exam.questions.forEach(q => {
+  function computeExamSummary(questions, answers = {}, selfGrades = {}, meta = {}) {
+    let correct = 0;
+    let wrong = 0;
+    let fuzzy = 0;
+    let blank = 0;
+    let pendingSelfGrade = 0;
+    let objectiveTotal = 0;
+    let objectiveCorrect = 0;
+    let subjectiveTotal = 0;
+    let subjectiveGraded = 0;
+
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i];
       if (q.type !== "mcq") {
+        subjectiveTotal++;
         const grade = selfGrades[q.id];
-        if (grade === "mastered") correct++;
-        else if (grade === "unmastered") wrong++;
-        else if (grade === "fuzzy") fuzzy++;
-        else pendingSelfGrade++;
-        return;
-      }
-      const choice = state.exam.answers[q.id];
-      if (!choice) {
-        blank++;
-      } else if (choice === q.answer) {
-        correct++;
+        if (grade === "mastered") {
+          correct++;
+          subjectiveGraded++;
+        } else if (grade === "unmastered") {
+          wrong++;
+          subjectiveGraded++;
+        } else if (grade === "fuzzy") {
+          fuzzy++;
+          subjectiveGraded++;
+        } else {
+          pendingSelfGrade++;
+        }
       } else {
-        wrong++;
+        objectiveTotal++;
+        const choice = answers[q.id];
+        if (!choice) {
+          blank++;
+        } else if (choice === q.answer) {
+          correct++;
+          objectiveCorrect++;
+        } else {
+          wrong++;
+        }
       }
-    });
-    const total = state.exam.questions.length;
+    }
+
+    const total = questions.length;
     const graded = total - pendingSelfGrade;
     const score = graded > 0 ? Math.round((correct / graded) * 100) : null;
-    return { total, correct, wrong, blank, fuzzy, pendingSelfGrade, score };
+    return {
+      date: meta.date ?? Date.now(),
+      total,
+      correct,
+      wrong,
+      fuzzy,
+      blank,
+      pendingSelfGrade,
+      objectiveTotal,
+      objectiveCorrect,
+      subjectiveTotal,
+      subjectiveGraded,
+      score,
+      elapsedSec: meta.elapsedSec ?? 0,
+    };
   }
 
   function submitExam() {
@@ -1552,6 +1747,8 @@
     stopExamTimer();
     state.exam.submitted = true;
     state.exam.active = false;
+    state.exam.selfGrades = {};
+    state.exam.selfGradeBaseline.clear();
     state.exam.questions.forEach(q => {
       if (q.type !== "mcq") return;
       const choice = state.exam.answers[q.id];
@@ -1569,12 +1766,12 @@
       }
       touchRec(rec, q.id);
     });
-    const metrics = computeExamSummaryMetrics();
-    const summary = {
-      date: Date.now(),
-      ...metrics,
-      elapsedSec: state.exam.elapsedSec,
-    };
+    const summary = computeExamSummary(
+      state.exam.questions,
+      state.exam.answers,
+      state.exam.selfGrades,
+      { date: Date.now(), elapsedSec: state.exam.elapsedSec }
+    );
     state.lastExamSummary = summary;
     memory.examHistory.unshift(summary);
     memory.examHistory = memory.examHistory.slice(0, 20);
@@ -1589,18 +1786,45 @@
       openExamSetup();
       return;
     }
+    const fuzzy = s.fuzzy || 0;
+    const subjectiveTotal = s.subjectiveTotal ?? (s.pendingSelfGrade || 0);
+    const subjectiveGraded = s.subjectiveGraded ?? Math.max(0, subjectiveTotal - (s.pendingSelfGrade || 0));
+    const objectiveTotal = s.objectiveTotal ?? Math.max(0, (s.total || 0) - subjectiveTotal);
+    const objectiveCorrect = s.objectiveCorrect ?? 0;
     const scoreText = s.score === null || s.score === undefined ? "待自评" : `${s.score} 分`;
-    const fuzzyCount = Number(s.fuzzy) || 0;
-    const metricCols = 4 + (fuzzyCount > 0 ? 1 : 0) + (s.pendingSelfGrade > 0 ? 1 : 0);
+    const scoreLabel = s.score === null || s.score === undefined ? "综合得分（待自评）" : "综合得分";
+    const descParts = [`用时 ${formatDuration(s.elapsedSec)}`];
+    if (objectiveTotal > 0) descParts.push(`客观题答对 ${objectiveCorrect} / ${objectiveTotal} 题`);
+    if (subjectiveTotal > 0) descParts.push(`主观题已自评 ${subjectiveGraded} / ${subjectiveTotal} 题`);
+    if (s.pendingSelfGrade > 0) {
+      descParts.push(`另有 ${s.pendingSelfGrade} 道主观题待自评，请在「逐题查看解析」中对照参考答案标记掌握程度`);
+    } else {
+      descParts.push("所有答错或未掌握题目已自动收入错题本，便于后续巩固复习");
+    }
+
+    const progressPct = subjectiveTotal > 0 ? Math.round((subjectiveGraded / subjectiveTotal) * 100) : 0;
+    const progressHtml = subjectiveTotal > 0 ? `
+      <div class="exam-result-progress">
+        <div class="exam-result-progress-head">
+          <span>主观题复盘进度</span>
+          <strong>已自评 ${subjectiveGraded} / ${subjectiveTotal} 题</strong>
+        </div>
+        <div class="exam-result-progress-bar" aria-hidden="true">
+          <div class="exam-result-progress-fill" style="width:${progressPct}%"></div>
+        </div>
+      </div>
+    ` : "";
+
     $("examResultView").innerHTML = `
       <div class="panel-card">
         <h1>模拟自测成绩单</h1>
-        <p class="panel-desc">用时 ${formatDuration(s.elapsedSec)} · 所有答错题目已自动收入错题本，便于后续巩固复习。${s.pendingSelfGrade > 0 ? ` · 另有 ${s.pendingSelfGrade} 道主观题待自评，请在「逐题查看解析」中对照参考答案标记掌握程度。` : ""}</p>
-        <div class="exam-score-grid${s.pendingSelfGrade > 0 ? " has-self-grade" : ""} cols-${metricCols}">
-          <div class="metric-box accent"><strong>${scoreText}</strong><span>综合得分</span></div>
-          <div class="metric-box"><strong>${s.correct}</strong><span>答对题数</span></div>
-          <div class="metric-box bad"><strong>${s.wrong}</strong><span>答错题数</span></div>
-          ${fuzzyCount > 0 ? `<div class="metric-box mid"><strong>${fuzzyCount}</strong><span>模糊</span></div>` : ""}
+        <p class="panel-desc">${descParts.join(" · ")}。</p>
+        ${progressHtml}
+        <div class="exam-score-grid">
+          <div class="metric-box accent"><strong>${scoreText}</strong><span>${scoreLabel}</span></div>
+          <div class="metric-box"><strong>${s.correct}</strong><span>${subjectiveTotal > 0 ? "答对 / 掌握" : "答对题数"}</span></div>
+          <div class="metric-box bad"><strong>${s.wrong}</strong><span>${subjectiveTotal > 0 ? "答错 / 未掌握" : "答错题数"}</span></div>
+          ${fuzzy > 0 ? `<div class="metric-box mid"><strong>${fuzzy}</strong><span>模糊</span></div>` : ""}
           <div class="metric-box"><strong>${s.blank}</strong><span>未作答</span></div>
           ${s.pendingSelfGrade > 0 ? `<div class="metric-box"><strong>${s.pendingSelfGrade}</strong><span>待自评</span></div>` : ""}
         </div>
@@ -1672,6 +1896,21 @@
     // Hide filters during active exam
     $("filterBar").classList.toggle("hidden", state.mode === "exam");
     $("examTimerWrap").classList.toggle("hidden", state.mode !== "exam" || !state.exam.active);
+    const showScorecardBtn = state.mode === "exam" && state.exam.submitted && !!state.lastExamSummary;
+    let backScorecardBtn = $("btnBackToScorecard");
+    if (showScorecardBtn && !backScorecardBtn) {
+      backScorecardBtn = document.createElement("button");
+      backScorecardBtn.id = "btnBackToScorecard";
+      backScorecardBtn.type = "button";
+      backScorecardBtn.className = "btn-secondary btn-sm";
+      backScorecardBtn.textContent = "查看成绩单";
+      backScorecardBtn.addEventListener("click", () => {
+        state.view = "examResult";
+        render();
+      });
+      $("examTimerWrap")?.parentElement?.appendChild(backScorecardBtn);
+    }
+    if (backScorecardBtn) backScorecardBtn.classList.toggle("hidden", !showScorecardBtn);
 
     const chTagBar = $("chapterTagBar");
     if (chTagBar) {
@@ -2040,10 +2279,17 @@
     touchRec(rec, q.id);
     if (isExamGrade) {
       state.exam.selfGrades[q.id] = grade;
-      const s = state.lastExamSummary;
-      Object.assign(s, computeExamSummaryMetrics());
-      const historyEntry = memory.examHistory.find(entry => entry.date === s.date);
-      if (historyEntry) Object.assign(historyEntry, s);
+      const nextSummary = computeExamSummary(
+        state.exam.questions,
+        state.exam.answers,
+        state.exam.selfGrades,
+        { date: state.lastExamSummary.date, elapsedSec: state.lastExamSummary.elapsedSec }
+      );
+      state.lastExamSummary = nextSummary;
+      const historyIdx = memory.examHistory.findIndex(it => it && it.date === nextSummary.date);
+      if (historyIdx >= 0) {
+        memory.examHistory[historyIdx] = nextSummary;
+      }
       saveMemory(true, { sync: "scheduled" });
       renderExamResult();
     } else {
