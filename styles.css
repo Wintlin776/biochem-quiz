@@ -1698,6 +1698,32 @@ dialog.modal-dialog::backdrop {
   gap: 8px;
 }
 .file-label { cursor: pointer; }
+.import-confirm-banner {
+  margin-top: 12px;
+  padding: 12px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--mid);
+  background: var(--mid-soft);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.import-confirm-text {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.import-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.import-confirm-actions button {
+  flex: 1;
+  min-width: 112px;
+}
 .modal-feedback {
   margin-top: 12px;
   padding: 8px 12px;
