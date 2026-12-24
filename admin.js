@@ -723,22 +723,17 @@
     };
 
     $("btnCopyCreatedKeys").addEventListener("click", async () => {
-      const text = $("createdKeysOutput").value;
-      try {
-        await navigator.clipboard.writeText(text);
-        markCopied();
-      } catch {
-        $("createdKeysOutput").select();
+      const output = $("createdKeysOutput");
+      const text = output.value;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
         try {
-          if (document.execCommand("copy")) {
-            markCopied();
-          } else {
-            showToast("请手动全选复制", true);
-          }
-        } catch {
-          showToast("请手动全选复制", true);
-        }
+          await navigator.clipboard.writeText(text);
+          markCopied();
+          return;
+        } catch {}
       }
+      output.select();
+      showToast("请手动全选复制", true);
     });
   }
 
