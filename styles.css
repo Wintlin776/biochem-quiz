@@ -457,7 +457,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   overflow: hidden;
   contain: layout style;
 }
-.workspace.left-collapsed .sidebar-left { border-right: 0; }
+.workspace.left-collapsed .sidebar-left { border-right: 0; visibility: hidden; }
 
 .mode-nav {
   padding: 12px 10px 9px;
@@ -1236,7 +1236,7 @@ kbd {
   overflow: hidden;
   contain: layout style;
 }
-.workspace.right-collapsed .sidebar-right { border-left: 0; padding: 0; }
+.workspace.right-collapsed .sidebar-right { border-left: 0; padding: 0; visibility: hidden; }
 
 .sheet-stats {
   display: grid;
@@ -1580,15 +1580,19 @@ fieldset.form-row {
 .empty-state p { margin: 0 0 16px; font-size: 0.9rem; }
 
 /* Modals & Lightbox */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
+dialog.modal-dialog {
+  padding: 0;
+  border: 0;
+  margin: auto;
+  width: min(472px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+}
+dialog.modal-dialog::backdrop {
   background: rgba(12, 16, 24, 0.52);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  z-index: 80;
 }
 .modal-card {
   width: 100%;
@@ -1704,16 +1708,25 @@ fieldset.form-row {
 }
 .modal-feedback.error { background: var(--bad-soft); color: var(--bad); }
 
-.lightbox {
-  position: fixed;
-  inset: 0;
-  background: rgba(10, 14, 22, 0.86);
+dialog.lightbox {
+  padding: 24px;
+  border: 0;
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  cursor: zoom-out;
+}
+dialog.lightbox[open] {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  z-index: 95;
-  cursor: zoom-out;
+}
+dialog.lightbox::backdrop {
+  background: rgba(10, 14, 22, 0.86);
 }
 .lightbox img {
   max-width: 94vw;
