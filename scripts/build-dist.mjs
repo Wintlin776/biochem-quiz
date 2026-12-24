@@ -27,6 +27,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "portal.css",
   "portal.js",
   "shared.css",
+  "live-announcer.js",
   "focus-manager.js",
   "theme-sync.js",
   "styles.css",

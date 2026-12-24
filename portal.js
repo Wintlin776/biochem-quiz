@@ -163,6 +163,7 @@
     const el = document.getElementById("portalSyncStatus");
     el.textContent = text;
     el.className = "sync-status-text" + (tone ? " " + tone : "");
+    if (text) window.LiveAnnouncer?.announce(text, "polite");
   }
 
   function generateSyncKey() {
@@ -336,6 +337,7 @@
       statusEl.textContent = msg;
       statusEl.className = "sync-status-text" + (cls ? " " + cls : "");
       statusEl.classList.remove("hidden");
+      if (msg) window.LiveAnnouncer?.announce(msg, "polite");
     };
     if (!CLOUD_SUPPORTED) {
       showApplyMsg("仅在线上站点支持提交口令申请。", "bad");
