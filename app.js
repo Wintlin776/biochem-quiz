@@ -717,9 +717,9 @@
   }
   function chapterTagLabel(chNum) {
     const t = getChapterTag(chNum);
-    if (t.outOfScope && t.poop) return "超纲·跳过";
+    if (t.outOfScope && t.poop) return "超纲·💩";
     if (t.outOfScope) return "超纲";
-    if (t.poop) return "跳过";
+    if (t.poop) return "💩";
     return "";
   }
   function toggleQuestionTag(q, tag) {
@@ -728,9 +728,9 @@
     rec[tag] = !rec[tag];
     touchRec(rec, q.id);
     saveMemory(false, { sync: "scheduled" });
-    const name = tag === "outOfScope" ? "超纲" : "跳过";
+    const name = tag === "outOfScope" ? "超纲" : "💩";
     if (rec[tag]) {
-      showToast(`已标为${name}（刷题与组卷将跳过，可在「超纲 / 跳过」单独查看）`);
+      showToast(`已标为${name}（刷题与组卷将跳过，可在「超纲 / 💩」单独查看）`);
     } else if (getChapterTag(q.chapter)[tag]) {
       showToast(`已取消单题${name}标记（整章仍标为${name}）`);
     } else {
@@ -750,7 +750,7 @@
     else delete memory.prefs.chapterTags[key];
     memory.prefsUpdatedAt = Date.now();
     saveMemory(false, { sync: "scheduled" });
-    const name = tag === "outOfScope" ? "超纲" : "跳过";
+    const name = tag === "outOfScope" ? "超纲" : "💩";
     showToast(next[tag] ? `已将整章标为${name}（刷题与组卷自动跳过）` : `已取消整章${name}标记`);
     if (state.view === "home") render();
     else rebuildListAndRender(true);
@@ -1152,7 +1152,7 @@
     if (snap.mode === "bookmark") return `返回收藏夹${qSuffix}`;
     if (snap.mode === "review") return `返回记忆复习${qSuffix}`;
     if (snap.mode === "notes") return `返回我的笔记${qSuffix}`;
-    if (snap.mode === "excluded") return `返回超纲/跳过${qSuffix}`;
+    if (snap.mode === "excluded") return `返回超纲/💩${qSuffix}`;
     if (snap.chapter > 0) {
       const chLabel = course.chapterBadge?.(snap.chapter) || `第 ${snap.chapter} 章`;
       return `返回 ${chLabel}${qSuffix}`;
@@ -1252,7 +1252,7 @@
           : c.part === course.mockExamPart
             ? c.title.replace(/（难度指数([^）]+)）/, " · $1")
             : c.title.replace(/^第([一二三四五六七八九十百]+)章\s*/, `${c.chapter}. `);
-        const badges = (ct.outOfScope ? `<span class="ch-mini-tag oos">超纲</span>` : "") + (ct.poop ? `<span class="ch-mini-tag poop">跳过</span>` : "");
+        const badges = (ct.outOfScope ? `<span class="ch-mini-tag oos">超纲</span>` : "") + (ct.poop ? `<span class="ch-mini-tag poop">💩</span>` : "");
         html += `<button class="ch-item${active ? " active" : ""}${chEx ? " ch-excluded" : ""}" data-chapter="${c.chapter}"${active ? ' aria-current="true"' : ""}>`;
         html += `<div class="ch-item-top"><span class="ch-title" title="${escapeHtml(c.title)}">${escapeHtml(shortTitle)}</span>${badges ? `<span class="ch-mini-tags">${badges}</span>` : `<span class="ch-ratio">${cs.done}/${cs.total}</span>`}</div>`;
         html += `<div class="ch-bar"><div class="ch-bar-fill" style="width:${pct}%"></div></div>`;
@@ -1438,7 +1438,7 @@
           </button>
           <div class="home-ch-tags">
             <button type="button" class="ch-tag-btn tag-oos${ct.outOfScope ? " active" : ""}" data-ch-tag-oos="${c.chapter}" aria-pressed="${ct.outOfScope}">超纲</button>
-            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-pressed="${ct.poop}">跳过</button>
+            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-pressed="${ct.poop}">💩</button>
           </div>
         </div>`;
       });
@@ -1542,7 +1542,7 @@
           : `<a href="${escapeHtml(courseHref(id))}">${escapeHtml(item.name)}</a>`).join("")}</nav>
       <div class="home-header">
         <h1>${escapeHtml(DATA.meta.title)}</h1>
-        ${st.excluded > 0 ? `<p class="home-sub">已排除 ${st.excluded} 道超纲 / 跳过 题</p>` : ""}
+        ${st.excluded > 0 ? `<p class="home-sub">已排除 ${st.excluded} 道超纲 / 💩 题</p>` : ""}
         ${course.bilingual ? '<div class="lang-switch" id="homeLanguage" role="group" aria-label="题目语言"></div>' : ""}
         <div class="home-cta-row">
           <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续上次学习（${escapeHtml(resumeChapter)} · ${escapeHtml(resumeType)} 第${lastQ.num}题）` : "开始刷题"}</button>
@@ -1550,7 +1550,7 @@
           <button id="homeWrongBtn" class="btn-secondary">进入错题本（${st.wrongBook}）</button>
           <button id="homeNotesBtn" class="btn-secondary">我的笔记（${st.notes}）</button>
           <button id="homeExamBtn" class="btn-secondary">模拟自测</button>
-          <button id="homeExcludedBtn" class="btn-secondary">超纲 / 跳过（${st.excluded}）</button>
+          <button id="homeExcludedBtn" class="btn-secondary">超纲 / 💩（${st.excluded}）</button>
         </div>
       </div>
 
@@ -1753,9 +1753,9 @@
     if (scope === "all") return "全书范围";
     if (scope === "weak") return "薄弱章节专项";
     if (scope === "wrong") return "错题本专项重测";
-    if (scope === "excluded") return "仅抽「超纲 / 跳过」";
+    if (scope === "excluded") return "仅抽「超纲 / 💩」";
     if (scope === "outOfScope") return "仅抽「超纲」";
-    if (scope === "poop") return "仅抽「跳过」";
+    if (scope === "poop") return "仅抽「💩」";
     if (scope.startsWith("part")) {
       const pNum = parseInt(scope.replace("part", ""), 10);
       return course.parts[pNum - 1] || `第 ${pNum} 部分`;
@@ -1886,9 +1886,9 @@
       ...(weakChapters.length > 0 ? [`<option value="weak">薄弱章节专项（前 ${weakChapters.length} 章 · ${weakCount} 题）</option>`] : []),
       ...course.parts.map((label, index) => `<option value="part${index + 1}">${escapeHtml(label)}</option>`),
       `<option value="wrong">错题本专项重测（${wrongCount} 题）</option>`,
-      ...(excludedCount > 0 ? [`<option value="excluded">专项自测：仅抽「超纲 / 跳过」（${excludedCount} 题）</option>`] : []),
+      ...(excludedCount > 0 ? [`<option value="excluded">专项自测：仅抽「超纲 / 💩」（${excludedCount} 题）</option>`] : []),
       ...(oosCount > 0 ? [`<option value="outOfScope">专项自测：仅抽「超纲」（${oosCount} 题）</option>`] : []),
-      ...(poopCount > 0 ? [`<option value="poop">专项自测：仅抽「跳过」（${poopCount} 题）</option>`] : []),
+      ...(poopCount > 0 ? [`<option value="poop">专项自测：仅抽「💩」（${poopCount} 题）</option>`] : []),
       ...CHAPTERS.map(c => {
         const lbl = chapterTagLabel(c.chapter);
         const cnt = chapterCounts.get(c.chapter) || 0;
@@ -1926,7 +1926,7 @@
         <div class="exam-setup-header">
           <h1>模拟自测</h1>
           <p class="panel-desc">自由组合章节、题型与题量随机组卷；客观题交卷后自动评分，主观题在复盘时对照参考答案自评，错题自动收录进错题本。${course.multiSelectLabel ? "多选题必须完全选对才得分。" : ""}</p>
-          ${excludedCount > 0 ? `<p class="excluded-note">当前已自动排除 ${excludedCount} 道「超纲 / 跳过」题；如需专项练习，可在「按预设范围」中单独选择。</p>` : ""}
+          ${excludedCount > 0 ? `<p class="excluded-note">当前已自动排除 ${excludedCount} 道「超纲 / 💩」题；如需专项练习，可在「按预设范围」中单独选择。</p>` : ""}
         </div>
 
         <div class="exam-setup-layout">
@@ -2433,7 +2433,7 @@
       wrong: "错题本 · ",
       bookmark: "收藏夹 · ",
       notes: "我的笔记 · ",
-      excluded: "超纲 / 跳过 · ",
+      excluded: "超纲 / 💩 · ",
     }[state.mode] || "";
     if (state.searchQuery.trim()) {
       return `${modeLabel}搜索：“${state.searchQuery.trim()}”`;
@@ -2535,13 +2535,13 @@
       resetBtn.classList.remove("hidden");
       resetBtn.textContent = "重置筛选条件";
       if (state.mode === "excluded") {
-        $("emptyTitle").textContent = "暂无「超纲 / 跳过」题目";
-        $("emptyDesc").textContent = "刷题时点击题目右上角「超纲」或「跳过」，或在章节栏标记整章，被排除的题目都会集中收录在这里。";
+        $("emptyTitle").textContent = "暂无「超纲 / 💩」题目";
+        $("emptyDesc").textContent = "刷题时点击题目右上角「超纲」或「💩」，或在章节栏标记整章，被排除的题目都会集中收录在这里。";
         resetBtn.classList.add("hidden");
       } else if (state.chapter > 0 && isChapterExcluded(state.chapter)) {
         $("emptyTitle").textContent = `本章已标为「${chapterTagLabel(state.chapter)}」并隐藏`;
         $("emptyDesc").textContent = "刷题与模拟自测时将自动跳过本章，点击下方按钮可单独查看，或在上方取消整章标记。";
-        resetBtn.textContent = "在「超纲 / 跳过」中单独查看本章";
+        resetBtn.textContent = "在「超纲 / 💩」中单独查看本章";
       } else if (state.mode === "wrong") {
         $("emptyTitle").textContent = "错题本当前为空";
         $("emptyDesc").textContent = "继续保持！答错或标为“模糊/不会”的题目会自动收录到这里。";
