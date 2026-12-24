@@ -1,6 +1,7 @@
 /* Festive Illustrated Christmas Ice-Skater Canvas Overlay (Google AI Studio-inspired).
  * Zero external dependencies, CSP-safe, full file:// compatibility, 5-theme aware.
- * Always-on forced festive effect; pauses only on document.hidden for tab battery hygiene.
+ * Respects prefers-reduced-motion, pauses on document.hidden, syncs across tabs,
+ * exposes a header toggle button, and auto-sunsets after Christmas.
  * Features:
  *   - Bold full-page frozen glacial ice surface with crystalline cracks, specular sheen & reflections
  *   - Smooth hover-to-clear / focus-to-clear ice melting on interactive cards & panels
@@ -11,6 +12,10 @@
  */
 (function () {
   "use strict";
+
+  const STORAGE_KEY = "medical_quiz_holiday_skater_v1";
+  const HOLIDAY_SUNSET_ISO = "2026-12-27T00:00:00+08:00";
+  const HOLIDAY_SUNSET_MS = Date.parse(HOLIDAY_SUNSET_ISO);
 
   const DEFAULT_SPRITE_REL_PATH = "assets/christmas-skater-sheet.png";
   const ELF_SPRITE_REL_PATH = "assets/christmas-skater-elf.png";
@@ -413,12 +418,38 @@
     return attr && PALETTES[attr] ? attr : "dark";
   }
 
+  function isHolidayExpired() {
+    return Date.now() >= HOLIDAY_SUNSET_MS;
+  }
+
+  function readStorage(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  function writeStorage(key, val) {
+    try {
+      window.localStorage.setItem(key, val);
+    } catch {}
+  }
+
   function prefersReducedMotion() {
     try {
       return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     } catch {
       return false;
     }
+  }
+
+  function resolveInitialEnabled() {
+    if (isHolidayExpired()) return false;
+    const saved = readStorage(STORAGE_KEY);
+    if (saved === "on") return true;
+    if (saved === "off") return false;
+    return !prefersReducedMotion();
   }
 
   function clamp(val, min, max) {
@@ -462,6 +493,7 @@
   // Runtime state
   let activeTheme = detectActiveTheme();
   let palette = getPalette(activeTheme);
+  let enabled = resolveInitialEnabled();
   let destroyed = false;
   let rafId = null;
   let lastTs = 0;
@@ -477,6 +509,7 @@
   let snowCrystalStamp = null;
   let iceCracks = [];
 
+  const toggleButtons = [];
   let unsubscribeTheme = null;
   let resizeTimer = null;
 
@@ -2782,7 +2815,11 @@
   }
 
   function renderFrame(ts) {
-    if (destroyed || document.hidden) {
+    if (isHolidayExpired()) {
+      destroy();
+      return;
+    }
+    if (destroyed || !enabled || document.hidden) {
       rafId = null;
       return;
     }
@@ -2848,7 +2885,7 @@
   }
 
   function startLoop() {
-    if (destroyed || document.hidden) return;
+    if (destroyed || !enabled || document.hidden || isHolidayExpired()) return;
     ensureCanvas();
     canvas.classList.remove("hidden");
     if (!rafId) {
@@ -2869,6 +2906,139 @@
     }
   }
 
+  function syncToggleButtons() {
+    for (let i = 0; i < toggleButtons.length; i += 1) {
+      const entry = toggleButtons[i];
+      const btn = entry.btn;
+      btn.setAttribute("aria-pressed", enabled ? "true" : "false");
+      btn.classList.toggle("is-active", enabled);
+      btn.title = enabled
+        ? "关闭冰面与小人特效（圣诞限定，圣诞后自动下线）"
+        : "开启冰面与小人特效（圣诞限定，圣诞后自动下线）";
+      btn.setAttribute(
+        "aria-label",
+        enabled
+          ? "关闭冰面与小人特效（圣诞后自动下线）"
+          : "开启冰面与小人特效（圣诞后自动下线）"
+      );
+      if (entry.labelEl) {
+        entry.labelEl.textContent = enabled ? "关闭冰面与小人" : "开启冰面与小人";
+      }
+    }
+  }
+
+  function setEnabled(nextEnabled, options) {
+    const opts = options || {};
+    if (destroyed || isHolidayExpired()) {
+      enabled = false;
+      stopLoop(true);
+      syncToggleButtons();
+      return false;
+    }
+    const next = Boolean(nextEnabled);
+    enabled = next;
+
+    if (opts.persist !== false) {
+      writeStorage(STORAGE_KEY, next ? "on" : "off");
+    }
+
+    syncToggleButtons();
+
+    if (enabled) {
+      startLoop();
+    } else {
+      stopLoop(true);
+    }
+
+    if (opts.announce && window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
+      window.LiveAnnouncer.announce(
+        enabled ? "已开启圣诞冰面与小人特效" : "已关闭圣诞冰面与小人特效，圣诞后将自动下线",
+        "polite"
+      );
+    }
+
+    return enabled;
+  }
+
+  function toggle() {
+    return setEnabled(!enabled, { persist: true, announce: true });
+  }
+
+  function buildSnowflakeIconSvg() {
+    return (
+      '<svg class="holiday-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<line x1="12" y1="2.5" x2="12" y2="21.5"/>' +
+      '<line x1="3.8" y1="7.2" x2="20.2" y2="16.8"/>' +
+      '<line x1="20.2" y1="7.2" x2="3.8" y2="16.8"/>' +
+      '<polyline points="9.5 4.8 12 7.2 14.5 4.8"/>' +
+      '<polyline points="9.5 19.2 12 16.8 14.5 19.2"/>' +
+      '<polyline points="5.2 10.6 7.8 9.6 7.2 6.8"/>' +
+      '<polyline points="18.8 13.4 16.2 14.4 16.8 17.2"/>' +
+      '<polyline points="16.8 6.8 16.2 9.6 18.8 10.6"/>' +
+      '<polyline points="7.2 17.2 7.8 14.4 5.2 13.4"/>' +
+      '<line class="holiday-toggle-slash" x1="4" y1="4" x2="20" y2="20"/>' +
+      "</svg>"
+    );
+  }
+
+  function mountToggleControl() {
+    if (destroyed || isHolidayExpired() || document.querySelector("[data-holiday-toggle]")) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("data-holiday-toggle", "1");
+    btn.innerHTML = buildSnowflakeIconSvg();
+
+    const themeTrigger = document.querySelector("[data-theme-picker]");
+    const anchor = themeTrigger ? (themeTrigger.closest(".theme-picker") || themeTrigger) : null;
+
+    let labelEl = null;
+    let createdGroup = null;
+
+    if (anchor && anchor.parentNode) {
+      const parent = anchor.parentNode;
+      const inOverflow = Boolean(anchor.closest(".header-overflow-menu"));
+      btn.className = "icon-btn holiday-toggle-btn";
+      if (inOverflow) {
+        labelEl = document.createElement("span");
+        labelEl.className = "overflow-item-label";
+        btn.appendChild(labelEl);
+      }
+      const dotEl = document.createElement("span");
+      dotEl.className = "holiday-toggle-dot";
+      dotEl.setAttribute("aria-hidden", "true");
+      btn.appendChild(dotEl);
+
+      if (parent.classList && parent.classList.contains("portal-header-inner")) {
+        createdGroup = document.createElement("div");
+        createdGroup.className = "portal-header-right holiday-header-group";
+        parent.insertBefore(createdGroup, anchor);
+        createdGroup.appendChild(btn);
+        createdGroup.appendChild(anchor);
+      } else {
+        parent.insertBefore(btn, anchor);
+      }
+    } else {
+      btn.className = "holiday-toggle-btn holiday-toggle-fab";
+      labelEl = document.createElement("span");
+      labelEl.className = "holiday-toggle-label";
+      btn.appendChild(labelEl);
+      const dotEl = document.createElement("span");
+      dotEl.className = "holiday-toggle-dot";
+      dotEl.setAttribute("aria-hidden", "true");
+      btn.appendChild(dotEl);
+      document.body.appendChild(btn);
+    }
+
+    btn.addEventListener("click", function () {
+      toggle();
+    });
+
+    toggleButtons.push({ btn, labelEl, createdGroup, anchor });
+    syncToggleButtons();
+  }
+
   function handleThemeChange(nextTheme) {
     activeTheme = typeof nextTheme === "string" && PALETTES[nextTheme] ? nextTheme : detectActiveTheme();
     palette = getPalette(activeTheme);
@@ -2884,7 +3054,7 @@
   }
 
   function onPointerMove(e) {
-    if (destroyed || !e) return;
+    if (destroyed || !enabled || !e) return;
     pointer.x = e.clientX;
     pointer.y = e.clientY;
     pointer.active = true;
@@ -2900,7 +3070,7 @@
   }
 
   function onPointerOver(e) {
-    if (destroyed || !e) return;
+    if (destroyed || !enabled || !e) return;
     hoveredCardEl = findCardFromTarget(e.target);
   }
 
@@ -2910,7 +3080,7 @@
   }
 
   function onFocusIn(e) {
-    if (destroyed || !e) return;
+    if (destroyed || !enabled || !e) return;
     focusedCardEl = findCardFromTarget(e.target);
   }
 
@@ -2924,7 +3094,7 @@
   }
 
   function onScroll() {
-    if (destroyed) return;
+    if (destroyed || !enabled) return;
     if (pointer.active) {
       refreshHoveredCardFromPoint();
     }
@@ -2935,7 +3105,7 @@
   }
 
   function onPointerDown(e) {
-    if (destroyed || !e) return;
+    if (destroyed || !enabled || !e) return;
     for (let i = 0; i < skaters.length; i += 1) {
       const sk = skaters[i];
       const dx = e.clientX - sk.x;
@@ -2949,9 +3119,13 @@
 
   function onVisibilityChange() {
     if (destroyed) return;
+    if (isHolidayExpired()) {
+      destroy();
+      return;
+    }
     if (document.hidden) {
       stopLoop(false);
-    } else {
+    } else if (enabled) {
       startLoop();
     }
   }
@@ -2964,9 +3138,22 @@
     }, 80);
   }
 
+  function onStorage(e) {
+    if (!e || e.key !== STORAGE_KEY || isHolidayExpired()) return;
+    if (e.newValue === "on" && !enabled) {
+      setEnabled(true, { persist: false });
+    } else if (e.newValue === "off" && enabled) {
+      setEnabled(false, { persist: false });
+    }
+  }
+
   function init() {
-    if (destroyed) return;
+    if (destroyed || isHolidayExpired()) {
+      enabled = false;
+      return;
+    }
     handleThemeChange(detectActiveTheme());
+    mountToggleControl();
     if (!customSprite.url) {
       setSprite("default");
       preloadSecondaryElfSprite();
@@ -2981,13 +3168,14 @@
     window.addEventListener("blur", onPointerLeave, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true, capture: true });
     window.addEventListener("resize", onResize, { passive: true });
+    window.addEventListener("storage", onStorage);
     document.addEventListener("pointerover", onPointerOver, { passive: true });
     document.addEventListener("pointerleave", onPointerLeave, { passive: true });
     document.addEventListener("focusin", onFocusIn, { passive: true });
     document.addEventListener("focusout", onFocusOut, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
 
-    if (!document.hidden) {
+    if (enabled && !document.hidden) {
       startLoop();
     }
   }
@@ -2995,6 +3183,7 @@
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    enabled = false;
     stopLoop(true);
     if (resizeTimer) {
       window.clearTimeout(resizeTimer);
@@ -3010,6 +3199,7 @@
     window.removeEventListener("blur", onPointerLeave);
     window.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("storage", onStorage);
     document.removeEventListener("pointerover", onPointerOver);
     document.removeEventListener("pointerleave", onPointerLeave);
     document.removeEventListener("focusin", onFocusIn);
@@ -3017,6 +3207,15 @@
     document.removeEventListener("visibilitychange", onVisibilityChange);
     if (canvas && canvas.parentNode) {
       canvas.parentNode.removeChild(canvas);
+    }
+    while (toggleButtons.length > 0) {
+      const entry = toggleButtons.pop();
+      if (entry.createdGroup && entry.createdGroup.parentNode && entry.anchor) {
+        entry.createdGroup.parentNode.insertBefore(entry.anchor, entry.createdGroup);
+        entry.createdGroup.parentNode.removeChild(entry.createdGroup);
+      } else if (entry.btn && entry.btn.parentNode) {
+        entry.btn.parentNode.removeChild(entry.btn);
+      }
     }
     canvas = null;
     ctx = null;
@@ -3043,11 +3242,16 @@
   }
 
   window.MedicalQuizHoliday = {
+    STORAGE_KEY,
+    SUNSET_AT: HOLIDAY_SUNSET_ISO,
     CARD_SELECTOR,
     PALETTES,
     getPalette,
     getRinkMetrics,
-    isEnabled: function () { return true; },
+    isExpired: isHolidayExpired,
+    isEnabled: function () { return !isHolidayExpired() && enabled; },
+    setEnabled,
+    toggle,
     setSprite,
     getSprite,
     get spriteUrl() { return customSprite.url; },
@@ -3061,8 +3265,11 @@
         if (meltCards[i].melt > maxMelt) maxMelt = meltCards[i].melt;
         if (meltCards[i].melt > 0.05) meltedCount += 1;
       }
+      const expired = isHolidayExpired();
       return {
-        enabled: true,
+        enabled: !expired && enabled,
+        expired,
+        sunsetAt: HOLIDAY_SUNSET_ISO,
         theme: activeTheme,
         running: Boolean(rafId),
         reducedMotion: prefersReducedMotion(),
