@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="portal.css?v=vent-reactions" />
 </head>
 <body>
+  <a class="skip-link" href="#main-content">跳转到主要内容</a>
   <header class="portal-header">
     <div class="portal-header-inner">
       <div class="admin-head-left">
@@ -30,7 +31,7 @@
     </div>
   </header>
 
-  <main class="portal-main admin-main">
+  <main id="main-content" class="portal-main admin-main" tabindex="-1">
     <!-- Auth Gate -->
     <section id="adminAuthGate" class="admin-panel admin-auth-gate">
       <h1>验证管理员主口令</h1>
@@ -47,6 +48,7 @@
 
     <!-- Main Dashboard -->
     <div id="adminDashboard" class="hidden">
+      <h1 class="admin-dashboard-title">口令与 Gemini 权限管理</h1>
       <section class="portal-stats admin-stats" aria-label="授权统计">
         <div class="stat-card accent">
           <strong id="admQuota">0 / 10</strong>
@@ -130,18 +132,19 @@
         </div>
         <div class="admin-table-wrap">
           <table class="admin-table">
+            <caption class="sr-only">成员口令与权限列表</caption>
             <thead>
               <tr>
-                <th>备注 / 状态</th>
-                <th>口令掩码</th>
-                <th>云同步</th>
-                <th>Gemini AI</th>
-                <th>刷题进度</th>
-                <th>发泄计数</th>
-                <th>AI 用量（今日/累计）</th>
-                <th>每日 AI 上限</th>
-                <th>最近活跃</th>
-                <th>操作</th>
+                <th scope="col">备注 / 状态</th>
+                <th scope="col">口令掩码</th>
+                <th scope="col">云同步</th>
+                <th scope="col">Gemini AI</th>
+                <th scope="col">刷题进度</th>
+                <th scope="col">发泄计数</th>
+                <th scope="col">AI 用量（今日/累计）</th>
+                <th scope="col">每日 AI 上限</th>
+                <th scope="col">最近活跃</th>
+                <th scope="col">操作</th>
               </tr>
             </thead>
             <tbody id="accountsTbody"></tbody>
