@@ -205,6 +205,12 @@
       isAllLoaded() {
         return usedFallback || allDone;
       },
+      loadedCount() {
+        return loadedChapters.size;
+      },
+      totalChapters() {
+        return manifest ? manifest.chapters.length : loadedChapters.size;
+      },
       onChunk(fn) {
         if (typeof fn === "function") chunkListeners.push(fn);
       },

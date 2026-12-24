@@ -1008,7 +1008,14 @@ html[data-theme="dark"] .option-btn.wrong .opt-key { color: #240909; }
 
 /* Subjective Area */
 .subjective-area { margin-top: 6px; }
-.note-input {
+.field-label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.draft-input, .note-input {
   width: 100%;
   padding: 10px 13px;
   border: 1px solid var(--border);
@@ -1020,7 +1027,7 @@ html[data-theme="dark"] .option-btn.wrong .opt-key { color: #240909; }
   resize: vertical;
   transition: border-color 140ms var(--ease), background 140ms var(--ease);
 }
-.note-input:focus {
+.draft-input:focus, .note-input:focus {
   border-color: var(--accent);
   background: var(--surface);
 }
@@ -1615,6 +1622,39 @@ dialog.modal-dialog::backdrop {
   background: var(--border);
   margin: 18px 0;
 }
+.sync-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.sync-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-family: var(--font-mono);
+}
+.sync-input:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+.sync-vis-btn {
+  flex-shrink: 0;
+  border-color: var(--border);
+}
+.btn-sm-rect {
+  height: 36px;
+  padding: 0 11px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .sync-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1829,7 +1869,7 @@ dialog.lightbox::backdrop {
   .filter-bar { gap: 7px; }
   .filter-group { gap: 5px; }
   .compact-select { height: 34px; }
-  .note-input, .exam-custom-size input, #globalSearch { font-size: 16px; }
+  .draft-input, .note-input, .sync-input, .exam-custom-size input, #globalSearch { font-size: 16px; }
   .home-metrics, .exam-score-grid, .exam-score-grid.has-self-grade { grid-template-columns: repeat(2, 1fr); }
   .home-ch-row { grid-template-columns: minmax(0, 1fr) 64px; }
   .home-ch-row .ch-bar, .home-ch-row .home-ch-acc { display: none; }
