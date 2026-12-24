@@ -7,10 +7,16 @@ import {
   getPassphraseAccount,
   isAdminAccount,
   isAllowedOrigin,
+  isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
+  parseConsumeRateLimitRow,
+  parsePeekRateLimitRow,
   parsePositiveInt,
   peekRateLimit,
+  prepareConsumeRateLimit,
+  prepareGetPassphraseAccount,
+  preparePeekRateLimit,
   recordActivity,
 } from "./accounts.js";
 
@@ -61,7 +67,7 @@ function isFalsyFlag(val) {
 
 function isRegistrationPaused(env) {
   if (isTruthyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return true;
-  if (isTruthyFlag(env?.ALLOW_OPEN_SYNC_REGISTRATION)) return false;
+  if (isTruthyFlag(env?.ALLOW_NEW_SYNC_KEYS) || isTruthyFlag(env?.ALLOW_OPEN_SYNC_REGISTRATION)) return false;
   if (isFalsyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return false;
   return true;
 }
@@ -175,13 +181,17 @@ export async function onRequestOptions(context) {
 }
 
 // The profile revision is a server cursor. Device timestamps only resolve edits.
+function prepareProfile(db, owner) {
+  return db.prepare("SELECT rev, epoch, meta, record_count FROM sync_users WHERE owner = ?").bind(owner);
+}
+
 async function profile(db, owner) {
-  return db.prepare("SELECT rev, epoch, meta, record_count FROM sync_users WHERE owner = ?").bind(owner).first();
+  return prepareProfile(db, owner).first();
 }
 
 // All statements run in a single transaction. A concurrent winner changes the
 // revision, so the other batch cannot acquire its token or modify any records.
-async function commit(db, owner, head, data, replace, recordCount) {
+async function commit(db, owner, head, data, replace, recordCount, delta = null) {
   const { records, ...meta } = data;
   const rev = Math.max(Date.now(), (head?.rev || 0) + 1);
   const epoch = replace ? rev : head?.epoch || 0;
@@ -205,13 +215,26 @@ async function commit(db, owner, head, data, replace, recordCount) {
       WHERE sync_records.body <> excluded.body
     `).bind(owner, rev, JSON.stringify(records), owner, token));
   }
-  const [result] = await db.batch(queries);
-  return result.meta.changes === 1 ? { rev, epoch, meta: body, record_count: nextCount } : null;
+  const reset = delta ? (delta.base < epoch || delta.base > rev) : false;
+  const wantDelta = !!delta && delta.since !== rev;
+  if (wantDelta) {
+    queries.push(db.prepare(
+      `SELECT qid, body FROM sync_records WHERE owner=? AND rev>? AND rev<=? AND ${guard}`
+    ).bind(owner, reset ? 0 : delta.since, rev, owner, token));
+  }
+  const batchResults = await db.batch(queries);
+  const result = batchResults[0];
+  if (result.meta.changes !== 1) return null;
+  if (delta) {
+    const rows = wantDelta ? (batchResults[batchResults.length - 1]?.results || []) : [];
+    return { rev, epoch, meta: body, record_count: nextCount, reset, rows };
+  }
+  return { rev, epoch, meta: body, record_count: nextCount };
 }
 
-async function loadProfile(env, owner) {
+async function loadProfile(env, owner, prefetchedHead) {
   const db = env.SYNC_DB;
-  const head = await profile(db, owner);
+  const head = prefetchedHead !== undefined ? prefetchedHead : await profile(db, owner);
   if (head || !env.SYNC_KV) return head;
   // Never mutate the original KV snapshot, including on import/reset.
   const old = await env.SYNC_KV.get(owner, "text");
@@ -223,13 +246,13 @@ async function loadProfile(env, owner) {
   return await commit(db, owner, null, normalizeMemory(legacy), false) || await profile(db, owner);
 }
 
-async function writeChanges(db, owner, head, input, replace, since) {
+async function writeChanges(db, owner, head, input, replace, base, since) {
   for (let attempt = 0; attempt < 4; attempt++) {
     let data = input;
     let nextCount;
     if (head && !replace) {
       // A reset/import supersedes stale snapshots on other devices.
-      if (since < head.epoch) {
+      if (base < head.epoch) {
         data = { ...input,
           records: Object.fromEntries(Object.entries(input.records).filter(([, r]) => tsOf(r) > head.epoch)),
           examHistory: input.examHistory.filter(item => item?.date > head.epoch),
@@ -254,7 +277,7 @@ async function writeChanges(db, owner, head, input, replace, since) {
     } else {
       nextCount = Object.keys(data.records).length;
     }
-    const result = await commit(db, owner, head, data, replace, nextCount);
+    const result = await commit(db, owner, head, data, replace, nextCount, { since, base });
     if (result) return result;
     head = await profile(db, owner);
   }
@@ -269,24 +292,54 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     if (origin && !isAllowedOrigin(origin, request.url)) {
       return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
     }
+    const db = env.SYNC_DB;
     const nowMs = Date.now();
     const ipHash = await getClientIpHash(request);
-    const ipRate = await consumeRateLimit(
-      env.SYNC_DB,
-      `sync:ip:${ipHash}`,
-      parsePositiveInt(env?.SYNC_IP_RPM_LIMIT, DEFAULT_IP_RPM_LIMIT),
-      nowMs + MINUTE_WINDOW_MS,
-      nowMs
-    );
+    const ipRpmLimit = parsePositiveInt(env?.SYNC_IP_RPM_LIMIT, DEFAULT_IP_RPM_LIMIT);
+    const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
+    const ipBucket = `sync:ip:${ipHash}`;
+    const authFailLimit = parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
+    const failBucket = `sync:authfail:${ipHash}`;
+    const { owner, hex, error: keyError } = await resolveStorageKey(request, namespace);
+
+    let ipRate;
+    let failLock;
+    let account = null;
+    let prefetchedHead = null;
+    try {
+      const preflightQueries = [
+        prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
+        preparePeekRateLimit(db, failBucket),
+      ];
+      if (!keyError) {
+        preflightQueries.push(
+          prepareGetPassphraseAccount(db, hex),
+          prepareProfile(db, owner),
+        );
+      }
+      const preflightResults = await db.batch(preflightQueries);
+      ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
+      failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
+      if (!keyError) {
+        account = preflightResults[2]?.results?.[0] || null;
+        prefetchedHead = preflightResults[3]?.results?.[0] || null;
+      }
+    } catch (err) {
+      if (!isMissingTableError(err)) throw err;
+      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+      failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
+      if (!keyError) {
+        account = await getPassphraseAccount(db, hex);
+        prefetchedHead = await profile(db, owner);
+      }
+    }
+
     if (!ipRate.allowed) {
       return jsonResponse({
         error: `同步请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
         code: "rate_limited",
       }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
     }
-    const authFailLimit = parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
-    const failBucket = `sync:authfail:${ipHash}`;
-    const failLock = await peekRateLimit(env.SYNC_DB, failBucket, authFailLimit, nowMs);
     if (!failLock.allowed) {
       return jsonResponse({
         error: `口令校验失败次数过多，请 ${failLock.retryAfterSec} 秒后再试`,
@@ -294,9 +347,8 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
       }, 429, request, { "Retry-After": String(failLock.retryAfterSec) });
     }
     // Unknown, pending or disabled keys count as failed guesses to slow down online brute force.
-    const noteAuthFailure = () => consumeRateLimit(env.SYNC_DB, failBucket, authFailLimit, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
-    const { owner, hex, error } = await resolveStorageKey(request, namespace);
-    if (error) return jsonResponse({ error }, 400, request);
+    const noteAuthFailure = () => consumeRateLimit(db, failBucket, authFailLimit, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
+    if (keyError) return jsonResponse({ error: keyError }, 400, request);
     const url = new URL(request.url);
     const since = Number(url.searchParams.get("since") || 0);
     if (!Number.isSafeInteger(since) || since < 0) return jsonResponse({ error: "同步版本无效" }, 400, request);
@@ -319,8 +371,6 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
       }
       input = normalizeMemory(raw);
     }
-    const db = env.SYNC_DB;
-    const account = await getPassphraseAccount(db, hex);
     if (account) {
       if (account.status === "pending") {
         await noteAuthFailure();
@@ -331,7 +381,7 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
         return jsonResponse({ error: "该口令的云同步权限已被管理员停用", code: "sync_disabled" }, 403, request);
       }
     }
-    let head = migrateLegacyKv ? await loadProfile(env, owner) : await profile(env.SYNC_DB, owner);
+    let head = migrateLegacyKv ? await loadProfile(env, owner, prefetchedHead) : prefetchedHead;
     if (!account && !head && !isAdminAccount(env, account, hex)) {
       const registered = await hasRegisteredPassphrase(env, hex);
       if (!registered) await noteAuthFailure();
@@ -341,36 +391,39 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     }
     const replace = !!input && url.searchParams.get("force") === "1";
     const writtenCount = input ? Object.keys(input.records).length : 0;
-    if (input) head = await writeChanges(db, owner, head, input, replace, base);
-    if (input && (writtenCount > 0 || replace)) {
-      await recordActivity(db, context, {
-        keyHash: hex,
-        action: "sync_push",
-        course,
-        detail: { changed: writtenCount, replace },
-        ipHash,
-        touchField: "last_sync_at",
-        addSyncPush: 1,
-      });
-    } else {
-      await recordActivity(db, context, {
-        keyHash: hex,
-        action: "",
-        course,
-        ipHash,
-        touchField: "last_sync_at",
-      });
+    if (input) head = await writeChanges(db, owner, head, input, replace, base, since);
+    const activityTask = (input && (writtenCount > 0 || replace))
+      ? recordActivity(db, context, {
+          keyHash: hex,
+          action: "sync_push",
+          course,
+          detail: { changed: writtenCount, replace },
+          ipHash,
+          touchField: "last_sync_at",
+          addSyncPush: 1,
+        })
+      : recordActivity(db, context, {
+          keyHash: hex,
+          action: "",
+          course,
+          ipHash,
+          touchField: "last_sync_at",
+        });
+    if (typeof context?.waitUntil !== "function") {
+      await activityTask;
     }
     const rev = head?.rev || 0;
     const reply = { backend: "d1", ok: true, exists: !!head, updatedAt: rev, rev };
     if (!head || since === rev) return jsonResponse({ ...reply, data: null }, 200, request);
 
     // Clients without a cursor (including older builds) receive a full snapshot.
-    const reset = base < head.epoch || base > rev;
-    const rows = await db.prepare(
-      "SELECT qid, body FROM sync_records WHERE owner=? AND rev>? AND rev<=?"
-    ).bind(owner, reset ? 0 : since, rev).all();
-    const records = Object.fromEntries(rows.results.map(r => [r.qid, JSON.parse(r.body)]));
+    const reset = typeof head.reset === "boolean" ? head.reset : (base < head.epoch || base > rev);
+    const rowList = Array.isArray(head.rows)
+      ? head.rows
+      : (await db.prepare(
+          "SELECT qid, body FROM sync_records WHERE owner=? AND rev>? AND rev<=?"
+        ).bind(owner, reset ? 0 : since, rev).all()).results;
+    const records = Object.fromEntries(rowList.map(r => [r.qid, JSON.parse(r.body)]));
     return jsonResponse({ ...reply, reset, epoch: head.epoch, data: { ...JSON.parse(head.meta), records } }, 200, request);
   } catch (err) {
     logError("d1_sync_failed", err);
