@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>医学基础题库 · 刷题工作台</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="portal.css?v=vent-reactions" />
+  <link rel="stylesheet" href="portal.css?v=study-hub" />
 </head>
 <body>
   <header class="portal-header">
@@ -49,42 +49,75 @@
       </a>
     </section>
 
-    <details class="portal-stats-details">
-      <summary class="portal-stats-summary">
-        <span class="portal-stats-summary-label">全站学习统计</span>
-        <span class="portal-stats-summary-hint">
-          <span class="hint-closed">展开查看</span>
-          <span class="hint-open">收起</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </span>
-      </summary>
-      <section class="portal-stats" aria-label="全站学习统计">
-        <div class="stat-card accent">
-          <strong id="statTotalDone">0 / 6,213</strong>
-          <span>全科总完成进度</span>
+    <!-- Daily Study Hub (今日学习中心) -->
+    <section class="study-hub" aria-label="今日学习中心">
+      <div class="study-hub-head">
+        <span class="study-hub-title">今日学习中心</span>
+        <span id="hubLifetimeSummary" class="study-hub-summary" title="含 6,155 道文字题与 452 张组胚标本识图">全科总进度 0 / 6,607 · 正确率 —</span>
+      </div>
+      <div class="study-hub-grid">
+        <!-- Zone 1: Daily Goal -->
+        <div class="hub-zone">
+          <div class="hub-zone-top">
+            <span class="hub-zone-label">今日目标</span>
+            <button id="btnEditGoal" class="hub-text-btn" type="button">编辑目标</button>
+          </div>
+          <div class="hub-goal-body">
+            <div class="hub-goal-metrics">
+              <strong id="hubGoalCount" class="hub-goal-count">0 / 50 题</strong>
+              <span id="hubGoalPct" class="hub-goal-pct">0%</span>
+            </div>
+            <div class="hub-progress-track">
+              <div id="hubGoalFill" class="hub-progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
         </div>
-        <div class="stat-card">
-          <strong id="statTotalAcc">—</strong>
-          <span>综合正确率</span>
-        </div>
-        <div class="stat-card warn">
-          <strong id="statTotalDue">0</strong>
-          <span>今日待复习</span>
-        </div>
-        <div class="stat-card danger">
-          <strong id="statTotalWrong">0</strong>
-          <span>待巩固错题</span>
-        </div>
-      </section>
-    </details>
 
-    <h2 class="section-head">全部学科</h2>
+        <!-- Zone 2: Streak & Pending Reviews / Wrong -->
+        <div class="hub-zone">
+          <div class="hub-zone-top">
+            <span class="hub-zone-label">学习状态与待办</span>
+            <span id="hubStreakBadge" class="hub-streak-pill">连续学习 0 天</span>
+          </div>
+          <div class="hub-todo-grid">
+            <a id="hubDueLink" class="hub-todo-card warn" href="biochem.html?mode=review">
+              <span>今日待复习</span>
+              <strong id="hubDueCount">0 题</strong>
+            </a>
+            <a id="hubWrongLink" class="hub-todo-card danger" href="biochem.html?mode=wrong">
+              <span>待巩固错题</span>
+              <strong id="hubWrongCount">0 题</strong>
+            </a>
+          </div>
+        </div>
+
+        <!-- Zone 3: Exam Countdowns -->
+        <div class="hub-zone">
+          <div class="hub-zone-top">
+            <span class="hub-zone-label">考试倒计时</span>
+            <button id="btnEditExamDates" class="hub-text-btn" type="button">设置日期</button>
+          </div>
+          <div id="hubExamBody" class="hub-exam-body">
+            <p class="hub-exam-empty">尚未设置考试日期，设置后自动计算剩余天数与每日建议刷题量。</p>
+            <button id="btnHubSetExamEmpty" class="hub-exam-empty-btn" type="button">设置考试日期 →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="section-head-row">
+      <h2 class="section-head">全部学科</h2>
+      <span class="section-count">共 5 门课程</span>
+    </div>
     <section class="course-grid">
       <!-- Biochemistry Card -->
       <article class="course-card biochem">
         <div class="course-top">
           <div class="course-title"><h2>生物化学与分子生物学（中英双语）</h2></div>
-          <button id="bioSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          <div class="course-top-badges">
+            <button id="bioExamBadge" type="button" class="course-exam-badge hidden" title="点击编辑考试日期"></button>
+            <button id="bioSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          </div>
         </div>
 
         <div class="course-progress">
@@ -95,10 +128,10 @@
           <div class="progress-track"><div id="bioProgressFill" class="progress-fill" style="width: 0%"></div></div>
         </div>
 
-        <div class="course-mini-stats">
-          <div class="mini-stat"><b id="bioAcc">—</b><span>正确率</span></div>
-          <div class="mini-stat"><b id="bioDue">0</b><span>待复习</span></div>
-          <div class="mini-stat"><b id="bioWrong">0</b><span>错题本</span></div>
+        <div class="course-action-pills" aria-label="生物化学快捷复习入口">
+          <a id="bioReviewPill" class="action-pill pill-review is-zero" href="biochem.html?mode=review">待复习 0 →</a>
+          <a id="bioWrongPill" class="action-pill pill-wrong is-zero" href="biochem.html?mode=wrong">错题本 0 →</a>
+          <a id="bioBookmarkPill" class="action-pill pill-bookmark is-zero" href="biochem.html?mode=bookmark">收藏 0 →</a>
         </div>
 
         <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
@@ -121,7 +154,10 @@
       <article class="course-card histology">
         <div class="course-top">
           <div class="course-title"><h2>组织学与胚胎学（中英双语）</h2></div>
-          <button id="histoSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          <div class="course-top-badges">
+            <button id="histoExamBadge" type="button" class="course-exam-badge hidden" title="点击编辑考试日期"></button>
+            <button id="histoSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          </div>
         </div>
 
         <div class="course-progress">
@@ -132,10 +168,15 @@
           <div class="progress-track"><div id="histoProgressFill" class="progress-fill" style="width: 0%"></div></div>
         </div>
 
-        <div class="course-mini-stats">
-          <div class="mini-stat"><b id="histoAcc">—</b><span>正确率</span></div>
-          <div class="mini-stat"><b id="histoDue">0</b><span>待复习</span></div>
-          <div class="mini-stat"><b id="histoWrong">0</b><span>错题本</span></div>
+        <div class="course-action-pills" aria-label="组织学与胚胎学快捷复习入口">
+          <a id="histoReviewPill" class="action-pill pill-review is-zero" href="histology/index.html?mode=review">待复习 0 →</a>
+          <a id="histoWrongPill" class="action-pill pill-wrong is-zero" href="histology/index.html?mode=wrong">错题本 0 →</a>
+          <a id="histoBookmarkPill" class="action-pill pill-bookmark is-zero" href="histology/index.html?mode=bookmark">收藏 0 →</a>
+        </div>
+
+        <div class="microscopy-inset" aria-label="组胚标本识图进度">
+          <span id="histoMicroText" class="microscopy-inset-text">标本识图：光镜 0/305 · 电镜 0/147</span>
+          <a id="histoMicroLink" class="microscopy-inset-link" href="histology/microscopy/index.html">进入识图 →</a>
         </div>
 
         <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
@@ -158,7 +199,10 @@
       <article class="course-card immunology">
         <div class="course-top">
           <div class="course-title"><h2>医学免疫学</h2></div>
-          <button id="immunoSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          <div class="course-top-badges">
+            <button id="immunoExamBadge" type="button" class="course-exam-badge hidden" title="点击编辑考试日期"></button>
+            <button id="immunoSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          </div>
         </div>
 
         <div class="course-progress">
@@ -169,10 +213,10 @@
           <div class="progress-track"><div id="immunoProgressFill" class="progress-fill" style="width: 0%"></div></div>
         </div>
 
-        <div class="course-mini-stats">
-          <div class="mini-stat"><b id="immunoAcc">—</b><span>正确率</span></div>
-          <div class="mini-stat"><b id="immunoDue">0</b><span>待复习</span></div>
-          <div class="mini-stat"><b id="immunoWrong">0</b><span>错题本</span></div>
+        <div class="course-action-pills" aria-label="医学免疫学快捷复习入口">
+          <a id="immunoReviewPill" class="action-pill pill-review is-zero" href="immunology/?mode=review">待复习 0 →</a>
+          <a id="immunoWrongPill" class="action-pill pill-wrong is-zero" href="immunology/?mode=wrong">错题本 0 →</a>
+          <a id="immunoBookmarkPill" class="action-pill pill-bookmark is-zero" href="immunology/?mode=bookmark">收藏 0 →</a>
         </div>
 
         <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
@@ -195,7 +239,10 @@
       <article class="course-card mayuan">
         <div class="course-top">
           <div class="course-title"><h2>马克思主义基本原理</h2></div>
-          <button id="mayuanSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          <div class="course-top-badges">
+            <button id="mayuanExamBadge" type="button" class="course-exam-badge hidden" title="点击编辑考试日期"></button>
+            <button id="mayuanSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          </div>
         </div>
 
         <div class="course-progress">
@@ -206,10 +253,10 @@
           <div class="progress-track"><div id="mayuanProgressFill" class="progress-fill" style="width: 0%"></div></div>
         </div>
 
-        <div class="course-mini-stats">
-          <div class="mini-stat"><b id="mayuanAcc">—</b><span>正确率</span></div>
-          <div class="mini-stat"><b id="mayuanDue">0</b><span>待复习</span></div>
-          <div class="mini-stat"><b id="mayuanWrong">0</b><span>错题本</span></div>
+        <div class="course-action-pills" aria-label="马克思主义基本原理快捷复习入口">
+          <a id="mayuanReviewPill" class="action-pill pill-review is-zero" href="mayuan/?mode=review">待复习 0 →</a>
+          <a id="mayuanWrongPill" class="action-pill pill-wrong is-zero" href="mayuan/?mode=wrong">错题本 0 →</a>
+          <a id="mayuanBookmarkPill" class="action-pill pill-bookmark is-zero" href="mayuan/?mode=bookmark">收藏 0 →</a>
         </div>
 
         <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
@@ -232,7 +279,10 @@
       <article class="course-card anatomy">
         <div class="course-top">
           <div class="course-title"><h2>人体解剖学（全英）</h2></div>
-          <button id="anaSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          <div class="course-top-badges">
+            <button id="anaExamBadge" type="button" class="course-exam-badge hidden" title="点击编辑考试日期"></button>
+            <button id="anaSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
+          </div>
         </div>
 
         <div class="course-progress">
@@ -243,10 +293,10 @@
           <div class="progress-track"><div id="anaProgressFill" class="progress-fill" style="width: 0%"></div></div>
         </div>
 
-        <div class="course-mini-stats">
-          <div class="mini-stat"><b id="anaAcc">—</b><span>正确率</span></div>
-          <div class="mini-stat"><b id="anaDue">0</b><span>待复习</span></div>
-          <div class="mini-stat"><b id="anaWrong">0</b><span>错题本</span></div>
+        <div class="course-action-pills" aria-label="人体解剖学快捷复习入口">
+          <a id="anaReviewPill" class="action-pill pill-review is-zero" href="anatomy/?mode=review">待复习 0 →</a>
+          <a id="anaWrongPill" class="action-pill pill-wrong is-zero" href="anatomy/?mode=wrong">错题本 0 →</a>
+          <a id="anaBookmarkPill" class="action-pill pill-bookmark is-zero" href="anatomy/?mode=bookmark">收藏 0 →</a>
         </div>
 
         <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
@@ -320,17 +370,85 @@
     </div>
   </dialog>
 
+  <!-- Study Goal & Exam Dates Modal -->
+  <dialog id="studyPrefsModal" class="modal-dialog" aria-labelledby="studyPrefsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="studyPrefsTitle">学习目标与考试倒计时</h2>
+        <button id="btnCloseStudyPrefs" class="icon-btn" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="studyPrefsForm" class="modal-body">
+        <div class="form-field">
+          <label for="dailyGoalInput" class="form-label">每日刷题目标（题/天，5–500）</label>
+          <input id="dailyGoalInput" type="number" min="5" max="500" step="5" value="50" class="sync-input" required />
+          <div class="goal-preset-row" aria-label="快捷目标预设">
+            <button type="button" class="goal-preset-btn" data-goal="30">30 题</button>
+            <button type="button" class="goal-preset-btn" data-goal="50">50 题</button>
+            <button type="button" class="goal-preset-btn" data-goal="80">80 题</button>
+            <button type="button" class="goal-preset-btn" data-goal="100">100 题</button>
+          </div>
+        </div>
+
+        <hr class="prefs-divider" />
+
+        <div class="form-field">
+          <span class="form-label">各科考试日期（仅保存在本机浏览器）</span>
+          <div class="exam-date-list">
+            <div class="exam-date-row">
+              <label for="examDate_biochem">生物化学与分子生物学</label>
+              <input id="examDate_biochem" data-course-key="biochem" type="date" class="exam-date-input" />
+              <button type="button" class="exam-date-clear" data-clear-course="biochem" title="清除生化考试日期" aria-label="清除生化考试日期">×</button>
+            </div>
+            <div class="exam-date-row">
+              <label for="examDate_histology">组织学与胚胎学</label>
+              <input id="examDate_histology" data-course-key="histology" type="date" class="exam-date-input" />
+              <button type="button" class="exam-date-clear" data-clear-course="histology" title="清除组胚考试日期" aria-label="清除组胚考试日期">×</button>
+            </div>
+            <div class="exam-date-row">
+              <label for="examDate_immunology">医学免疫学</label>
+              <input id="examDate_immunology" data-course-key="immunology" type="date" class="exam-date-input" />
+              <button type="button" class="exam-date-clear" data-clear-course="immunology" title="清除免疫考试日期" aria-label="清除免疫考试日期">×</button>
+            </div>
+            <div class="exam-date-row">
+              <label for="examDate_mayuan">马克思主义基本原理</label>
+              <input id="examDate_mayuan" data-course-key="mayuan" type="date" class="exam-date-input" />
+              <button type="button" class="exam-date-clear" data-clear-course="mayuan" title="清除马原考试日期" aria-label="清除马原考试日期">×</button>
+            </div>
+            <div class="exam-date-row">
+              <label for="examDate_anatomy">人体解剖学（全英）</label>
+              <input id="examDate_anatomy" data-course-key="anatomy" type="date" class="exam-date-input" />
+              <button type="button" class="exam-date-clear" data-clear-course="anatomy" title="清除解剖考试日期" aria-label="清除解剖考试日期">×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="prefs-modal-actions">
+          <button id="btnCancelStudyPrefs" type="button" class="btn-secondary">取消</button>
+          <button type="submit" class="btn-primary">保存设置</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
   <script src="focus-manager.js"></script>
   <script>
     (function () {
       const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
+      const STUDY_PREFS_KEY = "portal_study_prefs_v1";
+      const DEFAULT_DAILY_GOAL = 50;
       const CLOUD_SUPPORTED = location.protocol === "http:" || location.protocol === "https:";
+      const MICROSCOPY_BANKS = [
+        { key: "light", storageKey: "histology-light-microscope-v1", total: 305, label: "光镜" },
+        { key: "electron", storageKey: "histology-em-microscope-v1", total: 147, label: "电镜" }
+      ];
       const COURSES = [
-        { key: "biochem", pfx: "bio", memKey: "biochem_quiz_memory_v1", syncKey: "biochem_quiz_sync_cfg_v1", total: 2174, label: "生化与分子生物学", href: "biochem.html", api: "/api/sync", btnClass: "" },
-        { key: "histology", pfx: "histo", memKey: "histology_quiz_memory_v1", syncKey: "histology_quiz_sync_cfg_v1", total: 1012, label: "组织学与胚胎学", href: location.protocol === "file:" ? "histology/index.html" : "histology/", api: "/histology/api/sync" },
-        { key: "immunology", pfx: "immuno", memKey: "immunology_quiz_memory_v1", syncKey: "immunology_quiz_sync_cfg_v1", total: 1785, label: "医学免疫学", href: location.protocol === "file:" ? "immunology/index.html" : "immunology/", api: "/immunology/api/sync" },
-        { key: "mayuan", pfx: "mayuan", memKey: "mayuan_quiz_memory_v1", syncKey: "mayuan_quiz_sync_cfg_v1", total: 326, label: "马克思主义基本原理", href: location.protocol === "file:" ? "mayuan/index.html" : "mayuan/", api: "/mayuan/api/sync" },
-        { key: "anatomy", pfx: "ana", memKey: "anatomy_quiz_memory_v1", syncKey: "anatomy_quiz_sync_cfg_v1", total: 858, label: "人体解剖学（全英）", href: location.protocol === "file:" ? "anatomy/index.html" : "anatomy/", api: "/anatomy/api/sync" }
+        { key: "biochem", pfx: "bio", shortLabel: "生化", memKey: "biochem_quiz_memory_v1", syncKey: "biochem_quiz_sync_cfg_v1", total: 2174, label: "生化与分子生物学", href: "biochem.html", quizHref: "biochem.html", api: "/api/sync" },
+        { key: "histology", pfx: "histo", shortLabel: "组胚", memKey: "histology_quiz_memory_v1", syncKey: "histology_quiz_sync_cfg_v1", total: 1012, label: "组织学与胚胎学", href: "histology/subject.html", quizHref: "histology/index.html", api: "/histology/api/sync" },
+        { key: "immunology", pfx: "immuno", shortLabel: "免疫", memKey: "immunology_quiz_memory_v1", syncKey: "immunology_quiz_sync_cfg_v1", total: 1785, label: "医学免疫学", href: location.protocol === "file:" ? "immunology/index.html" : "immunology/", quizHref: location.protocol === "file:" ? "immunology/index.html" : "immunology/", api: "/immunology/api/sync" },
+        { key: "mayuan", pfx: "mayuan", shortLabel: "马原", memKey: "mayuan_quiz_memory_v1", syncKey: "mayuan_quiz_sync_cfg_v1", total: 326, label: "马克思主义基本原理", href: location.protocol === "file:" ? "mayuan/index.html" : "mayuan/", quizHref: location.protocol === "file:" ? "mayuan/index.html" : "mayuan/", api: "/mayuan/api/sync" },
+        { key: "anatomy", pfx: "ana", shortLabel: "解剖", memKey: "anatomy_quiz_memory_v1", syncKey: "anatomy_quiz_sync_cfg_v1", total: 858, label: "人体解剖学（全英）", href: location.protocol === "file:" ? "anatomy/index.html" : "anatomy/", quizHref: location.protocol === "file:" ? "anatomy/index.html" : "anatomy/", api: "/anatomy/api/sync" }
       ];
 
       function readJson(k) {
@@ -342,25 +460,129 @@
         }
       }
 
-      function computeStats(mem) {
+      function toLocalDateKey(input) {
+        const d = input instanceof Date ? input : new Date(input);
+        if (Number.isNaN(d.getTime())) return "";
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+      }
+
+      function parseLocalDateMidnightsDiff(dateStr, nowDate) {
+        if (typeof dateStr !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+        const parts = dateStr.split("-").map(Number);
+        const target = new Date(parts[0], parts[1] - 1, parts[2]);
+        if (Number.isNaN(target.getTime())) return null;
+        const today = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate());
+        return Math.round((target.getTime() - today.getTime()) / 86400000);
+      }
+
+      function readStudyPrefs() {
+        const raw = readJson(STUDY_PREFS_KEY);
+        const goalNum = raw && raw.dailyGoal !== undefined && raw.dailyGoal !== null ? Number(raw.dailyGoal) : NaN;
+        const dailyGoal = Number.isFinite(goalNum) && goalNum > 0
+          ? Math.max(5, Math.min(500, Math.round(goalNum)))
+          : DEFAULT_DAILY_GOAL;
+        const examDates = {};
+        if (raw && raw.examDates && typeof raw.examDates === "object") {
+          COURSES.forEach(c => {
+            const v = raw.examDates[c.key];
+            if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+              examDates[c.key] = v;
+            }
+          });
+        }
+        return { dailyGoal, examDates };
+      }
+
+      function saveStudyPrefs(prefs) {
+        try {
+          localStorage.setItem(STUDY_PREFS_KEY, JSON.stringify({
+            dailyGoal: prefs.dailyGoal,
+            examDates: prefs.examDates,
+            updatedAt: Date.now()
+          }));
+        } catch (e) {}
+      }
+
+      function readMicroscopyStats() {
+        const result = {
+          light: { graded: 0, right: 0, wrong: 0, total: 305 },
+          electron: { graded: 0, right: 0, wrong: 0, total: 147 },
+          totalGraded: 0,
+          totalRight: 0,
+          totalWrong: 0,
+          totalSlides: 452
+        };
+        MICROSCOPY_BANKS.forEach(bank => {
+          const grades = readJson(bank.storageKey);
+          let right = 0, wrong = 0;
+          if (grades && typeof grades === "object") {
+            Object.values(grades).forEach(v => {
+              if (v === "right") right++;
+              else if (v === "wrong") wrong++;
+            });
+          }
+          const graded = right + wrong;
+          result[bank.key] = { graded, right, wrong, total: bank.total };
+          result.totalGraded += graded;
+          result.totalRight += right;
+          result.totalWrong += wrong;
+        });
+        return result;
+      }
+
+      function computeStats(mem, nowMs, todayKey, activeDays) {
         const recs = mem && mem.records && typeof mem.records === "object" ? mem.records : {};
-        const now = Date.now();
-        let done = 0, good = 0, bad = 0, due = 0, wrongBook = 0, latestTs = 0;
+        let done = 0, good = 0, bad = 0, due = 0, wrongBook = 0, bookmarks = 0, todayCount = 0, latestTs = 0;
         Object.values(recs).forEach(r => {
           if (!r || typeof r !== "object") return;
           const ts = Number(r.updatedAt || r.lastReviewedAt || 0) || 0;
           if (ts > latestTs) latestTs = ts;
           if (r.outOfScope || r.poop) return;
+          if (r.bookmarked) bookmarks++;
           if (r.status && r.status !== "unseen") {
             done++;
-            if (r.nextReviewAt > 0 && r.nextReviewAt <= now) due++;
+            if (r.nextReviewAt > 0 && r.nextReviewAt <= nowMs) due++;
+            const reviewTs = Number(r.lastReviewedAt || r.updatedAt || 0) || 0;
+            if (reviewTs > 0) {
+              const dayKey = toLocalDateKey(reviewTs);
+              if (dayKey) {
+                activeDays.add(dayKey);
+                if (dayKey === todayKey) todayCount++;
+              }
+            }
           }
           if (r.status === "correct" || r.status === "mastered") good++;
           if (r.status === "wrong" || r.status === "unmastered") bad++;
           if ((r.status === "wrong" || r.status === "unmastered" || r.status === "fuzzy") && !r.wrongResolved) wrongBook++;
         });
+        if (mem && Array.isArray(mem.examHistory)) {
+          mem.examHistory.forEach(ex => {
+            const exTs = Number(ex && ex.date) || 0;
+            if (exTs > 0) {
+              const dayKey = toLocalDateKey(exTs);
+              if (dayKey) activeDays.add(dayKey);
+              if (exTs > latestTs) latestTs = exTs;
+            }
+          });
+        }
         const memTs = Math.max(latestTs, Number(mem && mem.sessionUpdatedAt) || 0, Number(mem && mem.updatedAt) || 0);
-        return { done, good, bad, due, wrongBook, latestTs: memTs };
+        return { done, good, bad, due, wrongBook, bookmarks, todayCount, latestTs: memTs };
+      }
+
+      function computeStreak(activeDays, nowDate) {
+        let streak = 0;
+        const cursor = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate());
+        if (!activeDays.has(toLocalDateKey(cursor))) {
+          cursor.setDate(cursor.getDate() - 1);
+        }
+        while (activeDays.has(toLocalDateKey(cursor))) {
+          streak++;
+          cursor.setDate(cursor.getDate() - 1);
+        }
+        return streak;
       }
 
       function applyTheme(theme) {
@@ -368,9 +590,9 @@
       }
 
       // Sync theme with saved quiz prefs
-      const courseMems = COURSES.map(c => readJson(c.memKey));
+      const initialCourseMems = COURSES.map(c => readJson(c.memKey));
       const savedTheme = localStorage.getItem("portal_theme")
-        || courseMems.map(m => m && m.prefs && m.prefs.theme).find(Boolean)
+        || initialCourseMems.map(m => m && m.prefs && m.prefs.theme).find(Boolean)
         || "light";
       applyTheme(savedTheme);
 
@@ -378,7 +600,6 @@
         const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
         applyTheme(next);
         try { localStorage.setItem("portal_theme", next); } catch (e) {}
-        // Propagate theme preference gently if records already exist
         COURSES.forEach(c => {
           const m = readJson(c.memKey);
           if (m && m.prefs && typeof m.prefs === "object") {
@@ -389,40 +610,286 @@
         });
       });
 
-      // Populate live stats
+      // Set file://-safe course entry links
       document.getElementById("immunoEnterLink").href = COURSES[2].href;
       document.getElementById("mayuanEnterLink").href = COURSES[3].href;
       document.getElementById("anaEnterLink").href = COURSES[4].href;
-      let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0;
-      let resumeCourse = null;
 
-      COURSES.forEach((c, idx) => {
-        const mem = courseMems[idx];
-        const st = computeStats(mem);
-        const pct = c.total ? Math.round((st.done / c.total) * 100) : 0;
-        const acc = (st.good + st.bad) > 0 ? Math.round((st.good / (st.good + st.bad)) * 100) + "%" : "—";
-        const pfx = c.pfx;
+      function formatExamBadgeText(daysLeft, remaining) {
+        if (daysLeft < 0) return `考试已过 ${Math.abs(daysLeft)} 天`;
+        if (daysLeft === 0) return remaining > 0 ? `今日考试 · 余 ${remaining} 题` : "今日考试 · 已刷完";
+        if (remaining <= 0) return `距考试 ${daysLeft} 天 · 已刷完`;
+        const pace = Math.ceil(remaining / daysLeft);
+        return `距考试 ${daysLeft} 天 · 建议 ${pace} 题/天`;
+      }
 
-        document.getElementById(pfx + "ProgressText").textContent = `已完成 ${st.done.toLocaleString()} / ${c.total.toLocaleString()}`;
-        document.getElementById(pfx + "ProgressPct").textContent = `${pct}%`;
-        document.getElementById(pfx + "ProgressFill").style.width = `${pct}%`;
-        document.getElementById(pfx + "Acc").textContent = acc;
-        document.getElementById(pfx + "Due").textContent = st.due;
-        document.getElementById(pfx + "Wrong").textContent = st.wrongBook;
+      function renderPortalDashboard() {
+        const nowDate = new Date();
+        const nowMs = nowDate.getTime();
+        const todayKey = toLocalDateKey(nowDate);
+        const activeDays = new Set();
+        const prefs = readStudyPrefs();
+        const microStats = readMicroscopyStats();
 
-        const pill = document.getElementById(pfx + "SyncPill");
-        if (pill) pill.classList.remove("on");
+        let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0, totalToday = 0;
+        let resumeCourse = null;
+        let topDueCourse = null;
+        let topWrongCourse = null;
+        const examEntries = [];
 
-        totalDone += st.done;
-        totalGood += st.good;
-        totalBad += st.bad;
-        totalDue += st.due;
-        totalWrong += st.wrongBook;
+        COURSES.forEach(c => {
+          const mem = readJson(c.memKey);
+          const st = computeStats(mem, nowMs, todayKey, activeDays);
+          const pct = c.total ? Math.round((st.done / c.total) * 100) : 0;
+          const acc = (st.good + st.bad) > 0 ? Math.round((st.good / (st.good + st.bad)) * 100) + "%" : "—";
+          const pfx = c.pfx;
 
-        if (st.done > 0 && (!resumeCourse || st.latestTs > resumeCourse.ts)) {
-          resumeCourse = { c, ts: st.latestTs };
+          document.getElementById(pfx + "ProgressText").textContent =
+            `已完成 ${st.done.toLocaleString()} / ${c.total.toLocaleString()}` + (acc !== "—" ? ` · 正确率 ${acc}` : "");
+          document.getElementById(pfx + "ProgressPct").textContent = `${pct}%`;
+          document.getElementById(pfx + "ProgressFill").style.width = `${pct}%`;
+
+          const reviewPill = document.getElementById(pfx + "ReviewPill");
+          reviewPill.href = c.quizHref + "?mode=review";
+          reviewPill.textContent = `待复习 ${st.due} →`;
+          reviewPill.classList.toggle("is-zero", st.due === 0);
+
+          const wrongPill = document.getElementById(pfx + "WrongPill");
+          wrongPill.href = c.quizHref + "?mode=wrong";
+          wrongPill.textContent = `错题本 ${st.wrongBook} →`;
+          wrongPill.classList.toggle("is-zero", st.wrongBook === 0);
+
+          const bookmarkPill = document.getElementById(pfx + "BookmarkPill");
+          bookmarkPill.href = c.quizHref + "?mode=bookmark";
+          bookmarkPill.textContent = `收藏 ${st.bookmarks} →`;
+          bookmarkPill.classList.toggle("is-zero", st.bookmarks === 0);
+
+          // Exam countdown badge on course card
+          const examBadge = document.getElementById(pfx + "ExamBadge");
+          const dateStr = prefs.examDates[c.key] || "";
+          const daysLeft = parseLocalDateMidnightsDiff(dateStr, nowDate);
+          const courseTotalWithMicro = c.key === "histology" ? c.total + microStats.totalSlides : c.total;
+          const courseDoneWithMicro = c.key === "histology" ? st.done + microStats.totalGraded : st.done;
+          const remaining = Math.max(0, courseTotalWithMicro - courseDoneWithMicro);
+
+          if (daysLeft !== null && examBadge) {
+            examBadge.textContent = formatExamBadgeText(daysLeft, remaining);
+            examBadge.classList.remove("hidden");
+            examBadge.classList.toggle("is-urgent", daysLeft >= 0 && daysLeft <= 7);
+            examBadge.classList.toggle("is-past", daysLeft < 0);
+            examEntries.push({
+              course: c,
+              dateStr,
+              daysLeft,
+              remaining,
+              pace: daysLeft > 0 && remaining > 0 ? Math.ceil(remaining / daysLeft) : 0
+            });
+          } else if (examBadge) {
+            examBadge.classList.add("hidden");
+            examBadge.classList.remove("is-urgent", "is-past");
+          }
+
+          totalDone += st.done;
+          totalGood += st.good;
+          totalBad += st.bad;
+          totalDue += st.due;
+          totalWrong += st.wrongBook;
+          totalToday += st.todayCount;
+
+          if (st.done > 0 && (!resumeCourse || st.latestTs > resumeCourse.ts)) {
+            resumeCourse = { c, ts: st.latestTs };
+          }
+          if (st.due > 0 && (!topDueCourse || st.due > topDueCourse.count)) {
+            topDueCourse = { c, count: st.due };
+          }
+          if (st.wrongBook > 0 && (!topWrongCourse || st.wrongBook > topWrongCourse.count)) {
+            topWrongCourse = { c, count: st.wrongBook };
+          }
+        });
+
+        // Update Histology microscopy inset row
+        const microEl = document.getElementById("histoMicroText");
+        if (microEl) {
+          microEl.textContent = `标本识图：光镜 ${microStats.light.graded}/${microStats.light.total} · 电镜 ${microStats.electron.graded}/${microStats.electron.total}`;
+          microEl.title = `光镜掌握 ${microStats.light.right} / 待巩固 ${microStats.light.wrong} · 电镜掌握 ${microStats.electron.right} / 待巩固 ${microStats.electron.wrong}`;
+        }
+
+        // Include 452 microscopy slides in portal lifetime totals
+        const grandDone = totalDone + microStats.totalGraded;
+        const grandTotal = COURSES.reduce((s, c) => s + c.total, 0) + microStats.totalSlides;
+        const grandGood = totalGood + microStats.totalRight;
+        const grandBad = totalBad + microStats.totalWrong;
+        const grandAcc = (grandGood + grandBad) > 0 ? Math.round((grandGood / (grandGood + grandBad)) * 100) + "%" : "—";
+        document.getElementById("hubLifetimeSummary").textContent =
+          `全科总进度 ${grandDone.toLocaleString()} / ${grandTotal.toLocaleString()} · 正确率 ${grandAcc}`;
+
+        // Update Daily Goal Zone
+        const goalPct = prefs.dailyGoal > 0 ? Math.round((totalToday / prefs.dailyGoal) * 100) : 0;
+        const goalReached = totalToday >= prefs.dailyGoal;
+        document.getElementById("hubGoalCount").textContent = `${totalToday.toLocaleString()} / ${prefs.dailyGoal.toLocaleString()} 题`;
+        const goalPctEl = document.getElementById("hubGoalPct");
+        goalPctEl.textContent = `${goalPct}%`;
+        goalPctEl.classList.toggle("is-done", goalReached);
+        const goalFillEl = document.getElementById("hubGoalFill");
+        goalFillEl.style.width = `${Math.min(100, goalPct)}%`;
+        goalFillEl.classList.toggle("is-done", goalReached);
+
+        // Update Streak & Todo Zone
+        const streakDays = computeStreak(activeDays, nowDate);
+        document.getElementById("hubStreakBadge").textContent = `连续学习 ${streakDays} 天`;
+        document.getElementById("hubDueCount").textContent = `${totalDue.toLocaleString()} 题`;
+        document.getElementById("hubWrongCount").textContent = `${totalWrong.toLocaleString()} 题`;
+
+        const fallbackCourse = resumeCourse ? resumeCourse.c : COURSES[0];
+        const dueTarget = topDueCourse ? topDueCourse.c : fallbackCourse;
+        const wrongTarget = topWrongCourse ? topWrongCourse.c : fallbackCourse;
+        document.getElementById("hubDueLink").href = dueTarget.quizHref + "?mode=review";
+        document.getElementById("hubWrongLink").href = wrongTarget.quizHref + "?mode=wrong";
+
+        // Update Exam Countdown Zone
+        const examBody = document.getElementById("hubExamBody");
+        examBody.replaceChildren();
+        if (examEntries.length === 0) {
+          const p = document.createElement("p");
+          p.className = "hub-exam-empty";
+          p.textContent = "尚未设置考试日期，设置后自动计算剩余天数与每日建议刷题量。";
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "hub-exam-empty-btn";
+          btn.textContent = "设置考试日期 →";
+          btn.addEventListener("click", e => openStudyPrefsModal(e.currentTarget, "examDate_biochem"));
+          examBody.append(p, btn);
+        } else {
+          const upcoming = examEntries.filter(e => e.daysLeft >= 0).sort((a, b) => a.daysLeft - b.daysLeft);
+          const past = examEntries.filter(e => e.daysLeft < 0).sort((a, b) => b.daysLeft - a.daysLeft);
+          const ordered = upcoming.concat(past);
+          const nearest = upcoming[0] || null;
+          if (nearest) {
+            const nearestEl = document.createElement("div");
+            nearestEl.className = "hub-exam-nearest";
+            const strong = document.createElement("strong");
+            strong.textContent = nearest.course.shortLabel;
+            const paceStr = nearest.daysLeft === 0
+              ? (nearest.remaining > 0 ? `今日考试 · 余 ${nearest.remaining} 题` : "今日考试 · 已刷完")
+              : (nearest.remaining > 0 ? `距考试 ${nearest.daysLeft} 天 · 建议 ${nearest.pace} 题/天` : `距考试 ${nearest.daysLeft} 天 · 已刷完`);
+            nearestEl.append("最近：", strong, " · ", paceStr);
+            examBody.append(nearestEl);
+          }
+          const pillsWrap = document.createElement("div");
+          pillsWrap.className = "hub-exam-pills";
+          ordered.forEach(entry => {
+            const pill = document.createElement("button");
+            pill.type = "button";
+            pill.className = "hub-exam-pill" + (entry.daysLeft < 0 ? " is-past" : entry.daysLeft <= 7 ? " is-urgent" : "");
+            if (entry.daysLeft < 0) {
+              pill.textContent = `${entry.course.shortLabel} · 已过${Math.abs(entry.daysLeft)}天`;
+            } else if (entry.daysLeft === 0) {
+              pill.textContent = `${entry.course.shortLabel} · 今日`;
+            } else {
+              pill.textContent = `${entry.course.shortLabel} · ${entry.daysLeft}天`;
+            }
+            pill.title = `${entry.course.label}（${entry.dateStr}）：${formatExamBadgeText(entry.daysLeft, entry.remaining)}`;
+            pill.addEventListener("click", e => openStudyPrefsModal(e.currentTarget, "examDate_" + entry.course.key));
+            pillsWrap.append(pill);
+          });
+          examBody.append(pillsWrap);
+        }
+
+        // Update Resume Primary Button
+        const resumeBtn = document.getElementById("resumePrimaryBtn");
+        const resumeLabel = document.getElementById("resumePrimaryLabel");
+        if (resumeCourse) {
+          resumeBtn.href = resumeCourse.c.quizHref;
+          resumeLabel.textContent = `继续上次学习 · ${resumeCourse.c.label}`;
+        } else {
+          resumeBtn.href = COURSES[0].quizHref;
+          resumeLabel.textContent = `开始刷题 · ${COURSES[0].label}`;
+        }
+      }
+
+      // Study Prefs Modal logic
+      const prefsModal = document.getElementById("studyPrefsModal");
+      const prefsForm = document.getElementById("studyPrefsForm");
+      const dailyGoalInput = document.getElementById("dailyGoalInput");
+      const presetBtns = Array.from(prefsForm.querySelectorAll(".goal-preset-btn"));
+
+      function syncGoalPresetButtons() {
+        const val = Number(dailyGoalInput.value);
+        presetBtns.forEach(btn => {
+          btn.classList.toggle("is-active", Number(btn.dataset.goal) === val);
+        });
+      }
+
+      function openStudyPrefsModal(trigger, focusId) {
+        const prefs = readStudyPrefs();
+        dailyGoalInput.value = String(prefs.dailyGoal);
+        syncGoalPresetButtons();
+        COURSES.forEach(c => {
+          const input = document.getElementById("examDate_" + c.key);
+          if (input) input.value = prefs.examDates[c.key] || "";
+        });
+        const targetFocus = focusId ? document.getElementById(focusId) : dailyGoalInput;
+        window.FocusManager.openModalDialog(
+          prefsModal,
+          trigger instanceof HTMLElement ? trigger : document.activeElement,
+          targetFocus || dailyGoalInput
+        );
+      }
+
+      function closeStudyPrefsModal() {
+        window.FocusManager.closeModalDialog(prefsModal);
+      }
+
+      document.getElementById("btnEditGoal").addEventListener("click", e => openStudyPrefsModal(e.currentTarget, "dailyGoalInput"));
+      document.getElementById("btnEditExamDates").addEventListener("click", e => openStudyPrefsModal(e.currentTarget, "examDate_biochem"));
+      document.getElementById("btnCloseStudyPrefs").addEventListener("click", closeStudyPrefsModal);
+      document.getElementById("btnCancelStudyPrefs").addEventListener("click", closeStudyPrefsModal);
+
+      COURSES.forEach(c => {
+        const badge = document.getElementById(c.pfx + "ExamBadge");
+        if (badge) {
+          badge.addEventListener("click", e => openStudyPrefsModal(e.currentTarget, "examDate_" + c.key));
         }
       });
+
+      presetBtns.forEach(btn => {
+        btn.addEventListener("click", () => {
+          dailyGoalInput.value = btn.dataset.goal;
+          syncGoalPresetButtons();
+        });
+      });
+      dailyGoalInput.addEventListener("input", syncGoalPresetButtons);
+
+      prefsForm.querySelectorAll(".exam-date-clear").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const input = document.getElementById("examDate_" + btn.dataset.clearCourse);
+          if (input) {
+            input.value = "";
+            input.focus();
+          }
+        });
+      });
+
+      prefsForm.addEventListener("submit", e => {
+        e.preventDefault();
+        const rawGoal = Number(dailyGoalInput.value);
+        const dailyGoal = Number.isFinite(rawGoal)
+          ? Math.max(5, Math.min(500, Math.round(rawGoal)))
+          : DEFAULT_DAILY_GOAL;
+        const examDates = {};
+        COURSES.forEach(c => {
+          const input = document.getElementById("examDate_" + c.key);
+          const v = input ? input.value.trim() : "";
+          if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+            examDates[c.key] = v;
+          }
+        });
+        saveStudyPrefs({ dailyGoal, examDates });
+        closeStudyPrefsModal();
+        renderPortalDashboard();
+      });
+
+      renderPortalDashboard();
 
       function readLegacyKey(cfgKey) {
         const p = readJson(cfgKey);
@@ -681,23 +1148,22 @@
         }
       });
 
+      const WATCHED_STORAGE_KEYS = new Set([
+        STUDY_PREFS_KEY,
+        ...COURSES.map(c => c.memKey),
+        ...MICROSCOPY_BANKS.map(b => b.storageKey)
+      ]);
+
       window.addEventListener("storage", e => {
-        if (e.key !== SHARED_SYNC_KEY) return;
-        activeSharedKey = (e.newValue || "").trim();
-        refreshSyncIndicators(activeSharedKey);
+        if (e.key === SHARED_SYNC_KEY) {
+          activeSharedKey = (e.newValue || "").trim();
+          refreshSyncIndicators(activeSharedKey);
+          return;
+        }
+        if (!e.key || WATCHED_STORAGE_KEYS.has(e.key)) {
+          renderPortalDashboard();
+        }
       });
-
-      const grandTotal = COURSES.reduce((s, c) => s + c.total, 0);
-      document.getElementById("statTotalDone").textContent = `${totalDone.toLocaleString()} / ${grandTotal.toLocaleString()}`;
-      document.getElementById("statTotalAcc").textContent = (totalGood + totalBad) > 0 ? Math.round((totalGood / (totalGood + totalBad)) * 100) + "%" : "—";
-      document.getElementById("statTotalDue").textContent = totalDue;
-      document.getElementById("statTotalWrong").textContent = totalWrong;
-
-      if (resumeCourse) {
-        const btn = document.getElementById("resumePrimaryBtn");
-        btn.href = resumeCourse.c.href;
-        document.getElementById("resumePrimaryLabel").textContent = `继续上次学习 · ${resumeCourse.c.label}`;
-      }
 
       async function loadCourseReactions() {
         if (!CLOUD_SUPPORTED) return;
@@ -716,7 +1182,10 @@
         } catch {}
       }
       loadCourseReactions();
-      window.addEventListener("pageshow", () => { loadCourseReactions(); });
+      window.addEventListener("pageshow", () => {
+        renderPortalDashboard();
+        loadCourseReactions();
+      });
 
       // Intent prefetch: warm tiny manifest.json (~1.5 KB br) when hovering/touching a course entry
       if (CLOUD_SUPPORTED) {

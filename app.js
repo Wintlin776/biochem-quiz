@@ -3048,9 +3048,51 @@
     bindEvents();
     mountVentSection();
     updateSyncUI();
-    // Restore previous session automatically (resume where user left off!)
+    // Restore previous session automatically (or launch deep-linked queue from portal)
     if (state.mode === "exam") state.mode = "practice";
-    if (Object.keys(memory.records).length > 0 && memory.lastSession.questionId) {
+
+    const DEEP_LINK_MODES = {
+      review: "当前暂无今日待复习题目",
+      wrong: "当前错题本为空，继续保持！",
+      bookmark: "当前暂无收藏题目",
+    };
+    const requestedMode = new URLSearchParams(location.search).get("mode");
+    if (requestedMode && Object.prototype.hasOwnProperty.call(DEEP_LINK_MODES, requestedMode)) {
+      if (location.protocol !== "file:") {
+        try {
+          const cleanUrl = new URL(location.href);
+          cleanUrl.searchParams.delete("mode");
+          history.replaceState(null, "", cleanUrl.pathname + (cleanUrl.search || "") + (cleanUrl.hash || ""));
+        } catch (e) {}
+      }
+      const applyDeepLinkMode = () => {
+        state.mode = requestedMode;
+        state.chapter = 0;
+        state.typeFilter = "all";
+        state.statusFilter = "all";
+        state.searchQuery = "";
+        state.multiDrafts = {};
+        state.sessionAnswers = {};
+        const list = buildFilteredList();
+        if (list.length === 0) {
+          state.mode = "practice";
+          state.view = "home";
+          render();
+          showToast(DEEP_LINK_MODES[requestedMode]);
+        } else {
+          state.view = "quiz";
+          rebuildListAndRender(true);
+        }
+      };
+      if (loader && !loader.isAllLoaded()) {
+        state.view = "home";
+        render();
+        showToast("正在载入完整题库…");
+        loader.ensureAll().then(applyDeepLinkMode, applyDeepLinkMode);
+      } else {
+        applyDeepLinkMode();
+      }
+    } else if (Object.keys(memory.records).length > 0 && memory.lastSession.questionId) {
       state.view = "quiz";
       rebuildListAndRender(false, memory.lastSession.questionId);
     } else {
