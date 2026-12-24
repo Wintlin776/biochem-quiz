@@ -181,6 +181,7 @@
         collapsedParts: {},
         chapterTags: {},
         autoNext: false,
+        keyboardShortcuts: true,
         leftCollapsed: false,
         rightCollapsed: false,
       },
@@ -211,6 +212,9 @@
           chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
             ? parsed.prefs.chapterTags
             : {},
+          keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
+            ? parsed.prefs.keyboardShortcuts
+            : true,
         }),
         lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
         examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory.slice(0, 20) : [],
@@ -434,6 +438,9 @@
     mergedPrefs.chapterTags = mergedPrefs.chapterTags && typeof mergedPrefs.chapterTags === "object" && !Array.isArray(mergedPrefs.chapterTags)
       ? mergedPrefs.chapterTags
       : {};
+    mergedPrefs.keyboardShortcuts = typeof mergedPrefs.keyboardShortcuts === "boolean"
+      ? mergedPrefs.keyboardShortcuts
+      : true;
     return {
       version: 1,
       updatedAt: Math.max(Number(loc.updatedAt) || 0, Number(rem.updatedAt) || 0),
@@ -541,7 +548,7 @@
         renderRightSheet(state.list);
       }
     }
-    if (!$("dataModal").classList.contains("hidden")) {
+    if ($("dataModal").open) {
       const st = computeGlobalStats();
       $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
     }
@@ -822,16 +829,33 @@
       }
     }, delayMs);
   }
+  function isKeyboardShortcutsEnabled() {
+    return !(memory.prefs && memory.prefs.keyboardShortcuts === false);
+  }
   function syncAutoNextUI() {
     const btn = $("btnAutoNext");
     if (!btn) return;
     const on = !!memory.prefs.autoNext;
     btn.setAttribute("aria-checked", String(on));
   }
+  function syncKeyboardShortcutsUI() {
+    const on = isKeyboardShortcutsEnabled();
+    const btn = $("btnKeyboardShortcuts");
+    if (btn) {
+      btn.setAttribute("aria-pressed", String(on));
+    }
+    const hint = document.querySelector(".shortcut-hint");
+    if (hint) {
+      hint.innerHTML = on
+        ? "<kbd>A–E</kbd> / <kbd>1–5</kbd> 作答 · <kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · <kbd>F</kbd> 收藏"
+        : "<kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · 单字符快捷键已关闭";
+    }
+  }
 
   // Apply theme & font size
   function applyPrefs() {
     syncAutoNextUI();
+    syncKeyboardShortcutsUI();
     document.documentElement.setAttribute("data-theme", memory.prefs.theme || "light");
     document.documentElement.setAttribute("data-font", memory.prefs.fontSize || "md");
     const ws = document.querySelector(".workspace");
@@ -839,6 +863,7 @@
       ws.classList.toggle("left-collapsed", !!memory.prefs.leftCollapsed);
       ws.classList.toggle("right-collapsed", !!memory.prefs.rightCollapsed);
     }
+    syncSidebarInertState();
   }
 
   // Compute global counts
@@ -1076,7 +1101,7 @@
       renderQuizView(persist);
       renderRightSheet(state.list);
     }
-    if (aiTutor) aiTutor.syncContext();
+    if (aiTutor && state.view !== "quiz") aiTutor.syncContext();
   }
 
   // Render Home Overview
@@ -1317,8 +1342,8 @@
           <select id="examScopeSelect" class="form-select">${scopeOpts}</select>
         </div>
 
-        <div class="form-row">
-          <label>自选章节（可多选，勾选后优先于上方范围）</label>
+        <fieldset class="form-row">
+          <legend>自选章节（可多选，勾选后优先于上方范围）</legend>
           <div class="exam-picks-head">
             <span class="muted-small">${state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "未勾选则采用上方抽题范围"}</span>
             <div class="exam-picks-actions">
@@ -1327,15 +1352,15 @@
             </div>
           </div>
           <div id="examChapterPicks" class="exam-picks">${chapterPicks}</div>
-        </div>
+        </fieldset>
 
-        <div class="form-row">
-          <label>题型（可多选）</label>
+        <fieldset class="form-row">
+          <legend>题型（可多选）</legend>
           <div class="option-pills" id="examTypePills">${typePills}</div>
-        </div>
+        </fieldset>
 
-        <div class="form-row">
-          <label>题目数量</label>
+        <fieldset class="form-row">
+          <legend>题目数量</legend>
           <div class="option-pills" id="examSizePills">
             <button type="button" class="chip${!customActive && state.exam.size === 20 ? " active" : ""}" data-size="20">20 题</button>
             <button type="button" class="chip${!customActive && state.exam.size === 50 ? " active" : ""}" data-size="50">50 题</button>
@@ -1346,7 +1371,7 @@
             <input id="examSizeInput" type="number" min="1" max="999" inputmode="numeric" value="${escapeHtml(state.exam.customSize)}" placeholder="自定义题数" aria-label="自定义题目数量" />
             <span id="examSizeHint" class="muted-small">可输入 1–${pool.length} 之间的题数，留空则使用上方预设</span>
           </div>
-        </div>
+        </fieldset>
 
         <p id="examPoolInfo" class="exam-pool-info">当前条件可用 <b>${pool.length}</b> 题，将抽取 <b>${targetSize}</b> 题${pool.length > targetSize ? "（随机抽取）" : ""}</p>
         <button id="btnStartExam" class="btn-primary">开始模拟自测</button>
@@ -1653,6 +1678,7 @@
         $("emptyTitle").textContent = "当前筛选下暂无题目";
         $("emptyDesc").textContent = "试试切换筛选条件、清空搜索关键词或选择其他章节。";
       }
+      if (aiTutor) aiTutor.syncContext();
       return;
     }
 
@@ -1747,7 +1773,7 @@
         return `<figure class="q-img-fig" data-lightbox="${safeSrc}"><img src="${safeSrc}" alt="${escapeHtml(cap)}" /><figcaption>${escapeHtml(cap)}</figcaption></figure>`;
       }).join("");
       imgWrap.querySelectorAll("[data-lightbox]").forEach(fig => {
-        fig.addEventListener("click", () => openLightbox(fig.dataset.lightbox));
+        fig.addEventListener("click", () => openLightbox(fig.dataset.lightbox, fig));
       });
     } else {
       imgWrap.classList.add("hidden");
@@ -1908,14 +1934,14 @@
       if (next) answers[q.id] = next;
       else delete answers[q.id];
       renderQuizView(false);
-      renderRightSheet(state.list);
+      renderRightSheet(state.list, { updatedIndex: state.index });
       return;
     }
     if (state.mode === "exam") {
       if (!state.exam.active) return;
       state.exam.answers[q.id] = optKey;
       renderQuizView();
-      renderRightSheet(state.list);
+      renderRightSheet(state.list, { updatedIndex: state.index });
       return;
     }
     if (state.sessionAnswers[q.id]) return;
@@ -2157,25 +2183,26 @@
   }
 
   // Lightbox
-  function openLightbox(src) {
+  function openLightbox(src, trigger) {
     $("lightboxImg").src = src;
-    $("lightbox").classList.remove("hidden");
+    window.FocusManager.openModalDialog($("lightbox"), trigger, $("btnCloseLightbox"));
   }
   function closeLightbox() {
-    $("lightbox").classList.add("hidden");
+    window.FocusManager.closeModalDialog($("lightbox"));
     $("lightboxImg").removeAttribute("src");
   }
 
   // Data Backup Modal
-  function openDataModal() {
+  function openDataModal(trigger) {
     const st = computeGlobalStats();
     $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
     updateSyncUI();
     $("modalFeedback").classList.add("hidden");
-    $("dataModal").classList.remove("hidden");
+    const opener = trigger instanceof HTMLElement ? trigger : undefined;
+    window.FocusManager.openModalDialog($("dataModal"), opener, $("btnCloseDataModal"));
   }
   function closeDataModal() {
-    $("dataModal").classList.add("hidden");
+    window.FocusManager.closeModalDialog($("dataModal"));
   }
   function showModalFeedback(msg, isErr) {
     const el = $("modalFeedback");
@@ -2183,56 +2210,108 @@
     el.className = "modal-feedback" + (isErr ? " error" : "");
   }
 
-  // Mobile drawers
-  function closeMobileDrawers() {
+  function syncSidebarInertState() {
     const ws = document.querySelector(".workspace");
+    if (!ws) return;
+    const left = $("leftSidebar");
+    const right = $("rightSidebar");
+    const isMobile = window.innerWidth <= 820;
+    const isTabletOrSmaller = window.innerWidth <= 1120;
+    const aiOverlayActive = !!(aiTutor && aiTutor.isOpen() && isTabletOrSmaller);
+
+    if (left) {
+      const leftHidden = isMobile
+        ? !ws.classList.contains("left-open")
+        : ws.classList.contains("left-collapsed");
+      left.inert = leftHidden || aiOverlayActive || ws.classList.contains("right-open");
+      $("btnToggleNav")?.setAttribute("aria-expanded", String(!leftHidden));
+    }
+    if (right) {
+      const rightHidden = isTabletOrSmaller
+        ? !ws.classList.contains("right-open")
+        : (ws.classList.contains("right-collapsed") || ws.classList.contains("ai-open"));
+      right.inert = rightHidden || aiOverlayActive || ws.classList.contains("left-open");
+      $("btnToggleSheet")?.setAttribute("aria-expanded", String(!rightHidden));
+    }
+  }
+
+  // Mobile drawers
+  function closeMobileDrawers(opts) {
+    const restoreFocus = !(opts && opts.restoreFocus === false);
+    const ws = document.querySelector(".workspace");
+    const wasLeftOpen = ws.classList.contains("left-open");
+    const wasRightOpen = ws.classList.contains("right-open");
     ws.classList.remove("left-open", "right-open");
+    if (wasLeftOpen) {
+      window.FocusManager.setOverlayDrawerState($("leftSidebar"), false, { restoreFocus });
+    }
+    if (wasRightOpen) {
+      window.FocusManager.setOverlayDrawerState($("rightSidebar"), false, { restoreFocus });
+    }
     if (aiTutor && aiTutor.isOpen() && window.innerWidth <= 1120) {
       aiTutor.close();
     }
     $("drawerBackdrop").classList.add("hidden");
+    syncSidebarInertState();
   }
 
-  function toggleLeftNav() {
+  function toggleLeftNav(e) {
     const ws = document.querySelector(".workspace");
+    const trigger = e?.currentTarget instanceof HTMLElement ? e.currentTarget : $("btnToggleNav");
     if (window.innerWidth <= 820) {
       const opening = !ws.classList.contains("left-open");
-      closeMobileDrawers();
+      closeMobileDrawers({ restoreFocus: !opening });
       if (opening) {
         ws.classList.add("left-open");
         $("drawerBackdrop").classList.remove("hidden");
+        syncSidebarInertState();
+        window.FocusManager.setOverlayDrawerState($("leftSidebar"), true, {
+          trigger,
+          onClose: () => closeMobileDrawers(),
+          label: "章节目录",
+        });
       }
     } else {
       memory.prefs.leftCollapsed = !memory.prefs.leftCollapsed;
       ws.classList.toggle("left-collapsed", memory.prefs.leftCollapsed);
+      syncSidebarInertState();
       saveMemory();
     }
   }
 
-  function toggleRightSheet() {
+  function toggleRightSheet(e) {
     const ws = document.querySelector(".workspace");
+    const trigger = e?.currentTarget instanceof HTMLElement ? e.currentTarget : $("btnToggleSheet");
     if (aiTutor && aiTutor.isOpen()) {
       aiTutor.close();
       if (window.innerWidth > 1120) {
         memory.prefs.rightCollapsed = false;
         ws.classList.remove("right-collapsed");
         flushRightSheetIfDirty();
+        syncSidebarInertState();
         saveMemory();
         return;
       }
     }
     if (window.innerWidth <= 1120) {
       const opening = !ws.classList.contains("right-open");
-      closeMobileDrawers();
+      closeMobileDrawers({ restoreFocus: !opening });
       if (opening) {
         ws.classList.add("right-open");
         $("drawerBackdrop").classList.remove("hidden");
         flushRightSheetIfDirty();
+        syncSidebarInertState();
+        window.FocusManager.setOverlayDrawerState($("rightSidebar"), true, {
+          trigger,
+          onClose: () => closeMobileDrawers(),
+          label: "答题卡",
+        });
       }
     } else {
       memory.prefs.rightCollapsed = !memory.prefs.rightCollapsed;
       ws.classList.toggle("right-collapsed", memory.prefs.rightCollapsed);
       if (!memory.prefs.rightCollapsed) flushRightSheetIfDirty();
+      syncSidebarInertState();
       saveMemory();
     }
   }
@@ -2249,6 +2328,17 @@
         syncAutoNextUI();
         saveMemory(false, { sync: "scheduled" });
         showToast(next ? "已开启：答对/已掌握自动跳下一题" : "已关闭自动下一题");
+      });
+    }
+    const keyboardShortcutsBtn = $("btnKeyboardShortcuts");
+    if (keyboardShortcutsBtn) {
+      keyboardShortcutsBtn.addEventListener("click", () => {
+        const next = !isKeyboardShortcutsEnabled();
+        memory.prefs.keyboardShortcuts = next;
+        memory.prefsUpdatedAt = Date.now();
+        syncKeyboardShortcutsUI();
+        saveMemory(true, { sync: "scheduled" });
+        showToast(next ? "已开启单字符快捷键" : "已关闭单字符快捷键（方向键、空格与 Esc 仍可用）");
       });
     }
     $("btnToggleNav").addEventListener("click", toggleLeftNav);
@@ -2275,12 +2365,19 @@
     $("questionGrid").addEventListener("click", e => {
       const cell = e.target.closest("[data-goto]");
       if (!cell) return;
+      cancelAutoNext();
       state.index = parseInt(cell.dataset.goto, 10);
       state.revealed = false;
       state.noteOpen = false;
-      if (state.view === "examResult") state.view = "quiz";
-      closeMobileDrawers();
-      render();
+      if (state.view === "quiz") {
+        renderQuizView();
+        renderRightSheet(state.list, { onlyCurrent: true });
+        closeMobileDrawers();
+      } else {
+        if (state.view === "examResult") state.view = "quiz";
+        closeMobileDrawers();
+        render();
+      }
       $("mainStage").scrollTop = 0;
     });
 
@@ -2308,10 +2405,9 @@
       saveMemory(false, { sync: "scheduled" });
     });
 
-    $("btnCloudSync").addEventListener("click", openDataModal);
-    $("btnDataMenu").addEventListener("click", openDataModal);
+    $("btnCloudSync").addEventListener("click", e => openDataModal(e.currentTarget));
+    $("btnDataMenu").addEventListener("click", e => openDataModal(e.currentTarget));
     $("btnCloseDataModal").addEventListener("click", closeDataModal);
-    $("dataModal").addEventListener("click", e => { if (e.target === $("dataModal")) closeDataModal(); });
 
     // Cloud sync controls
     $("btnSyncNow").addEventListener("click", async () => {
@@ -2321,6 +2417,28 @@
 
     $("btnCloseLightbox").addEventListener("click", closeLightbox);
     $("lightbox").addEventListener("click", closeLightbox);
+    $("lightbox").addEventListener("close", () => $("lightboxImg").removeAttribute("src"));
+
+    window.addEventListener("resize", () => {
+      const ws = document.querySelector(".workspace");
+      if (!ws) return;
+      if (window.innerWidth > 820 && ws.classList.contains("left-open")) {
+        ws.classList.remove("left-open");
+        window.FocusManager.setOverlayDrawerState($("leftSidebar"), false, { restoreFocus: false });
+      }
+      if (window.innerWidth > 1120 && ws.classList.contains("right-open")) {
+        ws.classList.remove("right-open");
+        window.FocusManager.setOverlayDrawerState($("rightSidebar"), false, { restoreFocus: false });
+      }
+      if (!ws.classList.contains("left-open") && !ws.classList.contains("right-open") && !(aiTutor && aiTutor.isOpen() && window.innerWidth <= 1120)) {
+        $("drawerBackdrop").classList.add("hidden");
+      }
+      if (window.innerWidth > 820) {
+        ws.classList.toggle("left-collapsed", !!memory.prefs.leftCollapsed);
+        ws.classList.toggle("right-collapsed", !!memory.prefs.rightCollapsed);
+      }
+      syncSidebarInertState();
+    });
 
     // Search
     let searchTimer = null;
@@ -2607,6 +2725,9 @@
           chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
             ? parsed.prefs.chapterTags
             : {},
+          keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
+            ? parsed.prefs.keyboardShortcuts
+            : true,
         }),
             lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
             examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
@@ -2677,7 +2798,10 @@
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+      const charShortcutsEnabled = isKeyboardShortcutsEnabled();
+
       if (e.key === "/") {
+        if (!charShortcutsEnabled) return;
         e.preventDefault();
         setSearchOpen(true, { focus: true });
         return;
@@ -2692,6 +2816,7 @@
         e.preventDefault();
         $("btnNext").click();
       } else if (e.key.toLowerCase() === "f") {
+        if (!charShortcutsEnabled) return;
         e.preventDefault();
         $("btnBookmark").click();
       } else if (e.key === " " && e.target.tagName !== "BUTTON") {
@@ -2703,6 +2828,7 @@
           renderQuizView();
         }
       } else if (q.type === "mcq") {
+        if (!charShortcutsEnabled) return;
         const up = e.key.toUpperCase();
         const numMap = { "1": "A", "2": "B", "3": "C", "4": "D", "5": "E", "6": "F", "7": "G", "8": "H" };
         const letter = numMap[up] || up;
@@ -2724,6 +2850,7 @@
         showToast,
         onVisibilityChange: showPanel => {
           if (!showPanel) flushRightSheetIfDirty();
+          syncSidebarInertState();
         },
         getContext: () => {
           if (state.view !== "quiz") return null;

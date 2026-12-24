@@ -3,7 +3,22 @@
 // tables, formulas, built-in page images (env.ASSETS), and user-attached images.
 // Protected by the existing Cloudflare D1 passphrase (X-Sync-Key) and per-account ai_enabled flag.
 
-import { getPassphraseAccount, isAdminAccount, isTruthyFlag, recordActivity } from "../_lib/accounts.js";
+import {
+  buildSecurityHeaders,
+  consumeRateLimit,
+  getClientIpHash,
+  getPassphraseAccount,
+  getUtcDateKey,
+  hasLegacySyncProfile,
+  isAdminAccount,
+  isAllowedOrigin,
+  isTruthyFlag,
+  jsonWithSecurity,
+  parsePositiveInt,
+  peekRateLimit,
+  recordActivity,
+  sha256Hex,
+} from "../_lib/accounts.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB
 const MAX_PROMPT_CHARS = 2000;
@@ -34,46 +49,14 @@ const DEFAULT_USER_RPM_LIMIT = 10;
 const DEFAULT_USER_DAILY_LIMIT = 120;
 const MINUTE_WINDOW_MS = 60_000;
 const AUTH_FAIL_WINDOW_MS = 600_000;
-const ALLOWED_PREVIEW_HOST_RE = /^[a-z0-9-]+\.biochem-quiz-alo\.pages\.dev$/i;
-const LOCAL_DEV_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+const METHODS = "POST, OPTIONS";
 const EXPOSE_HEADERS = "Retry-After, X-RateLimit-Limit-Minute, X-RateLimit-Remaining-Minute, X-RateLimit-Limit-Day, X-RateLimit-Remaining-Day";
 
-function isAllowedOrigin(origin, requestUrl) {
-  if (!origin || typeof origin !== "string") return false;
-  let parsed;
-  try {
-    parsed = new URL(origin);
-  } catch {
-    return false;
-  }
-  if (requestUrl) {
-    try {
-      if (parsed.origin === new URL(requestUrl).origin) return true;
-    } catch {}
-  }
-  if (parsed.origin === "https://biochem-quiz-alo.pages.dev") return true;
-  if (parsed.protocol === "https:" && ALLOWED_PREVIEW_HOST_RE.test(parsed.hostname) && !parsed.port) {
-    return true;
-  }
-  if (LOCAL_DEV_ORIGIN_RE.test(parsed.origin)) return true;
-  return false;
-}
-
 function buildResponseHeaders(request, extraHeaders = {}) {
-  const headers = {
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-    "Vary": "Origin",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-Sync-Key",
+  return buildSecurityHeaders(request, METHODS, {
     "Access-Control-Expose-Headers": EXPOSE_HEADERS,
     ...extraHeaders,
-  };
-  const origin = request?.headers?.get?.("Origin");
-  if (origin && isAllowedOrigin(origin, request?.url)) {
-    headers["Access-Control-Allow-Origin"] = origin;
-  }
-  return headers;
+  });
 }
 
 function scrubSecret(text, apiKey = "") {
@@ -87,34 +70,15 @@ function scrubSecret(text, apiKey = "") {
   return out;
 }
 
-function parsePositiveInt(val, fallback) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return fallback;
-  const floored = Math.floor(n);
-  return floored > 0 ? floored : fallback;
-}
-
-function getUtcDateKey(nowMs = Date.now()) {
-  const d = new Date(nowMs);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 function getNextUtcMidnightMs(nowMs = Date.now()) {
   const d = new Date(nowMs);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 0, 0, 0);
 }
 
 function jsonResponse(payload, status = 200, request = null, extraHeaders = {}) {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: buildResponseHeaders(request, {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      ...extraHeaders,
-    }),
+  return jsonWithSecurity(payload, status, request, METHODS, {
+    "Access-Control-Expose-Headers": EXPOSE_HEADERS,
+    ...extraHeaders,
   });
 }
 
@@ -129,72 +93,13 @@ function logError(event, err, extra, apiKey = "") {
   }));
 }
 
-async function getClientIpHash(request) {
-  const cfIp = request?.headers?.get?.("CF-Connecting-IP");
-  const xff = request?.headers?.get?.("X-Forwarded-For");
-  const ip = (cfIp && cfIp.trim())
-    || (xff && xff.split(",")[0].trim())
-    || "local";
-  return (await sha256Hex(ip)).slice(0, 24);
-}
+const PEEK_RATE_LIMIT_OPTS = {
+  onMissingTable: err => logError("rate_limit_table_missing", err, { op: "peek" }),
+};
 
-function isMissingRateLimitTableError(err) {
-  return /no such table.*rate_limits/i.test(String(err?.message || err || ""));
-}
-
-async function peekRateLimit(db, bucket, limit, nowMs) {
-  if (!db) return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
-  try {
-    const row = await db.prepare(
-      "SELECT count, expires_at FROM rate_limits WHERE bucket = ? LIMIT 1"
-    ).bind(bucket).first();
-    if (!row || Number(row.expires_at) <= nowMs) {
-      return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
-    }
-    const count = Number(row.count || 0);
-    const expiresAt = Number(row.expires_at);
-    return {
-      allowed: count < limit,
-      count,
-      remaining: Math.max(0, limit - count),
-      retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
-    };
-  } catch (err) {
-    if (isMissingRateLimitTableError(err)) {
-      logError("rate_limit_table_missing", err, { op: "peek" });
-      return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
-    }
-    throw err;
-  }
-}
-
-async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs) {
-  if (!db) return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
-  try {
-    const row = await db.prepare(
-      `INSERT INTO rate_limits(bucket, count, expires_at)
-       VALUES(?, 1, ?)
-       ON CONFLICT(bucket) DO UPDATE SET
-         count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
-         expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
-       RETURNING count, expires_at`
-    ).bind(bucket, expiresAtMs, nowMs, nowMs, expiresAtMs).first();
-    const count = Number(row?.count || 1);
-    const expiresAt = Number(row?.expires_at || expiresAtMs);
-    return {
-      allowed: count <= limit,
-      count,
-      remaining: Math.max(0, limit - count),
-      retryAfterSec: Math.max(1, Math.ceil((expiresAt - nowMs) / 1000)),
-    };
-  } catch (err) {
-    if (isMissingRateLimitTableError(err)) {
-      logError("rate_limit_table_missing", err, { op: "consume" });
-      return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
-    }
-    throw err;
-  }
-}
+const CONSUME_RATE_LIMIT_OPTS = {
+  onMissingTable: err => logError("rate_limit_table_missing", err, { op: "consume" }),
+};
 
 function maybeCleanupRateLimits(db, context, nowMs) {
   if (!db || Math.random() >= 0.02) return;
@@ -204,14 +109,6 @@ function maybeCleanupRateLimits(db, context, nowMs) {
   if (context && typeof context.waitUntil === "function") {
     context.waitUntil(task);
   }
-}
-
-async function sha256Hex(str) {
-  const encoded = new TextEncoder().encode(str);
-  const digest = await crypto.subtle.digest("SHA-256", encoded);
-  return Array.from(new Uint8Array(digest))
-    .map(b => b.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 async function authorizeRequest(request, env) {
@@ -252,14 +149,8 @@ async function authorizeRequest(request, env) {
     return { status: 403, code: "ai_not_authorized", error: "当前口令尚未加入成员名单，请联系管理员在后台添加并开启 AI 权限" };
   }
 
-  const row = await env.SYNC_DB.prepare(
-    "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?, ?, ?) LIMIT 1"
-  ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`, `immunology:v1:${hex}`, `mayuan:v1:${hex}`, `anatomy:v1:${hex}`).first();
-  if (row) return { ok: true, hex, account: null };
-
-  if (env.SYNC_KV) {
-    const legacy = await env.SYNC_KV.get(`sync:v1:${hex}`, "text");
-    if (legacy) return { ok: true, hex, account: null };
+  if (await hasLegacySyncProfile(env, hex)) {
+    return { ok: true, hex, account: null };
   }
   return { status: 403, error: "当前口令未授权，请使用首页已注册的同步口令" };
 }
@@ -466,7 +357,8 @@ export async function onRequestPost(context) {
       `ai:ip:${ipHash}`,
       ipRpmLimit,
       nowMs + MINUTE_WINDOW_MS,
-      nowMs
+      nowMs,
+      CONSUME_RATE_LIMIT_OPTS
     );
     if (!ipRate.allowed) {
       return jsonResponse({
@@ -476,7 +368,7 @@ export async function onRequestPost(context) {
       }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
     }
 
-    const authFailLock = await peekRateLimit(db, `ai:authfail:${ipHash}`, authFailLimit, nowMs);
+    const authFailLock = await peekRateLimit(db, `ai:authfail:${ipHash}`, authFailLimit, nowMs, PEEK_RATE_LIMIT_OPTS);
     if (!authFailLock.allowed) {
       return jsonResponse({
         error: `口令校验失败次数过多，请 ${authFailLock.retryAfterSec} 秒后再试`,
@@ -501,7 +393,8 @@ export async function onRequestPost(context) {
           `ai:authfail:${ipHash}`,
           authFailLimit,
           nowMs + AUTH_FAIL_WINDOW_MS,
-          nowMs
+          nowMs,
+          CONSUME_RATE_LIMIT_OPTS
         );
         if (!failRate.allowed) {
           return jsonResponse({
@@ -584,7 +477,8 @@ export async function onRequestPost(context) {
       `ai:rpm:${auth.hex}`,
       userRpmLimit,
       nowMs + MINUTE_WINDOW_MS,
-      nowMs
+      nowMs,
+      CONSUME_RATE_LIMIT_OPTS
     );
     if (!userRpm.allowed) {
       return jsonResponse({
@@ -603,7 +497,8 @@ export async function onRequestPost(context) {
       `ai:day:${auth.hex}:${getUtcDateKey(nowMs)}`,
       userDailyLimit,
       getNextUtcMidnightMs(nowMs),
-      nowMs
+      nowMs,
+      CONSUME_RATE_LIMIT_OPTS
     );
     if (!userDay.allowed) {
       return jsonResponse({

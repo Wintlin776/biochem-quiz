@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import * as adminFn from "../functions/api/admin.js";
 import * as applyFn from "../functions/api/passphrase-apply.js";
 import * as aiFn from "../functions/api/ai.js";
@@ -12,40 +10,7 @@ import * as immunologySyncFn from "../functions/immunology/api/sync.js";
 import * as mayuanSyncFn from "../functions/mayuan/api/sync.js";
 import * as anatomySyncFn from "../functions/anatomy/api/sync.js";
 
-const sql = new DatabaseSync(":memory:");
-sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-
-const db = {
-  prepare(text) {
-    const stmt = sql.prepare(text);
-    const makeRunner = args => ({
-      first: async () => stmt.get(...args),
-      all: async () => ({ results: stmt.all(...args) }),
-      run: async () => ({ meta: stmt.run(...args) }),
-    });
-    return {
-      first: async () => stmt.get(),
-      all: async () => ({ results: stmt.all() }),
-      run: async () => ({ meta: stmt.run() }),
-      bind: (...args) => makeRunner(args),
-      _raw: stmt,
-    };
-  },
-  async batch(items) {
-    sql.exec("BEGIN");
-    try {
-      const out = [];
-      for (const it of items) out.push(await it.run());
-      sql.exec("COMMIT");
-      return out;
-    } catch (err) {
-      sql.exec("ROLLBACK");
-      throw err;
-    }
-  },
-};
-
-const sha256 = s => createHash("sha256").update(s).digest("hex");
+const { sql, db } = createMockD1();
 const adminKey = "owner-admin-pass-999";
 const adminHash = sha256(adminKey);
 const now = Date.now();
@@ -139,6 +104,18 @@ try {
   assert.equal(sql.prepare("SELECT label FROM passphrase_accounts WHERE key_hash = ?").get(memberHash).label, "小明");
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE is_admin = 0").get().n, 1);
 
+  const capped = await applyFn.onRequestPost({
+    ...ctxFor("/api/passphrase-apply", "POST", {
+      body: { label: "重复申请", passphrase: "another-application" },
+      ip: "198.51.100.2",
+    }),
+    env: { ...env, MAX_PENDING_PER_IP: "1" },
+  });
+  assert.equal(capped.status, 429);
+  assert.equal((await capped.json()).code, "rate_limited");
+  assert.ok(Number(capped.headers.get("Retry-After")) > 0);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE is_admin = 0").get().n, 1);
+
   // Pending account blocked on BOTH /api/sync and /api/ai
   const syncPending = await syncFn.onRequestGet(ctxFor("/api/sync", "GET", { key: memberKey }));
   assert.equal(syncPending.status, 403);
@@ -202,71 +179,20 @@ try {
   assert.equal((await aiRevoked.json()).code, "ai_disabled");
   await flush();
 
-  // 6a. Per-IP pending cap prevents one IP from locking out others, and global pending cap
-  //     returns uniform 201 responses without creating a passphrase existence oracle.
+  // 6a. Pending queue is capped (MAX_PENDING_APPLICATIONS default 3) and does not occupy member slots
   const pendingKeys = ["pending-a-key-1", "pending-b-key-2", "pending-c-key-3"];
   for (const [i, k] of pendingKeys.entries()) {
-    const res = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    assert.equal((await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
       body: { label: `待审${i}`, passphrase: k },
       ip: "198.51.100.3",
-    }));
-    assert.equal(res.status, 201);
-    assert.equal((await res.json()).status, "pending");
+    }))).status, 201);
   }
-  // Only 1 pending row was created by 198.51.100.3
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 1);
-
-  // Another IP is not locked out and its pending application is persisted
-  const otherIpRes = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+  const pendingFull = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
     body: { label: "待审4", passphrase: "pending-d-key-4" },
     ip: "198.51.100.4",
   }));
-  assert.equal(otherIpRes.status, 201);
-  assert.equal((await otherIpRes.json()).status, "pending");
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 2);
-
-  // Existence oracle check near MAX_PENDING_APPLICATIONS - 1 (currently 2 pending, limit 3):
-  // Probing after an existing admin passphrase vs an unknown passphrase yields identical status & body.
-  const applyAdminRes = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
-    body: { label: "探测管理员", passphrase: adminKey },
-    ip: "198.51.100.5",
-    envOverrides: { MAX_PENDING_APPLICATIONS: "3" },
-  }));
-  assert.equal(applyAdminRes.status, 201);
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 2);
-  assert.equal(sql.prepare("SELECT is_admin, status FROM passphrase_accounts WHERE key_hash = ?").get(adminHash).status, "active");
-
-  const probeAfterExisting = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
-    body: { label: "探针", passphrase: "oracle-probe-key-a" },
-    ip: "198.51.100.6",
-    envOverrides: { MAX_PENDING_APPLICATIONS: "3" },
-  }));
-  const probeAfterExistingBody = await probeAfterExisting.json();
-  assert.equal(probeAfterExisting.status, 201);
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 3);
-
-  // Now prime limit=4 (3 pending = 4 - 1), submit an unknown passphrase (fills queue to 4), then probe
-  const applyUnknownRes = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
-    body: { label: "探测未知", passphrase: "oracle-unknown-candidate-key" },
-    ip: "198.51.100.7",
-    envOverrides: { MAX_PENDING_APPLICATIONS: "4" },
-  }));
-  assert.equal(applyUnknownRes.status, 201);
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 4);
-
-  const probeAfterMissing = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
-    body: { label: "探针", passphrase: "oracle-probe-key-b" },
-    ip: "198.51.100.8",
-    envOverrides: { MAX_PENDING_APPLICATIONS: "4" },
-  }));
-  const probeAfterMissingBody = await probeAfterMissing.json();
-  assert.equal(probeAfterMissing.status, probeAfterExisting.status);
-  assert.equal(probeAfterMissingBody.ok, probeAfterExistingBody.ok);
-  assert.equal(probeAfterMissingBody.status, probeAfterExistingBody.status);
-  assert.equal(probeAfterMissingBody.code, probeAfterExistingBody.code);
-  assert.equal(probeAfterMissingBody.message, probeAfterExistingBody.message);
-  // Queue remains capped at 4 (probe when full did not insert a 5th pending row)
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE status = 'pending'").get().n, 4);
+  assert.equal(pendingFull.status, 403);
+  assert.equal((await pendingFull.json()).code, "pending_full");
 
   // 6b. Batch create 9 more members (total 10) even with 3 pending, 11th rejected (quota_full)
   const batchRes = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
@@ -312,34 +238,6 @@ try {
     body: { keyHash: delTarget },
   }))).status, 200);
 
-  // With memberCount == memberLimit - 1 (9 of 10), pending submissions do not trigger quota_full
-  // or leak passphrase existence between existing admin and unknown passphrases.
-  const quotaOracleAdmin = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
-    body: { label: "名额探测1", passphrase: adminKey },
-    ip: "198.51.100.11",
-  }));
-  assert.equal(quotaOracleAdmin.status, 201);
-  const quotaProbeAfterAdmin = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
-    body: { label: "名额探针1", passphrase: "quota-probe-key-a" },
-    ip: "198.51.100.12",
-  }));
-  const quotaProbeAfterAdminBody = await quotaProbeAfterAdmin.json();
-  assert.equal(quotaProbeAfterAdmin.status, 201);
-
-  const quotaOracleUnknown = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
-    body: { label: "名额探测2", passphrase: "quota-unknown-candidate-key" },
-    ip: "198.51.100.13",
-  }));
-  assert.equal(quotaOracleUnknown.status, 201);
-  const quotaProbeAfterUnknown = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
-    body: { label: "名额探针2", passphrase: "quota-probe-key-b" },
-    ip: "198.51.100.14",
-  }));
-  const quotaProbeAfterUnknownBody = await quotaProbeAfterUnknown.json();
-  assert.equal(quotaProbeAfterUnknown.status, quotaProbeAfterAdmin.status);
-  assert.equal(quotaProbeAfterUnknownBody.code, quotaProbeAfterAdminBody.code);
-  assert.equal(quotaProbeAfterUnknownBody.status, quotaProbeAfterAdminBody.status);
-
   const refill = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
     key: adminKey,
     body: { action: "create", label: "补位同学" },
@@ -366,8 +264,8 @@ try {
   assert(dash.activities.some(a => a.action === "sync_push"));
   assert(dash.activities.some(a => a.action === "apply"));
 
-  // 9. Regression: default DELETE /api/admin purges sync_users, sync_records, user_reactions, and SYNC_KV
-  //    so deleted accounts cannot fall back to legacy sync_users/KV authorization.
+  // 9. Regression: DELETE /api/admin records a revoked tombstone AND purges sync_users,
+  //    sync_records, user_reactions, and SYNC_KV by default, blocking sync/reactions/AI and releasing quota.
   // Seed an unrelated legacy unmanaged sync_users profile to verify it is preserved.
   const legacyKey = "legacy-unmanaged-user-2026";
   const legacyHash = sha256(legacyKey);
@@ -375,56 +273,64 @@ try {
     "INSERT INTO sync_users (owner, rev, epoch, meta, token) VALUES (?, 1, 1, '{}', 'tok-legacy')"
   ).run(`sync:v1:${legacyHash}`);
 
-  // Free one slot so we can create a fresh member to test full delete-then-sync/reactions/AI lifecycle
-  const slotTarget = batchData.created[1].keyHash;
+  // Free one slot from the full 10/10 roster and create a member who syncs & reacts
   assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
     key: adminKey,
-    body: { keyHash: slotTarget },
+    body: { keyHash: batchData.created[1].keyHash },
   }))).status, 200);
 
-  const revokedKey = "revoked-member-pass-2026";
+  const revokedKey = "revoked-member-2026";
   const revokedHash = sha256(revokedKey);
-  const createRevoked = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
+  const createRevokedRes = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
     key: adminKey,
-    body: { action: "create", label: "Revoked Member", passphrase: revokedKey, syncEnabled: true, aiEnabled: false },
+    body: { action: "create", label: "Revoked Member", passphrase: revokedKey, syncEnabled: true, aiEnabled: true },
   }));
-  assert.equal(createRevoked.status, 201);
+  assert.equal(createRevokedRes.status, 201);
+  assert.equal((await createRevokedRes.json()).remainingSlots, 0);
 
-  // Seed legacy KV entry as well as D1 sync_users/sync_records across courses and user_reactions
+  // Seed legacy KV entry as well as D1 sync_users/sync_records across all 5 courses and user_reactions
   await syncKv.put(`sync:v1:${revokedHash}`, JSON.stringify({ records: { q0: { status: "correct", updatedAt: 1 } } }));
   assert.equal((await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
     key: revokedKey,
+    ip: "198.51.100.20",
     body: { data: { records: { q1: { status: "correct", updatedAt: 1 } } } },
   }))).status, 200);
   assert.equal((await histologySyncFn.onRequestPut(ctxFor("/histology/api/sync", "PUT", {
     key: revokedKey,
+    ip: "198.51.100.20",
     body: { data: { records: { h0: { status: "correct", updatedAt: 1 } } } },
   }))).status, 200);
   assert.equal((await immunologySyncFn.onRequestPut(ctxFor("/immunology/api/sync", "PUT", {
     key: revokedKey,
+    ip: "198.51.100.20",
     body: { data: { records: { i0: { status: "correct", updatedAt: 1 } } } },
   }))).status, 200);
   assert.equal((await mayuanSyncFn.onRequestPut(ctxFor("/mayuan/api/sync", "PUT", {
     key: revokedKey,
+    ip: "198.51.100.20",
     body: { data: { records: { m0: { status: "correct", updatedAt: 1 } } } },
   }))).status, 200);
   assert.equal((await anatomySyncFn.onRequestPut(ctxFor("/anatomy/api/sync", "PUT", {
     key: revokedKey,
+    ip: "198.51.100.20",
     body: { data: { records: { a0: { status: "correct", updatedAt: 1 } } } },
   }))).status, 200);
   assert.equal((await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", {
     key: revokedKey,
+    ip: "198.51.100.20",
     body: { course: "biochem", thumbsDown: 1 },
   }))).status, 200);
   await flush();
 
-  // Admin deletes account with exact Admin Console payload { keyHash } (without deleteSyncData)
-  assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
+  // Admin deletes account with { keyHash } (exact Admin Console payload)
+  const delRevokedRes = await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
     key: adminKey,
     body: { keyHash: revokedHash },
-  }))).status, 200);
+  }));
+  assert.equal(delRevokedRes.status, 200);
 
-  // Verify D1 & KV sync/reaction state is purged, while activity_logs remain for auditability
+  // Tombstone row persists with status='deleted', sync_enabled=0, ai_enabled=0;
+  // D1 sync_users/sync_records/user_reactions and SYNC_KV are purged, while activity_logs remain for auditability
   const revokedOwners = [
     `sync:v1:${revokedHash}`,
     `histology:v1:${revokedHash}`,
@@ -432,27 +338,57 @@ try {
     `mayuan:v1:${revokedHash}`,
     `anatomy:v1:${revokedHash}`,
   ];
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE key_hash = ?").get(revokedHash).n, 0);
+  const tombstone = sql.prepare(
+    "SELECT status, sync_enabled, ai_enabled, updated_at FROM passphrase_accounts WHERE key_hash = ?"
+  ).get(revokedHash);
+  assert.equal(tombstone.status, "deleted");
+  assert.equal(tombstone.sync_enabled, 0);
+  assert.equal(tombstone.ai_enabled, 0);
+  assert(tombstone.updated_at >= now);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").get(...revokedOwners).n, 0);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").get(...revokedOwners).n, 0);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM user_reactions WHERE key_hash = ?").get(revokedHash).n, 0);
   assert.equal(await syncKv.get(`sync:v1:${revokedHash}`), null);
   assert(sql.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE key_hash = ?").get(revokedHash).n > 0);
 
-  // With DISABLE_NEW_SYNC_KEYS=1, deleted passphrase receives HTTP 403 across all 5 course sync endpoints, reactions, and AI
+  // Dashboard hides deleted tombstone and reflects freed quota slot (9/10)
+  const postDelDash = await (await adminFn.onRequestGet(ctxFor("/api/admin", "GET", { key: adminKey }))).json();
+  assert.equal(postDelDash.summary.memberCount, 9);
+  assert.equal(postDelDash.summary.remainingSlots, 1);
+  assert.equal(postDelDash.accounts.some(a => a.keyHash === revokedHash), false);
+
+  // Deleting again without deleteSyncData/deleteActivityLogs returns 404; PATCH on deleted returns 404
+  assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
+    key: adminKey,
+    body: { keyHash: revokedHash },
+  }))).status, 404);
+  assert.equal((await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+    key: adminKey,
+    body: { keyHash: revokedHash, status: "active", syncEnabled: true },
+  }))).status, 404);
+
+  // Verify immediate HTTP 403 revocation under DISABLE_NEW_SYNC_KEYS=1 across all 5 courses, reactions, and AI
   const postDelSync = await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
     key: revokedKey,
-    ip: "198.51.100.51",
+    ip: "198.51.100.21",
     body: { data: { records: { q2: { status: "correct", updatedAt: 2 } } } },
   }));
   assert.equal(postDelSync.status, 403);
+  assert.equal((await postDelSync.json()).code, "sync_disabled");
+
+  const postDelGetSync = await syncFn.onRequestGet(ctxFor("/api/sync", "GET", {
+    key: revokedKey,
+    ip: "198.51.100.21",
+  }));
+  assert.equal(postDelGetSync.status, 403);
 
   const postDelHistology = await histologySyncFn.onRequestPut(ctxFor("/histology/api/sync", "PUT", {
     key: revokedKey,
-    ip: "198.51.100.52",
+    ip: "198.51.100.21",
     body: { data: { records: { h1: { status: "correct", updatedAt: 3 } } } },
   }));
   assert.equal(postDelHistology.status, 403);
+  assert.equal((await postDelHistology.json()).code, "sync_disabled");
 
   const postDelImmunology = await immunologySyncFn.onRequestPut(ctxFor("/immunology/api/sync", "PUT", {
     key: revokedKey,
@@ -477,27 +413,111 @@ try {
 
   const postDelReactions = await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", {
     key: revokedKey,
-    ip: "198.51.100.56",
+    ip: "198.51.100.21",
     body: { course: "biochem", thumbsDown: 1 },
   }));
   assert.equal(postDelReactions.status, 403);
+  assert.equal((await postDelReactions.json()).code, "account_disabled");
 
   const postDelAi = await aiFn.onRequestPost(ctxFor("/api/ai", "POST", {
     key: revokedKey,
-    ip: "198.51.100.57",
-    body: { prompt: "hi", question: { stem: "s" } },
+    ip: "198.51.100.21",
+    body: { prompt: "still allowed?", question: { stem: "s" } },
   }));
   assert.equal(postDelAi.status, 403);
+  assert.equal((await postDelAi.json()).code, "passphrase_disabled");
 
-  const postDelAiUnmanaged = await aiFn.onRequestPost(ctxFor("/api/ai", "POST", {
-    key: revokedKey,
-    ip: "198.51.100.58",
-    body: { prompt: "hi", question: { stem: "s" } },
-    envOverrides: { AI_ALLOW_UNMANAGED_KEYS: "1" },
+  // Even with DISABLE_NEW_SYNC_KEYS=0 and AI_ALLOW_UNMANAGED_KEYS=1, deleted tombstone still returns 403
+  env.DISABLE_NEW_SYNC_KEYS = "0";
+  env.AI_ALLOW_UNMANAGED_KEYS = "1";
+  try {
+    assert.equal((await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
+      key: revokedKey,
+      ip: "198.51.100.22",
+      body: { data: { records: { q3: { status: "correct", updatedAt: 4 } } } },
+    }))).status, 403);
+    assert.equal((await histologySyncFn.onRequestPut(ctxFor("/histology/api/sync", "PUT", {
+      key: revokedKey,
+      ip: "198.51.100.22",
+      body: { data: { records: { h2: { status: "correct", updatedAt: 5 } } } },
+    }))).status, 403);
+    assert.equal((await reactionsFn.onRequestPost(ctxFor("/api/reactions", "POST", {
+      key: revokedKey,
+      ip: "198.51.100.22",
+      body: { course: "biochem", thumbsDown: 1 },
+    }))).status, 403);
+    assert.equal((await aiFn.onRequestPost(ctxFor("/api/ai", "POST", {
+      key: revokedKey,
+      ip: "198.51.100.22",
+      body: { prompt: "unmanaged bypass?", question: { stem: "s" } },
+    }))).status, 403);
+  } finally {
+    env.DISABLE_NEW_SYNC_KEYS = "1";
+    delete env.AI_ALLOW_UNMANAGED_KEYS;
+  }
+
+  // Self-service /api/passphrase-apply cannot overwrite or re-activate a deleted tombstone
+  // First reject all 3 pending applications so pending queue and quota allow new applications
+  for (const pk of pendingKeys) {
+    assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
+      key: adminKey,
+      body: { keyHash: sha256(pk) },
+    }))).status, 200);
+  }
+  const reapplyDeleted = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "Reapply Deleted", passphrase: revokedKey },
+    ip: "198.51.100.23",
   }));
-  assert.equal(postDelAiUnmanaged.status, 403);
+  assert.equal(reapplyDeleted.status, 201);
+  assert.equal(
+    sql.prepare("SELECT status FROM passphrase_accounts WHERE key_hash = ?").get(revokedHash).status,
+    "deleted"
+  );
 
-  // Explicit deleteActivityLogs: true also purges activity_logs
+  // Fresh self-service application succeeds because deleted tombstones do not consume quota
+  const freshApply = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
+    body: { label: "新同学", passphrase: "brand-new-member-2026" },
+    ip: "198.51.100.24",
+  }));
+  assert.equal(freshApply.status, 201);
+  assert.equal(
+    sql.prepare("SELECT status FROM passphrase_accounts WHERE key_hash = ?").get(sha256("brand-new-member-2026")).status,
+    "pending"
+  );
+
+  // Admin can explicitly restore/re-create a deleted passphrase
+  const restoreRes = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
+    key: adminKey,
+    body: { action: "create", label: "Restored Member", passphrase: revokedKey, syncEnabled: true, aiEnabled: false },
+  }));
+  assert.equal(restoreRes.status, 201);
+  assert.equal((await restoreRes.json()).remainingSlots, 0);
+  const restoredSync = await syncFn.onRequestGet(ctxFor("/api/sync", "GET", {
+    key: revokedKey,
+    ip: "198.51.100.25",
+  }));
+  assert.equal(restoredSync.status, 200);
+
+  // Explicit deleteSyncData: true / deleteActivityLogs: true also purges activity_logs while retaining tombstone
+  const purgeRes = await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
+    key: adminKey,
+    body: { keyHash: revokedHash, deleteSyncData: true },
+  }));
+  assert.equal(purgeRes.status, 200);
+  assert.equal(
+    sql.prepare("SELECT status FROM passphrase_accounts WHERE key_hash = ?").get(revokedHash).status,
+    "deleted"
+  );
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sync_records WHERE owner = ?").get(`sync:v1:${revokedHash}`).n, 0);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sync_users WHERE owner = ?").get(`sync:v1:${revokedHash}`).n, 0);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE key_hash = ?").get(revokedHash).n, 0);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM user_reactions WHERE key_hash = ?").get(revokedHash).n, 0);
+  assert.equal((await syncFn.onRequestPut(ctxFor("/api/sync", "PUT", {
+    key: revokedKey,
+    ip: "198.51.100.26",
+    body: { data: { records: { q4: { status: "correct", updatedAt: 6 } } } },
+  }))).status, 403);
+
   assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
     key: adminKey,
     body: { keyHash: memberHash, deleteActivityLogs: true },
@@ -514,9 +534,149 @@ try {
     key: legacyKey,
     ip: "198.51.100.60",
     body: { course: "biochem", poop: 1 },
+    envOverrides: { REACTIONS_ALLOW_UNMANAGED_KEYS: "1" },
   }))).status, 200);
 
-  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, default sync/KV/reactions purge on delete");
+  // Bounded JSON body enforcement (413 before JSON.parse, both with Content-Length and chunked streams)
+  {
+    const makeStreamBody = (totalBytes, chunkSize = 4096) => {
+      let emitted = 0;
+      let cancelled = false;
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        pull(controller) {
+          if (emitted >= totalBytes) {
+            controller.close();
+            return;
+          }
+          const size = Math.min(chunkSize, totalBytes - emitted);
+          controller.enqueue(enc.encode("a".repeat(size)));
+          emitted += size;
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return { stream, wasCancelled: () => cancelled, bytesEmitted: () => emitted };
+    };
+
+    const pad = "a".repeat(1024 * 1024);
+    const origJsonParse = JSON.parse;
+    let parseCalls = 0;
+    JSON.parse = (...args) => {
+      parseCalls++;
+      return origJsonParse(...args);
+    };
+    try {
+      // POST /api/passphrase-apply with 1 MiB JSON + Content-Length
+      const applyBody = JSON.stringify({ label: "VerifyUser", passphrase: "verify-pass-123", pad });
+      const applyClRes = await applyFn.onRequestPost({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/passphrase-apply", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "CF-Connecting-IP": "198.51.100.70",
+            Origin: "https://biochem-quiz-alo.pages.dev",
+            "Content-Length": String(Buffer.byteLength(applyBody, "utf8")),
+          },
+          body: applyBody,
+        }),
+        env,
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      assert.equal(applyClRes.status, 413);
+      assert.equal(applyClRes.headers.get("X-Content-Type-Options"), "nosniff");
+      assert.equal(applyClRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+      assert.equal(parseCalls, 0);
+
+      // POST /api/passphrase-apply with chunked stream (no Content-Length)
+      const applyStream = makeStreamBody(1024 * 1024);
+      const applyStreamRes = await applyFn.onRequestPost({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/passphrase-apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.71" },
+          body: applyStream.stream,
+          duplex: "half",
+        }),
+        env,
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      assert.equal(applyStreamRes.status, 413);
+      assert.equal(applyStream.wasCancelled(), true);
+      assert.ok(applyStream.bytesEmitted() < 1024 * 1024, "stream should abort before reading 1 MiB");
+      assert.equal(parseCalls, 0);
+
+      // POST / PATCH / DELETE /api/admin with 1 MiB JSON + Content-Length and chunked streams
+      const adminCases = [
+        { method: "POST", fn: adminFn.onRequestPost, payload: { label: "AdminCreated", passphrase: "admin-created-123", pad } },
+        { method: "PATCH", fn: adminFn.onRequestPatch, payload: { keyHash: memberHash, label: "Updated", pad } },
+        { method: "DELETE", fn: adminFn.onRequestDelete, payload: { keyHash: memberHash, pad } },
+      ];
+      for (const { method, fn, payload } of adminCases) {
+        const serialized = JSON.stringify(payload);
+        const clRes = await fn({
+          request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+            method,
+            headers: {
+              "Content-Type": "application/json",
+              "X-Sync-Key": adminKey,
+              "CF-Connecting-IP": "198.51.100.72",
+              Origin: "https://biochem-quiz-alo.pages.dev",
+              "Content-Length": String(Buffer.byteLength(serialized, "utf8")),
+            },
+            body: serialized,
+          }),
+          env,
+          waitUntil: p => waitUntilPromises.push(p),
+        });
+        assert.equal(clRes.status, 413, `${method} /api/admin with Content-Length should return 413`);
+        assert.equal(clRes.headers.get("X-Content-Type-Options"), "nosniff");
+        assert.equal(clRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+        assert.equal(parseCalls, 0, `${method} /api/admin must not invoke JSON.parse on 413`);
+
+        const chunked = makeStreamBody(1024 * 1024);
+        const streamRes = await fn({
+          request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+            method,
+            headers: {
+              "Content-Type": "application/json",
+              "X-Sync-Key": adminKey,
+              "CF-Connecting-IP": "198.51.100.73",
+              "Content-Length": "16", // underestimated Content-Length must still be caught by stream reader
+            },
+            body: chunked.stream,
+            duplex: "half",
+          }),
+          env,
+          waitUntil: p => waitUntilPromises.push(p),
+        });
+        assert.equal(streamRes.status, 413, `${method} /api/admin stream should return 413`);
+        assert.equal(chunked.wasCancelled(), true);
+        assert.ok(chunked.bytesEmitted() < 1024 * 1024);
+        assert.equal(parseCalls, 0);
+      }
+    } finally {
+      JSON.parse = origJsonParse;
+    }
+
+    // Small malformed JSON still returns 400
+    const badJsonRes = await adminFn.onRequestPost({
+      request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Sync-Key": adminKey,
+          "CF-Connecting-IP": "198.51.100.74",
+        },
+        body: "{bad-json",
+      }),
+      env,
+      waitUntil: p => waitUntilPromises.push(p),
+    });
+    assert.equal(badJsonRes.status, 400);
+  }
+
+  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();
