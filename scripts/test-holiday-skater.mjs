@@ -99,8 +99,10 @@ function createMockElement(tagName) {
         moveTo: noop("moveTo"),
         lineTo: noop("lineTo"),
         quadraticCurveTo: noop("quadraticCurveTo"),
+        bezierCurveTo: noop("bezierCurveTo"),
         arc: noop("arc"),
         ellipse: noop("ellipse"),
+        clip: noop("clip"),
         stroke: noop("stroke"),
         fill: noop("fill"),
       };
@@ -328,7 +330,10 @@ function createSandbox({
   const themes = ["light", "paper", "mint", "dark", "midnight"];
   for (const themeId of themes) {
     const pal = api.getPalette(themeId);
-    assert.ok(pal && pal.trail && pal.snow && pal.coat && pal.hat, `Valid palette for ${themeId}`);
+    assert.ok(
+      pal && pal.trail && pal.snow && pal.banana && pal.bananaShade && pal.bananaHighlight && pal.bananaStem && pal.bananaOutline && pal.hat && pal.scarfMain,
+      `Valid Nano Banana palette for ${themeId}`,
+    );
     env.win.MedicalQuizTheme.emit(themeId);
     assert.equal(api.getState().theme, themeId, `State theme should update to ${themeId}`);
   }
