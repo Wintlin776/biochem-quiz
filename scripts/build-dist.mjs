@@ -4,7 +4,6 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -32,7 +31,6 @@ export const ALLOWLISTED_ROOT_FILES = [
   "focus-manager.js",
   "styles.css",
   "theme.js",
-  "christmas-skater.js",
   "_headers",
   "_routes.json",
 ];
@@ -82,25 +80,9 @@ const REQUIRED_COURSE_ENTRY_FILES = [
   "anatomy/index.html",
   "histology/index.html",
   "histology/subject.html",
-  "histology/microscopy/index.html",
   "immunology/index.html",
   "mayuan/index.html",
 ];
-
-function expectedHolidaySkaterSrc(relPath) {
-  const depth = relPath.split("/").length - 1;
-  return `${"../".repeat(depth)}christmas-skater.js`;
-}
-
-function hasHolidaySkaterScript(html, relPath) {
-  const expectedSrc = expectedHolidaySkaterSrc(relPath);
-  const escaped = expectedSrc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(
-    `<script\\b[^>]*\\bsrc=["']${escaped}(?:\\?[^"']*)?["'][^>]*>`,
-    "i",
-  );
-  return pattern.test(html);
-}
 
 function isExcludedFileName(name) {
   const lower = name.toLowerCase();
@@ -223,14 +205,6 @@ export function verifyDist(outDir) {
         if (lowerName.endsWith(".md") || lowerName.endsWith(".pyc")) {
           violations.push(`Blocked file extension in dist: ${relPath}`);
           continue;
-        }
-        if (lowerName.endsWith(".html")) {
-          const html = readFileSync(path.join(currentDir, entry.name), "utf8");
-          if (!hasHolidaySkaterScript(html, relPath)) {
-            violations.push(
-              `HTML entry page missing christmas-skater.js (${expectedHolidaySkaterSrc(relPath)}): ${relPath}`,
-            );
-          }
         }
         fileCount += 1;
       }

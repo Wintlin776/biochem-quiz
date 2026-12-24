@@ -131,36 +131,14 @@ try {
   }
   assert.equal(verifyDist(realOut).ok, true);
 
-  // 2b. Verify verifyDist() rejects an HTML entry page missing christmas-skater.js
-  {
-    const htmlWithoutSkater = path.join(realOut, "extra-page.html");
-    writeFileSync(htmlWithoutSkater, "<!doctype html><html><head></head><body></body></html>");
-    assert.throws(
-      () => verifyDist(realOut),
-      /HTML entry page missing christmas-skater\.js/,
-      "verifyDist must reject HTML entry pages missing christmas-skater.js",
-    );
-    rmSync(htmlWithoutSkater, { force: true });
-    assert.equal(verifyDist(realOut).ok, true);
-  }
-
   // 3. Isolated fixture test with synthetic raw/ and dotfile canaries in course dirs
   const fixtureRoot = path.join(tmpBase, "fixture-root");
   const fixtureOut = path.join(tmpBase, "fixture-dist");
 
-  function fixtureContent(rel) {
-    if (rel.endsWith(".html")) {
-      const depth = rel.split("/").length - 1;
-      const src = `${"../".repeat(depth)}christmas-skater.js`;
-      return `<!doctype html><html><head><script defer src="${src}"></script></head><body>${rel}</body></html>`;
-    }
-    return `fixture:${rel}`;
-  }
-
   for (const rel of [...ALLOWLISTED_ROOT_FILES, ...ALLOWLISTED_DATA_FILES]) {
     const full = path.join(fixtureRoot, rel);
     mkdirSync(path.dirname(full), { recursive: true });
-    writeFileSync(full, fixtureContent(rel));
+    writeFileSync(full, `content:${rel}`);
   }
   for (const rel of [
     "assets/fig.png",
@@ -173,7 +151,6 @@ try {
     "anatomy/.env",
     "histology/index.html",
     "histology/subject.html",
-    "histology/microscopy/index.html",
     "histology/data/raw/canary.txt",
     "immunology/index.html",
     "mayuan/index.html",
@@ -186,7 +163,7 @@ try {
   ]) {
     const full = path.join(fixtureRoot, rel);
     mkdirSync(path.dirname(full), { recursive: true });
-    writeFileSync(full, fixtureContent(rel));
+    writeFileSync(full, `fixture:${rel}`);
   }
 
   const fixtureResult = buildDist({
