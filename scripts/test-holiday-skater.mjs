@@ -103,6 +103,7 @@ function createMockElement(tagName) {
         arc: noop("arc"),
         ellipse: noop("ellipse"),
         clip: noop("clip"),
+        drawImage: noop("drawImage"),
         stroke: noop("stroke"),
         fill: noop("fill"),
       };
@@ -177,11 +178,28 @@ function createSandbox({
     },
   };
 
+  const createdImages = [];
+  class MockImage {
+    constructor() {
+      this._src = "";
+      this.naturalWidth = 0;
+      this.naturalHeight = 0;
+      this.width = 0;
+      this.height = 0;
+      this.onload = null;
+      this.onerror = null;
+      createdImages.push(this);
+    }
+    get src() { return this._src; }
+    set src(val) { this._src = String(val); }
+  }
+
   const win = {
     innerWidth: 1280,
     innerHeight: 800,
     devicePixelRatio: 2,
     document: doc,
+    Image: MockImage,
     performance: { now: () => now },
     localStorage: {
       getItem(k) { return storage.has(k) ? storage.get(k) : null; },
@@ -232,6 +250,7 @@ function createSandbox({
   const context = vm.createContext({
     window: win,
     document: doc,
+    Image: MockImage,
     performance: win.performance,
     Math,
     Date,
@@ -248,6 +267,7 @@ function createSandbox({
     rafQueue,
     announcements,
     headerContainer,
+    createdImages,
     stepFrame(deltaMs = 16.67) {
       now += deltaMs;
       const entries = [...rafQueue.entries()];
@@ -331,8 +351,9 @@ function createSandbox({
   for (const themeId of themes) {
     const pal = api.getPalette(themeId);
     assert.ok(
-      pal && pal.trail && pal.snow && pal.banana && pal.bananaShade && pal.bananaHighlight && pal.bananaStem && pal.bananaOutline && pal.hat && pal.scarfMain,
-      `Valid Nano Banana palette for ${themeId}`,
+      pal && pal.trail && pal.snow && pal.coat && pal.coatShade && pal.coatHighlight &&
+      pal.hair && pal.skin && pal.gold && pal.hat && pal.scarfMain && pal.fur && pal.boot && pal.blade,
+      `Valid illustrated Christmas skater palette for ${themeId}`,
     );
     env.win.MedicalQuizTheme.emit(themeId);
     assert.equal(api.getState().theme, themeId, `State theme should update to ${themeId}`);
@@ -340,6 +361,46 @@ function createSandbox({
   assert.equal(api.getPalette("dark").scheme, "dark");
   assert.equal(api.getPalette("midnight").scheme, "dark");
   assert.equal(api.getPalette("light").scheme, "light");
+  api.destroy();
+}
+
+// 4b. Optional custom sprite hook (setSprite / spriteUrl) with graceful Canvas fallback
+{
+  const env = createSandbox({ reducedMotion: false });
+  const api = env.win.MedicalQuizHoliday;
+  assert.equal(api.spriteUrl, null);
+  assert.equal(api.getState().spriteLoaded, false);
+
+  // Set custom sprite URL; before onload fires, it gracefully falls back to Canvas
+  api.setSprite("assets/custom-skater.png", { width: 64, height: 64 });
+  assert.equal(api.spriteUrl, "assets/custom-skater.png");
+  assert.equal(api.getState().spriteLoaded, false);
+  env.stepFrame(20);
+
+  // Simulate image load success
+  const img1 = env.createdImages[env.createdImages.length - 1];
+  assert.ok(img1 && img1.src === "assets/custom-skater.png");
+  img1.naturalWidth = 128;
+  img1.naturalHeight = 128;
+  img1.onload();
+  assert.equal(api.getState().spriteLoaded, true);
+  env.stepFrame(20);
+
+  // Simulate broken sprite URL via spriteUrl setter -> graceful fallback
+  api.spriteUrl = "assets/broken.png";
+  const img2 = env.createdImages[env.createdImages.length - 1];
+  assert.equal(api.spriteUrl, "assets/broken.png");
+  img2.onerror();
+  assert.equal(api.getSprite().failed, true);
+  assert.equal(api.getState().spriteLoaded, false);
+  env.stepFrame(20);
+
+  // Clearing sprite restores default Canvas mode cleanly
+  api.setSprite(null);
+  assert.equal(api.spriteUrl, null);
+  assert.equal(api.getSprite().failed, false);
+  env.stepFrame(20);
+
   api.destroy();
 }
 

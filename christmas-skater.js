@@ -1,6 +1,7 @@
-/* Festive Nano Banana Christmas Ice-Skater Canvas Overlay (Google AI Studio-inspired).
+/* Festive Illustrated Christmas Ice-Skater Canvas Overlay (Google AI Studio-inspired).
  * Zero external dependencies, CSP-safe, full file:// compatibility, 5-theme aware.
  * Respects prefers-reduced-motion, pauses on document.hidden, and syncs across tabs.
+ * Supports an optional custom sprite hook (window.MedicalQuizHoliday.setSprite) with Canvas fallback.
  */
 (function () {
   "use strict";
@@ -11,8 +12,9 @@
   const MAX_SPARKLES = 60;
   const MAX_SNOWFLAKES_DESKTOP = 28;
   const MAX_SNOWFLAKES_MOBILE = 16;
-  const SCARF_SEGMENTS = 7;
-  const SCARF_SEG_LEN = 4.6;
+  const SCARF_SEGMENTS = 8;
+  const SCARF_SEG_LEN = 5.4;
+  const SKATER_SCALE = 1.28;
   const FIXED_DT_CAP = 0.05;
 
   const PALETTES = {
@@ -25,28 +27,38 @@
       snowCore: "255, 255, 255",
       snowAlpha: 0.42,
       sparkle: "37, 99, 235",
+      sparkleGold: "245, 158, 11",
       sparkleCore: "255, 255, 255",
       shadow: "rgba(17, 24, 39, 0.16)",
-      banana: "#FACC15",
-      bananaShade: "#EAB308",
-      bananaHighlight: "#FEF9C3",
-      bananaStem: "#5C3317",
-      bananaOutline: "#6B3A14",
-      limb: "#4A2C16",
+      coat: "#1D4ED8",
+      coatShade: "#1E3A8A",
+      coatHighlight: "#60A5FA",
+      belt: "#1E293B",
+      gold: "#F59E0B",
+      goldHighlight: "#FEF08A",
+      pants: "#1E293B",
+      hair: "#5C3A21",
+      hairHighlight: "#8B5A2B",
+      skin: "#FDE2C8",
+      skinShade: "#F2C09B",
       hat: "#DC2626",
-      hatShade: "#B91C1C",
+      hatShade: "#991B1B",
+      hatHighlight: "#F87171",
       scarfMain: "#DC2626",
       scarfStripe: "#FEF3C7",
       fur: "#FFFFFF",
-      furStroke: "rgba(107, 58, 20, 0.28)",
+      furShade: "#E2E8F0",
+      furStroke: "rgba(30, 58, 138, 0.3)",
       cheek: "rgba(244, 63, 94, 0.48)",
       eye: "#1F1610",
       eyeSparkle: "#FFFFFF",
       boot: "#1E293B",
+      bootHighlight: "#475569",
       blade: "#64748B",
-      bladeGlint: "#E2E8F0",
+      bladeGlint: "#FFFFFF",
       mitten: "#DC2626",
-      mittenOutline: "#7F1D1D",
+      mittenShade: "#991B1B",
+      outline: "#1E293B",
     },
     paper: {
       scheme: "light",
@@ -57,28 +69,38 @@
       snowCore: "250, 246, 238",
       snowAlpha: 0.38,
       sparkle: "40, 75, 122",
+      sparkleGold: "217, 138, 22",
       sparkleCore: "255, 251, 240",
       shadow: "rgba(38, 32, 25, 0.16)",
-      banana: "#F5BD1F",
-      bananaShade: "#D9960E",
-      bananaHighlight: "#FFF7CC",
-      bananaStem: "#4E2A12",
-      bananaOutline: "#5C2E0E",
-      limb: "#422411",
-      hat: "#C42828",
-      hatShade: "#9E1F1F",
-      scarfMain: "#C42828",
+      coat: "#254D7F",
+      coatShade: "#1A355B",
+      coatHighlight: "#5582B8",
+      belt: "#2C221A",
+      gold: "#D98A16",
+      goldHighlight: "#FDE68A",
+      pants: "#2C2620",
+      hair: "#52321C",
+      hairHighlight: "#7E512E",
+      skin: "#FBDCC0",
+      skinShade: "#EBB891",
+      hat: "#C82828",
+      hatShade: "#931A1A",
+      hatHighlight: "#EA5858",
+      scarfMain: "#C82828",
       scarfStripe: "#FAF3E0",
-      fur: "#FFFDF8",
-      furStroke: "rgba(92, 46, 14, 0.28)",
+      fur: "#FFFDF7",
+      furShade: "#EAE2D3",
+      furStroke: "rgba(44, 34, 26, 0.28)",
       cheek: "rgba(225, 68, 68, 0.44)",
       eye: "#24170E",
       eyeSparkle: "#FFFDF8",
       boot: "#362E26",
+      bootHighlight: "#5A4E42",
       blade: "#6B7280",
-      bladeGlint: "#F3EDE2",
-      mitten: "#C42828",
-      mittenOutline: "#731A1A",
+      bladeGlint: "#FFFDF7",
+      mitten: "#C82828",
+      mittenShade: "#8F1A1A",
+      outline: "#2C221A",
     },
     mint: {
       scheme: "light",
@@ -89,28 +111,38 @@
       snowCore: "248, 252, 250",
       snowAlpha: 0.38,
       sparkle: "13, 148, 136",
+      sparkleGold: "245, 158, 11",
       sparkleCore: "255, 255, 255",
       shadow: "rgba(18, 38, 32, 0.15)",
-      banana: "#FACC15",
-      bananaShade: "#E0A50B",
-      bananaHighlight: "#FEF9C3",
-      bananaStem: "#4E2C14",
-      bananaOutline: "#5D3313",
-      limb: "#3F2614",
-      hat: "#D62828",
-      hatShade: "#B01E1E",
-      scarfMain: "#D62828",
+      coat: "#0F766E",
+      coatShade: "#0B4F4A",
+      coatHighlight: "#2DD4BF",
+      belt: "#132F28",
+      gold: "#F59E0B",
+      goldHighlight: "#FEF08A",
+      pants: "#163029",
+      hair: "#59341E",
+      hairHighlight: "#875332",
+      skin: "#FDE2C8",
+      skinShade: "#F0BE98",
+      hat: "#DC2626",
+      hatShade: "#991B1B",
+      hatHighlight: "#F87171",
+      scarfMain: "#DC2626",
       scarfStripe: "#ECFDF5",
       fur: "#FFFFFF",
-      furStroke: "rgba(93, 51, 19, 0.26)",
+      furShade: "#DCEAE6",
+      furStroke: "rgba(14, 98, 84, 0.28)",
       cheek: "rgba(244, 63, 94, 0.45)",
-      eye: "#1A241E",
+      eye: "#16241E",
       eyeSparkle: "#FFFFFF",
       boot: "#18322B",
+      bootHighlight: "#3A5F55",
       blade: "#5B7A71",
-      bladeGlint: "#E1F2EE",
-      mitten: "#D62828",
-      mittenOutline: "#7F1D1D",
+      bladeGlint: "#FFFFFF",
+      mitten: "#DC2626",
+      mittenShade: "#991B1B",
+      outline: "#132F28",
     },
     dark: {
       scheme: "dark",
@@ -121,28 +153,38 @@
       snowCore: "255, 255, 255",
       snowAlpha: 0.5,
       sparkle: "147, 197, 253",
+      sparkleGold: "251, 191, 36",
       sparkleCore: "255, 255, 255",
-      shadow: "rgba(0, 0, 0, 0.38)",
-      banana: "#FDE047",
-      bananaShade: "#F59E0B",
-      bananaHighlight: "#FEFCE8",
-      bananaStem: "#78350F",
-      bananaOutline: "#92400E",
-      limb: "#FBBF24",
+      shadow: "rgba(0, 0, 0, 0.4)",
+      coat: "#3B82F6",
+      coatShade: "#1D4ED8",
+      coatHighlight: "#93C5FD",
+      belt: "#0F172A",
+      gold: "#FBBF24",
+      goldHighlight: "#FEF9C3",
+      pants: "#334155",
+      hair: "#784828",
+      hairHighlight: "#A86B3E",
+      skin: "#FDE0C6",
+      skinShade: "#EFBA92",
       hat: "#EF4444",
-      hatShade: "#DC2626",
+      hatShade: "#B91C1C",
+      hatHighlight: "#FCA5A5",
       scarfMain: "#F43F5E",
       scarfStripe: "#FEF9C3",
       fur: "#F8FAFC",
-      furStroke: "rgba(148, 163, 184, 0.4)",
+      furShade: "#CBD5E1",
+      furStroke: "rgba(148, 163, 184, 0.45)",
       cheek: "rgba(251, 113, 133, 0.56)",
-      eye: "#1C1917",
+      eye: "#0F172A",
       eyeSparkle: "#FFFFFF",
       boot: "#475569",
+      bootHighlight: "#94A3B8",
       blade: "#CBD5E1",
       bladeGlint: "#FFFFFF",
       mitten: "#EF4444",
-      mittenOutline: "#991B1B",
+      mittenShade: "#B91C1C",
+      outline: "#0F172A",
     },
     midnight: {
       scheme: "dark",
@@ -153,28 +195,38 @@
       snowCore: "240, 249, 255",
       snowAlpha: 0.52,
       sparkle: "124, 196, 250",
+      sparkleGold: "252, 211, 77",
       sparkleCore: "255, 255, 255",
-      shadow: "rgba(3, 10, 20, 0.44)",
-      banana: "#FDE047",
-      bananaShade: "#F59E0B",
-      bananaHighlight: "#FEFCE8",
-      bananaStem: "#78350F",
-      bananaOutline: "#92400E",
-      limb: "#FBBF24",
+      shadow: "rgba(3, 10, 20, 0.46)",
+      coat: "#38BDF8",
+      coatShade: "#0284C7",
+      coatHighlight: "#BAE6FD",
+      belt: "#0C1E35",
+      gold: "#FCD34D",
+      goldHighlight: "#FEF9C3",
+      pants: "#274163",
+      hair: "#7C4B2A",
+      hairHighlight: "#AD7043",
+      skin: "#FDE0C6",
+      skinShade: "#EFBA92",
       hat: "#F04438",
-      hatShade: "#D92D20",
+      hatShade: "#B42318",
+      hatHighlight: "#FDA29B",
       scarfMain: "#F04438",
       scarfStripe: "#E0F2FE",
       fur: "#F0F9FF",
-      furStroke: "rgba(124, 196, 250, 0.4)",
+      furShade: "#BAE6FD",
+      furStroke: "rgba(124, 196, 250, 0.45)",
       cheek: "rgba(251, 113, 133, 0.56)",
-      eye: "#0C1829",
+      eye: "#08192C",
       eyeSparkle: "#FFFFFF",
       boot: "#3B597E",
+      bootHighlight: "#7CA4D4",
       blade: "#BAE6FD",
       bladeGlint: "#FFFFFF",
       mitten: "#F04438",
-      mittenOutline: "#991B1B",
+      mittenShade: "#B42318",
+      outline: "#08192C",
     },
   };
 
@@ -272,6 +324,83 @@
   let unsubscribeTheme = null;
   let resizeTimer = null;
 
+  // Optional custom sprite state (gracefully falls back to Canvas-illustrated skater)
+  const customSprite = {
+    url: null,
+    image: null,
+    loaded: false,
+    failed: false,
+    token: 0,
+    width: 62,
+    height: 62,
+    anchorY: 0.92,
+  };
+
+  function getSprite() {
+    return {
+      url: customSprite.url,
+      loaded: customSprite.loaded,
+      failed: customSprite.failed,
+    };
+  }
+
+  function setSprite(url, options) {
+    customSprite.token += 1;
+    const myToken = customSprite.token;
+    const opts = options || {};
+
+    if (typeof url !== "string" || !url.trim()) {
+      customSprite.url = null;
+      customSprite.image = null;
+      customSprite.loaded = false;
+      customSprite.failed = false;
+      return getSprite();
+    }
+
+    const nextUrl = url.trim();
+    customSprite.url = nextUrl;
+    customSprite.image = null;
+    customSprite.loaded = false;
+    customSprite.failed = false;
+    customSprite.width = typeof opts.width === "number" && opts.width > 0 ? opts.width : 62;
+    customSprite.height = typeof opts.height === "number" && opts.height > 0 ? opts.height : 62;
+    customSprite.anchorY = typeof opts.anchorY === "number" ? clamp(opts.anchorY, 0.5, 1.05) : 0.92;
+
+    const ImageCtor = typeof window.Image === "function"
+      ? window.Image
+      : (typeof Image === "function" ? Image : null);
+
+    if (!ImageCtor) {
+      customSprite.failed = true;
+      return getSprite();
+    }
+
+    const img = new ImageCtor();
+    customSprite.image = img;
+
+    img.onload = function () {
+      if (destroyed || customSprite.token !== myToken) return;
+      const w = img.naturalWidth || img.width || 0;
+      const h = img.naturalHeight || img.height || 0;
+      if (w > 0 && h > 0) {
+        customSprite.loaded = true;
+        customSprite.failed = false;
+      } else {
+        customSprite.loaded = false;
+        customSprite.failed = true;
+      }
+    };
+
+    img.onerror = function () {
+      if (destroyed || customSprite.token !== myToken) return;
+      customSprite.loaded = false;
+      customSprite.failed = true;
+    };
+
+    img.src = nextUrl;
+    return getSprite();
+  }
+
   // Pointer passive tracking
   const pointer = {
     x: 0,
@@ -309,9 +438,9 @@
     fig8Phase: 0,
     fig8RadiusX: Math.min(viewW * 0.26, 260),
     fig8RadiusY: Math.min(viewH * 0.18, 140),
-    // Springy hat pom-pom offset (local space relative to banana crown)
-    pomX: -9.5,
-    pomY: -41.5,
+    // Springy hat pom-pom offset (local space relative to skater head)
+    pomX: -10.5,
+    pomY: -39.2,
     pomVx: 0,
     pomVy: 0,
     // Trail spacing
@@ -331,7 +460,7 @@
     for (let i = 0; i < SCARF_SEGMENTS; i += 1) {
       skater.scarf.push({
         x: skater.x - i * SCARF_SEG_LEN,
-        y: skater.y - 21 + i * 0.6,
+        y: skater.y - 22.5 * SKATER_SCALE + i * 0.7,
       });
     }
   }
@@ -382,23 +511,25 @@
     }
   }
 
-  function emitIceSpray(x, y, dirAngle, count, boost) {
+  function emitIceSpray(x, y, dirAngle, count, boost, goldRatio) {
     const speedBoost = boost || 1;
+    const festiveGold = goldRatio || 0;
     for (let i = 0; i < count; i += 1) {
       if (sparkles.length >= MAX_SPARKLES) {
         sparkles.shift();
       }
-      const spread = dirAngle + randRange(-0.85, 0.85);
-      const spd = randRange(28, 86) * speedBoost;
+      const spread = dirAngle + randRange(-0.92, 0.92);
+      const spd = randRange(30, 92) * speedBoost;
       sparkles.push({
-        x: x + randRange(-3, 3),
-        y: y + randRange(-2, 2),
+        x: x + randRange(-4, 4),
+        y: y + randRange(-3, 2),
         vx: Math.cos(spread) * spd,
-        vy: Math.sin(spread) * spd - randRange(10, 32) * speedBoost,
+        vy: Math.sin(spread) * spd - randRange(12, 36) * speedBoost,
         life: 0,
-        maxLife: randRange(0.35, 0.78),
-        size: randRange(1.6, 3.4),
-        isStar: Math.random() < 0.48,
+        maxLife: randRange(0.38, 0.85),
+        size: randRange(1.8, 3.8),
+        isStar: Math.random() < (festiveGold > 0 ? 0.72 : 0.5),
+        isGold: Math.random() < festiveGold,
         rot: Math.random() * Math.PI,
       });
     }
@@ -411,7 +542,7 @@
     skater.stopTimer = 0;
     skater.stopPauseTimer = 0;
     skater.trailBreak = true;
-    emitIceSpray(skater.x, skater.y, skater.heading + Math.PI, 10, 1.15);
+    emitIceSpray(skater.x, skater.y - 12, skater.heading + Math.PI, 14, 1.25, 0.55);
   }
 
   function chooseNextChoreography() {
@@ -589,22 +720,25 @@
     const targetBank = clamp(skater.turnRate * (skater.speed / 120) * 0.22, -0.34, 0.34);
     skater.bankAngle = lerp(skater.bankAngle, targetBank, dt * 6.5);
 
-    // Springy pom-pom physics (local space relative to banana crown)
+    // Springy pom-pom physics (local space relative to skater head)
     const dirSign = skater.facingBlend >= 0 ? 1 : -1;
-    const restPomX = -dirSign * 9.5 - skater.bankAngle * 10;
-    const restPomY = -41.5 + Math.abs(skater.bankAngle) * 3 + (skater.hopHeight > 0 ? 3.5 : 0);
-    const springK = 54;
-    const damping = 6.2;
+    const speedFactor = clamp(skater.speed / 135, 0, 1);
+    const restPomX = -dirSign * (10.2 + speedFactor * 2.2) - skater.bankAngle * 11;
+    const restPomY = -39.0 + Math.abs(skater.bankAngle) * 3.4 + (skater.hopHeight > 0 ? 4.2 : 0);
+    const springK = 56;
+    const damping = 5.8;
     skater.pomVx += ((restPomX - skater.pomX) * springK - skater.pomVx * damping) * dt;
     skater.pomVy += ((restPomY - skater.pomY) * springK - skater.pomVy * damping) * dt;
     skater.pomX += skater.pomVx * dt;
     skater.pomY += skater.pomVy * dt;
 
-    // Update multi-segment scarf chain in world space (anchored at banana mid-body wrap)
-    const scarfLocalX = -dirSign * 4.8;
-    const scarfLocalY = -18.2;
-    const cosBank = Math.cos(skater.bankAngle);
-    const sinBank = Math.sin(skater.bankAngle);
+    // Update multi-segment scarf chain in world space (anchored at skater neck)
+    const scarfLocalX = -dirSign * 2.4 * SKATER_SCALE;
+    const scarfLocalY = -22.2 * SKATER_SCALE;
+    const forwardTilt = dirSign * speedFactor * 0.12;
+    const totalLean = skater.bankAngle + forwardTilt;
+    const cosBank = Math.cos(totalLean);
+    const sinBank = Math.sin(totalLean);
     const neckX = skater.x + scarfLocalX * cosBank - scarfLocalY * sinBank;
     const neckY = skater.y - skater.hopHeight + scarfLocalX * sinBank + scarfLocalY * cosBank;
     if (skater.scarf.length !== SCARF_SEGMENTS) {
@@ -612,13 +746,16 @@
     }
     skater.scarf[0].x = neckX;
     skater.scarf[0].y = neckY;
-    const flutterTime = nowMs * 0.008;
+    const flutterTime = nowMs * 0.0095;
     for (let i = 1; i < skater.scarf.length; i += 1) {
       const prev = skater.scarf[i - 1];
       const curr = skater.scarf[i];
-      // Subtle wind trailing opposite to heading + gentle flutter
-      const windX = -Math.cos(skater.heading) * (16 + skater.speed * 0.16) * dt;
-      const windY = (-Math.sin(skater.heading) * (10 + skater.speed * 0.12) + Math.sin(flutterTime + i * 0.9) * 16) * dt;
+      // Lively wind trailing opposite to heading + rippling wave flutter
+      const windX = -Math.cos(skater.heading) * (20 + skater.speed * 0.2) * dt;
+      const windY = (
+        -Math.sin(skater.heading) * (12 + skater.speed * 0.14) +
+        Math.sin(flutterTime + i * 0.85) * (16 + i * 2.2)
+      ) * dt;
       curr.x += windX;
       curr.y += windY;
 
@@ -635,7 +772,7 @@
       if (skater.trailBreak || moved >= 4.2) {
         const perpX = -Math.sin(skater.heading);
         const perpY = Math.cos(skater.heading);
-        const stance = 3.2 + Math.abs(Math.sin(skater.stridePhase)) * 1.6;
+        const stance = (3.5 + Math.abs(Math.sin(skater.stridePhase)) * 1.9) * SKATER_SCALE;
         const carve = clamp(
           (Math.abs(skater.turnRate) / 2.8) + (skater.stopTimer > 0 ? 0.65 : 0),
           0,
@@ -803,10 +940,11 @@
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
 
+      const sparkRgb = p.isGold ? palette.sparkleGold : palette.sparkle;
       if (p.isStar) {
         const s = p.size * (1 - progress * 0.35);
-        ctx.strokeStyle = `rgba(${palette.sparkle}, ${(alpha * 0.9).toFixed(3)})`;
-        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = `rgba(${sparkRgb}, ${(alpha * 0.92).toFixed(3)})`;
+        ctx.lineWidth = 1.2;
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(-s, 0);
@@ -817,12 +955,12 @@
 
         ctx.fillStyle = `rgba(${palette.sparkleCore}, ${alpha.toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(0, 0, s * 0.35, 0, Math.PI * 2);
+        ctx.arc(0, 0, s * 0.38, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = `rgba(${palette.sparkle}, ${(alpha * 0.65).toFixed(3)})`;
+        ctx.fillStyle = `rgba(${sparkRgb}, ${(alpha * 0.7).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(0, 0, p.size * 0.55, 0, Math.PI * 2);
+        ctx.arc(0, 0, p.size * 0.58, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -836,43 +974,56 @@
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    // Base festive red scarf ribbon
+    // Soft outline depth behind the flowing scarf
+    for (let i = 1; i < skater.scarf.length; i += 1) {
+      const a = skater.scarf[i - 1];
+      const b = skater.scarf[i];
+      const t = i / (skater.scarf.length - 1);
+      ctx.strokeStyle = palette.hatShade;
+      ctx.lineWidth = lerp(7.0, 4.2, t);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y + 0.5);
+      ctx.lineTo(b.x, b.y + 0.5);
+      ctx.stroke();
+    }
+
+    // Fuller festive red scarf ribbon with crisp alternating stripes
     for (let i = 1; i < skater.scarf.length; i += 1) {
       const a = skater.scarf[i - 1];
       const b = skater.scarf[i];
       const t = i / (skater.scarf.length - 1);
       ctx.strokeStyle = palette.scarfMain;
-      ctx.lineWidth = lerp(4.2, 2.4, t);
+      ctx.lineWidth = lerp(5.6, 3.2, t);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
 
       // Festive cream/gold accent stripe on alternating segments
-      if (i === 2 || i === 4) {
+      if (i === 2 || i === 4 || i === 6) {
         const mx = (a.x + b.x) * 0.5;
         const my = (a.y + b.y) * 0.5;
         ctx.strokeStyle = palette.scarfStripe;
-        ctx.lineWidth = lerp(3.4, 2.0, t);
+        ctx.lineWidth = lerp(4.6, 2.5, t);
         ctx.beginPath();
-        ctx.moveTo(lerp(a.x, mx, 0.6), lerp(a.y, my, 0.6));
-        ctx.lineTo(lerp(b.x, mx, 0.6), lerp(b.y, my, 0.6));
+        ctx.moveTo(lerp(a.x, mx, 0.52), lerp(a.y, my, 0.52));
+        ctx.lineTo(lerp(b.x, mx, 0.52), lerp(b.y, my, 0.52));
         ctx.stroke();
       }
     }
 
-    // Little scarf fringe at the tail
+    // Triple festive scarf fringe tassels at the tail
     const tail = skater.scarf[skater.scarf.length - 1];
     const prev = skater.scarf[skater.scarf.length - 2];
     const tailAngle = Math.atan2(tail.y - prev.y, tail.x - prev.x);
     ctx.strokeStyle = palette.scarfStripe;
-    ctx.lineWidth = 1.1;
-    for (let f = -1; f <= 1; f += 2) {
+    ctx.lineWidth = 1.3;
+    for (let f = -1; f <= 1; f += 1) {
       ctx.beginPath();
       ctx.moveTo(tail.x, tail.y);
       ctx.lineTo(
-        tail.x + Math.cos(tailAngle + f * 0.35) * 3.4,
-        tail.y + Math.sin(tailAngle + f * 0.35) * 3.4,
+        tail.x + Math.cos(tailAngle + f * 0.32) * 4.5,
+        tail.y + Math.sin(tailAngle + f * 0.32) * 4.5,
       );
       ctx.stroke();
     }
@@ -880,168 +1031,423 @@
     ctx.restore();
   }
 
-  function drawLeg(hipX, hipY, stride, facing, isFront) {
-    const kneeX = hipX + Math.sin(stride) * 4.4 * facing;
-    const kneeY = hipY + 5.0;
-    const footX = hipX + Math.sin(stride) * 7.6 * facing;
-    const footY = hipY + 10.2 - Math.max(0, -Math.sin(stride)) * 2.5;
+  function drawSkateLeg(hipX, hipY, stride, facing, isFront, isStopping) {
+    const s = Math.sin(stride);
+    let kneeX;
+    let kneeY;
+    let footX;
+    let footY;
+    let bootAngle = 0;
 
-    // Articulated cute leg
-    ctx.strokeStyle = palette.limb;
-    ctx.lineWidth = isFront ? 2.6 : 2.3;
+    if (isStopping) {
+      // Dramatic forward-planted hockey-stop carve stance
+      kneeX = hipX + facing * (isFront ? 5.2 : 2.2);
+      kneeY = hipY + 4.9;
+      footX = hipX + facing * (isFront ? 6.8 : 2.6);
+      footY = hipY + 10.6;
+      bootAngle = facing * -0.14;
+    } else if (s >= 0) {
+      // Gliding lead leg with authentic athletic knee bend
+      kneeX = hipX + facing * (2.6 + s * 3.8);
+      kneeY = hipY + 5.1;
+      footX = hipX + facing * (1.0 + s * 6.6);
+      footY = hipY + 10.6;
+      bootAngle = 0;
+    } else {
+      // Dynamic kick-back push-off leg with lifted skate toe
+      const kick = -s;
+      kneeX = hipX + facing * (0.8 - kick * 4.2);
+      kneeY = hipY + 5.5 - kick * 0.8;
+      footX = hipX + facing * (-kick * 9.4);
+      footY = hipY + 10.4 - kick * 3.6;
+      bootAngle = facing * kick * 0.34;
+    }
+
+    // Winter trousers / skating tights with subtle depth
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = isFront ? 4.3 : 3.8;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(hipX, hipY);
     ctx.quadraticCurveTo(kneeX, kneeY, footX, footY);
     ctx.stroke();
 
-    // Skate boot
+    ctx.strokeStyle = palette.pants;
+    ctx.lineWidth = isFront ? 3.1 : 2.6;
+    ctx.beginPath();
+    ctx.moveTo(hipX, hipY);
+    ctx.quadraticCurveTo(kneeX, kneeY, footX, footY);
+    ctx.stroke();
+
+    // Skate boot & metallic rocker blade
+    ctx.save();
+    ctx.translate(footX, footY);
+    ctx.rotate(bootAngle);
+
+    // Boot body
     ctx.fillStyle = palette.boot;
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 0.85;
     ctx.beginPath();
-    ctx.ellipse(footX + facing * 1.4, footY + 0.6, 3.7, 2.25, 0, 0, Math.PI * 2);
+    ctx.moveTo(-facing * 2.2, -1.6);
+    ctx.lineTo(facing * 1.4, -1.6);
+    ctx.quadraticCurveTo(facing * 2.4, -0.4, facing * 4.8, 0.1);
+    ctx.quadraticCurveTo(facing * 5.6, 1.2, facing * 4.5, 2.0);
+    ctx.lineTo(-facing * 2.4, 2.0);
+    ctx.quadraticCurveTo(-facing * 3.0, 0.8, -facing * 2.2, -1.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Boot glossy toe highlight
+    ctx.fillStyle = palette.bootHighlight;
+    ctx.beginPath();
+    ctx.ellipse(facing * 2.8, 0.5, 1.5, 0.65, facing * 0.15, 0, Math.PI * 2);
     ctx.fill();
 
-    // Boot cuff highlight
+    // Fluffy white fur ankle cuff on skate boot
     ctx.fillStyle = palette.fur;
-    ctx.beginPath();
-    ctx.ellipse(footX + facing * 0.2, footY - 0.9, 1.9, 0.9, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = palette.furStroke;
+    ctx.lineWidth = 0.7;
+    drawRoundedRect(ctx, -2.4, -2.6, 4.8, 1.9, 0.95);
     ctx.fill();
+    ctx.stroke();
 
-    // Gleaming metallic skate blade
+    // Blade stanchions (heel & toe posts)
     ctx.strokeStyle = palette.blade;
-    ctx.lineWidth = 1.45;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(footX - facing * 2.8, footY + 3.1);
-    ctx.lineTo(footX + facing * 4.8, footY + 3.1);
-    ctx.quadraticCurveTo(footX + facing * 6.5, footY + 2.8, footX + facing * 6.7, footY + 1.5);
+    ctx.moveTo(-facing * 1.2, 2.0);
+    ctx.lineTo(-facing * 1.2, 3.3);
+    ctx.moveTo(facing * 2.6, 2.0);
+    ctx.lineTo(facing * 2.6, 3.3);
     ctx.stroke();
 
-    // Blade glint
-    ctx.strokeStyle = palette.bladeGlint;
-    ctx.lineWidth = 0.75;
+    // Curved metallic skate blade with front rocker tip
+    ctx.strokeStyle = palette.blade;
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(footX - facing * 1.2, footY + 2.6);
-    ctx.lineTo(footX + facing * 3.4, footY + 2.6);
+    ctx.moveTo(-facing * 3.2, 3.4);
+    ctx.lineTo(facing * 4.9, 3.4);
+    ctx.quadraticCurveTo(facing * 6.6, 3.1, facing * 6.9, 1.5);
     ctx.stroke();
+
+    // Bright specular metallic blade glint
+    ctx.strokeStyle = palette.bladeGlint;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-facing * 1.4, 2.95);
+    ctx.lineTo(facing * 3.8, 2.95);
+    ctx.stroke();
+
+    ctx.restore();
   }
 
-  function drawArm(shoulderX, shoulderY, swing, facing, lifted) {
-    const handX = lifted
-      ? shoulderX + facing * 8.6
-      : shoulderX + Math.sin(swing) * 6.8 * facing;
-    const handY = lifted
-      ? shoulderY - 7.2
-      : shoulderY + 5.2 - Math.abs(Math.sin(swing)) * 1.9;
+  function drawWinterArm(shoulderX, shoulderY, swing, facing, lifted, isFront, isStopping) {
+    let handX;
+    let handY;
+    let elbowX;
+    let elbowY;
 
-    ctx.strokeStyle = palette.limb;
-    ctx.lineWidth = 2.3;
+    if (lifted) {
+      // Celebratory figure-skater arm lift during twirls
+      const side = isFront ? 1 : -0.82;
+      handX = shoulderX + facing * 9.2 * side;
+      handY = shoulderY - 7.6;
+      elbowX = (shoulderX + handX) * 0.5 + facing * 1.4 * side;
+      elbowY = (shoulderY + handY) * 0.5 + 1.8;
+    } else if (isStopping) {
+      // Outstretched balance arms on hockey stop carve
+      const side = isFront ? 1 : -0.85;
+      handX = shoulderX + facing * 8.6 * side;
+      handY = shoulderY - 1.4;
+      elbowX = (shoulderX + handX) * 0.5;
+      elbowY = (shoulderY + handY) * 0.5 + 1.5;
+    } else {
+      // Lively counter-swinging skating arms
+      const s = Math.sin(swing);
+      handX = shoulderX + s * 8.0 * facing;
+      handY = shoulderY + 5.2 - Math.abs(s) * 2.4;
+      elbowX = (shoulderX + handX) * 0.5 - facing * 1.1;
+      elbowY = (shoulderY + handY) * 0.5 + 1.9;
+    }
+
+    // Sleeve outline
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 4.2;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(shoulderX, shoulderY);
-    ctx.quadraticCurveTo(
-      (shoulderX + handX) * 0.5 + facing * 1.1,
-      (shoulderY + handY) * 0.5 + 1.4,
-      handX,
-      handY,
-    );
+    ctx.quadraticCurveTo(elbowX, elbowY, handX, handY);
     ctx.stroke();
 
-    // Cozy festive red mitten
+    // Layered winter coat sleeve
+    ctx.strokeStyle = isFront ? palette.coat : palette.coatShade;
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.moveTo(shoulderX, shoulderY);
+    ctx.quadraticCurveTo(elbowX, elbowY, handX, handY);
+    ctx.stroke();
+
+    if (isFront) {
+      ctx.strokeStyle = palette.coatHighlight;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(shoulderX + facing * 0.4, shoulderY - 0.5);
+      ctx.quadraticCurveTo(elbowX + facing * 0.3, elbowY - 0.6, lerp(elbowX, handX, 0.72), lerp(elbowY, handY, 0.72) - 0.5);
+      ctx.stroke();
+    }
+
+    // Fluffy white fur wrist cuff
+    const cuffX = lerp(elbowX, handX, 0.78);
+    const cuffY = lerp(elbowY, handY, 0.78);
+    ctx.fillStyle = palette.fur;
+    ctx.strokeStyle = palette.furStroke;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.arc(cuffX, cuffY, 2.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cozy festive red mitten with thumb bump
     ctx.fillStyle = palette.mitten;
-    ctx.strokeStyle = palette.mittenOutline;
-    ctx.lineWidth = 0.75;
+    ctx.strokeStyle = palette.mittenShade;
+    ctx.lineWidth = 0.85;
     ctx.beginPath();
     ctx.arc(handX, handY, 2.35, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = palette.mitten;
+    ctx.beginPath();
+    ctx.arc(handX + facing * 1.1, handY - 1.2, 1.0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  function traceBananaPath(f) {
-    // Crisp crescent-curved Nano Banana silhouette
+  function traceWinterCoatPath(f) {
     ctx.beginPath();
-    ctx.moveTo(f * 3.8, -34.6);
-    // Outer (back) convex banana curve sweeping to bottom tip
-    ctx.bezierCurveTo(f * -11.4, -30.2, f * -11.8, -11.6, f * 6.8, -10.4);
-    // Rounded bottom banana tip
-    ctx.quadraticCurveTo(f * 8.4, -10.8, f * 7.8, -12.2);
-    // Inner (front) concave banana curve sweeping back to top neck
-    ctx.bezierCurveTo(f * 2.0, -16.8, f * 1.6, -26.8, f * 5.6, -33.4);
-    // Top cap meeting the stem base
-    ctx.quadraticCurveTo(f * 5.0, -34.8, f * 3.8, -34.6);
+    ctx.moveTo(f * -6.4, -12.6);
+    ctx.quadraticCurveTo(f * -5.8, -19.2, f * -3.6, -22.2);
+    ctx.quadraticCurveTo(f * 0.4, -23.0, f * 4.4, -21.8);
+    ctx.quadraticCurveTo(f * 6.0, -18.5, f * 6.8, -12.6);
+    ctx.quadraticCurveTo(f * 0.2, -10.8, f * -6.4, -12.6);
     ctx.closePath();
   }
 
-  function drawBananaBody(f) {
-    // Tiny dark-brown stem nub at top tip (peeking jauntily at top of banana)
-    ctx.fillStyle = palette.bananaStem;
-    ctx.strokeStyle = palette.bananaOutline;
-    ctx.lineWidth = 0.85;
-    ctx.beginPath();
-    ctx.moveTo(f * 3.9, -34.2);
-    ctx.quadraticCurveTo(f * 5.0, -36.5, f * 6.0, -36.9);
-    ctx.quadraticCurveTo(f * 6.8, -36.6, f * 6.4, -35.6);
-    ctx.quadraticCurveTo(f * 5.6, -34.5, f * 5.3, -33.3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Main golden-yellow crescent banana fill
-    traceBananaPath(f);
-    ctx.fillStyle = palette.banana;
+  function drawWinterCoat(f) {
+    // Base winter coat fill
+    traceWinterCoatPath(f);
+    ctx.fillStyle = palette.coat;
     ctx.fill();
 
-    // Clipped inner shading & glossy peel ridge highlight
+    // Clipped layered shading, highlight, belt & gold buttons
     ctx.save();
-    traceBananaPath(f);
+    traceWinterCoatPath(f);
     ctx.clip();
 
-    // Soft warm honey-amber inner-curve & underside shading
-    ctx.strokeStyle = palette.bananaShade;
-    ctx.lineWidth = 4.2;
-    ctx.lineCap = "round";
+    // Back-side shadow for illustrated 3D volume
+    ctx.fillStyle = palette.coatShade;
     ctx.beginPath();
-    ctx.moveTo(f * 6.6, -33.8);
-    ctx.bezierCurveTo(f * 2.2, -26.4, f * 2.6, -16.2, f * 8.6, -11.4);
-    ctx.stroke();
-
-    // Subtle lower-belly shadow for 3D plumpness
-    ctx.fillStyle = palette.bananaShade;
-    ctx.globalAlpha = 0.42;
-    ctx.beginPath();
-    ctx.ellipse(f * 2.5, -11.5, 7.2, 2.8, f * -0.18, 0, Math.PI * 2);
+    ctx.moveTo(f * -7.2, -10.5);
+    ctx.quadraticCurveTo(f * -5.8, -18.2, f * -3.6, -23.2);
+    ctx.lineTo(f * -0.4, -23.2);
+    ctx.quadraticCurveTo(f * -2.2, -17.4, f * -1.8, -10.5);
+    ctx.closePath();
     ctx.fill();
-    ctx.globalAlpha = 1;
 
-    // Glossy highlight ridge along the outer convex curve
-    ctx.strokeStyle = palette.bananaHighlight;
-    ctx.lineWidth = 2.1;
+    // Front chest specular highlight
+    ctx.strokeStyle = palette.coatHighlight;
+    ctx.lineWidth = 2.0;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(f * -0.4, -30.8);
-    ctx.bezierCurveTo(f * -6.4, -26.0, f * -6.8, -17.6, f * -1.4, -13.2);
+    ctx.moveTo(f * 3.1, -21.2);
+    ctx.quadraticCurveTo(f * 4.6, -18.2, f * 5.0, -13.8);
     ctx.stroke();
+
+    // Coat front placket line
+    ctx.strokeStyle = palette.coatShade;
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(f * 1.6, -22.2);
+    ctx.quadraticCurveTo(f * 2.1, -17.6, f * 2.4, -12.2);
+    ctx.stroke();
+
+    // Snug waist belt
+    ctx.fillStyle = palette.belt;
+    ctx.beginPath();
+    ctx.moveTo(f * -6.8, -17.4);
+    ctx.quadraticCurveTo(f * 0.4, -16.2, f * 7.2, -17.2);
+    ctx.lineTo(f * 7.4, -15.3);
+    ctx.quadraticCurveTo(f * 0.4, -14.3, f * -7.0, -15.5);
+    ctx.closePath();
+    ctx.fill();
 
     ctx.restore();
 
-    // Clean warm-brown outline for crisp contrast on all 5 themes
-    traceBananaPath(f);
-    ctx.strokeStyle = palette.bananaOutline;
-    ctx.lineWidth = 1.45;
+    // Crisp winter coat outline
+    traceWinterCoatPath(f);
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 1.1;
     ctx.lineJoin = "round";
     ctx.stroke();
 
-    // Tiny dark-brown bottom tip nub
-    ctx.fillStyle = palette.bananaStem;
-    ctx.beginPath();
-    ctx.ellipse(f * 7.8, -11.0, 1.35, 0.95, f * 0.4, 0, Math.PI * 2);
+    // Gleaming gold belt buckle
+    ctx.fillStyle = palette.gold;
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 0.7;
+    drawRoundedRect(ctx, f * 1.9 - 1.75, -17.2, 3.5, 2.55, 0.65);
     ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = palette.belt;
+    drawRoundedRect(ctx, f * 1.9 - 0.85, -16.55, 1.7, 1.25, 0.3);
+    ctx.fill();
+
+    ctx.fillStyle = palette.goldHighlight;
+    ctx.beginPath();
+    ctx.arc(f * 1.9 - 0.9, -16.7, 0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Festive gold coat buttons
+    ctx.fillStyle = palette.gold;
+    ctx.beginPath();
+    ctx.arc(f * 1.8, -19.6, 0.82, 0, Math.PI * 2);
+    ctx.arc(f * 2.3, -13.9, 0.82, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fluffy layered white fur hem at the bottom of the coat
+    const hemX = f * 0.2 - 7.0;
+    ctx.fillStyle = palette.fur;
+    ctx.strokeStyle = palette.furStroke;
+    ctx.lineWidth = 0.85;
+    drawRoundedRect(ctx, hemX, -13.5, 14.0, 2.9, 1.45);
+    ctx.fill();
+
+    // Subtle underside shading on fur hem
+    ctx.fillStyle = palette.furShade;
+    drawRoundedRect(ctx, hemX + 0.5, -11.8, 13.0, 1.1, 0.55);
+    ctx.fill();
+
+    ctx.strokeStyle = palette.furStroke;
+    ctx.lineWidth = 0.85;
+    drawRoundedRect(ctx, hemX, -13.5, 14.0, 2.9, 1.45);
+    ctx.stroke();
   }
 
-  function drawBananaFace(f, isHappy) {
-    const leftEyeX = f * -2.2;
-    const leftEyeY = -25.0;
-    const rightEyeX = f * 1.5;
-    const rightEyeY = -24.5;
+  function drawScarfNeckWrap(f) {
+    // Cozy striped scarf wrapped snugly around the neck
+    ctx.save();
+    ctx.fillStyle = palette.scarfMain;
+    ctx.strokeStyle = palette.hatShade;
+    ctx.lineWidth = 0.85;
+    drawRoundedRect(ctx, -5.2, -23.7, 10.6, 3.5, 1.75);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cream/gold festive stripes on the neck wrap
+    ctx.strokeStyle = palette.scarfStripe;
+    ctx.lineWidth = 1.35;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(f * -2.2, -23.2);
+    ctx.lineTo(f * -1.4, -20.7);
+    ctx.moveTo(f * 1.8, -23.2);
+    ctx.lineTo(f * 2.5, -20.7);
+    ctx.stroke();
+
+    // Cute scarf knot loop on the front side
+    ctx.fillStyle = palette.scarfMain;
+    ctx.strokeStyle = palette.hatShade;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.ellipse(f * 2.8, -21.2, 2.0, 1.5, f * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSkaterHeadAndHair(f, isHappy) {
+    const cx = f * 0.6;
+    const cy = -28.2;
+    const sway = clamp(skater.bankAngle * 3.5, -1.5, 1.5);
+
+    // Back hair volume peeking behind ear/neck
+    ctx.fillStyle = palette.hair;
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(cx - f * 3.4, cy - 2.4);
+    ctx.quadraticCurveTo(cx - f * 7.8, cy - 0.8, cx - f * 7.2 - sway, cy + 3.4);
+    ctx.quadraticCurveTo(cx - f * 4.8 - sway * 0.6, cy + 4.8, cx - f * 2.2, cy + 3.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle warm highlight on back hair
+    ctx.strokeStyle = palette.hairHighlight;
+    ctx.lineWidth = 1.0;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx - f * 5.2, cy - 0.6);
+    ctx.quadraticCurveTo(cx - f * 6.2, cy + 1.2, cx - f * 5.4 - sway * 0.6, cy + 2.8);
+    ctx.stroke();
+
+    // Head / face
+    ctx.fillStyle = palette.skin;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Clipped soft face shading along back/chin edge
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6.0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = palette.skinShade;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(cx - f * 1.4, cy + 0.9, 5.6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Crisp face outline
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 0.95;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6.0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Warm layered hair bangs peeking out beneath the Santa hat
+    ctx.fillStyle = palette.hair;
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(cx - f * 5.8, cy - 1.6);
+    ctx.quadraticCurveTo(cx - f * 5.4, cy - 6.2, cx + f * 0.6, cy - 6.2);
+    ctx.quadraticCurveTo(cx + f * 5.4, cy - 5.8, cx + f * 5.7, cy - 2.4);
+    ctx.quadraticCurveTo(cx + f * 3.8, cy - 2.0, cx + f * 2.5, cy - 3.6);
+    ctx.quadraticCurveTo(cx + f * 1.2, cy - 1.6, cx - f * 0.6, cy - 3.4);
+    ctx.quadraticCurveTo(cx - f * 2.4, cy - 1.4, cx - f * 3.8, cy + 1.2);
+    ctx.quadraticCurveTo(cx - f * 5.4, cy + 0.8, cx - f * 5.8, cy - 1.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Warm hair bang highlight sheen
+    ctx.strokeStyle = palette.hairHighlight;
+    ctx.lineWidth = 1.0;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx - f * 2.6, cy - 4.2);
+    ctx.quadraticCurveTo(cx + f * 0.6, cy - 4.8, cx + f * 3.2, cy - 3.8);
+    ctx.stroke();
+
+    // Expressive 3/4-view eyes (glossy catchlights, blink, or joyful ^ ^ twirl eyes)
+    const farEyeX = cx + f * 0.3;
+    const farEyeY = cy + 0.1;
+    const nearEyeX = cx + f * 3.55;
+    const nearEyeY = cy + 0.2;
 
     ctx.strokeStyle = palette.eye;
     ctx.fillStyle = palette.eye;
@@ -1049,137 +1455,216 @@
 
     if (isHappy) {
       // Joyful ^ ^ curved eyes during twirls / hops
-      ctx.lineWidth = 1.35;
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.arc(leftEyeX, leftEyeY + 0.5, 1.4, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.arc(farEyeX, farEyeY + 0.55, 1.25, Math.PI * 1.15, Math.PI * 1.85);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(rightEyeX, rightEyeY + 0.5, 1.4, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.arc(nearEyeX, nearEyeY + 0.55, 1.35, Math.PI * 1.15, Math.PI * 1.85);
       ctx.stroke();
     } else if (skater.isBlinking) {
       // Gentle blink arcs
-      ctx.lineWidth = 1.25;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(leftEyeX - 1.2, leftEyeY);
-      ctx.lineTo(leftEyeX + 1.2, leftEyeY);
-      ctx.moveTo(rightEyeX - 1.2, rightEyeY);
-      ctx.lineTo(rightEyeX + 1.2, rightEyeY);
+      ctx.moveTo(farEyeX - 1.1, farEyeY + 0.1);
+      ctx.lineTo(farEyeX + 1.1, farEyeY + 0.1);
+      ctx.moveTo(nearEyeX - 1.15, nearEyeY + 0.1);
+      ctx.lineTo(nearEyeX + 1.15, nearEyeY + 0.1);
       ctx.stroke();
     } else {
-      // Cute dark sparkling eyes with crisp white catchlights
+      // Glossy dark eyes with dual specular catchlights
       ctx.beginPath();
-      ctx.arc(leftEyeX, leftEyeY, 1.35, 0, Math.PI * 2);
-      ctx.arc(rightEyeX, rightEyeY, 1.35, 0, Math.PI * 2);
+      ctx.arc(farEyeX, farEyeY, 1.15, 0, Math.PI * 2);
+      ctx.arc(nearEyeX, nearEyeY, 1.32, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = palette.eyeSparkle;
       ctx.beginPath();
-      ctx.arc(leftEyeX + f * 0.42, leftEyeY - 0.45, 0.48, 0, Math.PI * 2);
-      ctx.arc(rightEyeX + f * 0.42, rightEyeY - 0.45, 0.48, 0, Math.PI * 2);
+      ctx.arc(farEyeX + f * 0.34, farEyeY - 0.42, 0.44, 0, Math.PI * 2);
+      ctx.arc(nearEyeX + f * 0.38, nearEyeY - 0.46, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(farEyeX - f * 0.25, farEyeY + 0.36, 0.22, 0, Math.PI * 2);
+      ctx.arc(nearEyeX - f * 0.28, nearEyeY + 0.38, 0.25, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Soft rosy winter cheeks
     ctx.fillStyle = palette.cheek;
     ctx.beginPath();
-    ctx.ellipse(f * -3.5, -22.9, 1.55, 0.95, 0, 0, Math.PI * 2);
-    ctx.ellipse(f * 2.6, -22.5, 1.45, 0.95, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - f * 0.9, cy + 2.0, 1.35, 0.85, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + f * 4.2, cy + 2.1, 1.45, 0.9, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cheerful little smile
+    // Cheerful smile
     ctx.strokeStyle = palette.eye;
     ctx.lineWidth = 1.15;
-    ctx.beginPath();
-    ctx.arc(f * -0.25, -23.1, 1.55, Math.PI * 0.16, Math.PI * 0.84);
-    ctx.stroke();
-  }
-
-  function drawBananaScarfWrap(f) {
-    // Festive striped scarf wrapped snugly around the banana's mid-body
-    ctx.save();
     ctx.lineCap = "round";
-    ctx.strokeStyle = palette.scarfMain;
-    ctx.lineWidth = 3.8;
     ctx.beginPath();
-    ctx.moveTo(f * -6.4, -18.8);
-    ctx.quadraticCurveTo(f * -1.4, -16.8, f * 3.8, -18.2);
+    if (isHappy) {
+      ctx.arc(cx + f * 2.1, cy + 2.0, 1.65, Math.PI * 0.12, Math.PI * 0.88);
+    } else {
+      ctx.arc(cx + f * 2.1, cy + 2.1, 1.4, Math.PI * 0.18, Math.PI * 0.84);
+    }
     ctx.stroke();
-
-    // Cream/gold festive stripe accent on the scarf wrap
-    ctx.strokeStyle = palette.scarfStripe;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(f * -3.2, -17.7);
-    ctx.lineTo(f * -1.2, -17.5);
-    ctx.moveTo(f * 0.9, -17.6);
-    ctx.lineTo(f * 2.5, -17.9);
-    ctx.stroke();
-    ctx.restore();
   }
 
   function drawSantaHat(f, pomX, pomY) {
-    // Conical festive red Santa hat perched snugly on the top of the banana
+    // Plush conical red Santa hat drooping toward the springy bobbing pom-pom
     ctx.fillStyle = palette.hat;
+    ctx.strokeStyle = palette.hatShade;
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.moveTo(f * -4.2, -30.8);
-    ctx.quadraticCurveTo(f * -4.4, -40.8, pomX, pomY);
-    ctx.quadraticCurveTo(f * 2.4, -38.8, f * 4.4, -33.6);
+    ctx.moveTo(f * -5.4, -32.2);
+    ctx.quadraticCurveTo(f * -5.2, -41.6, pomX, pomY);
+    ctx.quadraticCurveTo(f * 3.8, -40.2, f * 6.4, -32.2);
     ctx.closePath();
     ctx.fill();
 
-    // Subtle deeper-red shading along the hat fold
+    // Deeper red fold shading along the back droop
     ctx.fillStyle = palette.hatShade;
     ctx.beginPath();
-    ctx.moveTo(f * -4.2, -30.8);
-    ctx.quadraticCurveTo(f * -4.6, -37.2, pomX, pomY);
-    ctx.quadraticCurveTo(f * -2.2, -35.8, f * -1.2, -31.8);
+    ctx.moveTo(f * -5.4, -32.2);
+    ctx.quadraticCurveTo(f * -5.4, -38.8, pomX, pomY);
+    ctx.quadraticCurveTo(f * -2.0, -37.2, f * -1.4, -32.2);
     ctx.closePath();
     ctx.fill();
 
-    // Fluffy white Santa hat brim angled snugly across the banana crown
-    ctx.save();
-    ctx.translate(f * 0.1, -32.2);
-    ctx.rotate(f * -0.32);
+    // Warm specular highlight arc cleanly inside the crown
+    ctx.strokeStyle = palette.hatHighlight;
+    ctx.lineWidth = 1.25;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(f * 0.4, -37.2);
+    ctx.quadraticCurveTo(f * 2.4, -35.8, f * 3.5, -33.7);
+    ctx.stroke();
+
+    // Crisp outer hat contour
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(f * -5.4, -32.2);
+    ctx.quadraticCurveTo(f * -5.2, -41.6, pomX, pomY);
+    ctx.quadraticCurveTo(f * 3.8, -40.2, f * 6.4, -32.2);
+    ctx.stroke();
+
+    // Fluffy white Santa hat fur brim with subtle underside shade
+    const brimX = f * 0.5 - 6.8;
     ctx.fillStyle = palette.fur;
+    drawRoundedRect(ctx, brimX, -33.8, 13.6, 3.6, 1.8);
+    ctx.fill();
+
+    ctx.fillStyle = palette.furShade;
+    drawRoundedRect(ctx, brimX + 0.6, -31.5, 12.4, 1.15, 0.58);
+    ctx.fill();
+
     ctx.strokeStyle = palette.furStroke;
     ctx.lineWidth = 0.85;
-    drawRoundedRect(ctx, -5.2, -1.7, 10.4, 3.2, 1.6);
-    ctx.fill();
+    drawRoundedRect(ctx, brimX, -33.8, 13.6, 3.6, 1.8);
     ctx.stroke();
-    ctx.restore();
 
-    // Spring-physics bobbing white pom-pom
+    // Spring-physics bobbing white pom-pom with soft shading
     ctx.fillStyle = palette.fur;
     ctx.strokeStyle = palette.furStroke;
     ctx.lineWidth = 0.85;
     ctx.beginPath();
-    ctx.arc(pomX, pomY, 2.6, 0, Math.PI * 2);
+    ctx.arc(pomX, pomY, 2.95, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.fillStyle = palette.furShade;
+    ctx.beginPath();
+    ctx.arc(pomX - f * 0.45, pomY + 0.6, 2.0, 0.15 * Math.PI, 0.95 * Math.PI);
+    ctx.fill();
+
+    ctx.strokeStyle = palette.furStroke;
+    ctx.beginPath();
+    ctx.arc(pomX, pomY, 2.95, 0, Math.PI * 2);
     ctx.stroke();
   }
 
+  function drawIllustratedSkater(facing, baseFacing, stride, isTwirling, isStopping) {
+    const pomLocalX = facing === baseFacing ? skater.pomX : -skater.pomX;
+
+    // Back leg & back arm (behind torso)
+    drawSkateLeg(-facing * 1.6, -13.6, stride + Math.PI, facing, false, isStopping);
+    drawWinterArm(-facing * 3.4, -20.0, stride, facing, isTwirling, false, isStopping);
+
+    // Layered winter coat with fur hem, belt, gold buckle & festive buttons
+    drawWinterCoat(facing);
+
+    // Front gliding / push-off leg with cuffed skate boot & gleaming metallic blade
+    drawSkateLeg(facing * 1.5, -13.4, stride, facing, true, isStopping);
+
+    // Cozy striped scarf neck wrap
+    drawScarfNeckWrap(facing);
+
+    // Expressive illustrated head, warm hair/bangs, glossy/happy eyes, rosy cheeks & smile
+    drawSkaterHeadAndHair(facing, isTwirling || skater.hopHeight > 1.5);
+
+    // Plush red Santa hat with fluffy fur brim & springy bobbing pom-pom
+    drawSantaHat(facing, pomLocalX, skater.pomY);
+
+    // Front counter-swinging arm with fur cuff & festive red mitten
+    drawWinterArm(facing * 3.1, -19.6, stride + Math.PI, facing, isTwirling, true, isStopping);
+  }
+
+  function drawCustomSprite(facing) {
+    const w = customSprite.width;
+    const h = customSprite.height;
+    ctx.save();
+    ctx.scale(facing, 1);
+    ctx.drawImage(
+      customSprite.image,
+      -w * 0.5,
+      -h * customSprite.anchorY,
+      w,
+      h,
+    );
+    ctx.restore();
+  }
+
   function drawSkater() {
-    const bob = skater.speed > 12 ? Math.abs(Math.sin(skater.stridePhase)) * 1.6 : Math.sin(performance.now() * 0.004) * 0.6;
+    const bob = skater.speed > 12
+      ? Math.abs(Math.sin(skater.stridePhase)) * 2.1
+      : Math.sin(performance.now() * 0.004) * 0.7;
     const shadowScale = clamp(1 - skater.hopHeight * 0.025, 0.55, 1);
+    const useSprite = Boolean(customSprite.loaded && customSprite.image);
 
     // 1. Soft ground shadow on the ice
     ctx.save();
     ctx.fillStyle = palette.shadow;
     ctx.beginPath();
-    ctx.ellipse(skater.x, skater.y + 3.5, 12.2 * shadowScale, 4.1 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(
+      skater.x,
+      skater.y + 4.2,
+      14.8 * shadowScale,
+      4.6 * shadowScale,
+      0,
+      0,
+      Math.PI * 2,
+    );
     ctx.fill();
     ctx.restore();
 
-    // 2. Trailing festive striped scarf
-    drawScarf();
+    // 2. Trailing festive striped scarf (drawn for Canvas-illustrated skater)
+    if (!useSprite) {
+      drawScarf();
+    }
 
-    // 3. Nano Banana skater body
+    // 3. Skater body with expressive forward glide posture & turn banking
     ctx.save();
+    const baseFacing = skater.facingBlend >= 0 ? 1 : -1;
+    const isStopping = skater.stopTimer > 0;
+    const speedRatio = clamp(skater.speed / 135, 0, 1);
+    const forwardLean = isStopping
+      ? -baseFacing * 0.18
+      : baseFacing * speedRatio * 0.12;
+
     ctx.translate(skater.x, skater.y - skater.hopHeight - bob);
-    ctx.rotate(skater.bankAngle);
+    ctx.rotate(skater.bankAngle + forwardLean);
 
     // Twirl horizontal spin squeeze
-    const baseFacing = skater.facingBlend >= 0 ? 1 : -1;
     let facing = baseFacing;
     let spinScaleX = 1;
     const isTwirling = skater.twirlTimer > 0;
@@ -1191,30 +1676,13 @@
       ctx.scale(spinScaleX, 1);
     }
 
-    const stride = skater.speed > 12 ? skater.stridePhase : 0.35;
-    const pomLocalX = facing === baseFacing ? skater.pomX : -skater.pomX;
-
-    // Back leg & back arm (behind banana silhouette)
-    drawLeg(-facing * 2.4, -12.0, stride + Math.PI, facing, false);
-    drawArm(-facing * 5.2, -19.2, stride, facing, isTwirling);
-
-    // Curved golden-yellow Nano Banana body (with stem, shading, highlight, bottom tip)
-    drawBananaBody(facing);
-
-    // Front leg in skate boot with gleaming metallic blade
-    drawLeg(facing * 1.6, -11.4, stride, facing, true);
-
-    // Mid-body festive striped scarf wrap
-    drawBananaScarfWrap(facing);
-
-    // Expressive kawaii face (sparkling/blinking/happy eyes, rosy cheeks, cheerful smile)
-    drawBananaFace(facing, isTwirling || skater.hopHeight > 1.5);
-
-    // Red-and-white Santa hat perched on top tip with springy bobbing pom-pom
-    drawSantaHat(facing, pomLocalX, skater.pomY);
-
-    // Front arm with red mitten
-    drawArm(facing * 2.4, -18.2, stride + Math.PI, facing, isTwirling);
+    if (useSprite) {
+      drawCustomSprite(facing);
+    } else {
+      ctx.scale(SKATER_SCALE, SKATER_SCALE);
+      const stride = skater.speed > 12 ? skater.stridePhase : 0.35;
+      drawIllustratedSkater(facing, baseFacing, stride, isTwirling, isStopping);
+    }
 
     ctx.restore();
   }
@@ -1492,6 +1960,9 @@
     }
     canvas = null;
     ctx = null;
+    customSprite.token += 1;
+    customSprite.image = null;
+    customSprite.loaded = false;
     while (toggleButtons.length > 0) {
       const btn = toggleButtons.pop();
       if (btn && btn.parentNode) {
@@ -1513,6 +1984,10 @@
     isEnabled: function () { return enabled; },
     setEnabled,
     toggle,
+    setSprite,
+    getSprite,
+    get spriteUrl() { return customSprite.url; },
+    set spriteUrl(nextUrl) { setSprite(nextUrl); },
     getState: function () {
       return {
         enabled,
@@ -1522,6 +1997,8 @@
         trailCount: trails.length,
         snowflakeCount: snowflakes.length,
         sparkleCount: sparkles.length,
+        spriteUrl: customSprite.url,
+        spriteLoaded: customSprite.loaded,
       };
     },
     destroy,
