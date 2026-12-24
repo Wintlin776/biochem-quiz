@@ -121,6 +121,9 @@
       <!-- Center Content Stage -->
       <main class="study-column">
         <div id="mainStage" class="main-stage">
+        <!-- Active Exam Draft Recovery Banner -->
+        <div id="examDraftBanner" class="exam-draft-banner hidden" role="region" aria-label="未完成的模拟自测草稿"></div>
+
         <!-- Dashboard / Home View -->
         <section id="homeView" class="home-view hidden"></section>
 
@@ -143,9 +146,13 @@
               <button id="btnChPoop" class="ch-tag-btn tag-poop" type="button" aria-pressed="false" title="将整章标为 💩（刷题与组卷时自动跳过）">整章 💩</button>
             </div>
             <div id="examTimerWrap" class="exam-timer hidden">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></svg>
-              <span id="examTimer">00:00</span>
-              <button id="btnSubmitExam" class="btn-primary btn-sm">交卷评分</button>
+              <span id="examDraftStatus" class="exam-draft-status" aria-live="polite">草稿已自动保存</span>
+              <span class="exam-timer-pill">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></svg>
+                <span id="examTimer">00:00</span>
+              </span>
+              <button id="btnPauseExam" class="btn-secondary btn-sm" type="button" aria-pressed="false">暂停</button>
+              <button id="btnSubmitExam" class="btn-primary btn-sm" type="button">交卷评分</button>
             </div>
           </div>
 
@@ -195,6 +202,14 @@
             <button id="btnEmptyReset" class="btn-secondary">重置筛选条件</button>
           </div>
 
+          <!-- Exam Pause Mask -->
+          <div id="examPauseOverlay" class="exam-pause-overlay hidden" role="status" aria-live="polite">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="10" y1="9" x2="10" y2="15"/><line x1="14" y1="9" x2="14" y2="15"/></svg>
+            <h2>考试已暂停</h2>
+            <p id="examPauseMeta">计时已冻结，题目内容已隐藏，当前作答与标记已自动保存。</p>
+            <button id="btnResumeExam" class="btn-primary" type="button">继续考试</button>
+          </div>
+
           <!-- Question Card -->
           <article id="questionCard" class="question-card">
             <div class="q-meta-row">
@@ -220,6 +235,10 @@
                 </button>
                 <button id="btnTagPoop" class="tool-btn tag-poop" type="button" title="标为 💩（刷题与组卷将跳过）" aria-pressed="false">
                   <span>💩</span>
+                </button>
+                <button id="btnExamFlag" class="tool-btn flag-btn hidden" type="button" title="标为待复查" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4m0 0h11l-1.5 4.5L15 13H4"/></svg>
+                  <span>标为待复查</span>
                 </button>
                 <button id="btnBookmark" class="tool-btn" title="收藏题目（F）" aria-pressed="false">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
@@ -341,16 +360,28 @@
           </div>
         </div>
 
-        <div class="sheet-legend">
+        <div id="studySheetLegend" class="sheet-legend">
           <span><i class="dot unseen"></i>未做</span>
           <span><i class="dot good"></i>掌握</span>
           <span><i class="dot mid"></i>模糊</span>
           <span><i class="dot bad"></i>错题</span>
         </div>
 
+        <div id="examSheetLegend" class="sheet-legend exam-legend hidden">
+          <span><i class="dot answered"></i>已作答</span>
+          <span><i class="dot unseen"></i>未作答</span>
+          <span><i class="dot current"></i>当前</span>
+          <span><i class="dot flagged"></i>标记</span>
+        </div>
+
         <div class="sheet-title-row">
           <span class="sidebar-label">答题卡</span>
           <span id="sheetCount" class="muted-small">0 题</span>
+        </div>
+        <div id="examSheetFilter" class="exam-sheet-filter hidden" role="group" aria-label="答题卡筛选">
+          <button type="button" class="sheet-filter-btn active" data-sheet-filter="all">全部 (<span data-filter-count="all">0</span>)</button>
+          <button type="button" class="sheet-filter-btn" data-sheet-filter="unanswered">未作答 (<span data-filter-count="unanswered">0</span>)</button>
+          <button type="button" class="sheet-filter-btn" data-sheet-filter="flagged">已标记 (<span data-filter-count="flagged">0</span>)</button>
         </div>
         <div id="questionGrid" class="question-grid"></div>
       </aside>

@@ -8,6 +8,7 @@
   const syncEndpoint = course.syncEndpoint || `/${courseId}/api/sync`;
   const STORAGE_KEY = `${courseId}_quiz_memory_v1`;
   const SYNC_CFG_KEY = `${courseId}_quiz_sync_cfg_v1`;
+  const EXAM_DRAFT_KEY = `${courseId}_active_exam_v1`;
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
   const legacySyncKeys = new Set(["biochem_quiz_sync_cfg_v1", "histology_quiz_sync_cfg_v1", SYNC_CFG_KEY]);
 
@@ -764,6 +765,15 @@
       submitted: false,
       questions: [],
       answers: {},
+      flagged: new Set(),
+      eliminated: {},
+      timerMode: "countup", // "countup" | "countdown"
+      timeLimitSec: 0,
+      customTimeMin: "",
+      paused: false,
+      warned5Min: false,
+      expiredPrompted: false,
+      sheetFilter: "all", // "all" | "unanswered" | "flagged"
       startTime: 0,
       elapsedSec: 0,
       timerHandle: null,
@@ -908,6 +918,7 @@
   const openChapterParts = new Set();
 
   function selectChapter(chapter) {
+    if (state.exam.active) suspendActiveExam();
     state.chapter = chapter;
     if (state.mode === "exam") state.mode = "practice";
     state.view = "quiz";
@@ -1057,6 +1068,7 @@
   function render(persist = true) {
     updateSidebarCounters();
     renderChapterTree();
+    renderExamDraftBanner();
 
     $("homeView").classList.toggle("hidden", state.view !== "home");
     $("examSetupView").classList.toggle("hidden", state.view !== "examSetup");
@@ -1192,7 +1204,8 @@
       loader.ensureAll().then(() => openExamSetup());
       return;
     }
-    stopExamTimer();
+    if (state.exam.active) suspendActiveExam();
+    else stopExamTimer();
     state.mode = "exam";
     state.view = "examSetup";
     render();
@@ -1269,6 +1282,7 @@
     const typeKeys = examTypeKeys();
     const allTypesActive = !types.size || types.size === typeKeys.length;
     const customActive = /^[1-9]\d*$/.test(state.exam.customSize);
+    const customTimeActive = /^[1-9]\d*$/.test(state.exam.customTimeMin);
     const shortTitle = course.chapterShortTitle || (c => c.title);
 
     const scopeOpts = [
@@ -1349,6 +1363,20 @@
           </div>
         </fieldset>
 
+        <fieldset class="form-row">
+          <legend>计时模式</legend>
+          <div class="option-pills" id="examTimePills">
+            <button type="button" class="chip${!customTimeActive && state.exam.timerMode === "countup" ? " active" : ""}" data-time="0">不限时（正计时）</button>
+            <button type="button" class="chip${!customTimeActive && state.exam.timerMode === "countdown" && state.exam.timeLimitSec === 1800 ? " active" : ""}" data-time="30">30 分钟</button>
+            <button type="button" class="chip${!customTimeActive && state.exam.timerMode === "countdown" && state.exam.timeLimitSec === 3600 ? " active" : ""}" data-time="60">60 分钟</button>
+            <button type="button" class="chip${!customTimeActive && state.exam.timerMode === "countdown" && state.exam.timeLimitSec === 5400 ? " active" : ""}" data-time="90">90 分钟</button>
+          </div>
+          <div class="exam-custom-size">
+            <input id="examTimeInput" type="number" min="1" max="300" inputmode="numeric" value="${escapeHtml(state.exam.customTimeMin)}" placeholder="自定义分钟" aria-label="自定义倒计时分钟数" />
+            <span class="muted-small">输入 1–300 分钟启用倒计时，留空则使用上方预设</span>
+          </div>
+        </fieldset>
+
         <p id="examPoolInfo" class="exam-pool-info">当前条件可用 <b>${pool.length}</b> 题，将抽取 <b>${targetSize}</b> 题${pool.length > targetSize ? "（随机抽取）" : ""}</p>
         <button id="btnStartExam" class="btn-primary">开始模拟自测</button>
       </div>
@@ -1415,7 +1443,205 @@
       $("examPoolInfo").innerHTML = `当前条件可用 <b>${avail}</b> 题，将抽取 <b>${num}</b> 题${avail > num ? "（随机抽取）" : ""}`;
       $("examSizePills").querySelectorAll("[data-size]").forEach(b => b.classList.remove("active"));
     });
+    $("examTimePills").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-time]");
+      if (!btn) return;
+      const mins = parseInt(btn.dataset.time, 10);
+      state.exam.customTimeMin = "";
+      if (mins > 0) {
+        state.exam.timerMode = "countdown";
+        state.exam.timeLimitSec = mins * 60;
+      } else {
+        state.exam.timerMode = "countup";
+        state.exam.timeLimitSec = 0;
+      }
+      renderExamSetup();
+    });
+    $("examTimeInput").addEventListener("input", e => {
+      const clean = e.target.value.replace(/[^\d]/g, "").slice(0, 3);
+      if (e.target.value !== clean) e.target.value = clean;
+      state.exam.customTimeMin = clean;
+      const mins = parseInt(clean, 10);
+      if (Number.isFinite(mins) && mins > 0) {
+        state.exam.timerMode = "countdown";
+        state.exam.timeLimitSec = Math.min(300, mins) * 60;
+        $("examTimePills").querySelectorAll("[data-time]").forEach(b => b.classList.remove("active"));
+      } else {
+        state.exam.timerMode = "countup";
+        state.exam.timeLimitSec = 0;
+        $("examTimePills").querySelectorAll("[data-time]").forEach(b => {
+          b.classList.toggle("active", b.dataset.time === "0");
+        });
+      }
+    });
     $("btnStartExam").addEventListener("click", startExam);
+  }
+
+  function saveExamDraft() {
+    if (!state.exam.active || state.exam.submitted || !state.exam.questions.length) return;
+    const payload = {
+      version: 1,
+      savedAt: Date.now(),
+      questionIds: state.exam.questions.map(q => q.id),
+      answers: state.exam.answers,
+      flagged: [...state.exam.flagged],
+      eliminated: state.exam.eliminated,
+      index: state.index,
+      timerMode: state.exam.timerMode,
+      timeLimitSec: state.exam.timeLimitSec,
+      elapsedSec: state.exam.elapsedSec,
+      paused: state.exam.paused,
+      warned5Min: state.exam.warned5Min,
+      sheetFilter: state.exam.sheetFilter,
+    };
+    try {
+      localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(payload));
+      const statusEl = $("examDraftStatus");
+      if (statusEl) statusEl.textContent = "草稿已自动保存";
+    } catch {}
+  }
+
+  function loadExamDraft() {
+    try {
+      const raw = localStorage.getItem(EXAM_DRAFT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.questionIds) || !parsed.questionIds.length) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearExamDraft() {
+    try {
+      localStorage.removeItem(EXAM_DRAFT_KEY);
+    } catch {}
+  }
+
+  function suspendActiveExam() {
+    if (!state.exam.active) return;
+    if (!state.exam.paused && state.exam.startTime) {
+      state.exam.elapsedSec = Math.max(0, Math.floor((Date.now() - state.exam.startTime) / 1000));
+    }
+    stopExamTimer();
+    saveExamDraft();
+    state.exam.active = false;
+  }
+
+  function renderExamDraftBanner() {
+    const banner = $("examDraftBanner");
+    if (!banner) return;
+    if (state.exam.active) {
+      banner.classList.add("hidden");
+      banner.innerHTML = "";
+      return;
+    }
+    const draft = loadExamDraft();
+    if (!draft) {
+      banner.classList.add("hidden");
+      banner.innerHTML = "";
+      return;
+    }
+    const total = draft.questionIds.length;
+    const answered = draft.answers && typeof draft.answers === "object" ? Object.keys(draft.answers).length : 0;
+    const flagged = Array.isArray(draft.flagged) ? draft.flagged.length : 0;
+    const elapsed = Number.isFinite(draft.elapsedSec) ? Math.max(0, draft.elapsedSec) : 0;
+    const isCountdown = draft.timerMode === "countdown" && Number(draft.timeLimitSec) > 0;
+    const timeText = isCountdown
+      ? `剩余 ${formatDuration(Math.max(0, Number(draft.timeLimitSec) - elapsed))}`
+      : `已用时 ${formatDuration(elapsed)}`;
+    banner.innerHTML = `
+      <div class="exam-draft-banner-text">
+        <strong>检测到未完成的模拟自测草稿</strong>
+        <span>已答 ${answered} / ${total} 题${flagged ? ` · 已标记 ${flagged} 题` : ""} · ${timeText}${draft.paused ? "（已暂停）" : ""}</span>
+      </div>
+      <div class="exam-draft-banner-actions">
+        <button id="btnResumeDraft" class="btn-primary btn-sm" type="button">恢复考试</button>
+        <button id="btnDiscardDraft" class="btn-secondary btn-sm" type="button">放弃草稿</button>
+      </div>
+    `;
+    banner.classList.remove("hidden");
+    $("btnResumeDraft").addEventListener("click", resumeExamDraft);
+    $("btnDiscardDraft").addEventListener("click", discardExamDraft);
+  }
+
+  function resumeExamDraft() {
+    const draft = loadExamDraft();
+    if (!draft) {
+      renderExamDraftBanner();
+      return;
+    }
+    if (loader && !loader.isAllLoaded()) {
+      showToast("正在载入完整题库以恢复试卷…");
+      loader.ensureAll().then(() => resumeExamDraft());
+      return;
+    }
+    const questions = draft.questionIds.map(id => QUESTION_MAP.get(id)).filter(Boolean);
+    if (!questions.length) {
+      clearExamDraft();
+      renderExamDraftBanner();
+      showToast("草稿题目已失效，已清除旧草稿");
+      return;
+    }
+    const validIds = new Set(questions.map(q => q.id));
+    const answers = {};
+    if (draft.answers && typeof draft.answers === "object") {
+      Object.entries(draft.answers).forEach(([qid, val]) => {
+        if (validIds.has(qid) && typeof val === "string" && val) answers[qid] = val;
+      });
+    }
+    const flagged = new Set();
+    if (Array.isArray(draft.flagged)) {
+      draft.flagged.forEach(qid => {
+        if (validIds.has(qid)) flagged.add(qid);
+      });
+    }
+    const eliminated = {};
+    if (draft.eliminated && typeof draft.eliminated === "object") {
+      Object.entries(draft.eliminated).forEach(([qid, arr]) => {
+        if (validIds.has(qid) && Array.isArray(arr) && arr.length) {
+          eliminated[qid] = [...new Set(arr.filter(k => typeof k === "string" && k))];
+        }
+      });
+    }
+    state.exam.questions = questions;
+    state.exam.answers = answers;
+    state.exam.flagged = flagged;
+    state.exam.eliminated = eliminated;
+    state.exam.timerMode = draft.timerMode === "countdown" && Number(draft.timeLimitSec) > 0 ? "countdown" : "countup";
+    state.exam.timeLimitSec = state.exam.timerMode === "countdown" ? Number(draft.timeLimitSec) : 0;
+    state.exam.elapsedSec = Number.isFinite(draft.elapsedSec) ? Math.max(0, Math.floor(draft.elapsedSec)) : 0;
+    state.exam.paused = !!draft.paused;
+    state.exam.warned5Min = !!draft.warned5Min;
+    state.exam.expiredPrompted = false;
+    state.exam.sheetFilter = ["all", "unanswered", "flagged"].includes(draft.sheetFilter) ? draft.sheetFilter : "all";
+    state.exam.active = true;
+    state.exam.submitted = false;
+    state.exam.startTime = Date.now() - state.exam.elapsedSec * 1000;
+    state.mode = "exam";
+    state.view = "quiz";
+    state.list = questions;
+    state.index = Math.max(0, Math.min(questions.length - 1, Number(draft.index) || 0));
+    state.revealed = false;
+    state.noteOpen = false;
+    if (state.exam.paused) {
+      stopExamTimer();
+      updateTimerDisplay();
+    } else {
+      startExamTimer();
+    }
+    render();
+    showToast(`已恢复上次模拟自测（第 ${state.index + 1} / ${questions.length} 题）`);
+  }
+
+  function discardExamDraft() {
+    if (!window.confirm("确定放弃未完成的模拟自测草稿吗？当前未交卷的作答将被清除。")) return;
+    clearExamDraft();
+    renderExamDraftBanner();
+    showToast("已放弃模拟自测草稿");
   }
 
   function startExam() {
@@ -1433,6 +1659,12 @@
     const picked = arr.slice(0, examTargetSize(arr.length));
     state.exam.questions = picked;
     state.exam.answers = {};
+    state.exam.flagged = new Set();
+    state.exam.eliminated = {};
+    state.exam.paused = false;
+    state.exam.warned5Min = false;
+    state.exam.expiredPrompted = false;
+    state.exam.sheetFilter = "all";
     state.exam.active = true;
     state.exam.submitted = false;
     state.exam.elapsedSec = 0;
@@ -1441,6 +1673,9 @@
     state.view = "quiz";
     state.list = picked;
     state.index = 0;
+    state.revealed = false;
+    state.noteOpen = false;
+    saveExamDraft();
     startExamTimer();
     render();
     showToast(`已生成 ${picked.length} 题试卷，开始作答${picked.length < arr.length ? `（当前条件共 ${arr.length} 题）` : ""}`);
@@ -1449,9 +1684,27 @@
   function startExamTimer() {
     stopExamTimer();
     updateTimerDisplay();
+    if (state.exam.paused) return;
     state.exam.timerHandle = setInterval(() => {
-      state.exam.elapsedSec = Math.floor((Date.now() - state.exam.startTime) / 1000);
+      if (!state.exam.active || state.exam.paused) return;
+      state.exam.elapsedSec = Math.max(0, Math.floor((Date.now() - state.exam.startTime) / 1000));
       updateTimerDisplay();
+      saveExamDraft();
+      if (state.exam.timerMode === "countdown" && state.exam.timeLimitSec > 0) {
+        const remaining = Math.max(0, state.exam.timeLimitSec - state.exam.elapsedSec);
+        if (remaining > 0 && remaining <= 300 && !state.exam.warned5Min) {
+          state.exam.warned5Min = true;
+          saveExamDraft();
+          showToast("剩余时间不足 5 分钟，请注意答题进度！");
+        }
+        if (remaining <= 0 && !state.exam.expiredPrompted) {
+          state.exam.expiredPrompted = true;
+          stopExamTimer();
+          saveExamDraft();
+          const shouldSubmit = window.confirm("倒计时已结束，是否立即交卷评分？\n点击「确定」立即交卷，点击「取消」可继续检查后手动交卷。");
+          if (shouldSubmit) submitExam();
+        }
+      }
     }, 1000);
   }
 
@@ -1462,19 +1715,113 @@
     }
   }
 
+  function toggleExamPause() {
+    if (state.mode !== "exam" || !state.exam.active || state.exam.submitted) return;
+    if (!state.exam.paused) {
+      state.exam.elapsedSec = Math.max(0, Math.floor((Date.now() - state.exam.startTime) / 1000));
+      state.exam.paused = true;
+      stopExamTimer();
+      saveExamDraft();
+      renderQuizView(false);
+      showToast("考试已暂停");
+    } else {
+      state.exam.paused = false;
+      state.exam.startTime = Date.now() - state.exam.elapsedSec * 1000;
+      saveExamDraft();
+      startExamTimer();
+      renderQuizView(false);
+      showToast("考试已继续");
+    }
+  }
+
   function formatDuration(sec) {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
+    const safe = Math.max(0, Math.floor(sec));
+    const m = Math.floor(safe / 60);
+    const s = safe % 60;
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
   function updateTimerDisplay() {
-    $("examTimer").textContent = formatDuration(state.exam.elapsedSec);
+    const wrap = $("examTimerWrap");
+    const timerEl = $("examTimer");
+    const pauseBtn = $("btnPauseExam");
+    const isCountdown = state.exam.timerMode === "countdown" && state.exam.timeLimitSec > 0;
+    const remaining = isCountdown ? Math.max(0, state.exam.timeLimitSec - state.exam.elapsedSec) : 0;
+    const shownSec = isCountdown ? remaining : state.exam.elapsedSec;
+    if (timerEl) timerEl.textContent = formatDuration(shownSec);
+    if (wrap) {
+      wrap.classList.toggle("is-paused", !!state.exam.paused);
+      wrap.classList.toggle("is-warning", isCountdown && remaining > 0 && remaining <= 300);
+      wrap.classList.toggle("is-danger", isCountdown && remaining <= 0);
+    }
+    if (pauseBtn) {
+      pauseBtn.textContent = state.exam.paused ? "继续" : "暂停";
+      pauseBtn.setAttribute("aria-pressed", state.exam.paused ? "true" : "false");
+    }
+    const pauseMeta = $("examPauseMeta");
+    if (pauseMeta) {
+      const answered = Object.keys(state.exam.answers).length;
+      const total = state.exam.questions.length;
+      pauseMeta.textContent = `${isCountdown ? `剩余时间 ${formatDuration(remaining)}` : `已用时 ${formatDuration(state.exam.elapsedSec)}`} · 已答 ${answered} / ${total} 题 · 草稿已自动保存`;
+    }
+  }
+
+  function toggleExamFlag(q) {
+    if (!q || state.mode !== "exam" || !state.exam.active) return;
+    if (state.exam.flagged.has(q.id)) {
+      state.exam.flagged.delete(q.id);
+      showToast("已取消复查标记");
+    } else {
+      state.exam.flagged.add(q.id);
+      showToast("已标为待复查");
+    }
+    saveExamDraft();
+    renderQuizView(false);
+    renderRightSheet(state.list);
+  }
+
+  function isOptionEliminated(qid, optKey) {
+    const arr = state.exam.eliminated[qid];
+    return Array.isArray(arr) && arr.includes(optKey);
+  }
+
+  function toggleOptionElimination(q, optKey) {
+    if (!q || !optKey || state.mode !== "exam" || !state.exam.active || state.exam.paused) return;
+    const current = Array.isArray(state.exam.eliminated[q.id]) ? state.exam.eliminated[q.id].slice() : [];
+    const idx = current.indexOf(optKey);
+    if (idx >= 0) {
+      current.splice(idx, 1);
+      if (current.length) state.exam.eliminated[q.id] = current;
+      else delete state.exam.eliminated[q.id];
+    } else {
+      current.push(optKey);
+      state.exam.eliminated[q.id] = current;
+      // Keep elimination independent of selection: deselect if this option was selected
+      const chosen = state.exam.answers[q.id];
+      if (chosen && chosen.includes(optKey)) {
+        if (q.subType === "X") {
+          const next = chosen.replace(optKey, "");
+          if (next) state.exam.answers[q.id] = next;
+          else delete state.exam.answers[q.id];
+        } else {
+          delete state.exam.answers[q.id];
+        }
+      }
+    }
+    saveExamDraft();
+    renderQuizView(false);
+    renderRightSheet(state.list);
   }
 
   function submitExam() {
     if (!state.exam.active || state.exam.submitted) return;
+    if (!state.exam.paused && state.exam.startTime) {
+      state.exam.elapsedSec = Math.max(0, Math.floor((Date.now() - state.exam.startTime) / 1000));
+    }
     stopExamTimer();
+    clearExamDraft();
+    state.exam.paused = false;
+    state.exam.sheetFilter = "all";
     state.exam.submitted = true;
     state.exam.active = false;
     let correct = 0, wrong = 0, blank = 0, pendingSelfGrade = 0;
@@ -1608,7 +1955,13 @@
 
     // Hide filters during active exam
     $("filterBar").classList.toggle("hidden", state.mode === "exam");
-    $("examTimerWrap").classList.toggle("hidden", state.mode !== "exam" || !state.exam.active);
+    const examActiveNow = state.mode === "exam" && state.exam.active;
+    $("examTimerWrap").classList.toggle("hidden", !examActiveNow);
+    if (examActiveNow) updateTimerDisplay();
+
+    const pauseOverlay = $("examPauseOverlay");
+    const isPausedExam = examActiveNow && state.exam.paused;
+    if (pauseOverlay) pauseOverlay.classList.toggle("hidden", !isPausedExam);
 
     const chTagBar = $("chapterTagBar");
     if (chTagBar) {
@@ -1658,7 +2011,7 @@
     }
 
     $("emptyState").classList.add("hidden");
-    $("questionCard").classList.remove("hidden");
+    $("questionCard").classList.toggle("hidden", isPausedExam);
 
     const q = state.list[state.index];
     const rec = getRec(q.id);
@@ -1692,6 +2045,16 @@
         pill.classList.add("bad");
         pill.textContent = rec.wrongCount > 1 ? `错 ${rec.wrongCount} 次` : "待巩固";
       }
+    }
+
+    // Exam Flag button
+    const flagBtn = $("btnExamFlag");
+    if (flagBtn) {
+      const isFlagged = examActiveNow && state.exam.flagged.has(q.id);
+      flagBtn.classList.toggle("hidden", !examActiveNow);
+      flagBtn.classList.toggle("active", isFlagged);
+      flagBtn.setAttribute("aria-pressed", isFlagged ? "true" : "false");
+      flagBtn.querySelector("span").textContent = isFlagged ? "已标记复查" : "标为待复查";
     }
 
     // Bookmark & Wrong resolve
@@ -1785,31 +2148,60 @@
       const keys = Object.keys(q.options || {}).sort();
       $("mcqOptions").innerHTML = keys.map(k => {
         const cls = ["option-btn"];
+        const eliminated = examActive && isOptionEliminated(q.id, k);
         if (!showAnsPanel) {
-          if (selected.includes(k)) cls.push("selected");
+          if (eliminated) cls.push("eliminated");
+          else if (selected.includes(k)) cls.push("selected");
         } else if (q.answer.includes(k)) cls.push("correct");
         else if (localChoice?.includes(k)) cls.push("wrong");
         const isDisabled = showAnsPanel;
         if (isDisabled) cls.push("is-disabled");
-        const stateAttr = isDisabled ? ' aria-disabled="true"' : ` aria-pressed="${selected.includes(k)}"`;
+        const stateAttr = isDisabled ? ' aria-disabled="true"' : ` aria-pressed="${!eliminated && selected.includes(k)}"`;
+        const elimBtnHtml = examActive
+          ? `<button type="button" class="opt-eliminate-btn${eliminated ? " active" : ""}" data-eliminate-opt="${escapeHtml(k)}" aria-pressed="${eliminated}" title="${eliminated ? "取消排除" : "排除此项"}" aria-label="${eliminated ? `取消排除选项 ${escapeHtml(k)}` : `排除选项 ${escapeHtml(k)}`}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>`
+          : "";
         return `<div class="${cls.join(" ")}" role="button" tabindex="${isDisabled ? "-1" : "0"}" data-opt="${escapeHtml(k)}"${stateAttr}>
           <span class="opt-key">${escapeHtml(k)}</span>
           <span class="opt-text">${bilingual(q.options[k], q.optionsEn?.[k])}</span>
+          ${elimBtnHtml}
         </div>`;
       }).join("");
 
       $("mcqOptions").querySelectorAll("[data-opt]").forEach(btn => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", e => {
+          if (e.target.closest("[data-eliminate-opt]")) return;
           if (btn.classList.contains("is-disabled")) return;
           if (window.getSelection && window.getSelection().toString().trim()) return;
+          if (btn.classList.contains("eliminated")) {
+            toggleOptionElimination(q, btn.dataset.opt);
+            return;
+          }
           handleSelectOption(q, btn.dataset.opt);
         });
+        btn.addEventListener("contextmenu", e => {
+          if (!examActive || btn.classList.contains("is-disabled")) return;
+          e.preventDefault();
+          toggleOptionElimination(q, btn.dataset.opt);
+        });
         btn.addEventListener("keydown", e => {
+          if (e.target.closest("[data-eliminate-opt]")) return;
           if (btn.classList.contains("is-disabled")) return;
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
+            if (btn.classList.contains("eliminated")) {
+              toggleOptionElimination(q, btn.dataset.opt);
+              return;
+            }
             handleSelectOption(q, btn.dataset.opt);
           }
+        });
+      });
+      $("mcqOptions").querySelectorAll("[data-eliminate-opt]").forEach(elimBtn => {
+        elimBtn.addEventListener("click", e => {
+          e.stopPropagation();
+          toggleOptionElimination(q, elimBtn.dataset.eliminateOpt);
         });
       });
     } else {
@@ -1892,14 +2284,21 @@
     if (aiTutor) aiTutor.syncContext();
 
     // Prev / Next buttons
-    $("btnPrev").disabled = state.index <= 0;
-    $("btnNext").disabled = state.index >= total - 1;
+    $("btnPrev").disabled = isPausedExam || state.index <= 0;
+    $("btnNext").disabled = isPausedExam || state.index >= total - 1;
 
     if (persist) persistLastSession();
   }
 
   function handleSelectOption(q, optKey, submit = false) {
     if (state.mode === "study" || !optKey) return;
+    if (state.mode === "exam" && state.exam.active) {
+      if (state.exam.paused) return;
+      if (isOptionEliminated(q.id, optKey)) {
+        showToast("该选项已排除，请先取消排除后再选择");
+        return;
+      }
+    }
     if (q.subType === "X" && !submit) {
       const exam = state.mode === "exam";
       if (exam ? !state.exam.active : state.sessionAnswers[q.id] || state.revealed) return;
@@ -1908,6 +2307,7 @@
       const next = selected.includes(optKey) ? selected.replace(optKey, "") : [...selected, optKey].sort().join("");
       if (next) answers[q.id] = next;
       else delete answers[q.id];
+      if (exam) saveExamDraft();
       renderQuizView(false);
       renderRightSheet(state.list);
       return;
@@ -1915,6 +2315,7 @@
     if (state.mode === "exam") {
       if (!state.exam.active) return;
       state.exam.answers[q.id] = optKey;
+      saveExamDraft();
       renderQuizView();
       renderRightSheet(state.list);
       return;
@@ -1997,6 +2398,7 @@
     const cls = ["grid-cell"];
     if (examActive) {
       if (state.exam.answers[q.id]) cls.push("selected");
+      if (state.exam.flagged.has(q.id)) cls.push("flagged");
     } else {
       const r = getRec(q.id);
       if (isMastered(r)) cls.push("good");
@@ -2005,6 +2407,33 @@
     }
     if (state.view === "quiz" && idx === state.index) cls.push("current");
     return cls.join(" ");
+  }
+
+  function updateExamSheetFilterUI(list, examActive) {
+    const filterWrap = $("examSheetFilter");
+    const studyLegend = $("studySheetLegend");
+    const examLegend = $("examSheetLegend");
+    if (studyLegend) studyLegend.classList.toggle("hidden", examActive);
+    if (examLegend) examLegend.classList.toggle("hidden", !examActive);
+    if (!filterWrap) return;
+    filterWrap.classList.toggle("hidden", !examActive);
+    if (!examActive) return;
+    let unanswered = 0;
+    let flagged = 0;
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
+      if (!state.exam.answers[q.id]) unanswered++;
+      if (state.exam.flagged.has(q.id)) flagged++;
+    }
+    const counts = { all: list.length, unanswered, flagged };
+    filterWrap.querySelectorAll("[data-sheet-filter]").forEach(btn => {
+      const key = btn.dataset.sheetFilter;
+      const active = state.exam.sheetFilter === key;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      const badge = btn.querySelector(`[data-filter-count="${key}"]`);
+      if (badge) badge.textContent = counts[key];
+    });
   }
 
   function updateRightSheetStats(list, examActive) {
@@ -2024,6 +2453,7 @@
     $("statGood").textContent = examActive ? "—" : good;
     $("statBad").textContent = examActive ? "—" : bad;
     $("statAcc").textContent = (!examActive && (good + bad) > 0) ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+    updateExamSheetFilterUI(list, examActive);
   }
 
   function flushRightSheetIfDirty() {
@@ -2051,12 +2481,14 @@
     const options = opts || {};
     const total = list.length;
     const examActive = state.mode === "exam" && state.exam.active;
-    const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${state.mode}:${state.view}`;
+    const activeSheetFilter = examActive ? state.exam.sheetFilter : "all";
+    const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${activeSheetFilter}:${state.mode}:${state.view}`;
     const grid = $("questionGrid");
 
     if (
       options.onlyCurrent === true &&
       !rightSheetDirty &&
+      activeSheetFilter === "all" &&
       renderedSheetList === list &&
       renderedSheetKey === listKey &&
       grid.children.length === total
@@ -2076,6 +2508,7 @@
     if (
       options.updatedIndex !== undefined &&
       !rightSheetDirty &&
+      activeSheetFilter === "all" &&
       renderedSheetList === list &&
       renderedSheetKey === listKey &&
       grid.children.length === total &&
@@ -2100,17 +2533,23 @@
       return;
     }
 
-    const html = list.map((q, idx) =>
-      `<button class="${computeSheetCellClass(q, idx, examActive)}" data-goto="${idx}" title="${escapeHtml(q.subType)} 第${q.num}题">${state.mode === "exam" ? idx + 1 : q.num}</button>`
-    ).join("");
-    grid.innerHTML = html;
+    const items = [];
+    for (let idx = 0; idx < total; idx++) {
+      const q = list[idx];
+      if (activeSheetFilter === "unanswered" && state.exam.answers[q.id]) continue;
+      if (activeSheetFilter === "flagged" && !state.exam.flagged.has(q.id)) continue;
+      items.push(`<button class="${computeSheetCellClass(q, idx, examActive)}" data-goto="${idx}" title="${escapeHtml(q.subType)} 第${q.num}题${examActive && state.exam.flagged.has(q.id) ? "（已标记复查）" : ""}">${state.mode === "exam" ? idx + 1 : q.num}</button>`);
+    }
+    grid.innerHTML = items.length ? items.join("") : `<div class="grid-empty">当前筛选下暂无题目</div>`;
 
     renderedSheetList = list;
     renderedSheetKey = listKey;
     renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
     rightSheetDirty = false;
 
-    const curCell = renderedSheetCurrentIdx >= 0 ? grid.children[renderedSheetCurrentIdx] : null;
+    const curCell = renderedSheetCurrentIdx >= 0
+      ? (activeSheetFilter === "all" ? grid.children[renderedSheetCurrentIdx] : grid.querySelector(`[data-goto="${renderedSheetCurrentIdx}"]`))
+      : null;
     // Only scroll the grid. Scrolling its off-screen drawer can shift the whole page.
     scrollGridCellIntoView(grid, curCell);
   }
@@ -2137,8 +2576,7 @@
       }
     }
     if (state.exam.active) {
-      stopExamTimer();
-      state.exam.active = false;
+      suspendActiveExam();
     }
     state.mode = mode;
     state.view = "quiz";
@@ -2333,12 +2771,24 @@
       state.revealed = false;
       state.noteOpen = false;
       if (state.view === "examResult") state.view = "quiz";
+      if (state.mode === "exam" && state.exam.active) saveExamDraft();
       closeMobileDrawers();
       render();
       $("mainStage").scrollTop = 0;
     });
 
+    $("examSheetFilter")?.addEventListener("click", e => {
+      const btn = e.target.closest("[data-sheet-filter]");
+      if (!btn || state.mode !== "exam" || !state.exam.active) return;
+      const next = btn.dataset.sheetFilter;
+      if (!next || next === state.exam.sheetFilter) return;
+      state.exam.sheetFilter = next;
+      saveExamDraft();
+      renderRightSheet(state.list);
+    });
+
     $("btnGoHome").addEventListener("click", () => {
+      if (state.exam.active) suspendActiveExam();
       state.view = "home";
       render();
     });
@@ -2521,6 +2971,9 @@
     }
     $("btnTagOutOfScope").addEventListener("click", () => toggleQuestionTag(state.list[state.index], "outOfScope"));
     $("btnTagPoop").addEventListener("click", () => toggleQuestionTag(state.list[state.index], "poop"));
+    $("btnExamFlag")?.addEventListener("click", () => toggleExamFlag(state.list[state.index]));
+    $("btnPauseExam")?.addEventListener("click", toggleExamPause);
+    $("btnResumeExam")?.addEventListener("click", toggleExamPause);
     $("btnBookmark").addEventListener("click", () => {
       const q = state.list[state.index];
       if (!q) return;
@@ -2610,10 +3063,12 @@
     // Prev / Next
     $("btnPrev").addEventListener("click", () => {
       cancelAutoNext();
+      if (state.mode === "exam" && state.exam.active && state.exam.paused) return;
       if (state.index > 0) {
         state.index--;
         state.revealed = false;
         state.noteOpen = false;
+        if (state.mode === "exam" && state.exam.active) saveExamDraft();
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -2621,10 +3076,12 @@
     });
     $("btnNext").addEventListener("click", () => {
       cancelAutoNext();
+      if (state.mode === "exam" && state.exam.active && state.exam.paused) return;
       if (state.index < state.list.length - 1) {
         state.index++;
         state.revealed = false;
         state.noteOpen = false;
+        if (state.mode === "exam" && state.exam.active) saveExamDraft();
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -2758,6 +3215,7 @@
         return;
       }
       if (state.view !== "quiz" || !state.list.length) return;
+      if (state.mode === "exam" && state.exam.active && state.exam.paused) return;
       const q = state.list[state.index];
 
       if (e.key === "ArrowLeft") {
@@ -3064,6 +3522,7 @@
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         clearTimeout(syncTimer);
+        if (state.exam.active) saveExamDraft();
         if (saveTimer !== null) saveMemory(true);
         if (syncCfg.pending && !retryAt) syncCloud({ leaving: true });
         flushReactions({ leaving: true });
@@ -3079,6 +3538,7 @@
       }
     });
     window.addEventListener("pagehide", () => {
+      if (state.exam.active) saveExamDraft();
       flushReactions({ leaving: true });
     });
     window.addEventListener("online", () => {
