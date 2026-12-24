@@ -424,6 +424,30 @@
     </div>
   </dialog>
 
+  <!-- Exam Leave Confirmation Modal -->
+  <dialog id="examLeaveModal" class="modal-dialog" aria-labelledby="examLeaveModalTitle">
+    <div class="modal-card exam-leave-card">
+      <div class="modal-header">
+        <h2 id="examLeaveModalTitle">离开当前模拟自测？</h2>
+        <button id="btnCloseExamLeaveModal" class="icon-btn" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="exam-leave-summary">
+          <span>已作答 <strong id="examLeaveAnswered">0 / 0</strong> 题</span>
+          <span>用时 <strong id="examLeaveElapsed">00:00</strong></span>
+        </div>
+        <p class="exam-leave-desc">直接离开将清空本次未交卷的作答记录，你可以继续作答或立即交卷评分。</p>
+      </div>
+      <div class="modal-footer">
+        <button id="btnExamLeaveAbandon" class="btn-danger-outline" type="button">放弃本次自测</button>
+        <button id="btnExamLeaveSubmit" class="btn-secondary" type="button">交卷评分</button>
+        <button id="btnExamLeaveContinue" class="btn-primary" type="button">继续作答</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Image Lightbox -->
   <dialog id="lightbox" class="lightbox" aria-label="图片放大预览">
     <button id="btnCloseLightbox" class="lightbox-close" type="button" aria-label="关闭预览">

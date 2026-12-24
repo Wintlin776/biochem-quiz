@@ -1919,6 +1919,59 @@ dialog.modal-dialog::backdrop {
 }
 .modal-feedback.error { background: var(--bad-soft); color: var(--bad); }
 
+.exam-leave-card { max-width: 440px; }
+.exam-leave-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.exam-leave-summary strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.exam-leave-desc {
+  margin: 14px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 18px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+.modal-footer > button {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 0.85rem;
+}
+#btnResumeHint {
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .modal-footer {
+    padding: 12px 14px;
+    gap: 6px;
+  }
+  .modal-footer > button {
+    padding: 0 11px;
+    font-size: 0.82rem;
+  }
+}
+
 dialog.lightbox {
   padding: 24px;
   border: 0;
