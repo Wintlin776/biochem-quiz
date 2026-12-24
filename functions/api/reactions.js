@@ -3,7 +3,6 @@
 // registered passphrase users, while allowing everyone to read the global totals.
 
 import {
-  DEFAULT_MAX_JSON_BODY_BYTES,
   buildSecurityHeaders,
   consumeRateLimit,
   getClientIpHash,
@@ -19,6 +18,7 @@ import {
 } from "../_lib/accounts.js";
 
 const METHODS = "GET, POST, OPTIONS";
+const MAX_BODY_BYTES = 8 * 1024; // 8 KB
 const ALLOWED_COURSES = ["biochem", "histology", "immunology", "mayuan", "anatomy"];
 const ALLOWED_COURSE_SET = new Set(ALLOWED_COURSES);
 
@@ -269,13 +269,9 @@ export async function onRequestPost(context) {
       }
     }
 
-    const parsed = await readJsonBody(request, DEFAULT_MAX_JSON_BODY_BYTES);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
     if (!parsed.ok) {
-      return jsonResponse(
-        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
-        parsed.status,
-        request
-      );
+      return jsonResponse({ error: parsed.error, code: parsed.code }, parsed.status, request);
     }
     const body = parsed.data;
 

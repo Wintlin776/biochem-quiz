@@ -3,7 +3,6 @@
 // for admin review). Enforces MAX_MEMBER_KEYS (default 10) and IP rate limiting.
 
 import {
-  DEFAULT_MAX_JSON_BODY_BYTES,
   DEFAULT_MAX_MEMBER_KEYS,
   buildSecurityHeaders,
   consumeRateLimit,
@@ -18,6 +17,7 @@ import {
 } from "../_lib/accounts.js";
 
 const METHODS = "POST, OPTIONS";
+const MAX_BODY_BYTES = 8 * 1024; // 8 KB
 const APPLY_IP_LIMIT = 5;
 const APPLY_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 const MIN_KEY_LEN = 6;
@@ -60,14 +60,9 @@ export async function onRequestPost(context) {
       }, 429, request, METHODS, { "Retry-After": String(rate.retryAfterSec) });
     }
 
-    const parsed = await readJsonBody(request, DEFAULT_MAX_JSON_BODY_BYTES);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
     if (!parsed.ok) {
-      return jsonWithSecurity(
-        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
-        parsed.status,
-        request,
-        METHODS
-      );
+      return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
 
@@ -85,7 +80,7 @@ export async function onRequestPost(context) {
     const countRow = await db.prepare(
       `SELECT COUNT(*) AS cnt,
               SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending
-       FROM passphrase_accounts WHERE is_admin = 0`
+       FROM passphrase_accounts WHERE is_admin = 0 AND status <> 'deleted'`
     ).first();
     if (Number(countRow?.cnt || 0) >= memberLimit) {
       return jsonWithSecurity({

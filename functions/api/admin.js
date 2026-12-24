@@ -4,7 +4,6 @@
 // Protected by the admin passphrase (is_admin=1 in passphrase_accounts, or ADMIN_PASSPHRASE_HASH).
 
 import {
-  DEFAULT_MAX_JSON_BODY_BYTES,
   DEFAULT_MAX_MEMBER_KEYS,
   buildSecurityHeaders,
   consumeRateLimit,
@@ -25,6 +24,7 @@ import {
 } from "../_lib/accounts.js";
 
 const METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
+const MAX_BODY_BYTES = 16 * 1024; // 16 KB
 const ADMIN_IP_RPM = 60;
 const ADMIN_AUTH_FAIL_LIMIT = 15;
 const MINUTE_MS = 60_000;
@@ -88,31 +88,42 @@ async function authorizeAdmin(context) {
   return { db, keyHash, account, nowMs };
 }
 
-// Pending applications do not occupy member slots; quota is enforced on approval.
+// Pending applications and deleted tombstones do not occupy member slots; quota is enforced on approval/creation.
 async function getMemberCount(db) {
   const row = await db.prepare(
-    "SELECT COUNT(*) AS cnt FROM passphrase_accounts WHERE is_admin = 0 AND status <> 'pending'"
+    "SELECT COUNT(*) AS cnt FROM passphrase_accounts WHERE is_admin = 0 AND status NOT IN ('pending', 'deleted')"
   ).first();
   return Number(row?.cnt || 0);
 }
 
 async function insertMemberAccount(db, { label, passphrase, syncEnabled, aiEnabled, aiDailyLimit, nowMs }) {
   const keyHash = await sha256Hex(passphrase);
-  const exists = await db.prepare("SELECT 1 AS ok FROM passphrase_accounts WHERE key_hash = ? LIMIT 1").bind(keyHash).first();
-  if (exists) {
+  const exists = await db.prepare(
+    "SELECT status, is_admin FROM passphrase_accounts WHERE key_hash = ? LIMIT 1"
+  ).bind(keyHash).first();
+  if (exists && (exists.status !== "deleted" || Number(exists.is_admin) === 1)) {
     throw Object.assign(new Error("该口令已存在，请更换"), { status: 409 });
   }
   const keyHint = maskPassphrase(passphrase);
   const dailyVal = (Number.isFinite(Number(aiDailyLimit)) && Number(aiDailyLimit) > 0)
     ? Math.floor(Number(aiDailyLimit))
     : null;
-  await db.prepare(
-    `INSERT INTO passphrase_accounts (
-      key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
-      ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
-      last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
-    ) VALUES (?, ?, ?, 'active', 0, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?, ?)`
-  ).bind(keyHash, label, keyHint, syncEnabled ? 1 : 0, aiEnabled ? 1 : 0, dailyVal, nowMs, nowMs).run();
+  if (exists) {
+    await db.prepare(
+      `UPDATE passphrase_accounts
+       SET label = ?, key_hint = ?, status = 'active', sync_enabled = ?, ai_enabled = ?,
+           ai_daily_limit = ?, updated_at = ?
+       WHERE key_hash = ? AND status = 'deleted'`
+    ).bind(label, keyHint, syncEnabled ? 1 : 0, aiEnabled ? 1 : 0, dailyVal, nowMs, keyHash).run();
+  } else {
+    await db.prepare(
+      `INSERT INTO passphrase_accounts (
+        key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+        ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+        last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+      ) VALUES (?, ?, ?, 'active', 0, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?, ?)`
+    ).bind(keyHash, label, keyHint, syncEnabled ? 1 : 0, aiEnabled ? 1 : 0, dailyVal, nowMs, nowMs).run();
+  }
 
   return {
     keyHash,
@@ -154,6 +165,7 @@ export async function onRequestGet(context) {
                 ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
                 last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
          FROM passphrase_accounts
+         WHERE status <> 'deleted'
          ORDER BY is_admin DESC,
                   CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
                   created_at DESC`
@@ -286,14 +298,9 @@ export async function onRequestPost(context) {
     const { request, env } = context;
     const { db, nowMs } = auth;
 
-    const parsed = await readJsonBody(request, DEFAULT_MAX_JSON_BODY_BYTES);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
     if (!parsed.ok) {
-      return jsonWithSecurity(
-        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
-        parsed.status,
-        request,
-        METHODS
-      );
+      return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
 
@@ -381,14 +388,9 @@ export async function onRequestPatch(context) {
     const { request } = context;
     const { db, nowMs } = auth;
 
-    const parsed = await readJsonBody(request, DEFAULT_MAX_JSON_BODY_BYTES);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
     if (!parsed.ok) {
-      return jsonWithSecurity(
-        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
-        parsed.status,
-        request,
-        METHODS
-      );
+      return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
 
@@ -398,7 +400,7 @@ export async function onRequestPatch(context) {
     }
 
     const target = await getPassphraseAccount(db, keyHash);
-    if (!target) {
+    if (!target || target.status === "deleted") {
       return jsonWithSecurity({ error: "未找到该口令记录" }, 404, request, METHODS);
     }
 
@@ -483,16 +485,11 @@ export async function onRequestDelete(context) {
     const auth = await authorizeAdmin(context);
     if (auth.errorResponse) return auth.errorResponse;
     const { request, env } = context;
-    const { db } = auth;
+    const { db, nowMs } = auth;
 
-    const parsed = await readJsonBody(request, DEFAULT_MAX_JSON_BODY_BYTES);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
     if (!parsed.ok) {
-      return jsonWithSecurity(
-        { error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) },
-        parsed.status,
-        request,
-        METHODS
-      );
+      return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
 
@@ -501,8 +498,9 @@ export async function onRequestDelete(context) {
       return jsonWithSecurity({ error: "无效的口令 ID" }, 400, request, METHODS);
     }
 
+    const purgeActivityLogs = body?.deleteActivityLogs === true || body?.deleteSyncData === true;
     const target = await getPassphraseAccount(db, keyHash);
-    if (!target) {
+    if (!target || (target.status === "deleted" && !purgeActivityLogs)) {
       return jsonWithSecurity({ error: "未找到该口令记录" }, 404, request, METHODS);
     }
     if (Number(target.is_admin) === 1) {
@@ -516,7 +514,6 @@ export async function onRequestDelete(context) {
       `mayuan:v1:${keyHash}`,
       `anatomy:v1:${keyHash}`,
     ];
-    const purgeActivityLogs = body?.deleteActivityLogs === true || body?.deleteSyncData === true;
 
     if (env?.SYNC_KV && typeof env.SYNC_KV.delete === "function") {
       await env.SYNC_KV.delete(`sync:v1:${keyHash}`);
@@ -524,7 +521,11 @@ export async function onRequestDelete(context) {
 
     const buildDeleteBatch = includeUserReactions => {
       const statements = [
-        db.prepare("DELETE FROM passphrase_accounts WHERE key_hash = ?").bind(keyHash),
+        db.prepare(
+          `UPDATE passphrase_accounts
+           SET status = 'deleted', sync_enabled = 0, ai_enabled = 0, updated_at = ?
+           WHERE key_hash = ?`
+        ).bind(nowMs, keyHash),
         db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").bind(...owners),
         db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").bind(...owners),
       ];

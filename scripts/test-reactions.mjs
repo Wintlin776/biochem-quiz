@@ -300,7 +300,7 @@ assert.equal(badCourseGet.status, 400);
   assert.equal(afterDel.body.poop, 12);
 }
 
-// 3. Bounded JSON body limits on POST /api/reactions (Content-Length & chunked stream)
+// 3. Bounded JSON body limits on POST /api/reactions (Content-Length & chunked stream, 413 before JSON.parse)
 {
   const bigRes = await callPost(
     env,
@@ -314,51 +314,82 @@ assert.equal(badCourseGet.status, 400);
   assert.equal(bigRes.headers.get("Cache-Control"), "no-store");
   assert.equal(bigRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
 
-  // Chunked stream without Content-Length stops reading as soon as 16 KiB is exceeded
-  let pulled = 0;
-  let cancelled = false;
-  const stream = new ReadableStream({
-    pull(ctrl) {
-      if (pulled >= 100) { ctrl.close(); return; }
-      pulled++;
-      ctrl.enqueue(new Uint8Array(4096).fill(0x61));
-    },
-    cancel() { cancelled = true; },
-  });
-  const streamReq = new Request("https://quiz.test/api/reactions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Sync-Key": userA,
-      "Origin": "https://biochem-quiz-alo.pages.dev",
-    },
-    body: stream,
-    duplex: "half",
-  });
-  const streamRes = await onRequestPost({ env, request: streamReq });
-  assert.equal(streamRes.status, 413);
-  assert.equal(streamRes.headers.get("X-Content-Type-Options"), "nosniff");
-  assert.equal(cancelled, true);
-  assert(pulled <= 6, `expected early stream abort, pulled ${pulled}`);
+  const pad = "a".repeat(1024 * 1024);
+  const bigBody = JSON.stringify({ course: "biochem", thumbsDown: 1, pad });
+  const origJsonParse = JSON.parse;
+  let parseCalls = 0;
+  JSON.parse = (...args) => {
+    parseCalls++;
+    return origJsonParse(...args);
+  };
+  try {
+    // 1 MiB body with Content-Length -> 413 + security headers without invoking JSON.parse
+    const clBodyReq = new Request("https://quiz.test/api/reactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": userA,
+        Origin: "https://biochem-quiz-alo.pages.dev",
+        "Content-Length": String(Buffer.byteLength(bigBody, "utf8")),
+      },
+      body: bigBody,
+    });
+    const clBodyRes = await onRequestPost({ env, request: clBodyReq });
+    assert.equal(clBodyRes.status, 413);
+    assert.equal(clBodyRes.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(clBodyRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+    assert.equal(parseCalls, 0);
 
-  // Oversized Content-Length rejects without pulling stream
-  let clPulled = 0;
-  const clStream = new ReadableStream({
-    pull(ctrl) { clPulled++; ctrl.close(); },
-  }, { highWaterMark: 0 });
-  const clReq = new Request("https://quiz.test/api/reactions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Content-Length": String(5 * 1024 * 1024),
-      "X-Sync-Key": userA,
-    },
-    body: clStream,
-    duplex: "half",
-  });
-  const clRes = await onRequestPost({ env, request: clReq });
-  assert.equal(clRes.status, 413);
-  assert.equal(clPulled, 0);
+    // Chunked stream without Content-Length stops reading as soon as 8 KiB is exceeded
+    let pulled = 0;
+    let cancelled = false;
+    const stream = new ReadableStream({
+      pull(ctrl) {
+        if (pulled >= 100) { ctrl.close(); return; }
+        pulled++;
+        ctrl.enqueue(new Uint8Array(4096).fill(0x61));
+      },
+      cancel() { cancelled = true; },
+    });
+    const streamReq = new Request("https://quiz.test/api/reactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": userA,
+        "Origin": "https://biochem-quiz-alo.pages.dev",
+      },
+      body: stream,
+      duplex: "half",
+    });
+    const streamRes = await onRequestPost({ env, request: streamReq });
+    assert.equal(streamRes.status, 413);
+    assert.equal(streamRes.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(cancelled, true);
+    assert(pulled <= 6, `expected early stream abort, pulled ${pulled}`);
+    assert.equal(parseCalls, 0);
+
+    // Oversized Content-Length rejects without pulling stream
+    let clPulled = 0;
+    const clStream = new ReadableStream({
+      pull(ctrl) { clPulled++; ctrl.close(); },
+    }, { highWaterMark: 0 });
+    const clReq = new Request("https://quiz.test/api/reactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": String(5 * 1024 * 1024),
+        "X-Sync-Key": userA,
+      },
+      body: clStream,
+      duplex: "half",
+    });
+    const clRes = await onRequestPost({ env, request: clReq });
+    assert.equal(clRes.status, 413);
+    assert.equal(clPulled, 0);
+    assert.equal(parseCalls, 0);
+  } finally {
+    JSON.parse = origJsonParse;
+  }
 }
 
 console.log("test-reactions.mjs: all assertions passed!");
