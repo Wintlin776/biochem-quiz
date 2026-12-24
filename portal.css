@@ -77,6 +77,42 @@ html, body {
 
 button, a { font: inherit; }
 :focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.skip-link {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 0px));
+  left: 12px;
+  z-index: 1000;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--navy);
+  color: #FFFFFF;
+  font-size: 0.9rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-decoration: none;
+  box-shadow: var(--shadow-md);
+  transform: translateY(-200%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 140ms var(--ease), opacity 140ms var(--ease);
+}
+html[data-theme="dark"] .skip-link { color: #0B152B; }
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.skip-link:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+#main-content:focus-visible {
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skip-link { transition: none; }
+}
 html[data-theme="light"] .icon-sun { display: none; }
 html[data-theme="dark"] .icon-moon { display: none; }
 .sr-only {
@@ -350,7 +386,8 @@ button.sync-pill:hover { filter: brightness(0.95); }
   background: currentColor;
 }
 
-.course-title h2 {
+.course-title h2,
+.course-title h3 {
   margin: 0;
   font-size: 1.24rem;
   font-weight: 740;
@@ -767,6 +804,13 @@ html[data-theme="dark"] .btn-primary { color: #0B152B; }
   min-width: 0;
   max-width: 100%;
 }
+.admin-dashboard-title {
+  margin: 0;
+  font-size: 1.42rem;
+  font-weight: 760;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
 .admin-panel {
   min-width: 0;
   max-width: 100%;
@@ -864,7 +908,11 @@ html[data-theme="dark"] .admin-btn-primary { color: #0B152B; }
 .admin-action-btn:hover { background: var(--navy-hover); color: #FFFFFF; }
 html[data-theme="dark"] .admin-action-btn { color: #0B152B; }
 .admin-btn-sm { height: 34px; padding: 0 11px; font-size: 0.8rem; }
-.admin-table-wrap { overflow-x: auto; }
+.admin-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
 .admin-table {
   width: 100%;
   border-collapse: collapse;
@@ -1054,129 +1102,16 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   }
   .admin-stats .stat-card strong { font-size: 1.32rem; }
   .admin-panel-head { margin-bottom: 12px; }
-  .admin-table-wrap { overflow-x: visible; }
-  .admin-table, .admin-table tbody {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: 100%;
+  .admin-dashboard-title { font-size: 1.25rem; }
+  .admin-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
   }
-  .admin-table thead { display: none; }
-  .admin-table tbody tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 10px;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .admin-table tbody td {
-    display: block;
-    padding: 0;
-    border: 0;
-    white-space: normal;
-    min-width: 0;
-  }
-  .admin-table tbody td.col-name {
-    grid-column: 1 / -1;
-  }
-  .admin-table tbody td.col-name .admin-name-cell {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    width: 100%;
-  }
-  .admin-table tbody td.col-mask {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-bottom: 6px;
-    border-bottom: 1px solid var(--border);
-  }
-  .admin-table tbody td.col-mask::before {
-    content: attr(data-label);
-    font-size: 0.76rem;
-    color: var(--muted);
-  }
-  .admin-table tbody td.col-sync,
-  .admin-table tbody td.col-ai {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 0;
-  }
-  .admin-table tbody td.col-sync::before,
-  .admin-table tbody td.col-ai::before {
-    content: attr(data-label);
-    font-size: 0.78rem;
-    font-weight: 620;
-    color: var(--ink-2);
-  }
-  .admin-table tbody td.col-progress,
-  .admin-table tbody td.col-vent,
-  .admin-table tbody td.col-usage,
-  .admin-table tbody td.col-limit,
-  .admin-table tbody td.col-seen {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding: 7px 10px;
-    border-radius: 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-  }
-  .admin-table tbody td.col-vent {
-    grid-column: 1 / -1;
-  }
-  .admin-table tbody td.col-progress::before,
-  .admin-table tbody td.col-vent::before,
-  .admin-table tbody td.col-usage::before,
-  .admin-table tbody td.col-limit::before,
-  .admin-table tbody td.col-seen::before {
-    content: attr(data-label);
-    font-size: 0.72rem;
-    color: var(--muted);
-  }
-  .admin-table tbody td.col-progress .admin-metric-val,
-  .admin-table tbody td.col-vent .admin-metric-val,
-  .admin-table tbody td.col-usage .admin-metric-val,
-  .admin-table tbody td.col-seen .admin-metric-val {
-    font-size: 0.82rem;
-    line-height: 1.35;
-  }
-  .admin-table tbody td.col-progress .admin-metric-val {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-  .admin-table tbody td.col-progress .admin-sep {
-    display: none;
-  }
-  .admin-table tbody td.col-limit .admin-limit-input {
-    width: 100%;
+  .admin-table .admin-limit-input {
+    min-width: 72px;
     height: 32px;
     font-size: 16px;
-  }
-  .admin-table tbody td.col-ops {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
-  }
-  .admin-table tbody td.col-ops .admin-row-ops {
-    display: flex;
-    gap: 8px;
-  }
-  .admin-table tbody td.col-ops .admin-mini-btn {
-    height: 32px;
-    padding: 0 14px;
-    font-size: 0.8rem;
   }
   .admin-pending-actions {
     width: 100%;
