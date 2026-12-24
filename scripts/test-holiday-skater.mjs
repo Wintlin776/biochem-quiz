@@ -316,7 +316,8 @@ function createSandbox({
   assert.ok(st.skaterCount >= 3 && st.skaterCount <= 5, `Expected 3-5 concurrent skaters on desktop, got ${st.skaterCount}`);
   assert.equal(st.skaters.length, st.skaterCount);
   assert.ok(st.trailCount > 0 && st.trailCount <= st.maxTrailPoints, `Expected bounded trails (<= ${st.maxTrailPoints}), got ${st.trailCount}`);
-  assert.ok(st.snowflakeCount >= 40 && st.snowflakeCount <= 76, `Expected rich bounded full-page snowflakes, got ${st.snowflakeCount}`);
+  assert.ok(st.snowflakeCount >= 160 && st.snowflakeCount <= 240, `Expected heavy bounded full-page desktop snowflakes (160..240), got ${st.snowflakeCount}`);
+  assert.equal(st.snowflakeCount, st.maxSnowflakes, "Desktop snowflakes should fill heavy snowstorm cap");
   assert.ok(st.sparkleCount <= st.maxSparkles, `Expected bounded sparkles (<= ${st.maxSparkles}), got ${st.sparkleCount}`);
   assert.ok(st.rink && st.rink.height >= 140 && st.rink.top > 0 && st.rink.bottom === 800, "Rink metrics should define lower ice plane");
   for (const s of st.skaters) {
@@ -610,6 +611,8 @@ function createSandbox({
   for (let i = 0; i < 120; i += 1) mob.stepFrame(40);
   const mobState = mobApi.getState();
   assert.ok(mobState.skaterCount >= 2 && mobState.skaterCount <= 3, `Mobile skaterCount should be 2..3, got ${mobState.skaterCount}`);
+  assert.ok(mobState.snowflakeCount >= 90 && mobState.snowflakeCount <= 130, `Expected heavy bounded mobile snowflakes (90..130), got ${mobState.snowflakeCount}`);
+  assert.equal(mobState.snowflakeCount, mobState.maxSnowflakes, "Mobile snowflakes should fill mobile heavy snowstorm cap");
   assert.ok(mobState.trailCount <= mobState.maxTrailPoints, "Mobile trail count must stay bounded");
   assert.ok(mobState.sparkleCount <= mobState.maxSparkles, "Mobile sparkle count must stay bounded");
   mobApi.destroy();
