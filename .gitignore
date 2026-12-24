@@ -1,6 +1,7 @@
 dist/
 data/raw/
 data/draft/
+data/chapters/
 data/shard_in/
 data/shard_out/
 data/i18n_in/

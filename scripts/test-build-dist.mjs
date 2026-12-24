@@ -22,8 +22,15 @@ const tmpBase = mkdtempSync(path.join(os.tmpdir(), "biochem-dist-test-"));
 try {
   // 1. Build real repository into a temporary dist directory and verify output
   const realOut = path.join(tmpBase, "dist-real");
-  mkdirSync(realOut, { recursive: true });
-  writeFileSync(path.join(realOut, "stale-leftover.txt"), "should be deleted");
+  const protectedOut = path.join(tmpBase, "existing");
+  mkdirSync(protectedOut);
+  const canary = path.join(protectedOut, "keep.txt");
+  writeFileSync(canary, "must be preserved");
+  assert.throws(
+    () => buildDist({ rootDir: DEFAULT_ROOT_DIR, outDir: protectedOut }),
+    /Refusing to replace an existing custom/,
+  );
+  assert.equal(readFileSync(canary, "utf8"), "must be preserved");
 
   const result = buildDist({
     rootDir: DEFAULT_ROOT_DIR,
@@ -33,11 +40,6 @@ try {
 
   assert.equal(result.verification.ok, true);
   assert.ok(result.copiedFiles.length > 50, "Expected public files to be copied");
-  assert.equal(
-    existsSync(path.join(realOut, "stale-leftover.txt")),
-    false,
-    "Stale files in dist/ must be cleaned on rebuild",
-  );
 
   // Verify every allowlisted root and data file exists and matches source bytes
   for (const rel of [...ALLOWLISTED_ROOT_FILES, ...ALLOWLISTED_DATA_FILES]) {
@@ -180,7 +182,7 @@ try {
   assert.equal(existsSync(path.join(fixtureOut, "anatomy/index.html")), true);
 
   console.log(
-    `OK: dist build allowlist, stale-file cleanup, canary exclusion, and verifyDist checks (${result.copiedFiles.length} public files)`,
+    `OK: dist build allowlist, custom output preservation, canary exclusion, and verifyDist checks (${result.copiedFiles.length} public files)`,
   );
 } finally {
   rmSync(tmpBase, { recursive: true, force: true });

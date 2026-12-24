@@ -25,6 +25,8 @@ export const ALLOWLISTED_ROOT_FILES = [
   "course-config.js",
   "course-loader.js",
   "portal.css",
+  "portal.js",
+  "focus-manager.js",
   "styles.css",
   "_headers",
   "_routes.json",
@@ -229,7 +231,13 @@ export function buildDist({
     throw new Error("Refusing to use repository root as dist output directory");
   }
 
-  rmSync(resolvedOut, { recursive: true, force: true });
+  if (existsSync(resolvedOut)) {
+    const standardOutput = path.join(resolvedRoot, "dist");
+    if (resolvedOut !== standardOutput || !lstatSync(resolvedOut).isDirectory()) {
+      throw new Error("Refusing to replace an existing custom dist output directory");
+    }
+    rmSync(resolvedOut, { recursive: true });
+  }
   mkdirSync(resolvedOut, { recursive: true });
 
   const copiedFiles = [];

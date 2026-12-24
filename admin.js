@@ -91,10 +91,10 @@
     }
   }
 
-  function openCreatedModal(items) {
+  function openCreatedModal(items, trigger) {
     const lines = items.map(it => `${it.label}：${it.passphrase}（同步：${it.syncEnabled ? "开" : "关"}，Gemini：${it.aiEnabled ? "开" : "关"}）`);
     $("createdKeysOutput").value = lines.join("\n");
-    $("createdModal").classList.remove("hidden");
+    window.FocusManager.openModalDialog($("createdModal"), trigger, $("btnCopyCreatedKeys"));
   }
 
   function renderPending(accounts) {
@@ -165,12 +165,14 @@
           <td class="col-mask" data-label="口令掩码"><code class="admin-code">${escapeHtml(a.keyHint || "****")}</code></td>
           <td class="col-sync" data-label="云同步">
             <label class="admin-switch" title="开关云同步">
+              <span class="sr-only">${escapeHtml(a.label)} 云同步开关</span>
               <input type="checkbox" data-toggle-sync="${escapeHtml(a.keyHash)}" ${syncChecked} ${disableSync} />
               <span class="admin-slider"></span>
             </label>
           </td>
           <td class="col-ai" data-label="Gemini AI">
             <label class="admin-switch" title="开关 Gemini AI 助教">
+              <span class="sr-only">${escapeHtml(a.label)} Gemini AI 助教开关</span>
               <input type="checkbox" data-toggle-ai="${escapeHtml(a.keyHash)}" ${aiChecked} />
               <span class="admin-slider"></span>
             </label>
@@ -203,7 +205,7 @@
             </div>
           </td>
           <td class="col-limit" data-label="每日上限">
-            <input type="number" inputmode="numeric" min="1" max="5000" class="admin-limit-input" data-limit-input="${escapeHtml(a.keyHash)}" value="${escapeHtml(aiLimitVal)}" placeholder="默认" title="留空使用全局默认每日上限，修改后失焦保存" />
+            <input type="number" inputmode="numeric" min="1" max="5000" class="admin-limit-input" data-limit-input="${escapeHtml(a.keyHash)}" value="${escapeHtml(aiLimitVal)}" placeholder="默认" aria-label="${escapeHtml(a.label)} 每日 AI 上限" title="留空使用全局默认每日上限，修改后失焦保存" />
           </td>
           <td class="col-seen" data-label="最近活跃" title="${escapeHtml(formatExactTime(a.lastSeenAt))}">
             <div class="admin-metric-val">
@@ -401,7 +403,7 @@
         });
         $("newLabelInput").value = "";
         $("newPassInput").value = "";
-        openCreatedModal(res.created || []);
+        openCreatedModal(res.created || [], btn);
         await loadDashboard();
       } catch (err) {
         showToast(err.message || "创建失败", true);
@@ -421,7 +423,7 @@
           syncEnabled: $("batchSyncChk").checked,
           aiEnabled: $("batchAiChk").checked,
         });
-        openCreatedModal(res.created || []);
+        openCreatedModal(res.created || [], btn);
         await loadDashboard();
       } catch (err) {
         showToast(err.message || "批量生成失败", true);
@@ -495,7 +497,7 @@
     $("filterMemberSelect").addEventListener("change", loadDashboard);
     $("filterActionSelect").addEventListener("change", loadDashboard);
 
-    const closeModal = () => $("createdModal").classList.add("hidden");
+    const closeModal = () => window.FocusManager.closeModalDialog($("createdModal"));
     $("btnCloseCreatedModal").addEventListener("click", closeModal);
     $("btnDoneCreatedModal").addEventListener("click", closeModal);
     $("btnCopyCreatedKeys").addEventListener("click", async () => {

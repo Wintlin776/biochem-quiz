@@ -127,7 +127,6 @@ for (const path of [
   "/vendor/katex/katex.min.js",
   "/data/manifest.json",
   "/data/questions.js",
-  "/data/chapters/ch1.json",
   "/data/shards/ch1.json",
   "/.well-known/",
   "/.well-known/acme-challenge/token123",
