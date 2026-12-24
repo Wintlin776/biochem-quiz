@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import * as adminFn from "../functions/api/admin.js";
 import * as applyFn from "../functions/api/passphrase-apply.js";
 import * as aiFn from "../functions/api/ai.js";
@@ -12,48 +10,7 @@ import * as immunologySyncFn from "../functions/immunology/api/sync.js";
 import * as mayuanSyncFn from "../functions/mayuan/api/sync.js";
 import * as anatomySyncFn from "../functions/anatomy/api/sync.js";
 
-const sql = new DatabaseSync(":memory:");
-sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-
-const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
-const db = {
-  prepare(text) {
-    const stmt = sql.prepare(text);
-    const returnsRows = RETURNS_ROWS_RE.test(text);
-    const makeRunner = args => ({
-      first: async () => stmt.get(...args),
-      all: async () => ({ results: stmt.all(...args) }),
-      run: async () => ({ meta: stmt.run(...args) }),
-      _batchExec: () => returnsRows
-        ? { results: stmt.all(...args), success: true, meta: { changes: 0 } }
-        : { results: [], success: true, meta: stmt.run(...args) },
-    });
-    return {
-      first: async () => stmt.get(),
-      all: async () => ({ results: stmt.all() }),
-      run: async () => ({ meta: stmt.run() }),
-      _batchExec: () => returnsRows
-        ? { results: stmt.all(), success: true, meta: { changes: 0 } }
-        : { results: [], success: true, meta: stmt.run() },
-      bind: (...args) => makeRunner(args),
-      _raw: stmt,
-    };
-  },
-  async batch(items) {
-    sql.exec("BEGIN");
-    try {
-      const out = [];
-      for (const it of items) out.push(it._batchExec());
-      sql.exec("COMMIT");
-      return out;
-    } catch (err) {
-      sql.exec("ROLLBACK");
-      throw err;
-    }
-  },
-};
-
-const sha256 = s => createHash("sha256").update(s).digest("hex");
+const { sql, db } = createMockD1();
 const adminKey = "owner-admin-pass-999";
 const adminHash = sha256(adminKey);
 const now = Date.now();
@@ -145,6 +102,18 @@ try {
   assert.equal(dupRes.status, 201);
   assert.equal((await dupRes.json()).status, "pending");
   assert.equal(sql.prepare("SELECT label FROM passphrase_accounts WHERE key_hash = ?").get(memberHash).label, "小明");
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE is_admin = 0").get().n, 1);
+
+  const capped = await applyFn.onRequestPost({
+    ...ctxFor("/api/passphrase-apply", "POST", {
+      body: { label: "重复申请", passphrase: "another-application" },
+      ip: "198.51.100.2",
+    }),
+    env: { ...env, MAX_PENDING_PER_IP: "1" },
+  });
+  assert.equal(capped.status, 429);
+  assert.equal((await capped.json()).code, "rate_limited");
+  assert.ok(Number(capped.headers.get("Retry-After")) > 0);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE is_admin = 0").get().n, 1);
 
   // Pending account blocked on BOTH /api/sync and /api/ai

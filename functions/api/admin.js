@@ -4,7 +4,9 @@
 // Protected by the admin passphrase (is_admin=1 in passphrase_accounts, or ADMIN_PASSPHRASE_HASH).
 
 import {
+  COURSE_SYNC_NAMESPACES,
   DEFAULT_MAX_MEMBER_KEYS,
+  LEGACY_KV_NAMESPACE,
   buildSecurityHeaders,
   consumeRateLimit,
   generateReadablePassphrase,
@@ -22,6 +24,7 @@ import {
   readJsonBody,
   serializeAccount,
   sha256Hex,
+  syncOwnersForHash,
 } from "../_lib/accounts.js";
 import {
   ALLOWED_CATEGORY_SET,
@@ -318,12 +321,12 @@ export async function onRequestGet(context) {
 
     const accounts = (acctRes.results || []).map(row => {
       const v = userVents.get(row.key_hash);
+      const courseCounts = {};
+      for (const [course, namespace] of Object.entries(COURSE_SYNC_NAMESPACES)) {
+        courseCounts[`${course}Done`] = recordCounts.get(`${namespace}:v1:${row.key_hash}`) || 0;
+      }
       return serializeAccount(row, {
-        biochemDone: recordCounts.get(`sync:v1:${row.key_hash}`) || 0,
-        histologyDone: recordCounts.get(`histology:v1:${row.key_hash}`) || 0,
-        immunologyDone: recordCounts.get(`immunology:v1:${row.key_hash}`) || 0,
-        mayuanDone: recordCounts.get(`mayuan:v1:${row.key_hash}`) || 0,
-        anatomyDone: recordCounts.get(`anatomy:v1:${row.key_hash}`) || 0,
+        ...courseCounts,
         todayAiCount: todayAiCounts.get(row.key_hash) || 0,
         ventThumbsDown: v ? v.thumbsDown : 0,
         ventPoop: v ? v.poop : 0,
@@ -698,16 +701,11 @@ export async function onRequestDelete(context) {
       return jsonWithSecurity({ error: "不能删除管理员主口令" }, 400, request, METHODS);
     }
 
-    const owners = [
-      `sync:v1:${keyHash}`,
-      `histology:v1:${keyHash}`,
-      `immunology:v1:${keyHash}`,
-      `mayuan:v1:${keyHash}`,
-      `anatomy:v1:${keyHash}`,
-    ];
+    const owners = syncOwnersForHash(keyHash);
+    const ownerPlaceholders = owners.map(() => "?").join(", ");
 
     if (env?.SYNC_KV && typeof env.SYNC_KV.delete === "function") {
-      await env.SYNC_KV.delete(`sync:v1:${keyHash}`);
+      await env.SYNC_KV.delete(`${LEGACY_KV_NAMESPACE}:v1:${keyHash}`);
     }
 
     const buildDeleteBatch = includeUserReactions => {
@@ -717,8 +715,8 @@ export async function onRequestDelete(context) {
            SET status = 'deleted', sync_enabled = 0, ai_enabled = 0, updated_at = ?
            WHERE key_hash = ?`
         ).bind(nowMs, keyHash),
-        db.prepare("DELETE FROM sync_records WHERE owner IN (?, ?, ?, ?, ?)").bind(...owners),
-        db.prepare("DELETE FROM sync_users WHERE owner IN (?, ?, ?, ?, ?)").bind(...owners),
+        db.prepare(`DELETE FROM sync_records WHERE owner IN (${ownerPlaceholders})`).bind(...owners),
+        db.prepare(`DELETE FROM sync_users WHERE owner IN (${ownerPlaceholders})`).bind(...owners),
       ];
       if (includeUserReactions) {
         statements.push(db.prepare("DELETE FROM user_reactions WHERE key_hash = ?").bind(keyHash));

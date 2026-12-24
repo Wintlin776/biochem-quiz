@@ -11,13 +11,14 @@
   <script src="microscopy.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">跳转到主要内容</a>
   <header class="portal-header">
     <div class="portal-header-inner">
       <a class="portal-brand" href="../subject.html">← 组织学与胚胎学</a>
-      <button class="sync-pill-btn" id="subjectTheme" type="button" aria-label="切换深浅色主题">深色</button>
+      <button class="sync-pill-btn" id="subjectTheme" type="button">深色<span class="sr-only">模式主题</span></button>
     </div>
   </header>
-  <main class="portal-main">
+  <main id="main-content" class="portal-main" tabindex="-1">
     <div class="portal-intro microscopy-intro">
       <div>
         <h1>标本识图</h1>
@@ -59,10 +60,10 @@
           </div>
           <div class="microscopy-question">
             <div class="microscopy-figure">
-              <button type="button" class="stage" id="stage" aria-label="放大照片" disabled>
+              <figure class="stage">
                 <span id="photo" class="frame"></span>
-                <span class="expand">放大</span>
-              </button>
+                <button type="button" id="stage" class="expand" disabled>放大<span class="sr-only">照片</span></button>
+              </figure>
               <p id="image-status" role="status"></p>
               <button type="button" id="retry-image" hidden>重新加载图片</button>
             </div>

@@ -127,12 +127,13 @@
 #progress, .microscopy-chapters span { font-variant-numeric: tabular-nums; }
 .microscopy-figure { min-width: 0; padding: 12px 0 12px 12px; }
 
-.microscopy-workspace button.stage {
+.microscopy-workspace figure.stage {
   position: relative;
   display: grid;
   place-items: center;
   width: 100%;
   min-height: 235px;
+  margin: 0;
   padding: 12px;
   background: #141a26;
   color: #fff;
@@ -140,17 +141,31 @@
   border-radius: var(--radius-sm);
 }
 
-.microscopy-workspace button.stage:disabled { opacity: 1; }
-.stage:disabled .expand { visibility: hidden; }
-.expand {
+.microscopy-workspace button.expand {
   position: absolute;
   top: 8px;
   right: 8px;
-  padding: 2px 8px;
+  z-index: 1;
+  min-height: 28px;
+  padding: 4px 10px;
+  line-height: 1.2;
+  color: #fff;
   background: #141a26;
   border: 1px solid #9ca3af;
   border-radius: 6px;
 }
+
+.microscopy-workspace button.expand:disabled { visibility: hidden; }
+.microscopy-workspace button.expand:not(:disabled):hover {
+  border-color: #fff;
+  background: #1e293b;
+}
+.microscopy-workspace button.expand:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.stage .frame:not([data-loading]) { cursor: zoom-in; }
 
 .frame {
   position: relative;

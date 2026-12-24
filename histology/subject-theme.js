@@ -4,7 +4,11 @@
 
   function apply(theme) {
     root.dataset.theme = theme === "dark" ? "dark" : "light";
-    button.textContent = root.dataset.theme === "dark" ? "浅色" : "深色";
+    const label = root.dataset.theme === "dark" ? "浅色" : "深色";
+    const sr = document.createElement("span");
+    sr.className = "sr-only";
+    sr.textContent = "模式主题";
+    button.replaceChildren(label, sr);
   }
 
   try {
