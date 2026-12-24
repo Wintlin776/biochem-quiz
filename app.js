@@ -2398,6 +2398,9 @@
     });
 
     // Search
+    if (window.FocusManager && typeof window.FocusManager.initHeaderOverflowMenus === "function") {
+      window.FocusManager.initHeaderOverflowMenus();
+    }
     let searchTimer = null;
     const topbarEl = document.querySelector(".topbar");
     const searchToggleBtn = $("btnToggleSearch");

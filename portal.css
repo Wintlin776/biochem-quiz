@@ -127,11 +127,17 @@ html[data-theme="dark"] .icon-moon { display: none; }
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   color: var(--ink);
   text-decoration: none;
   font-weight: 720;
   font-size: 0.98rem;
   letter-spacing: -0.015em;
+}
+.portal-brand > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .portal-brand-mark {
   width: 32px;
@@ -149,6 +155,15 @@ html[data-theme="dark"] .icon-moon { display: none; }
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+}
+.header-overflow-wrap,
+.header-overflow-menu {
+  display: contents;
+}
+.header-overflow-wrap .header-overflow-btn,
+.overflow-item-label {
+  display: none;
 }
 .icon-btn {
   display: inline-flex;
@@ -1291,3 +1306,72 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
 }
 
 .subject-card .course-actions { margin-top: auto; }
+
+@media (max-width: 480px) {
+  .portal-header-inner {
+    height: 59px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .portal-header-right {
+    gap: 4px;
+  }
+  .header-overflow-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .header-overflow-wrap .header-overflow-btn {
+    display: inline-flex;
+  }
+  .portal-header .header-overflow-btn[aria-expanded="true"] {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--ink);
+  }
+  .header-overflow-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 196px;
+    max-width: calc(100vw - 56px);
+    padding: 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+    z-index: 60;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .header-overflow-menu.is-open {
+    display: flex;
+  }
+  .portal-header .header-overflow-menu .sync-pill-btn {
+    width: 100%;
+    height: auto;
+    min-height: 40px;
+    padding: 8px 10px;
+    justify-content: flex-start;
+    gap: 8px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    text-decoration: none;
+  }
+  .portal-header .header-overflow-menu .sync-pill-btn:hover,
+  .portal-header .header-overflow-menu .sync-pill-btn:focus-visible {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--ink);
+  }
+  .portal-header .header-overflow-menu .sync-pill-btn[data-state="synced"] {
+    color: var(--good);
+  }
+  .portal-header .header-overflow-menu .sync-pill-btn[data-state="synced"]:hover {
+    background: var(--good-soft);
+    border-color: var(--good);
+    color: var(--good);
+  }
+}
