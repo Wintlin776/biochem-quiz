@@ -53,7 +53,7 @@ assert.ok(rules.length <= 100, `Expected <= 100 rules in _headers, got ${rules.l
 assert.ok(!rules.some(r => r.pattern === "/*"), "Must not use catch-all /* rule in _headers");
 
 const EXPECTED_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://raw.githubusercontent.com; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 const REQUIRED_HTML_ROUTES = [
   "/",
@@ -81,7 +81,10 @@ for (const route of REQUIRED_HTML_ROUTES) {
   assert.deepEqual(resolved.get("x-frame-options"), ["DENY"], `X-Frame-Options mismatch on ${route}`);
   assert.deepEqual(resolved.get("x-content-type-options"), ["nosniff"], `X-Content-Type-Options mismatch on ${route}`);
   assert.deepEqual(resolved.get("referrer-policy"), ["no-referrer"], `Referrer-Policy mismatch on ${route}`);
-  assert.deepEqual(resolved.get("content-security-policy"), [EXPECTED_CSP], `CSP mismatch on ${route}`);
+  const csp = route.startsWith("/histology/microscopy/")
+    ? EXPECTED_CSP.replace("img-src 'self' data:;", "img-src 'self' data: https://raw.githubusercontent.com;")
+    : EXPECTED_CSP;
+  assert.deepEqual(resolved.get("content-security-policy"), [csp], `CSP mismatch on ${route}`);
 }
 
 // Verify script-src forbids unsafe-inline and unsafe-eval
