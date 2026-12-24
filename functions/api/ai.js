@@ -5,6 +5,7 @@
 
 import {
   getPassphraseAccount,
+  hasLegacySyncProfile,
   isAdminAccount,
   isAllowedOrigin,
   isMissingTableError,
@@ -245,14 +246,8 @@ async function authorizeRequest(request, env, prefetched = null) {
     return { status: 403, code: "ai_not_authorized", error: "当前口令尚未加入成员名单，请联系管理员在后台添加并开启 AI 权限" };
   }
 
-  const row = await env.SYNC_DB.prepare(
-    "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?, ?, ?) LIMIT 1"
-  ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`, `immunology:v1:${hex}`, `mayuan:v1:${hex}`, `anatomy:v1:${hex}`).first();
-  if (row) return { ok: true, hex, account: null };
-
-  if (env.SYNC_KV) {
-    const legacy = await env.SYNC_KV.get(`sync:v1:${hex}`, "text");
-    if (legacy) return { ok: true, hex, account: null };
+  if (await hasLegacySyncProfile(env, hex)) {
+    return { ok: true, hex, account: null };
   }
   return { status: 403, error: "当前口令未授权，请使用首页已注册的同步口令" };
 }
