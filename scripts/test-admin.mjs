@@ -104,6 +104,18 @@ try {
   assert.equal(sql.prepare("SELECT label FROM passphrase_accounts WHERE key_hash = ?").get(memberHash).label, "小明");
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE is_admin = 0").get().n, 1);
 
+  const capped = await applyFn.onRequestPost({
+    ...ctxFor("/api/passphrase-apply", "POST", {
+      body: { label: "重复申请", passphrase: "another-application" },
+      ip: "198.51.100.2",
+    }),
+    env: { ...env, MAX_PENDING_PER_IP: "1" },
+  });
+  assert.equal(capped.status, 429);
+  assert.equal((await capped.json()).code, "rate_limited");
+  assert.ok(Number(capped.headers.get("Retry-After")) > 0);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts WHERE is_admin = 0").get().n, 1);
+
   // Pending account blocked on BOTH /api/sync and /api/ai
   const syncPending = await syncFn.onRequestGet(ctxFor("/api/sync", "GET", { key: memberKey }));
   assert.equal(syncPending.status, 403);
