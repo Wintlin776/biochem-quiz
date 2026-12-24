@@ -496,5 +496,45 @@ for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all(
   assert.equal(row.record_count, getActualCount(row.owner), `record_count mismatch for ${row.owner}`);
 }
 
+// 8) Auto-migration on legacy schema missing sync_users.record_count
+{
+  const legacyMig = createMockD1({
+    transformSchema: schema => schema.replace(/,\s*record_count INTEGER NOT NULL DEFAULT 0/, ""),
+  });
+  try {
+    const migKey = "legacy-no-record-count-key";
+    const migHash = sha256(migKey);
+    const migOwner = `sync:v1:${migHash}`;
+    legacyMig.sql.prepare(
+      "INSERT INTO sync_users(owner, rev, epoch, meta, token) VALUES(?, 10, 0, ?, 't0')"
+    ).run(migOwner, JSON.stringify({ version: 1, updatedAt: 10, prefsUpdatedAt: 0, sessionUpdatedAt: 0, prefs: {}, lastSession: {}, examHistory: [] }));
+    legacyMig.sql.prepare(
+      "INSERT INTO sync_records(owner, qid, rev, body) VALUES(?, 'q1', 10, ?), (?, 'q2', 10, ?)"
+    ).run(migOwner, JSON.stringify(rec(10)), migOwner, JSON.stringify(rec(10)));
+
+    const migEnv = { SYNC_DB: legacyMig.db, SYNC_AUTH_FAIL_LIMIT: "100" };
+    const getRes = await apiWithEnv(onRequestGet, onRequestPut, migEnv, migKey, "/api/sync");
+    assert.equal(getRes.ok, true);
+    assert.equal(Object.keys(getRes.data.records).length, 2);
+    assert.equal(
+      legacyMig.sql.prepare("SELECT record_count FROM sync_users WHERE owner = ?").get(migOwner)?.record_count,
+      2,
+      "GET should auto-add and backfill sync_users.record_count"
+    );
+
+    const putRes = await apiWithEnv(onRequestGet, onRequestPut, migEnv, migKey, `/api/sync?since=${getRes.rev}`, {
+      records: { q2: rec(20), q3: rec(25) },
+    });
+    assert.equal(putRes.ok, true);
+    assert.equal(
+      legacyMig.sql.prepare("SELECT record_count FROM sync_users WHERE owner = ?").get(migOwner)?.record_count,
+      3,
+      "PUT after auto-migration should increment record_count accurately"
+    );
+  } finally {
+    legacyMig.sql.close();
+  }
+}
+
 sql.close();
 console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, examHistory analytics sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback");

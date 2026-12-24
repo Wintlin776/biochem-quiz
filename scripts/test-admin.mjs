@@ -729,6 +729,52 @@ try {
     assert.equal(badJsonRes.status, 400);
   }
 
+  // Legacy D1 schema missing sync_users.record_count should auto-migrate and return exact counts
+  {
+    const legacyAdmin = createMockD1({
+      transformSchema: schema => schema.replace(/,\s*record_count INTEGER NOT NULL DEFAULT 0/, ""),
+    });
+    try {
+      const aKey = "legacy-admin-pass-2026";
+      const aHash = sha256(aKey);
+      const t = Date.now();
+      legacyAdmin.sql.prepare(
+        `INSERT INTO passphrase_accounts (
+          key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+          ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+          last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+        ) VALUES (?, '管理员', '主口令', 'active', 1, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+      ).run(aHash, t, t);
+      legacyAdmin.sql.prepare(
+        "INSERT INTO sync_users(owner, rev, epoch, meta, token) VALUES(?, 5, 0, '{}', 'tk1'), (?, 5, 0, '{}', 'tk2')"
+      ).run(`sync:v1:${aHash}`, `histology:v1:${aHash}`);
+      legacyAdmin.sql.prepare(
+        "INSERT INTO sync_records(owner, qid, rev, body) VALUES(?, 'q1', 5, '{}'), (?, 'q2', 5, '{}'), (?, 'h1', 5, '{}')"
+      ).run(`sync:v1:${aHash}`, `sync:v1:${aHash}`, `histology:v1:${aHash}`);
+
+      const res = await adminFn.onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+          method: "GET",
+          headers: { "X-Sync-Key": aKey, "CF-Connecting-IP": "198.51.100.88" },
+        }),
+        env: { SYNC_DB: legacyAdmin.db, DISABLE_NEW_SYNC_KEYS: "1" },
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.ok, true);
+      const adminRow = body.accounts.find(a => a.keyHash === aHash);
+      assert.equal(adminRow.biochemDone, 2);
+      assert.equal(adminRow.histologyDone, 1);
+      assert.equal(
+        legacyAdmin.sql.prepare("SELECT record_count FROM sync_users WHERE owner = ?").get(`sync:v1:${aHash}`)?.record_count,
+        2
+      );
+    } finally {
+      legacyAdmin.sql.close();
+    }
+  }
+
   console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");
 } finally {
   globalThis.fetch = origFetch;

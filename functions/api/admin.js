@@ -9,12 +9,15 @@ import {
   LEGACY_KV_NAMESPACE,
   buildSecurityHeaders,
   consumeRateLimit,
+  ensureSyncRecordCountColumn,
   generateReadablePassphrase,
   getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   isAdminAccount,
   isAllowedOrigin,
+  isMissingColumnError,
+  isMissingTableError,
   isValidKeyHash,
   jsonWithSecurity,
   maskPassphrase,
@@ -222,20 +225,28 @@ export async function onRequestGet(context) {
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const todayKey = getUtcDateKey(nowMs);
 
-    const [acctRes, ventRes, actRes] = await batchRead(db, [
-      db.prepare(
-        `SELECT key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
-                ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
-                last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
-         FROM passphrase_accounts
-         WHERE status <> 'deleted'
-         ORDER BY is_admin DESC,
-                  CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
-                  created_at DESC`
-      ),
-      db.prepare("SELECT key_hash, course, thumbs_down, poop FROM user_reactions"),
-      actStmt,
-    ]);
+    const acctStmt = db.prepare(
+      `SELECT key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+              ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+              last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+       FROM passphrase_accounts
+       WHERE status <> 'deleted'
+       ORDER BY is_admin DESC,
+                CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
+                created_at DESC`
+    );
+    const ventStmt = db.prepare("SELECT key_hash, course, thumbs_down, poop FROM user_reactions");
+    let acctRes, ventRes, actRes;
+    try {
+      [acctRes, ventRes, actRes] = await batchRead(db, [acctStmt, ventStmt, actStmt]);
+    } catch (err) {
+      if (!isMissingTableError(err)) throw err;
+      [acctRes, ventRes, actRes] = await Promise.all([
+        acctStmt.all(),
+        ventStmt.all().catch(() => ({ results: [] })),
+        actStmt.all(),
+      ]);
+    }
 
     const accountRows = acctRes?.results || [];
     const recordCounts = new Map();
@@ -248,41 +259,76 @@ export async function onRequestGet(context) {
         owners.push(...syncOwnersForHash(h));
       }
 
-      const secondBatch = [];
-      let syncStmtCount = 0;
-      if (owners.length <= 90) {
-        const ownerPlaceholders = owners.map(() => "?").join(", ");
-        secondBatch.push(
-          db.prepare(`SELECT owner, record_count FROM sync_users WHERE owner IN (${ownerPlaceholders})`).bind(...owners)
-        );
-        syncStmtCount = 1;
-      } else {
-        secondBatch.push(db.prepare("SELECT owner, record_count FROM sync_users"));
-        syncStmtCount = 1;
-      }
-
+      const buildSyncStmt = () => (owners.length <= 90
+        ? db.prepare(`SELECT owner, record_count FROM sync_users WHERE owner IN (${owners.map(() => "?").join(", ")})`).bind(...owners)
+        : db.prepare("SELECT owner, record_count FROM sync_users"));
+      const rateStmts = [];
       const rateBuckets = keyHashes.map(h => `ai:day:${h}:${todayKey}`);
       const CHUNK_SIZE = 90;
       for (let i = 0; i < rateBuckets.length; i += CHUNK_SIZE) {
         const chunk = rateBuckets.slice(i, i + CHUNK_SIZE);
         const placeholders = chunk.map(() => "?").join(", ");
-        secondBatch.push(
+        rateStmts.push(
           db.prepare(
             `SELECT bucket, count FROM rate_limits WHERE bucket IN (${placeholders}) AND expires_at > ?`
           ).bind(...chunk, nowMs)
         );
       }
 
-      const secondResults = await batchRead(db, secondBatch);
-      const syncRes = secondResults[0];
+      let syncRes;
+      let rateResults;
+      const runSecondFallback = async () => {
+        let sRes;
+        try {
+          sRes = await buildSyncStmt().all();
+        } catch (syncErr) {
+          if (!isMissingColumnError(syncErr)) throw syncErr;
+          if (await ensureSyncRecordCountColumn(db)) {
+            sRes = await buildSyncStmt().all();
+          } else {
+            const cntRes = await db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all();
+            sRes = {
+              results: (cntRes?.results || []).map(r => ({ owner: r.owner, record_count: Number(r.cnt || 0) })),
+            };
+          }
+        }
+        const rRes = await Promise.all(rateStmts.map(s => s.all().catch(() => ({ results: [] }))));
+        return { sRes, rRes };
+      };
+      try {
+        const secondResults = await batchRead(db, [buildSyncStmt(), ...rateStmts]);
+        syncRes = secondResults[0];
+        rateResults = secondResults.slice(1);
+      } catch (err) {
+        if (isMissingColumnError(err)) {
+          const migrated = await ensureSyncRecordCountColumn(db);
+          if (migrated) {
+            try {
+              const retryResults = await batchRead(db, [buildSyncStmt(), ...rateStmts]);
+              syncRes = retryResults[0];
+              rateResults = retryResults.slice(1);
+            } catch (retryErr) {
+              if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
+              ({ sRes: syncRes, rRes: rateResults } = await runSecondFallback());
+            }
+          } else {
+            ({ sRes: syncRes, rRes: rateResults } = await runSecondFallback());
+          }
+        } else if (isMissingTableError(err)) {
+          ({ sRes: syncRes, rRes: rateResults } = await runSecondFallback());
+        } else {
+          throw err;
+        }
+      }
+
       for (const r of (syncRes?.results || [])) {
         recordCounts.set(r.owner, Number(r.record_count || 0));
       }
 
       const prefix = "ai:day:";
       const suffix = `:${todayKey}`;
-      for (let i = syncStmtCount; i < secondResults.length; i++) {
-        for (const r of (secondResults[i]?.results || [])) {
+      for (const res of rateResults) {
+        for (const r of (res?.results || [])) {
           const b = String(r.bucket || "");
           if (b.startsWith(prefix) && b.endsWith(suffix)) {
             const hash = b.slice(prefix.length, b.length - suffix.length);

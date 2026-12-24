@@ -3,11 +3,13 @@
 import {
   buildSecurityHeaders,
   consumeRateLimit,
+  ensureSyncRecordCountColumn,
   getClientIpHash,
   getPassphraseAccount,
   hasLegacySyncProfile,
   isAdminAccount,
   isAllowedOrigin,
+  isMissingColumnError,
   isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
@@ -179,7 +181,15 @@ function prepareProfile(db, owner) {
 }
 
 async function profile(db, owner) {
-  return prepareProfile(db, owner).first();
+  try {
+    return await prepareProfile(db, owner).first();
+  } catch (err) {
+    if (!isMissingColumnError(err)) throw err;
+    if (await ensureSyncRecordCountColumn(db)) {
+      return await prepareProfile(db, owner).first();
+    }
+    return db.prepare("SELECT rev, epoch, meta FROM sync_users WHERE owner = ?").bind(owner).first();
+  }
 }
 
 // All statements run in a single transaction. A concurrent winner changes the
@@ -191,31 +201,40 @@ async function commit(db, owner, head, data, replace, recordCount, delta = null)
   const token = crypto.randomUUID();
   const body = JSON.stringify({ ...meta, updatedAt: rev });
   const nextCount = Number.isFinite(recordCount) ? recordCount : Object.keys(records).length;
-  const queries = [head
-    ? db.prepare("UPDATE sync_users SET rev=?, epoch=?, meta=?, token=?, record_count=? WHERE owner=? AND rev=?")
-        .bind(rev, epoch, body, token, nextCount, owner, head.rev)
-    : db.prepare("INSERT OR IGNORE INTO sync_users(owner,rev,epoch,meta,token,record_count) VALUES(?,?,?,?,?,?)")
-        .bind(owner, rev, epoch, body, token, nextCount)];
-  const guard = "EXISTS (SELECT 1 FROM sync_users WHERE owner=? AND token=?)";
-  if (replace && head) {
-    queries.push(db.prepare(`DELETE FROM sync_records WHERE owner=? AND ${guard}`).bind(owner, owner, token));
-  }
-  if (Object.keys(records).length) {
-    queries.push(db.prepare(`
-      INSERT INTO sync_records(owner,qid,rev,body)
-      SELECT ?, key, ?, value FROM json_each(?) WHERE ${guard}
-      ON CONFLICT(owner,qid) DO UPDATE SET rev=excluded.rev, body=excluded.body
-      WHERE sync_records.body <> excluded.body
-    `).bind(owner, rev, JSON.stringify(records), owner, token));
-  }
   const reset = delta ? (delta.base < epoch || delta.base > rev) : false;
   const wantDelta = !!delta && delta.since !== rev;
-  if (wantDelta) {
-    queries.push(db.prepare(
-      `SELECT qid, body FROM sync_records WHERE owner=? AND rev>? AND rev<=? AND ${guard}`
-    ).bind(owner, reset ? 0 : delta.since, rev, owner, token));
+  const buildQueries = () => {
+    const queries = [head
+      ? db.prepare("UPDATE sync_users SET rev=?, epoch=?, meta=?, token=?, record_count=? WHERE owner=? AND rev=?")
+          .bind(rev, epoch, body, token, nextCount, owner, head.rev)
+      : db.prepare("INSERT OR IGNORE INTO sync_users(owner,rev,epoch,meta,token,record_count) VALUES(?,?,?,?,?,?)")
+          .bind(owner, rev, epoch, body, token, nextCount)];
+    const guard = "EXISTS (SELECT 1 FROM sync_users WHERE owner=? AND token=?)";
+    if (replace && head) {
+      queries.push(db.prepare(`DELETE FROM sync_records WHERE owner=? AND ${guard}`).bind(owner, owner, token));
+    }
+    if (Object.keys(records).length) {
+      queries.push(db.prepare(`
+        INSERT INTO sync_records(owner,qid,rev,body)
+        SELECT ?, key, ?, value FROM json_each(?) WHERE ${guard}
+        ON CONFLICT(owner,qid) DO UPDATE SET rev=excluded.rev, body=excluded.body
+        WHERE sync_records.body <> excluded.body
+      `).bind(owner, rev, JSON.stringify(records), owner, token));
+    }
+    if (wantDelta) {
+      queries.push(db.prepare(
+        `SELECT qid, body FROM sync_records WHERE owner=? AND rev>? AND rev<=? AND ${guard}`
+      ).bind(owner, reset ? 0 : delta.since, rev, owner, token));
+    }
+    return queries;
+  };
+  let batchResults;
+  try {
+    batchResults = await db.batch(buildQueries());
+  } catch (err) {
+    if (!isMissingColumnError(err) || !(await ensureSyncRecordCountColumn(db))) throw err;
+    batchResults = await db.batch(buildQueries());
   }
-  const batchResults = await db.batch(queries);
   const result = batchResults[0];
   if (result.meta.changes !== 1) return null;
   if (delta) {
@@ -325,7 +344,11 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
           prefetchedAccountAndHead = true;
         }
       } catch (err) {
-        if (!isMissingTableError(err)) throw err;
+        if (isMissingColumnError(err)) {
+          await ensureSyncRecordCountColumn(db);
+        } else if (!isMissingTableError(err)) {
+          throw err;
+        }
         ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
         failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
       }
