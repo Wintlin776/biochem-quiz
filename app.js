@@ -1202,9 +1202,29 @@
     return Object.keys(course.filters || {});
   }
 
+  let objectiveExamKeyCache = null;
+
+  function getObjectiveExamKeyCache() {
+    if (objectiveExamKeyCache) return objectiveExamKeyCache;
+    const cache = new Map();
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      const q = QUESTIONS[i];
+      const isMcq = q.type === "mcq";
+      if (q.type) {
+        const prev = cache.get(q.type);
+        cache.set(q.type, prev === undefined ? isMcq : (prev && isMcq));
+      }
+      if (q.subType && q.subType !== q.type) {
+        const prev = cache.get(q.subType);
+        cache.set(q.subType, prev === undefined ? isMcq : (prev && isMcq));
+      }
+    }
+    objectiveExamKeyCache = cache;
+    return cache;
+  }
+
   function isObjectiveExamKey(key) {
-    const matched = QUESTIONS.filter(q => key === q.type || key === q.subType);
-    return matched.length > 0 && matched.every(q => q.type === "mcq");
+    return getObjectiveExamKeyCache().get(key) === true;
   }
 
   function examMatchesTypes(q, types) {
@@ -1220,30 +1240,127 @@
   function buildExamPool(opts = {}) {
     const scope = state.exam.scope;
     const types = state.exam.types;
-    let pool = QUESTIONS.filter(q => examMatchesTypes(q, types));
-    if (scope === "excluded") {
-      pool = pool.filter(q => isExcluded(q));
-    } else if (scope === "outOfScope") {
-      pool = pool.filter(q => hasEffectiveTag(q, "outOfScope"));
-    } else if (scope === "poop") {
-      pool = pool.filter(q => hasEffectiveTag(q, "poop"));
-    } else {
-      pool = pool.filter(q => !isExcluded(q));
-      if (scope.startsWith("part")) {
-        const pNum = parseInt(scope.replace("part", ""), 10);
-        const chSet = new Set(CHAPTERS.filter(c => c.part === pNum).map(c => c.chapter));
-        pool = pool.filter(q => chSet.has(q.chapter));
-      } else if (scope.startsWith("ch:")) {
-        const ch = parseInt(scope.replace("ch:", ""), 10);
-        pool = pool.filter(q => q.chapter === ch);
-      } else if (scope === "wrong") {
-        pool = pool.filter(q => isActiveWrong(getRec(q.id)));
+    const filterChapters = !opts.ignoreChapters && state.exam.chapters.size > 0;
+    const selectedChapters = state.exam.chapters;
+    const isExcludedScope = scope === "excluded";
+    const isOosScope = scope === "outOfScope";
+    const isPoopScope = scope === "poop";
+    const isWrongScope = scope === "wrong";
+    let partChapters = null;
+    let scopeCh = null;
+    if (scope.startsWith("part")) {
+      const pNum = parseInt(scope.slice(4), 10);
+      partChapters = new Set();
+      for (let i = 0; i < CHAPTERS.length; i++) {
+        if (CHAPTERS[i].part === pNum) partChapters.add(CHAPTERS[i].chapter);
       }
+    } else if (scope.startsWith("ch:")) {
+      scopeCh = parseInt(scope.slice(3), 10);
     }
-    if (!opts.ignoreChapters && state.exam.chapters.size > 0) {
-      pool = pool.filter(q => state.exam.chapters.has(q.chapter));
+
+    const chTagCache = new Map();
+    const pool = [];
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      const q = QUESTIONS[i];
+      if (!examMatchesTypes(q, types)) continue;
+      if (filterChapters && !selectedChapters.has(q.chapter)) continue;
+      let chTag = chTagCache.get(q.chapter);
+      if (!chTag) {
+        chTag = getChapterTag(q.chapter);
+        chTagCache.set(q.chapter, chTag);
+      }
+      const rec = getRec(q.id);
+      const qOos = !!rec.outOfScope || chTag.outOfScope;
+      const qPoop = !!rec.poop || chTag.poop;
+      if (isExcludedScope) {
+        if (!qOos && !qPoop) continue;
+      } else if (isOosScope) {
+        if (!qOos) continue;
+      } else if (isPoopScope) {
+        if (!qPoop) continue;
+      } else {
+        if (qOos || qPoop) continue;
+        if (partChapters && !partChapters.has(q.chapter)) continue;
+        if (scopeCh !== null && q.chapter !== scopeCh) continue;
+        if (isWrongScope && !isActiveWrong(rec)) continue;
+      }
+      pool.push(q);
     }
     return pool;
+  }
+
+  function computeExamSetupStats() {
+    const scope = state.exam.scope;
+    const types = state.exam.types;
+    const hasChapterFilter = state.exam.chapters.size > 0;
+    const selectedChapters = state.exam.chapters;
+    const isExcludedScope = scope === "excluded";
+    const isOosScope = scope === "outOfScope";
+    const isPoopScope = scope === "poop";
+    const isWrongScope = scope === "wrong";
+    const scopePart = scope.startsWith("part") ? parseInt(scope.slice(4), 10) : null;
+    const scopeCh = scope.startsWith("ch:") ? parseInt(scope.slice(3), 10) : null;
+
+    let activeTotal = 0;
+    let wrongCount = 0;
+    let excludedCount = 0;
+    let oosCount = 0;
+    let poopCount = 0;
+    let poolCount = 0;
+    const chapterActiveCounts = new Map();
+    const chapterScopedCounts = new Map();
+
+    for (let ci = 0; ci < CHAPTERS.length; ci++) {
+      const ch = CHAPTERS[ci];
+      const chNum = ch.chapter;
+      const list = CHAPTER_QUESTIONS.get(chNum) || [];
+      const chTag = getChapterTag(chNum);
+      const chOos = chTag.outOfScope;
+      const chPoop = chTag.poop;
+      const chInScope = (scopePart === null || ch.part === scopePart) && (scopeCh === null || chNum === scopeCh);
+      const chSelected = !hasChapterFilter || selectedChapters.has(chNum);
+      let chActive = 0;
+      let chScoped = 0;
+
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i];
+        if (!examMatchesTypes(q, types)) continue;
+        const rec = getRec(q.id);
+        const qOos = !!rec.outOfScope || chOos;
+        const qPoop = !!rec.poop || chPoop;
+        if (qOos) oosCount++;
+        if (qPoop) poopCount++;
+        if (!qOos && !qPoop) {
+          activeTotal++;
+          chActive++;
+          const qWrong = isActiveWrong(rec);
+          if (qWrong) wrongCount++;
+          if (!isExcludedScope && !isOosScope && !isPoopScope && chInScope && (!isWrongScope || qWrong)) {
+            chScoped++;
+            if (chSelected) poolCount++;
+          }
+        } else {
+          excludedCount++;
+          if (isExcludedScope || (isOosScope && qOos) || (isPoopScope && qPoop)) {
+            chScoped++;
+            if (chSelected) poolCount++;
+          }
+        }
+      }
+      chapterActiveCounts.set(chNum, chActive);
+      chapterScopedCounts.set(chNum, chScoped);
+    }
+
+    return {
+      activeTotal,
+      wrongCount,
+      excludedCount,
+      oosCount,
+      poopCount,
+      chapterActiveCounts,
+      chapterScopedCounts,
+      poolCount,
+    };
   }
 
   function examTargetSize(poolLength, customSize) {
@@ -1252,37 +1369,19 @@
     return state.exam.size > 0 ? Math.min(state.exam.size, poolLength) : poolLength;
   }
 
-  function renderExamSetup() {
-    initExamTypes();
-    const types = state.exam.types;
-    const typeMatched = QUESTIONS.filter(q => examMatchesTypes(q, types));
-    const activeTypeMatched = typeMatched.filter(q => !isExcluded(q));
-    const excludedCount = typeMatched.length - activeTypeMatched.length;
-    const oosCount = typeMatched.filter(q => hasEffectiveTag(q, "outOfScope")).length;
-    const poopCount = typeMatched.filter(q => hasEffectiveTag(q, "poop")).length;
-    const wrongCount = activeTypeMatched.filter(q => isActiveWrong(getRec(q.id))).length;
-    const scopeBase = buildExamPool({ ignoreChapters: true });
-    const chapterCounts = new Map();
-    scopeBase.forEach(q => chapterCounts.set(q.chapter, (chapterCounts.get(q.chapter) || 0) + 1));
-    const pool = buildExamPool();
-    const targetSize = examTargetSize(pool.length);
+  let examSetupMounted = false;
+  let examSetupRefs = null;
+  let latestExamPoolCount = 0;
+
+  function mountExamSetup() {
     const typeKeys = examTypeKeys();
-    const allTypesActive = !types.size || types.size === typeKeys.length;
-    const customActive = /^[1-9]\d*$/.test(state.exam.customSize);
     const shortTitle = course.chapterShortTitle || (c => c.title);
 
     const scopeOpts = [
-      `<option value="all">全书范围（${activeTypeMatched.length} 题）</option>`,
+      `<option value="all"></option>`,
       ...course.parts.map((label, index) => `<option value="part${index + 1}">${escapeHtml(label)}</option>`),
-      `<option value="wrong">错题本专项重测（${wrongCount} 题）</option>`,
-      ...(excludedCount > 0 ? [`<option value="excluded">专项自测：仅抽「超纲 / 💩」（${excludedCount} 题）</option>`] : []),
-      ...(oosCount > 0 ? [`<option value="outOfScope">专项自测：仅抽「超纲」（${oosCount} 题）</option>`] : []),
-      ...(poopCount > 0 ? [`<option value="poop">专项自测：仅抽「💩」（${poopCount} 题）</option>`] : []),
-      ...CHAPTERS.map(c => {
-        const lbl = chapterTagLabel(c.chapter);
-        const cnt = activeTypeMatched.filter(q => q.chapter === c.chapter).length;
-        return `<option value="ch:${c.chapter}">${escapeHtml(c.title)}（${lbl ? `已标${lbl} · ` : ""}${cnt} 题）</option>`;
-      }),
+      `<option value="wrong"></option>`,
+      ...CHAPTERS.map(c => `<option value="ch:${c.chapter}"></option>`),
     ].join("");
 
     const byPart = new Map();
@@ -1294,24 +1393,24 @@
       <div class="exam-pick-group">
         <div class="exam-pick-part">${escapeHtml(group.title || `第 ${part} 部分`)}</div>
         <div class="exam-pick-items">
-          ${group.items.map(c => {
-            const checked = state.exam.chapters.has(c.chapter);
-            return `<label class="exam-pick${checked ? " checked" : ""}"><input type="checkbox" data-exam-ch="${c.chapter}"${checked ? " checked" : ""} /><span>${escapeHtml(shortTitle(c))}</span><em>${chapterCounts.get(c.chapter) || 0} 题</em></label>`;
-          }).join("")}
+          ${group.items.map(c =>
+            `<label class="exam-pick"><input type="checkbox" data-exam-ch="${c.chapter}" /><span>${escapeHtml(shortTitle(c))}</span><em>0 题</em></label>`
+          ).join("")}
         </div>
       </div>
     `).join("");
 
     const typePills = [
-      `<button type="button" class="chip${allTypesActive ? " active" : ""}" data-exam-type="all">全部题型</button>`,
-      ...typeKeys.map(key => `<button type="button" class="chip${allTypesActive || types.has(key) ? " active" : ""}" data-exam-type="${escapeHtml(key)}">${escapeHtml(course.filters[key])}${isObjectiveExamKey(key) ? "" : " · 自评"}</button>`),
+      `<button type="button" class="chip" data-exam-type="all">全部题型</button>`,
+      ...typeKeys.map(key => `<button type="button" class="chip" data-exam-type="${escapeHtml(key)}">${escapeHtml(course.filters[key])}</button>`),
     ].join("");
 
-    $("examSetupView").innerHTML = `
+    const root = $("examSetupView");
+    root.innerHTML = `
       <div class="panel-card">
         <h1>模拟自测</h1>
         <p class="panel-desc">自由组合章节、题型与题量随机组卷；客观题交卷后自动评分，主观题在复盘时对照参考答案自评，错题自动收录进错题本。${course.multiSelectLabel ? "多选题必须完全选对才得分。" : ""}</p>
-        ${excludedCount > 0 ? `<p class="excluded-note">当前已自动排除 ${excludedCount} 道「超纲 / 💩」题；如需专项练习，可在下方抽题范围中单独选择。</p>` : ""}
+        <p class="excluded-note hidden"></p>
 
         <div class="form-row">
           <label for="examScopeSelect">抽题范围（快捷预设）</label>
@@ -1321,7 +1420,7 @@
         <fieldset class="form-row">
           <legend>自选章节（可多选，勾选后优先于上方范围）</legend>
           <div class="exam-picks-head">
-            <span class="muted-small">${state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "未勾选则采用上方抽题范围"}</span>
+            <span class="muted-small"></span>
             <div class="exam-picks-actions">
               <button type="button" class="chip" id="btnExamChAll">全选</button>
               <button type="button" class="chip" id="btnExamChNone">清空</button>
@@ -1338,34 +1437,91 @@
         <fieldset class="form-row">
           <legend>题目数量</legend>
           <div class="option-pills" id="examSizePills">
-            <button type="button" class="chip${!customActive && state.exam.size === 20 ? " active" : ""}" data-size="20">20 题</button>
-            <button type="button" class="chip${!customActive && state.exam.size === 50 ? " active" : ""}" data-size="50">50 题</button>
-            <button type="button" class="chip${!customActive && state.exam.size === 100 ? " active" : ""}" data-size="100">100 题</button>
-            <button type="button" class="chip${!customActive && state.exam.size === 0 ? " active" : ""}" data-size="0">全部</button>
+            <button type="button" class="chip" data-size="20">20 题</button>
+            <button type="button" class="chip" data-size="50">50 题</button>
+            <button type="button" class="chip" data-size="100">100 题</button>
+            <button type="button" class="chip" data-size="0">全部</button>
           </div>
           <div class="exam-custom-size">
-            <input id="examSizeInput" type="number" min="1" max="999" inputmode="numeric" value="${escapeHtml(state.exam.customSize)}" placeholder="自定义题数" aria-label="自定义题目数量" />
-            <span id="examSizeHint" class="muted-small">可输入 1–${pool.length} 之间的题数，留空则使用上方预设</span>
+            <input id="examSizeInput" type="number" min="1" max="999" inputmode="numeric" value="" placeholder="自定义题数" aria-label="自定义题目数量" />
+            <span id="examSizeHint" class="muted-small"></span>
           </div>
         </fieldset>
 
-        <p id="examPoolInfo" class="exam-pool-info">当前条件可用 <b>${pool.length}</b> 题，将抽取 <b>${targetSize}</b> 题${pool.length > targetSize ? "（随机抽取）" : ""}</p>
+        <p id="examPoolInfo" class="exam-pool-info"></p>
         <button id="btnStartExam" class="btn-primary">开始模拟自测</button>
       </div>
     `;
 
-    $("examScopeSelect").value = state.exam.scope;
-    $("examScopeSelect").addEventListener("change", e => {
+    const scopeSelect = $("examScopeSelect");
+    const chapterScopeOpts = new Map();
+    let firstChapterOpt = null;
+    scopeSelect.querySelectorAll("option").forEach(opt => {
+      if (opt.value.startsWith("ch:")) {
+        if (!firstChapterOpt) firstChapterOpt = opt;
+        chapterScopeOpts.set(parseInt(opt.value.slice(3), 10), opt);
+      }
+    });
+
+    const excludedOpt = document.createElement("option");
+    excludedOpt.value = "excluded";
+    const oosOpt = document.createElement("option");
+    oosOpt.value = "outOfScope";
+    const poopOpt = document.createElement("option");
+    poopOpt.value = "poop";
+
+    const chapterPickRefs = new Map();
+    $("examChapterPicks").querySelectorAll("input[data-exam-ch]").forEach(checkbox => {
+      const chNum = parseInt(checkbox.dataset.examCh, 10);
+      const label = checkbox.closest("label");
+      const countEl = label ? label.querySelector("em") : null;
+      chapterPickRefs.set(chNum, { label, checkbox, countEl });
+    });
+
+    const typePillRefs = new Map();
+    let allTypeBtn = null;
+    $("examTypePills").querySelectorAll("button[data-exam-type]").forEach(btn => {
+      const key = btn.dataset.examType;
+      if (key === "all") allTypeBtn = btn;
+      else typePillRefs.set(key, btn);
+    });
+
+    const sizeBtns = [];
+    $("examSizePills").querySelectorAll("button[data-size]").forEach(btn => {
+      sizeBtns.push({ btn, size: parseInt(btn.dataset.size, 10) });
+    });
+
+    examSetupRefs = {
+      excludedNote: root.querySelector(".excluded-note"),
+      scopeSelect,
+      allScopeOpt: scopeSelect.querySelector('option[value="all"]'),
+      wrongScopeOpt: scopeSelect.querySelector('option[value="wrong"]'),
+      excludedOpt,
+      oosOpt,
+      poopOpt,
+      firstChapterOpt,
+      chapterScopeOpts,
+      chapterStatus: root.querySelector(".exam-picks-head .muted-small"),
+      chapterPickRefs,
+      allTypeBtn,
+      typePillRefs,
+      sizeBtns,
+      sizeInput: $("examSizeInput"),
+      sizeHint: $("examSizeHint"),
+      poolInfo: $("examPoolInfo"),
+    };
+
+    scopeSelect.addEventListener("change", e => {
       state.exam.scope = e.target.value;
-      renderExamSetup();
+      updateExamSetup();
     });
     $("btnExamChAll").addEventListener("click", () => {
       state.exam.chapters = new Set(CHAPTERS.map(c => c.chapter));
-      renderExamSetup();
+      updateExamSetup();
     });
     $("btnExamChNone").addEventListener("click", () => {
       state.exam.chapters.clear();
-      renderExamSetup();
+      updateExamSetup();
     });
     $("examChapterPicks").addEventListener("change", e => {
       const input = e.target.closest("input[data-exam-ch]");
@@ -1373,49 +1529,145 @@
       const ch = parseInt(input.dataset.examCh, 10);
       if (input.checked) state.exam.chapters.add(ch);
       else state.exam.chapters.delete(ch);
-      renderExamSetup();
+      updateExamSetup();
     });
     $("examTypePills").addEventListener("click", e => {
       const btn = e.target.closest("button[data-exam-type]");
       if (!btn) return;
       const key = btn.dataset.examType;
+      const keys = examTypeKeys();
+      const allTypesActive = !state.exam.types.size || state.exam.types.size === keys.length;
       if (key === "all") {
         if (allTypesActive) {
-          const defaults = typeKeys.filter(isObjectiveExamKey);
-          state.exam.types = new Set(defaults.length ? defaults : typeKeys);
+          const defaults = keys.filter(isObjectiveExamKey);
+          state.exam.types = new Set(defaults.length ? defaults : keys);
         } else {
           state.exam.types = new Set();
         }
       } else {
         if (allTypesActive) {
-          state.exam.types = new Set(typeKeys.filter(k => k !== key));
+          state.exam.types = new Set(keys.filter(k => k !== key));
         } else if (state.exam.types.has(key)) {
           state.exam.types.delete(key);
         } else {
           state.exam.types.add(key);
         }
-        if (state.exam.types.size === typeKeys.length) state.exam.types = new Set();
+        if (state.exam.types.size === keys.length) state.exam.types = new Set();
       }
-      renderExamSetup();
+      updateExamSetup();
     });
     $("examSizePills").addEventListener("click", e => {
       const btn = e.target.closest("button[data-size]");
       if (!btn) return;
       state.exam.size = parseInt(btn.dataset.size, 10);
       state.exam.customSize = "";
-      renderExamSetup();
+      updateExamSetup();
     });
     $("examSizeInput").addEventListener("input", e => {
       const clean = e.target.value.replace(/[^\d]/g, "").slice(0, 4);
       if (e.target.value !== clean) e.target.value = clean;
       state.exam.customSize = clean;
-      const avail = buildExamPool().length;
+      const avail = latestExamPoolCount;
       const num = examTargetSize(avail);
-      $("examSizeHint").textContent = `可输入 1–${avail} 之间的题数，留空则使用上方预设`;
-      $("examPoolInfo").innerHTML = `当前条件可用 <b>${avail}</b> 题，将抽取 <b>${num}</b> 题${avail > num ? "（随机抽取）" : ""}`;
-      $("examSizePills").querySelectorAll("[data-size]").forEach(b => b.classList.remove("active"));
+      examSetupRefs.sizeHint.textContent = `可输入 1–${avail} 之间的题数，留空则使用上方预设`;
+      examSetupRefs.poolInfo.innerHTML = `当前条件可用 <b>${avail}</b> 题，将抽取 <b>${num}</b> 题${avail > num ? "（随机抽取）" : ""}`;
+      const customActive = /^[1-9]\d*$/.test(clean);
+      examSetupRefs.sizeBtns.forEach(({ btn, size }) => {
+        btn.classList.toggle("active", !customActive && state.exam.size === size);
+      });
     });
     $("btnStartExam").addEventListener("click", startExam);
+
+    examSetupMounted = true;
+  }
+
+  function updateExamSetup() {
+    const refs = examSetupRefs;
+    if (!refs) return;
+    const stats = computeExamSetupStats();
+    latestExamPoolCount = stats.poolCount;
+    const targetSize = examTargetSize(stats.poolCount);
+    const types = state.exam.types;
+    const typeKeys = examTypeKeys();
+    const allTypesActive = !types.size || types.size === typeKeys.length;
+    const customActive = /^[1-9]\d*$/.test(state.exam.customSize);
+
+    if (stats.excludedCount > 0) {
+      refs.excludedNote.textContent = `当前已自动排除 ${stats.excludedCount} 道「超纲 / 💩」题；如需专项练习，可在下方抽题范围中单独选择。`;
+      refs.excludedNote.classList.remove("hidden");
+    } else {
+      refs.excludedNote.classList.add("hidden");
+    }
+
+    refs.allScopeOpt.textContent = `全书范围（${stats.activeTotal} 题）`;
+    refs.wrongScopeOpt.textContent = `错题本专项重测（${stats.wrongCount} 题）`;
+
+    const conditionalOpts = [
+      { opt: refs.poopOpt, count: stats.poopCount, label: `专项自测：仅抽「💩」（${stats.poopCount} 题）` },
+      { opt: refs.oosOpt, count: stats.oosCount, label: `专项自测：仅抽「超纲」（${stats.oosCount} 题）` },
+      { opt: refs.excludedOpt, count: stats.excludedCount, label: `专项自测：仅抽「超纲 / 💩」（${stats.excludedCount} 题）` },
+    ];
+    let anchor = refs.firstChapterOpt;
+    for (let i = 0; i < conditionalOpts.length; i++) {
+      const { opt, count, label } = conditionalOpts[i];
+      if (count > 0) {
+        opt.textContent = label;
+        if (opt.parentNode !== refs.scopeSelect || opt.nextSibling !== anchor) {
+          refs.scopeSelect.insertBefore(opt, anchor);
+        }
+        anchor = opt;
+      } else if (opt.parentNode === refs.scopeSelect) {
+        opt.remove();
+      }
+    }
+
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      const c = CHAPTERS[i];
+      const opt = refs.chapterScopeOpts.get(c.chapter);
+      if (opt) {
+        const lbl = chapterTagLabel(c.chapter);
+        const cnt = stats.chapterActiveCounts.get(c.chapter) || 0;
+        opt.textContent = `${c.title}（${lbl ? `已标${lbl} · ` : ""}${cnt} 题）`;
+      }
+      const pick = refs.chapterPickRefs.get(c.chapter);
+      if (pick) {
+        const checked = state.exam.chapters.has(c.chapter);
+        if (pick.label) pick.label.classList.toggle("checked", checked);
+        pick.checkbox.checked = checked;
+        if (pick.countEl) pick.countEl.textContent = `${stats.chapterScopedCounts.get(c.chapter) || 0} 题`;
+      }
+    }
+
+    refs.scopeSelect.value = state.exam.scope;
+    refs.chapterStatus.textContent = state.exam.chapters.size
+      ? `已选 ${state.exam.chapters.size} 个章节`
+      : "未勾选则采用上方抽题范围";
+
+    if (refs.allTypeBtn) refs.allTypeBtn.classList.toggle("active", allTypesActive);
+    for (let i = 0; i < typeKeys.length; i++) {
+      const key = typeKeys[i];
+      const btn = refs.typePillRefs.get(key);
+      if (!btn) continue;
+      btn.classList.toggle("active", allTypesActive || types.has(key));
+      btn.textContent = `${course.filters[key]}${isObjectiveExamKey(key) ? "" : " · 自评"}`;
+    }
+
+    for (let i = 0; i < refs.sizeBtns.length; i++) {
+      const { btn, size } = refs.sizeBtns[i];
+      btn.classList.toggle("active", !customActive && state.exam.size === size);
+    }
+
+    if (refs.sizeInput.value !== state.exam.customSize) {
+      refs.sizeInput.value = state.exam.customSize;
+    }
+    refs.sizeHint.textContent = `可输入 1–${stats.poolCount} 之间的题数，留空则使用上方预设`;
+    refs.poolInfo.innerHTML = `当前条件可用 <b>${stats.poolCount}</b> 题，将抽取 <b>${targetSize}</b> 题${stats.poolCount > targetSize ? "（随机抽取）" : ""}`;
+  }
+
+  function renderExamSetup() {
+    initExamTypes();
+    if (!examSetupMounted) mountExamSetup();
+    updateExamSetup();
   }
 
   function startExam() {
@@ -3124,7 +3376,10 @@
       chunkRefreshTimer = null;
       updateSidebarCounters();
       if (state.view === "home") renderHome();
-      else renderChapterTree();
+      else {
+        renderChapterTree();
+        if (state.view === "examSetup") renderExamSetup();
+      }
     }, 120);
   }
 
@@ -3145,6 +3400,7 @@
       if (added > 0) {
         CHAPTER_QUESTIONS.set(chNum, bucket);
         searchIndexCache = null;
+        objectiveExamKeyCache = null;
         scheduleChunkRefresh();
       }
     });
