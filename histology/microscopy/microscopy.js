@@ -402,11 +402,14 @@
       img.removeAttribute("src");
       loadImage(holder, img, url);
     };
-    $("stage").onclick = () => {
+    function openZoom() {
+      if (!current || $("stage").disabled) return;
       $("zoom").style.setProperty("--zoom-ratio", current.w / current.h);
       draw($("zoom-photo"), current);
       $("zoom").showModal();
-    };
+    }
+    $("stage").onclick = openZoom;
+    $("photo").onclick = openZoom;
     $("zoom").addEventListener("close", () =>
       $("zoom-photo").replaceChildren(),
     );
