@@ -759,24 +759,73 @@ html[data-theme="dark"] .btn-primary { color: #0B152B; }
 .sync-status-text.bad { color: var(--bad); }
 .sync-status-text.mid { color: var(--mid); }
 
-/* Self-service passphrase application box on portal modal */
-.apply-box {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
+/* Two-tab segmented mode switcher & footer bar on portal sync modal */
+.sync-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
 }
-.apply-box summary {
+.sync-mode-tab {
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.86rem;
+  font-weight: 600;
   cursor: pointer;
-  font-size: 0.84rem;
-  font-weight: 620;
-  color: var(--navy-ink);
-  user-select: none;
+  transition: background 140ms var(--ease), color 140ms var(--ease), box-shadow 140ms var(--ease);
 }
-.apply-form {
-  margin-top: 10px;
+.sync-mode-tab:hover {
+  color: var(--ink);
+}
+.sync-mode-tab[aria-selected="true"] {
+  background: var(--navy);
+  color: #FFFFFF;
+  box-shadow: var(--shadow-sm);
+}
+html[data-theme="dark"] .sync-mode-tab[aria-selected="true"] {
+  color: #0B152B;
+}
+.sync-tab-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+}
+.sync-tab-panel .modal-desc {
+  margin: 0;
+}
+.sync-tab-panel .sync-input-row {
+  margin-bottom: 0;
+}
+.sync-tab-panel .sync-actions {
+  margin-bottom: 0;
+}
+.sync-tab-panel .sync-actions .btn-primary {
+  flex: 1;
+  height: 40px;
+}
+.sync-tab-panel .sync-actions .btn-danger-outline {
+  height: 40px;
+}
+.sync-modal-footer {
+  padding: 12px 18px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+.sync-modal-footer .sync-status-text {
+  margin: 0;
+}
+.apply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .apply-form .sync-input-row {
   margin-bottom: 0;
@@ -788,6 +837,10 @@ html[data-theme="dark"] .btn-primary { color: #0B152B; }
 }
 .apply-form .sync-input-row .sync-input {
   height: 38px;
+}
+.apply-form #btnApplySubmit {
+  width: 100%;
+  height: 40px;
 }
 
 /* Admin Console */

@@ -1,13 +1,22 @@
 (function () {
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
   const CLOUD_SUPPORTED = location.protocol === "http:" || location.protocol === "https:";
-  const COURSES = [
-    { key: "biochem", pfx: "bio", memKey: "biochem_quiz_memory_v1", syncKey: "biochem_quiz_sync_cfg_v1", total: 2174, label: "生化与分子生物学", href: "biochem.html", api: "/api/sync", btnClass: "" },
-    { key: "histology", pfx: "histo", memKey: "histology_quiz_memory_v1", syncKey: "histology_quiz_sync_cfg_v1", total: 1012, label: "组织学与胚胎学", href: location.protocol === "file:" ? "histology/index.html" : "histology/", api: "/histology/api/sync" },
-    { key: "immunology", pfx: "immuno", memKey: "immunology_quiz_memory_v1", syncKey: "immunology_quiz_sync_cfg_v1", total: 1785, label: "医学免疫学", href: location.protocol === "file:" ? "immunology/index.html" : "immunology/", api: "/immunology/api/sync" },
-    { key: "mayuan", pfx: "mayuan", memKey: "mayuan_quiz_memory_v1", syncKey: "mayuan_quiz_sync_cfg_v1", total: 326, label: "马克思主义基本原理", href: location.protocol === "file:" ? "mayuan/index.html" : "mayuan/", api: "/mayuan/api/sync" },
-    { key: "anatomy", pfx: "ana", memKey: "anatomy_quiz_memory_v1", syncKey: "anatomy_quiz_sync_cfg_v1", total: 858, label: "人体解剖学（全英）", href: location.protocol === "file:" ? "anatomy/index.html" : "anatomy/", api: "/anatomy/api/sync" }
-  ];
+  const isFileProto = location.protocol === "file:";
+  const COURSES = Object.entries(window.QuizCourses || {}).map(([key, cfg]) => {
+    const entry = cfg.portalEntry || cfg.page || `${key}/`;
+    const href = isFileProto && entry.endsWith("/") ? `${entry}index.html` : entry;
+    return {
+      key,
+      pfx: cfg.portalPrefix || key,
+      memKey: `${key}_quiz_memory_v1`,
+      syncKey: `${key}_quiz_sync_cfg_v1`,
+      total: Number(cfg.totalQuestions) || 0,
+      label: cfg.portalTitle || cfg.name || key,
+      shortLabel: cfg.name || cfg.portalTitle || key,
+      href,
+      api: cfg.syncEndpoint || `/${key}/api/sync`,
+    };
+  });
 
   function readJson(k) {
     try {
@@ -39,36 +48,19 @@
     return { done, good, bad, due, wrongBook, latestTs: memTs };
   }
 
-  function applyTheme(theme) {
-    document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+  // Sync theme via shared QuizTheme helper
+  if (window.QuizTheme && typeof window.QuizTheme.applyTheme === "function") {
+    window.QuizTheme.applyTheme(window.QuizTheme.getTheme());
   }
-
-  // Sync theme with saved quiz prefs
-  const courseMems = COURSES.map(c => readJson(c.memKey));
-  const savedTheme = localStorage.getItem("portal_theme")
-    || courseMems.map(m => m && m.prefs && m.prefs.theme).find(Boolean)
-    || "light";
-  applyTheme(savedTheme);
-
   document.getElementById("btnPortalTheme").addEventListener("click", () => {
-    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    applyTheme(next);
-    try { localStorage.setItem("portal_theme", next); } catch (e) {}
-    // Propagate theme preference gently if records already exist
-    COURSES.forEach(c => {
-      const m = readJson(c.memKey);
-      if (m && m.prefs && typeof m.prefs === "object") {
-        m.prefs.theme = next;
-        m.prefsUpdatedAt = Date.now();
-        try { localStorage.setItem(c.memKey, JSON.stringify(m)); } catch (e) {}
-      }
-    });
+    if (window.QuizTheme && typeof window.QuizTheme.toggleTheme === "function") {
+      window.QuizTheme.toggleTheme();
+    }
   });
 
-  // Populate live stats
-  document.getElementById("immunoEnterLink").href = COURSES[2].href;
-  document.getElementById("mayuanEnterLink").href = COURSES[3].href;
-  document.getElementById("anaEnterLink").href = COURSES[4].href;
+  const courseMems = COURSES.map(c => readJson(c.memKey));
+
+  // Populate live stats, titles, and entry links from course-config.js
   let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0;
   let resumeCourse = null;
 
@@ -78,6 +70,11 @@
     const pct = c.total ? Math.round((st.done / c.total) * 100) : 0;
     const acc = (st.good + st.bad) > 0 ? Math.round((st.good / (st.good + st.bad)) * 100) + "%" : "—";
     const pfx = c.pfx;
+
+    const titleEl = document.getElementById(pfx + "Title");
+    if (titleEl) titleEl.textContent = c.label;
+    const enterEl = document.getElementById(pfx + "EnterLink");
+    if (enterEl) enterEl.href = c.href;
 
     document.getElementById(pfx + "ProgressText").textContent = `已完成 ${st.done.toLocaleString()} / ${c.total.toLocaleString()}`;
     document.getElementById(pfx + "ProgressPct").textContent = `${pct}%`;
@@ -181,10 +178,32 @@
 
   const modal = document.getElementById("portalSyncModal");
   const keyInput = document.getElementById("portalSyncInput");
+  const tabSyncLogin = document.getElementById("tabSyncLogin");
+  const tabSyncApply = document.getElementById("tabSyncApply");
+  const loginPanel = document.getElementById("syncTabLoginPanel");
+  const applyPanel = document.getElementById("syncTabApplyPanel");
+
+  function setSyncTab(mode) {
+    const isApply = mode === "apply";
+    tabSyncLogin.setAttribute("aria-selected", String(!isApply));
+    tabSyncApply.setAttribute("aria-selected", String(isApply));
+    loginPanel.classList.toggle("hidden", isApply);
+    applyPanel.classList.toggle("hidden", !isApply);
+  }
+
+  tabSyncLogin.addEventListener("click", () => {
+    setSyncTab("login");
+    keyInput.focus();
+  });
+  tabSyncApply.addEventListener("click", () => {
+    setSyncTab("apply");
+    document.getElementById("applyLabelInput").focus();
+  });
 
   function openSyncModal(trigger) {
     activeSharedKey = resolveSharedKey();
     refreshSyncIndicators(activeSharedKey);
+    setSyncTab("login");
     keyInput.value = activeSharedKey;
     keyInput.type = "password";
     if (activeSharedKey.length >= 6) {
@@ -220,14 +239,6 @@
     keyInput.type = keyInput.type === "password" ? "text" : "password";
   });
 
-  document.getElementById("btnPortalSyncGen").addEventListener("click", () => {
-    keyInput.type = "text";
-    keyInput.value = generateSyncKey();
-    keyInput.focus();
-    keyInput.select();
-    setSyncStatus("已生成随机口令，请点击「开启并校验」并妥善保存。", "mid");
-  });
-
   document.getElementById("btnPortalSyncSave").addEventListener("click", async () => {
     const saveBtn = document.getElementById("btnPortalSyncSave");
     const key = (keyInput.value || "").trim();
@@ -241,12 +252,12 @@
       activeSharedKey = key;
       applySharedKeyToCourseCfgs(key);
       refreshSyncIndicators(key);
-      setSyncStatus("已保存统一口令（本地 file:// 预览不请求云端，线上部署后自动生效）。", "good");
+      setSyncStatus("已保存统一口令（本地预览模式不请求云端，线上部署后自动生效）。", "good");
       return;
     }
 
     saveBtn.disabled = true;
-    setSyncStatus("正在向 Cloudflare D1 校验口令…", "mid");
+    setSyncStatus("正在校验云端同步口令…", "mid");
     try {
       const checks = await Promise.all(COURSES.map(async c => {
         const res = await fetch(c.api, {
@@ -260,7 +271,7 @@
         }
         const json = await res.json();
         const count = json && json.data && json.data.records ? Object.keys(json.data.records).length : 0;
-        return c.label.split("与")[0] + "云端 " + count + " 题";
+        return c.shortLabel.split("与")[0] + "云端 " + count + " 题";
       }));
       try { localStorage.setItem(SHARED_SYNC_KEY, key); } catch (e) {}
       activeSharedKey = key;
@@ -276,7 +287,7 @@
   });
 
   document.getElementById("btnPortalSyncDisconnect").addEventListener("click", () => {
-    if (!window.confirm("确定断开当前设备的云同步吗？（生化、组胚、免疫与马原共用同一口令，断开后四科在本机均停止同步，本地与云端已保存的进度都不会被删除）")) return;
+    if (!window.confirm("确定断开当前设备的云同步吗？（生化、组胚、免疫、马原与解剖五科共用同一口令，断开后五科在本机均停止同步，本地与云端已保存的进度都不会被删除）")) return;
     try { localStorage.setItem(SHARED_SYNC_KEY, ""); } catch (e) {}
     activeSharedKey = "";
     applySharedKeyToCourseCfgs("");
@@ -323,7 +334,7 @@
       statusEl.classList.remove("hidden");
     };
     if (!CLOUD_SUPPORTED) {
-      showApplyMsg("仅在线上 Cloudflare 站点支持提交口令申请。", "bad");
+      showApplyMsg("仅在线上站点支持提交口令申请。", "bad");
       return;
     }
     const label = (document.getElementById("applyLabelInput").value || "").trim();
@@ -349,7 +360,7 @@
         showApplyMsg(data.error || ("申请失败（HTTP " + res.status + "）"), "bad");
         return;
       }
-      showApplyMsg((data.message || "申请已提交") + "（请记好你填写的口令，批准后在上方输入即可开启同步）", "good");
+      showApplyMsg((data.message || "申请已提交") + "（请记好你填写的口令，批准后在「已有口令登录」中输入即可开启同步）", "good");
     } catch {
       showApplyMsg("网络异常，请稍后重试。", "bad");
     } finally {
@@ -369,10 +380,14 @@
   document.getElementById("statTotalDue").textContent = totalDue;
   document.getElementById("statTotalWrong").textContent = totalWrong;
 
+  const resumeBtn = document.getElementById("resumePrimaryBtn");
+  const resumeLabel = document.getElementById("resumePrimaryLabel");
   if (resumeCourse) {
-    const btn = document.getElementById("resumePrimaryBtn");
-    btn.href = resumeCourse.c.href;
-    document.getElementById("resumePrimaryLabel").textContent = `继续上次学习 · ${resumeCourse.c.label}`;
+    resumeBtn.href = resumeCourse.c.href;
+    resumeLabel.textContent = `继续上次学习 · ${resumeCourse.c.label}`;
+  } else if (COURSES[0]) {
+    resumeBtn.href = COURSES[0].href;
+    resumeLabel.textContent = `开始刷题 · ${COURSES[0].label}`;
   }
 
   async function loadCourseReactions() {

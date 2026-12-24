@@ -63,7 +63,17 @@
     return language === "both" ? chinese + english : language === "en" ? english : chinese;
   }
   function languagePicker(container) {
-    if (!container || !course.bilingual) return;
+    if (!container) return;
+    if (!course.bilingual) {
+      container.innerHTML = "";
+      container.classList.add("hidden");
+      const row = container.closest(".lang-row");
+      if (row && !course.showSourcePage) row.classList.add("hidden");
+      return;
+    }
+    container.classList.remove("hidden");
+    const row = container.closest(".lang-row");
+    if (row) row.classList.remove("hidden");
     container.innerHTML = Object.entries(languages).map(([key, label]) =>
       '<button type="button" data-lang="' + key + '" aria-pressed="' + (language === key) + '">' + label + '</button>'
     ).join("");
@@ -283,6 +293,15 @@
   }
 
   let memory = loadMemory();
+  if (window.QuizTheme && typeof window.QuizTheme.readSavedPortalTheme === "function") {
+    const portalTheme = window.QuizTheme.readSavedPortalTheme();
+    if (portalTheme) memory.prefs.theme = portalTheme;
+  }
+  if (window.QuizTheme && typeof window.QuizTheme.subscribe === "function") {
+    window.QuizTheme.subscribe(theme => {
+      memory.prefs.theme = theme;
+    });
+  }
   let syncCfg = loadSyncConfig();
   let saveTimer = null;
   let syncTimer = null;
@@ -2586,7 +2605,16 @@
   }
 
   // Data Backup Modal
+  let pendingImport = null;
+
+  function clearPendingImport() {
+    pendingImport = null;
+    const banner = $("importConfirmBanner");
+    if (banner) banner.classList.add("hidden");
+  }
+
   function openDataModal(trigger) {
+    clearPendingImport();
     const st = computeGlobalStats();
     $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
     updateSyncUI();
@@ -2595,6 +2623,7 @@
     window.FocusManager.openModalDialog($("dataModal"), opener, $("btnCloseDataModal"));
   }
   function closeDataModal() {
+    clearPendingImport();
     window.FocusManager.closeModalDialog($("dataModal"));
   }
   function showModalFeedback(msg, isErr) {
@@ -2842,7 +2871,11 @@
     });
 
     $("btnTheme").addEventListener("click", () => {
-      memory.prefs.theme = memory.prefs.theme === "dark" ? "light" : "dark";
+      const next = memory.prefs.theme === "dark" ? "light" : "dark";
+      memory.prefs.theme = next;
+      if (window.QuizTheme && typeof window.QuizTheme.setTheme === "function") {
+        window.QuizTheme.setTheme(next, { skipCourseKey: STORAGE_KEY });
+      }
       touchPrefs();
       applyPrefs();
       saveMemory(false, { sync: "scheduled" });
@@ -2851,6 +2884,7 @@
     $("btnCloudSync").addEventListener("click", e => openDataModal(e.currentTarget));
     $("btnDataMenu").addEventListener("click", e => openDataModal(e.currentTarget));
     $("btnCloseDataModal").addEventListener("click", closeDataModal);
+    $("dataModal").addEventListener("close", clearPendingImport);
 
     // Cloud sync controls
     $("btnSyncNow").addEventListener("click", async () => {
@@ -3203,28 +3237,16 @@
       showModalFeedback("已导出备份 JSON 文件。", false);
     });
 
-    $("importJsonInput").addEventListener("change", e => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(String(reader.result));
-          if (!parsed || typeof parsed.records !== "object") {
-            throw new Error("格式无效");
-          }
-          if ((parsed.course || "biochem") !== courseId) {
-            throw new Error("请选择本科目的进度备份");
-          }
-          const base = defaultMemory();
-          const now = Date.now();
-          memory = {
-            version: 1,
-            updatedAt: now,
-            prefsUpdatedAt: now,
-            sessionUpdatedAt: now,
-            records: parsed.records,
-            prefs: Object.assign(base.prefs, parsed.prefs || {}, {
+    function applyImportedBackup(parsed) {
+      const base = defaultMemory();
+      const now = Date.now();
+      memory = {
+        version: 1,
+        updatedAt: now,
+        prefsUpdatedAt: now,
+        sessionUpdatedAt: now,
+        records: parsed.records,
+        prefs: Object.assign(base.prefs, parsed.prefs || {}, {
           chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
             ? parsed.prefs.chapterTags
             : {},
@@ -3232,24 +3254,79 @@
             ? parsed.prefs.keyboardShortcuts
             : true,
         }),
-            lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
-            examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
-          };
-          state.multiDrafts = {};
-          state.sessionAnswers = {};
-          saveMemory(true, { sync: "force" });
-          applyPrefs();
-          rebuildListAndRender(false);
-          const st = computeGlobalStats();
-          $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
-          showModalFeedback(syncCfg.key ? "导入成功，并正在覆盖同步至云端。" : "导入成功！所有做题记录与笔记已恢复。", false);
+        lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
+        examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
+      };
+      state.multiDrafts = {};
+      state.sessionAnswers = {};
+      if (window.QuizTheme && typeof window.QuizTheme.setTheme === "function" && memory.prefs.theme) {
+        window.QuizTheme.setTheme(memory.prefs.theme, { skipCourseKey: STORAGE_KEY });
+      }
+      saveMemory(true, { sync: "force" });
+      applyPrefs();
+      rebuildListAndRender(false);
+      const st = computeGlobalStats();
+      $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
+      showModalFeedback(syncCfg.key ? "导入成功，并正在覆盖同步至云端。" : "导入成功！所有做题记录与笔记已恢复。", false);
+    }
+
+    $("importJsonInput").addEventListener("change", e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      clearPendingImport();
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!parsed || typeof parsed.records !== "object" || Array.isArray(parsed.records)) {
+            throw new Error("格式无效");
+          }
+          if ((parsed.course || "biochem") !== courseId) {
+            throw new Error("请选择本科目的进度备份");
+          }
+          const importCount = Object.keys(parsed.records).length;
+          const currentCount = Object.keys(memory.records || {}).length;
+          pendingImport = parsed;
+          $("modalFeedback").classList.add("hidden");
+          const banner = $("importConfirmBanner");
+          const textEl = $("importConfirmText");
+          if (banner && textEl) {
+            textEl.textContent = `备份文件包含 ${importCount} 条记录，将覆盖当前本地 ${currentCount} 条记录${syncCfg.key ? "并同步覆盖云端进度" : ""}。确认覆盖导入吗？`;
+            banner.classList.remove("hidden");
+            const confirmBtn = $("btnConfirmImport");
+            if (confirmBtn) confirmBtn.focus();
+          } else {
+            applyImportedBackup(parsed);
+            pendingImport = null;
+          }
         } catch (err) {
-          showModalFeedback("导入失败：请选择本应用导出的有效 JSON 备份文件。", true);
+          clearPendingImport();
+          const detail = err instanceof SyntaxError
+            ? "JSON 文件格式无法解析，请检查备份文件。"
+            : (err && err.message ? err.message : "请选择本应用导出的有效 JSON 备份文件。");
+          showModalFeedback(`导入失败：${detail}`, true);
         }
       };
       reader.readAsText(file, "utf-8");
       e.target.value = "";
     });
+
+    const btnConfirmImport = $("btnConfirmImport");
+    if (btnConfirmImport) {
+      btnConfirmImport.addEventListener("click", () => {
+        if (!pendingImport) return;
+        const parsed = pendingImport;
+        clearPendingImport();
+        applyImportedBackup(parsed);
+      });
+    }
+    const btnCancelImport = $("btnCancelImport");
+    if (btnCancelImport) {
+      btnCancelImport.addEventListener("click", () => {
+        clearPendingImport();
+        showModalFeedback("已取消导入，当前本地进度未受影响。", false);
+      });
+    }
 
     $("btnResetChapter").addEventListener("click", () => {
       if (state.chapter <= 0) {
@@ -3348,6 +3425,9 @@
   // Initialize
   function init() {
     applyPrefs();
+    if (course.searchPlaceholder && $("globalSearch")) {
+      $("globalSearch").placeholder = course.searchPlaceholder;
+    }
     if (window.QuizAiTutor) {
       aiTutor = window.QuizAiTutor.mount({
         course: courseId,
