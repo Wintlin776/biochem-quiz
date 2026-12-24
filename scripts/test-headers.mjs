@@ -98,6 +98,7 @@ const STATIC_ASSETS = [
   "/data/shards/ch01.json",
   "/data/manifest.json",
   "/data/questions.js",
+  "/shared.css",
   "/portal.css",
   "/portal.js",
   "/styles.css",

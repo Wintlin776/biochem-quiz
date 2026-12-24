@@ -27,6 +27,7 @@
     if (!el) return;
     el.textContent = msg;
     el.className = "admin-toast" + (isErr ? " is-err" : "");
+    window.LiveAnnouncer?.announce(msg, isErr ? "assertive" : "polite");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
   }
@@ -76,6 +77,31 @@
     return data;
   }
 
+  function setAuthError(errMsg) {
+    const errEl = $("adminAuthError");
+    const inputEl = $("adminKeyInput");
+    if (errMsg) {
+      if (errEl) {
+        errEl.textContent = errMsg;
+        errEl.classList.remove("hidden");
+      }
+      if (inputEl) {
+        inputEl.setAttribute("aria-invalid", "true");
+        inputEl.setAttribute("aria-describedby", "adminAuthError");
+      }
+      window.LiveAnnouncer?.announce(errMsg, "assertive");
+    } else {
+      if (errEl) {
+        errEl.textContent = "";
+        errEl.classList.add("hidden");
+      }
+      if (inputEl) {
+        inputEl.removeAttribute("aria-invalid");
+        inputEl.removeAttribute("aria-describedby");
+      }
+    }
+  }
+
   function isDashboardVisible() {
     const dash = $("adminDashboard");
     return !!(dash && !dash.classList.contains("hidden"));
@@ -87,14 +113,7 @@
     $("adminAuthGate").classList.remove("hidden");
     $("adminDashboard").classList.add("hidden");
     $("btnAdminRefresh").classList.add("hidden");
-    const errEl = $("adminAuthError");
-    if (errMsg) {
-      errEl.textContent = errMsg;
-      errEl.classList.remove("hidden");
-    } else {
-      errEl.textContent = "";
-      errEl.classList.add("hidden");
-    }
+    setAuthError(errMsg);
   }
 
   function showLoadingState() {
@@ -347,6 +366,7 @@
     if (ma) qs.set("action", ma);
     try {
       const data = await apiFetch("GET", `/api/admin${qs.toString() ? "?" + qs.toString() : ""}`);
+      setAuthError("");
       showDashboard();
 
       const s = data.summary || {};

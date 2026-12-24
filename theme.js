@@ -228,6 +228,8 @@
     triggerEl.dataset.themePickerMounted = "1";
 
     const variant = triggerEl.getAttribute("data-theme-picker") || "icon";
+    const overflowLabelText = triggerEl.getAttribute("data-overflow-label")
+      || (triggerEl.querySelector(".overflow-item-label") ? triggerEl.querySelector(".overflow-item-label").textContent.trim() : "");
     const wrapper = document.createElement("div");
     wrapper.className = "theme-picker";
     triggerEl.parentNode.insertBefore(wrapper, triggerEl);
@@ -257,8 +259,13 @@
           `<circle cx="6.5" cy="12.5" r="0.8" fill="currentColor"/>` +
           `<path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/>` +
         `</svg>` +
+        (overflowLabelText ? `<span class="overflow-item-label"></span>` : "") +
         `<span class="theme-swatch-dot theme-swatch-badge" aria-hidden="true"></span>`;
       dotEl = triggerEl.querySelector(".theme-swatch-dot");
+      if (overflowLabelText) {
+        const overflowSpan = triggerEl.querySelector(".overflow-item-label");
+        if (overflowSpan) overflowSpan.textContent = overflowLabelText;
+      }
     }
 
     const menuId = triggerEl.id ? `${triggerEl.id}Menu` : `themeMenu_${mountedPickers.length + 1}`;
@@ -305,9 +312,14 @@
       btn.appendChild(check);
 
       btn.addEventListener("click", e => {
-        e.stopPropagation();
+        if (!wrapper.closest(".header-overflow-menu")) {
+          e.stopPropagation();
+        }
         setTheme(theme.id, { source: "picker" });
-        closeMenu(true);
+        if (window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
+          window.LiveAnnouncer.announce(`已切换至${theme.name}主题`, "polite");
+        }
+        closeMenu(!wrapper.closest(".header-overflow-menu"));
       });
 
       menu.appendChild(btn);
@@ -320,6 +332,7 @@
 
     function clampMenuPosition() {
       menu.style.transform = "";
+      if (window.getComputedStyle(menu).position === "static") return;
       const rect = menu.getBoundingClientRect();
       const pad = 8;
       let shiftX = 0;

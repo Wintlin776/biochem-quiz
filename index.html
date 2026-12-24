@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>医学基础题库 · 刷题工作台</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="shared.css?v=theme-picker" />
   <link rel="stylesheet" href="portal.css?v=theme-picker" />
   <script src="theme.js?v=theme-picker"></script>
 </head>
@@ -23,15 +24,22 @@
         <span class="portal-brand-text"><span class="portal-brand-title">医学基础题库</span><span class="portal-brand-sep" aria-hidden="true"> · </span><span class="portal-brand-sub">刷题工作台</span></span>
       </a>
       <div class="portal-header-right">
-        <a id="btnPortalAdmin" class="sync-pill-btn hidden" href="admin.html" title="管理成员口令与 Gemini 权限">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>管理后台</span>
-        </a>
-        <button id="btnPortalSync" class="sync-pill-btn" type="button" title="统一云同步口令（未开启）">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
-          <span id="portalSyncDot" class="sync-dot" aria-hidden="true"></span>
-          <span id="portalSyncBtnLabel">云同步口令</span>
-        </button>
+        <div class="header-overflow-wrap">
+          <button id="btnPortalOverflow" class="icon-btn header-overflow-btn" type="button" title="更多操作" aria-label="更多操作" aria-expanded="false" aria-controls="portalOverflowMenu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+          </button>
+          <div id="portalOverflowMenu" class="header-overflow-menu" role="region" aria-label="更多操作">
+            <a id="btnPortalAdmin" class="sync-pill-btn hidden" href="admin.html" title="管理成员口令与 Gemini 权限">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>管理后台</span>
+            </a>
+            <button id="btnPortalSync" class="sync-pill-btn" type="button" title="统一云同步口令（未开启）">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+              <span id="portalSyncDot" class="sync-dot" aria-hidden="true"></span>
+              <span id="portalSyncBtnLabel">云同步口令</span>
+            </button>
+          </div>
+        </div>
         <button id="btnPortalTheme" class="icon-btn" type="button" data-theme-picker="icon" title="切换外观主题" aria-label="切换外观主题"></button>
       </div>
     </div>
@@ -100,7 +108,7 @@
           <div class="mini-stat"><b id="bioWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+        <div class="course-vent-bar hidden" aria-label="全站科目拉情绪累计">
           <span class="course-vent-label">科目拉</span>
           <div class="course-vent-counts">
             <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="bioVentDown">0</b></span>
@@ -137,7 +145,7 @@
           <div class="mini-stat"><b id="histoWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+        <div class="course-vent-bar hidden" aria-label="全站科目拉情绪累计">
           <span class="course-vent-label">科目拉</span>
           <div class="course-vent-counts">
             <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="histoVentDown">0</b></span>
@@ -174,7 +182,7 @@
           <div class="mini-stat"><b id="immunoWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+        <div class="course-vent-bar hidden" aria-label="全站科目拉情绪累计">
           <span class="course-vent-label">科目拉</span>
           <div class="course-vent-counts">
             <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="immunoVentDown">0</b></span>
@@ -211,7 +219,7 @@
           <div class="mini-stat"><b id="mayuanWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+        <div class="course-vent-bar hidden" aria-label="全站科目拉情绪累计">
           <span class="course-vent-label">科目拉</span>
           <div class="course-vent-counts">
             <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="mayuanVentDown">0</b></span>
@@ -248,7 +256,7 @@
           <div class="mini-stat"><b id="anaWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar" aria-label="全站科目拉情绪累计">
+        <div class="course-vent-bar hidden" aria-label="全站科目拉情绪累计">
           <span class="course-vent-label">科目拉</span>
           <div class="course-vent-counts">
             <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="anaVentDown">0</b></span>
@@ -328,6 +336,7 @@
     </div>
   </dialog>
 
+  <script src="live-announcer.js"></script>
   <script src="focus-manager.js"></script>
   <script src="course-config.js"></script>
   <script src="portal.js"></script>

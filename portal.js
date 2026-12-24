@@ -48,6 +48,9 @@
     return { done, good, bad, due, wrongBook, latestTs: memTs };
   }
 
+  if (window.FocusManager && typeof window.FocusManager.initHeaderOverflowMenus === "function") {
+    window.FocusManager.initHeaderOverflowMenus();
+  }
   const courseMems = COURSES.map(c => readJson(c.memKey));
 
   // Populate live stats, titles, and entry links from course-config.js
@@ -149,6 +152,7 @@
     const el = document.getElementById("portalSyncStatus");
     el.textContent = text;
     el.className = "sync-status-text" + (tone ? " " + tone : "");
+    if (text) window.LiveAnnouncer?.announce(text, "polite");
   }
 
   function generateSyncKey() {
@@ -322,6 +326,7 @@
       statusEl.textContent = msg;
       statusEl.className = "sync-status-text" + (cls ? " " + cls : "");
       statusEl.classList.remove("hidden");
+      if (msg) window.LiveAnnouncer?.announce(msg, "polite");
     };
     if (!CLOUD_SUPPORTED) {
       showApplyMsg("仅在线上站点支持提交口令申请。", "bad");
@@ -386,13 +391,16 @@
       const res = await fetch("/api/reactions", { method: "GET", cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      const map = data && data.courses && typeof data.courses === "object" ? data.courses : {};
+      if (!data || !data.courses || typeof data.courses !== "object" || Array.isArray(data.courses)) return;
+      const map = data.courses;
       COURSES.forEach(c => {
         const entry = map[c.key] || {};
         const downEl = document.getElementById(c.pfx + "VentDown");
         const poopEl = document.getElementById(c.pfx + "VentPoop");
         if (downEl) downEl.textContent = Math.max(0, Number(entry.thumbsDown) || 0).toLocaleString();
         if (poopEl) poopEl.textContent = Math.max(0, Number(entry.poop) || 0).toLocaleString();
+        const bar = (downEl || poopEl)?.closest(".course-vent-bar");
+        if (bar) bar.classList.remove("hidden");
       });
     } catch {}
   }
