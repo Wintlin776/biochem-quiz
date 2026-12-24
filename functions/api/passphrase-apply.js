@@ -11,11 +11,13 @@ import {
   jsonWithSecurity,
   maskPassphrase,
   parsePositiveInt,
+  readJsonBody,
   recordActivity,
   sha256Hex,
 } from "../_lib/accounts.js";
 
 const METHODS = "POST, OPTIONS";
+const MAX_BODY_BYTES = 8 * 1024; // 8 KB
 const APPLY_IP_LIMIT = 5;
 const APPLY_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 const MIN_KEY_LEN = 6;
@@ -58,12 +60,11 @@ export async function onRequestPost(context) {
       }, 429, request, METHODS, { "Retry-After": String(rate.retryAfterSec) });
     }
 
-    let body;
-    try {
-      body = JSON.parse(await request.text());
-    } catch {
-      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
+    const body = parsed.data;
 
     const label = typeof body?.label === "string" ? body.label.trim() : "";
     const passphrase = typeof body?.passphrase === "string" ? body.passphrase.trim() : "";
