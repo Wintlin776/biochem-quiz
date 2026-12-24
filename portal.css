@@ -386,23 +386,14 @@ button.sync-pill:hover { filter: brightness(0.95); }
 
 .course-mini-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin-block: -4px;
-  opacity: 0;
-  transform: translateY(3px);
-  pointer-events: none;
-  transition: opacity 160ms var(--ease), transform 160ms var(--ease);
-}
-.course-card:hover .course-mini-stats,
-.course-card:focus-within .course-mini-stats {
   opacity: 1;
-  transform: translateY(0);
+  transform: none;
   pointer-events: auto;
 }
 @media (prefers-reduced-motion: reduce) {
-  .portal-stats-summary-hint svg,
-  .course-mini-stats {
+  .portal-stats-summary-hint svg {
     transition: none;
     transform: none;
   }
@@ -412,12 +403,16 @@ button.sync-pill:hover { filter: brightness(0.95); }
   flex-wrap: wrap;
   gap: 2px 5px;
   align-items: baseline;
+  min-width: 0;
 }
+.mini-stat:nth-child(2) { justify-content: center; }
+.mini-stat:nth-child(3) { justify-content: flex-end; }
 .mini-stat b {
   display: block;
   font-size: 0.96rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
+  color: var(--ink);
 }
 .mini-stat span { font-size: 0.72rem; color: var(--muted); }
 
