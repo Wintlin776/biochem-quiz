@@ -139,6 +139,8 @@ function createSandbox({
   withThemePicker = true,
   headerClass = "portal-header-right",
   scriptSrc = null,
+  innerWidth = 1280,
+  innerHeight = 800,
 } = {}) {
   const storage = new Map();
   if (savedPref !== null) storage.set("medical_quiz_holiday_skater_v1", savedPref);
@@ -217,8 +219,8 @@ function createSandbox({
   }
 
   const win = {
-    innerWidth: 1280,
-    innerHeight: 800,
+    innerWidth,
+    innerHeight,
     devicePixelRatio: 2,
     document: doc,
     Image: MockImage,
@@ -308,16 +310,24 @@ function createSandbox({
   assert.equal(api.isEnabled(), true, "Should be enabled by default when reduced motion is false");
   assert.equal(api.getState().running, true, "Animation loop should start automatically");
 
-  // Run 40 frames and verify bounded trails/snowflakes, ice rink confinement, and zero runtime errors
+  // Run 40 frames and verify multiple concurrent skaters, bounded trails/snowflakes, ice rink confinement, and zero runtime errors
   for (let i = 0; i < 40; i += 1) env.stepFrame(20);
   const st = api.getState();
-  assert.ok(st.trailCount > 0 && st.trailCount <= 220, `Expected bounded trails, got ${st.trailCount}`);
+  assert.ok(st.skaterCount >= 3 && st.skaterCount <= 5, `Expected 3-5 concurrent skaters on desktop, got ${st.skaterCount}`);
+  assert.equal(st.skaters.length, st.skaterCount);
+  assert.ok(st.trailCount > 0 && st.trailCount <= st.maxTrailPoints, `Expected bounded trails (<= ${st.maxTrailPoints}), got ${st.trailCount}`);
   assert.ok(st.snowflakeCount >= 40 && st.snowflakeCount <= 76, `Expected rich bounded full-page snowflakes, got ${st.snowflakeCount}`);
-  assert.ok(st.sparkleCount <= 72, `Expected bounded sparkles, got ${st.sparkleCount}`);
+  assert.ok(st.sparkleCount <= st.maxSparkles, `Expected bounded sparkles (<= ${st.maxSparkles}), got ${st.sparkleCount}`);
   assert.ok(st.rink && st.rink.height >= 140 && st.rink.top > 0 && st.rink.bottom === 800, "Rink metrics should define lower ice plane");
+  for (const s of st.skaters) {
+    assert.ok(
+      s.y >= st.rink.skateMinY && s.y <= st.rink.skateMaxY,
+      `Skater #${s.id} should glide on the ice rink plane (${st.rink.skateMinY}..${st.rink.skateMaxY}), got ${s.y}`,
+    );
+  }
   assert.ok(
     st.skaterY >= st.rink.skateMinY && st.skaterY <= st.rink.skateMaxY,
-    `Skater should glide on the ice rink plane (${st.rink.skateMinY}..${st.rink.skateMaxY}), got ${st.skaterY}`,
+    `Primary skater should glide on the ice rink plane (${st.rink.skateMinY}..${st.rink.skateMaxY}), got ${st.skaterY}`,
   );
 
   // Toggle button mounted in header with accessible state
@@ -554,6 +564,55 @@ function createSandbox({
   assert.equal(st.activeCardCount, 0, "destroy() must clear meltedCards map");
   assert.equal(cardA.getAttribute("data-holiday-melted"), null, "destroy() must remove data-holiday-melted from cardA");
   assert.equal(cardB.getAttribute("data-holiday-melted"), null, "destroy() must remove data-holiday-melted from cardB");
+}
+
+// 5c. Multiple concurrent skaters: desktop vs mobile sizing, independent trajectories, dynamic spawning & bounded caps
+{
+  // Desktop troupe (3-5 skaters) with dynamic entry/exit & bounded trails/sparkles over extended simulation
+  const desk = createSandbox({ reducedMotion: false, initialTheme: "dark", innerWidth: 1440, innerHeight: 900 });
+  const deskApi = desk.win.MedicalQuizHoliday;
+  desk.stepFrame(20);
+  const initState = deskApi.getState();
+  assert.ok(initState.skaterCount >= 3 && initState.skaterCount <= 5, `Desktop initial skaterCount should be 3..5, got ${initState.skaterCount}`);
+  const distinctPositions = new Set(initState.skaters.map(s => `${Math.round(s.x)}:${Math.round(s.y)}`));
+  assert.ok(distinctPositions.size >= 3, "Concurrent skaters should spawn at distinct positions");
+
+  const seenIds = new Set(initState.skaters.map(s => s.id));
+  const seenModes = new Set(initState.skaters.map(s => s.mode));
+  // Simulate ~25 seconds (500 frames @ 50ms) so skaters complete runs, exit, and new skaters spawn dynamically
+  for (let i = 0; i < 500; i += 1) {
+    desk.stepFrame(50);
+    const cur = deskApi.getState();
+    assert.ok(cur.skaterCount <= 5, `Desktop skaterCount must not exceed 5, got ${cur.skaterCount}`);
+    assert.ok(cur.trailCount <= cur.maxTrailPoints, `Trail count must stay capped <= ${cur.maxTrailPoints}, got ${cur.trailCount}`);
+    assert.ok(cur.sparkleCount <= cur.maxSparkles, `Sparkle count must stay capped <= ${cur.maxSparkles}, got ${cur.sparkleCount}`);
+    for (const s of cur.skaters) {
+      seenIds.add(s.id);
+      seenModes.add(s.mode);
+    }
+  }
+  assert.ok(seenIds.size > initState.skaterCount, `Dynamic spawning should introduce new skater IDs over time (initial=${initState.skaterCount}, totalSeen=${seenIds.size})`);
+  assert.ok(seenModes.size >= 2, `Skaters should exhibit varied randomized trajectory modes, saw: ${[...seenModes].join(", ")}`);
+  const finalDesk = deskApi.getState();
+  assert.ok(finalDesk.skaterCount >= 3 && finalDesk.skaterCount <= 5, `Desktop troupe should stay lively (3..5), got ${finalDesk.skaterCount}`);
+
+  // Clicking near a skater triggers a playful twirl on that skater
+  const targetSkater = finalDesk.skaters[0];
+  desk.win.dispatchEvent("pointerdown", { clientX: targetSkater.x, clientY: targetSkater.y, target: desk.doc.body, pointerType: "mouse" });
+  desk.stepFrame(25);
+  const afterClick = deskApi.getState();
+  assert.ok(afterClick.skaters.some(s => s.isTwirling), "Clicking near a skater should trigger a twirl");
+  deskApi.destroy();
+
+  // Mobile troupe (2-3 skaters) stays uncluttered on narrower viewports
+  const mob = createSandbox({ reducedMotion: false, initialTheme: "dark", innerWidth: 390, innerHeight: 844 });
+  const mobApi = mob.win.MedicalQuizHoliday;
+  for (let i = 0; i < 120; i += 1) mob.stepFrame(40);
+  const mobState = mobApi.getState();
+  assert.ok(mobState.skaterCount >= 2 && mobState.skaterCount <= 3, `Mobile skaterCount should be 2..3, got ${mobState.skaterCount}`);
+  assert.ok(mobState.trailCount <= mobState.maxTrailPoints, "Mobile trail count must stay bounded");
+  assert.ok(mobState.sparkleCount <= mobState.maxSparkles, "Mobile sparkle count must stay bounded");
+  mobApi.destroy();
 }
 
 // 6. EVERY HTML page in the repository includes christmas-skater.js and build-dist allowlists it

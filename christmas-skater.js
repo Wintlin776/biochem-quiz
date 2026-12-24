@@ -13,11 +13,15 @@
   const DEFAULT_SPRITE_WIDTH = 78;
   const DEFAULT_SPRITE_HEIGHT = 78;
   const DEFAULT_SPRITE_ANCHOR_Y = 0.96;
-  const MAX_TRAIL_POINTS = 220;
-  const TRAIL_LIFETIME = 4.8;
-  const MAX_SPARKLES = 72;
+  const MAX_TRAIL_POINTS = 320;
+  const TRAIL_LIFETIME = 4.4;
+  const MAX_SPARKLES = 96;
   const MAX_SNOWFLAKES_DESKTOP = 76;
   const MAX_SNOWFLAKES_MOBILE = 42;
+  const MIN_SKATERS_DESKTOP = 3;
+  const MAX_SKATERS_DESKTOP = 5;
+  const MIN_SKATERS_MOBILE = 2;
+  const MAX_SKATERS_MOBILE = 3;
   const SCARF_SEGMENTS = 8;
   const SCARF_SEG_LEN = 5.4;
   const SKATER_SCALE = 1.28;
@@ -516,7 +520,56 @@
     width: DEFAULT_SPRITE_WIDTH,
     height: DEFAULT_SPRITE_HEIGHT,
     anchorY: DEFAULT_SPRITE_ANCHOR_Y,
+    isDefaultPreset: false,
   };
+
+  // Optional companion 3D elf sprite used for pose variety in default mode
+  const companionElfSprite = {
+    url: null,
+    image: null,
+    loaded: false,
+    failed: false,
+    token: 0,
+  };
+
+  function preloadCompanionElfSprite() {
+    companionElfSprite.token += 1;
+    const myToken = companionElfSprite.token;
+    const nextUrl = resolveAssetUrl(ELF_SPRITE_REL_PATH);
+    companionElfSprite.url = nextUrl;
+    companionElfSprite.image = null;
+    companionElfSprite.loaded = false;
+    companionElfSprite.failed = false;
+
+    const ImageCtor = typeof window.Image === "function"
+      ? window.Image
+      : (typeof Image === "function" ? Image : null);
+    if (!ImageCtor) {
+      companionElfSprite.failed = true;
+      return;
+    }
+
+    const img = new ImageCtor();
+    companionElfSprite.image = img;
+    img.onload = function () {
+      if (destroyed || companionElfSprite.token !== myToken) return;
+      const w = img.naturalWidth || img.width || 0;
+      const h = img.naturalHeight || img.height || 0;
+      if (w > 0 && h > 0) {
+        companionElfSprite.loaded = true;
+        companionElfSprite.failed = false;
+      } else {
+        companionElfSprite.loaded = false;
+        companionElfSprite.failed = true;
+      }
+    };
+    img.onerror = function () {
+      if (destroyed || companionElfSprite.token !== myToken) return;
+      companionElfSprite.loaded = false;
+      companionElfSprite.failed = true;
+    };
+    img.src = nextUrl;
+  }
 
   function getSprite() {
     return {
@@ -538,6 +591,7 @@
       customSprite.loaded = false;
       customSprite.failed = false;
       customSprite.frames = 1;
+      customSprite.isDefaultPreset = false;
       return getSprite();
     }
 
@@ -547,10 +601,12 @@
     let defaultWidth = DEFAULT_SPRITE_WIDTH;
     let defaultHeight = DEFAULT_SPRITE_HEIGHT;
     let defaultAnchorY = DEFAULT_SPRITE_ANCHOR_Y;
+    let isDefaultPreset = false;
 
     if (raw === "default" || raw === "sheet") {
       nextUrl = resolveAssetUrl(DEFAULT_SPRITE_REL_PATH);
       defaultFrames = 4;
+      isDefaultPreset = true;
     } else if (raw === "elf") {
       nextUrl = resolveAssetUrl(ELF_SPRITE_REL_PATH);
       defaultFrames = 1;
@@ -560,6 +616,7 @@
     customSprite.image = null;
     customSprite.loaded = false;
     customSprite.failed = false;
+    customSprite.isDefaultPreset = isDefaultPreset;
     customSprite.frames =
       typeof opts.frames === "number" && opts.frames >= 1
         ? Math.floor(opts.frames)
@@ -833,80 +890,276 @@
     return lerp(0.84, 1.12, t);
   }
 
-  // Skater physical state (glides across the lower icy skating rink plane)
-  const initialRink = getRinkMetrics();
-  const skater = {
-    x: viewW * 0.24,
-    y: lerp(initialRink.skateMinY, initialRink.skateMaxY, 0.54),
-    heading: -0.14,
-    speed: 102,
-    targetSpeed: 112,
-    turnRate: 0,
-    bankAngle: 0,
-    facingBlend: 1,
-    stridePhase: 0,
-    hopHeight: 0,
-    twirlTimer: 0,
-    twirlDuration: 0.78,
-    twirlDir: 1,
-    stopTimer: 0,
-    stopPauseTimer: 0,
-    blinkTimer: 2.8,
-    isBlinking: false,
-    // Choreography
-    mode: "sweep", // "sweep" | "figure8" | "carve_stop"
-    modeTimer: 5.5,
-    waypointX: viewW * 0.76,
-    waypointY: lerp(initialRink.skateMinY, initialRink.skateMaxY, 0.42),
-    fig8CenterX: viewW * 0.5,
-    fig8CenterY: lerp(initialRink.skateMinY, initialRink.skateMaxY, 0.5),
-    fig8Phase: 0,
-    fig8RadiusX: Math.min(viewW * 0.3, 300),
-    fig8RadiusY: Math.max(24, (initialRink.skateMaxY - initialRink.skateMinY) * 0.38),
-    // Springy hat pom-pom offset (local space relative to skater head)
-    pomX: -10.5,
-    pomY: -39.2,
-    pomVx: 0,
-    pomVy: 0,
-    // Trail spacing
-    lastTrailX: 0,
-    lastTrailY: 0,
-    trailBreak: true,
-    // Scarf world-space nodes
-    scarf: [],
-  };
+  function getSkaterBounds() {
+    if (viewW < 768) {
+      return { min: MIN_SKATERS_MOBILE, max: MAX_SKATERS_MOBILE };
+    }
+    return { min: MIN_SKATERS_DESKTOP, max: MAX_SKATERS_DESKTOP };
+  }
+
+  // Multiple concurrent skaters troupe (gliding across the lower icy skating rink plane)
+  let nextSkaterId = 1;
+  const skaters = [];
+  let spawnCooldown = 2.4;
 
   const trails = [];
   const sparkles = [];
   const snowflakes = [];
 
-  function initScarf() {
-    skater.scarf.length = 0;
+  function initScarf(s) {
+    s.scarf.length = 0;
     for (let i = 0; i < SCARF_SEGMENTS; i += 1) {
-      skater.scarf.push({
-        x: skater.x - i * SCARF_SEG_LEN,
-        y: skater.y - 22.5 * SKATER_SCALE + i * 0.7,
+      s.scarf.push({
+        x: s.x - i * SCARF_SEG_LEN,
+        y: s.y - 22.5 * SKATER_SCALE + i * 0.7,
       });
     }
   }
 
-  function pickWaypoint() {
+  function pickWaypoint(s) {
     const rink = getRinkMetrics();
-    const padX = clamp(viewW * 0.09, 44, 110);
+    const padX = clamp(viewW * 0.08, 40, 105);
     const minY = rink.skateMinY;
     const maxY = Math.max(minY + 12, rink.skateMaxY);
     let nx = randRange(padX, Math.max(padX + 20, viewW - padX));
     let ny = randRange(minY, maxY);
-    // Prefer a point reasonably far horizontally for sweeping ice-rink glides
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      const dx = nx - skater.x;
-      const dy = ny - skater.y;
-      if (dx * dx + dy * dy > 210 * 210) break;
+    const minDist = clamp(viewW * 0.22, 130, 260);
+    // Prefer a point reasonably far horizontally for sweeping diagonal ice-rink glides
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const dx = nx - s.x;
+      const dy = ny - s.y;
+      if (dx * dx + dy * dy > minDist * minDist) break;
       nx = randRange(padX, Math.max(padX + 20, viewW - padX));
       ny = randRange(minY, maxY);
     }
-    skater.waypointX = nx;
-    skater.waypointY = ny;
+    s.waypointX = nx;
+    s.waypointY = ny;
+    s.curveBias = randRange(-0.42, 0.42);
+  }
+
+  function chooseNextChoreography(s, preferredMode) {
+    const rink = getRinkMetrics();
+    const rinkMidY = (rink.skateMinY + rink.skateMaxY) * 0.5;
+    const rinkSpanY = Math.max(24, rink.skateMaxY - rink.skateMinY);
+    const roll = Math.random();
+    const mode = preferredMode || (
+      roll < 0.34 ? "sweep"
+        : roll < 0.58 ? "scurve"
+          : roll < 0.78 ? "arc"
+            : roll < 0.91 ? "figure8"
+              : "carve_stop"
+    );
+
+    if (mode === "sweep") {
+      s.mode = "sweep";
+      s.modeTimer = randRange(4.4, 7.8);
+      pickWaypoint(s);
+    } else if (mode === "scurve") {
+      s.mode = "scurve";
+      s.modeTimer = randRange(4.8, 8.2);
+      s.scurveDir = s.x < viewW * 0.5 ? 1 : -1;
+      if (Math.random() < 0.25) s.scurveDir *= -1;
+      s.scurveCenterY = clamp(
+        rinkMidY + randRange(-rinkSpanY * 0.16, rinkSpanY * 0.16),
+        rink.skateMinY + rinkSpanY * 0.24,
+        rink.skateMaxY - rinkSpanY * 0.24,
+      );
+      s.scurveAmp = clamp(rinkSpanY * randRange(0.28, 0.42), 18, 56);
+      s.scurveFreq = randRange(1.25, 2.05);
+      s.scurvePhase = Math.random() * Math.PI * 2;
+    } else if (mode === "arc") {
+      s.mode = "arc";
+      s.modeTimer = randRange(4.5, 7.5);
+      s.arcCenterX = clamp(s.x + randRange(-140, 140), viewW * 0.2, viewW * 0.8);
+      s.arcCenterY = clamp(
+        rinkMidY + randRange(-rinkSpanY * 0.12, rinkSpanY * 0.12),
+        rink.skateMinY + rinkSpanY * 0.25,
+        rink.skateMaxY - rinkSpanY * 0.25,
+      );
+      s.arcRadiusX = clamp(viewW * randRange(0.16, 0.3), 85, 290);
+      s.arcRadiusY = clamp(rinkSpanY * randRange(0.32, 0.44), 20, 62);
+      s.arcAngle = Math.atan2(
+        (s.y - s.arcCenterY) / Math.max(1, s.arcRadiusY),
+        (s.x - s.arcCenterX) / Math.max(1, s.arcRadiusX),
+      );
+      s.arcAngularVel = (Math.random() < 0.5 ? 1 : -1) * randRange(0.68, 1.12);
+    } else if (mode === "figure8") {
+      s.mode = "figure8";
+      s.modeTimer = randRange(5.5, 8.8);
+      s.fig8CenterX = clamp(s.x + randRange(-120, 120), viewW * 0.22, viewW * 0.78);
+      s.fig8CenterY = clamp(
+        rinkMidY + randRange(-rinkSpanY * 0.14, rinkSpanY * 0.14),
+        rink.skateMinY + rinkSpanY * 0.26,
+        rink.skateMaxY - rinkSpanY * 0.26,
+      );
+      s.fig8RadiusX = clamp(viewW * randRange(0.18, 0.28), 96, 280);
+      s.fig8RadiusY = clamp(rinkSpanY * randRange(0.34, 0.44), 22, 62);
+      s.fig8Dir = Math.random() < 0.5 ? 1 : -1;
+      s.fig8Phase = Math.atan2(s.y - s.fig8CenterY, s.x - s.fig8CenterX);
+    } else {
+      s.mode = "carve_stop";
+      s.stopTimer = randRange(0.58, 0.78);
+      s.stopPauseTimer = randRange(0.4, 0.65);
+      s.modeTimer = 1.6;
+    }
+  }
+
+  function createSkater(options) {
+    const opts = options || {};
+    const rink = getRinkMetrics();
+    const minY = rink.skateMinY + 4;
+    const maxY = Math.max(minY + 12, rink.skateMaxY - 4);
+    const initial = Boolean(opts.initial);
+    const id = nextSkaterId++;
+
+    let startX;
+    let startY;
+    let heading;
+    let lifecycle;
+    let opacity;
+    let entrySide;
+
+    if (initial) {
+      const slotIdx = typeof opts.slotIndex === "number" ? opts.slotIndex : 0;
+      const slotCount = Math.max(1, typeof opts.slotCount === "number" ? opts.slotCount : 3);
+      const frac = (slotIdx + 0.5) / slotCount;
+      const jitterX = randRange(-0.07, 0.07) * viewW;
+      startX = clamp(viewW * (0.14 + frac * 0.72) + jitterX, 48, viewW - 48);
+      const yBand = ((slotIdx * 0.37 + 0.22) % 0.76) + 0.12;
+      startY = clamp(lerp(minY, maxY, yBand) + randRange(-10, 10), minY, maxY);
+      const goingRight = slotIdx % 2 === 0 ? Math.random() < 0.75 : Math.random() < 0.25;
+      heading = goingRight ? randRange(-0.28, 0.28) : normalizeAngle(Math.PI + randRange(-0.28, 0.28));
+      lifecycle = "active";
+      opacity = 1;
+      entrySide = goingRight ? "left" : "right";
+    } else {
+      // Dynamic edge spawn: glide in gracefully from left or right viewport edge
+      let leftCount = 0;
+      let rightCount = 0;
+      for (let i = 0; i < skaters.length; i += 1) {
+        if (skaters[i].x < viewW * 0.5) leftCount += 1;
+        else rightCount += 1;
+      }
+      if (leftCount < rightCount) entrySide = Math.random() < 0.7 ? "left" : "right";
+      else if (rightCount < leftCount) entrySide = Math.random() < 0.7 ? "right" : "left";
+      else entrySide = Math.random() < 0.5 ? "left" : "right";
+
+      startX = entrySide === "left" ? -34 : viewW + 34;
+      startY = randRange(minY, maxY);
+      heading = entrySide === "left"
+        ? randRange(-0.26, 0.26)
+        : normalizeAngle(Math.PI + randRange(-0.26, 0.26));
+      lifecycle = "entering";
+      opacity = 0;
+    }
+
+    const baseCruiseSpeed = randRange(86, 134);
+    const scaleVar = randRange(0.86, 1.08);
+    // Mix in the companion elf pose variant for ~1 out of 4 skaters (when default preset is active)
+    const existingElfCount = skaters.filter(function (item) { return item.poseVariant === "elf"; }).length;
+    const poseVariant = (existingElfCount === 0 && (id % 4 === 2 || (!initial && Math.random() < 0.25)))
+      ? "elf"
+      : "sheet";
+
+    const s = {
+      id,
+      x: startX,
+      y: startY,
+      heading,
+      speed: baseCruiseSpeed * randRange(0.85, 1.05),
+      baseCruiseSpeed,
+      targetSpeed: baseCruiseSpeed,
+      turnRate: 0,
+      maxTurnRate: randRange(2.3, 3.35),
+      bankAngle: 0,
+      facingBlend: Math.cos(heading) >= 0 ? 1 : -1,
+      stridePhase: randRange(0, Math.PI * 2),
+      strideRate: randRange(0.88, 1.16),
+      scaleVar,
+      poseVariant,
+      hopHeight: 0,
+      twirlTimer: 0,
+      twirlDuration: randRange(0.68, 0.86),
+      twirlDir: Math.random() < 0.5 ? 1 : -1,
+      stopTimer: 0,
+      stopPauseTimer: 0,
+      blinkTimer: randRange(1.2, 4.8),
+      isBlinking: false,
+      // Lifecycle (random edge entry -> skating run -> graceful edge exit)
+      lifecycle,
+      opacity,
+      entrySide,
+      exitSide: entrySide === "left" ? "right" : "left",
+      exitY: randRange(minY, maxY),
+      runTimer: initial ? randRange(8.5, 21.0) : randRange(11.0, 22.0),
+      // Choreography
+      mode: "sweep", // "sweep" | "scurve" | "arc" | "figure8" | "carve_stop"
+      modeTimer: randRange(4.2, 7.5),
+      waypointX: entrySide === "left" ? randRange(viewW * 0.35, viewW * 0.82) : randRange(viewW * 0.18, viewW * 0.65),
+      waypointY: randRange(minY, maxY),
+      curveBias: randRange(-0.38, 0.38),
+      scurveDir: entrySide === "left" ? 1 : -1,
+      scurveCenterY: lerp(minY, maxY, 0.5),
+      scurveAmp: Math.max(18, (maxY - minY) * 0.34),
+      scurveFreq: randRange(1.3, 1.9),
+      scurvePhase: randRange(0, Math.PI * 2),
+      arcCenterX: viewW * 0.5,
+      arcCenterY: lerp(minY, maxY, 0.5),
+      arcRadiusX: Math.min(viewW * 0.25, 240),
+      arcRadiusY: Math.max(20, (maxY - minY) * 0.36),
+      arcAngle: 0,
+      arcAngularVel: 0.85,
+      fig8CenterX: viewW * 0.5,
+      fig8CenterY: lerp(minY, maxY, 0.5),
+      fig8Phase: randRange(0, Math.PI * 2),
+      fig8Dir: Math.random() < 0.5 ? 1 : -1,
+      fig8RadiusX: Math.min(viewW * 0.26, 260),
+      fig8RadiusY: Math.max(22, (maxY - minY) * 0.38),
+      // Springy hat pom-pom offset (local space relative to skater head)
+      pomX: -10.5,
+      pomY: -39.2,
+      pomVx: 0,
+      pomVy: 0,
+      // Trail spacing
+      lastTrailX: startX,
+      lastTrailY: startY,
+      trailBreak: true,
+      // Scarf world-space nodes
+      scarf: [],
+    };
+
+    initScarf(s);
+    if (initial) {
+      const initialModes = ["sweep", "scurve", "arc", "figure8", "sweep"];
+      const preferred = initialModes[(opts.slotIndex || 0) % initialModes.length];
+      chooseNextChoreography(s, preferred);
+    }
+    return s;
+  }
+
+  function syncInitialSkaters() {
+    const bounds = getSkaterBounds();
+    const initialCount = viewW < 768 ? bounds.min : Math.min(bounds.max, 4);
+    skaters.length = 0;
+    for (let i = 0; i < initialCount; i += 1) {
+      skaters.push(createSkater({ initial: true, slotIndex: i, slotCount: initialCount }));
+    }
+    spawnCooldown = randRange(1.8, 3.8);
+  }
+
+  function triggerExit(s) {
+    if (s.lifecycle === "exiting") return;
+    const rink = getRinkMetrics();
+    s.lifecycle = "exiting";
+    s.stopTimer = 0;
+    s.stopPauseTimer = 0;
+    // Prefer gliding out toward the edge they're already facing, with some randomness
+    if (Math.random() < 0.72) {
+      s.exitSide = Math.cos(s.heading) >= 0 ? "right" : "left";
+    } else {
+      s.exitSide = Math.random() < 0.5 ? "right" : "left";
+    }
+    s.exitY = randRange(rink.skateMinY + 6, Math.max(rink.skateMinY + 14, rink.skateMaxY - 6));
   }
 
   function createSnowflake(randomY) {
@@ -973,245 +1226,309 @@
     }
   }
 
-  function triggerTwirl(dir) {
-    if (skater.twirlTimer > 0) return;
-    skater.twirlTimer = skater.twirlDuration;
-    skater.twirlDir = dir || (Math.random() < 0.5 ? 1 : -1);
-    skater.stopTimer = 0;
-    skater.stopPauseTimer = 0;
-    skater.trailBreak = true;
-    emitIceSpray(skater.x, skater.y - 12, skater.heading + Math.PI, 14, 1.25, 0.55);
+  function triggerTwirl(s, dir) {
+    if (!s || s.twirlTimer > 0) return;
+    s.twirlTimer = s.twirlDuration;
+    s.twirlDir = dir || (Math.random() < 0.5 ? 1 : -1);
+    s.stopTimer = 0;
+    s.stopPauseTimer = 0;
+    s.trailBreak = true;
+    emitIceSpray(s.x, s.y - 12, s.heading + Math.PI, 12, 1.2, 0.55);
   }
 
-  function chooseNextChoreography() {
+  function updateSingleSkater(s, dt, nowMs, pointerFollowerId) {
     const rink = getRinkMetrics();
-    const rinkMidY = (rink.skateMinY + rink.skateMaxY) * 0.5;
-    const rinkSpanY = Math.max(24, rink.skateMaxY - rink.skateMinY);
-    const roll = Math.random();
-    if (roll < 0.52) {
-      skater.mode = "sweep";
-      skater.modeTimer = randRange(5.5, 9.0);
-      pickWaypoint();
-    } else if (roll < 0.82) {
-      skater.mode = "figure8";
-      skater.modeTimer = randRange(6.5, 9.5);
-      skater.fig8CenterX = clamp(skater.x + randRange(-120, 120), viewW * 0.24, viewW * 0.76);
-      skater.fig8CenterY = clamp(
-        rinkMidY + randRange(-rinkSpanY * 0.14, rinkSpanY * 0.14),
-        rink.skateMinY + rinkSpanY * 0.28,
-        rink.skateMaxY - rinkSpanY * 0.28,
-      );
-      skater.fig8RadiusX = clamp(viewW * 0.24, 110, 280);
-      skater.fig8RadiusY = clamp(rinkSpanY * 0.4, 22, 62);
-      skater.fig8Phase = Math.atan2(skater.y - skater.fig8CenterY, skater.x - skater.fig8CenterX);
-    } else {
-      skater.mode = "carve_stop";
-      skater.stopTimer = 0.72;
-      skater.stopPauseTimer = 0.55;
-      skater.modeTimer = 1.6;
-    }
-  }
 
-  function updateSkater(dt, nowMs) {
     // Blink animation
-    skater.blinkTimer -= dt;
-    if (skater.blinkTimer <= 0) {
-      if (skater.isBlinking) {
-        skater.isBlinking = false;
-        skater.blinkTimer = randRange(2.4, 5.2);
+    s.blinkTimer -= dt;
+    if (s.blinkTimer <= 0) {
+      if (s.isBlinking) {
+        s.isBlinking = false;
+        s.blinkTimer = randRange(2.2, 5.2);
       } else {
-        skater.isBlinking = true;
-        skater.blinkTimer = 0.13;
+        s.isBlinking = true;
+        s.blinkTimer = 0.13;
       }
     }
 
-    // Check pointer engagement (polite orbit when moving recently)
-    const pointerEngaged = pointer.active && (nowMs - pointer.lastMoveTime) < 2800;
+    // Lifecycle transitions & opacity fading
+    if (s.lifecycle === "entering") {
+      s.opacity = Math.min(1, s.opacity + dt * 1.9);
+      if (s.x >= 42 && s.x <= viewW - 42) {
+        s.lifecycle = "active";
+        chooseNextChoreography(s);
+      }
+    } else if (s.lifecycle === "active") {
+      s.opacity = Math.min(1, s.opacity + dt * 2.5);
+      s.runTimer -= dt;
+      if (s.runTimer <= 0) {
+        triggerExit(s);
+      }
+    } else if (s.lifecycle === "exiting") {
+      if (s.x < 36 || s.x > viewW - 36) {
+        s.opacity = Math.max(0, s.opacity - dt * 1.85);
+      }
+    }
 
-    let desiredHeading = skater.heading;
-    let desiredSpeed = 104;
-    let maxTurnRate = 2.6;
+    // Gentle pointer engagement: only the single nearest skater curves near the pointer
+    const pointerEngaged = (
+      s.lifecycle === "active" &&
+      s.id === pointerFollowerId &&
+      pointer.active &&
+      (nowMs - pointer.lastMoveTime) < 2600
+    );
+
+    let desiredHeading = s.heading;
+    let desiredSpeed = s.baseCruiseSpeed;
+    let maxTurnRate = s.maxTurnRate;
     let carvingNow = false;
 
-    if (skater.stopTimer > 0) {
+    if (s.lifecycle === "active" && s.stopTimer > 0) {
       // Hockey stop carve
-      skater.stopTimer = Math.max(0, skater.stopTimer - dt);
+      s.stopTimer = Math.max(0, s.stopTimer - dt);
       desiredSpeed = 6;
-      skater.turnRate = lerp(skater.turnRate, (skater.facingBlend >= 0 ? 1 : -1) * 3.8, dt * 8);
-      skater.heading = normalizeAngle(skater.heading + skater.turnRate * dt * 0.55);
-      skater.speed = lerp(skater.speed, desiredSpeed, dt * 4.5);
-      carvingNow = skater.speed > 26;
-      if (carvingNow && Math.random() < dt * 28) {
-        emitIceSpray(skater.x, skater.y, skater.heading + Math.PI * 0.65, 2, 1.0);
+      s.turnRate = lerp(s.turnRate, (s.facingBlend >= 0 ? 1 : -1) * 3.8, dt * 8);
+      s.heading = normalizeAngle(s.heading + s.turnRate * dt * 0.55);
+      s.speed = lerp(s.speed, desiredSpeed, dt * 4.5);
+      carvingNow = s.speed > 26;
+      if (carvingNow && Math.random() < dt * 22) {
+        emitIceSpray(s.x, s.y, s.heading + Math.PI * 0.65, 2, 1.0);
       }
-    } else if (skater.stopPauseTimer > 0) {
+    } else if (s.lifecycle === "active" && s.stopPauseTimer > 0) {
       // Cheerful brief pause after hockey stop before pushing off
-      skater.stopPauseTimer = Math.max(0, skater.stopPauseTimer - dt);
-      skater.speed = lerp(skater.speed, 0, dt * 7);
-      skater.turnRate = lerp(skater.turnRate, 0, dt * 6);
-      if (skater.stopPauseTimer <= 0) {
-        skater.mode = "sweep";
-        skater.modeTimer = randRange(5.5, 8.5);
-        pickWaypoint();
-        skater.speed = 64;
-        emitIceSpray(skater.x, skater.y, skater.heading + Math.PI, 5, 0.85);
+      s.stopPauseTimer = Math.max(0, s.stopPauseTimer - dt);
+      s.speed = lerp(s.speed, 0, dt * 7);
+      s.turnRate = lerp(s.turnRate, 0, dt * 6);
+      if (s.stopPauseTimer <= 0) {
+        chooseNextChoreography(s, Math.random() < 0.55 ? "sweep" : "scurve");
+        s.speed = 64;
+        emitIceSpray(s.x, s.y, s.heading + Math.PI, 5, 0.85);
       }
     } else {
-      skater.modeTimer -= dt;
+      let targetX = s.waypointX;
+      let targetY = s.waypointY;
 
-      let targetX = skater.waypointX;
-      let targetY = skater.waypointY;
-
-      const rink = getRinkMetrics();
-      if (pointerEngaged) {
-        // Gently follow pointer along the ice rink plane without leaving the ice
+      if (s.lifecycle === "entering") {
+        targetX = s.waypointX;
+        targetY = s.waypointY;
+        desiredSpeed = s.baseCruiseSpeed * 1.04;
+      } else if (s.lifecycle === "exiting") {
+        targetX = s.exitSide === "left" ? -76 : viewW + 76;
+        targetY = s.exitY;
+        desiredSpeed = s.baseCruiseSpeed * 1.08;
+        maxTurnRate = 2.6;
+      } else if (pointerEngaged) {
+        // Gently curve/orbit near pointer along the ice rink plane without clumping
         const clampedPointerY = clamp(pointer.y, rink.skateMinY + 6, rink.skateMaxY - 6);
-        const dx = pointer.x - skater.x;
-        const dy = clampedPointerY - skater.y;
+        const dx = pointer.x - s.x;
+        const dy = clampedPointerY - s.y;
         const dist = Math.hypot(dx, dy);
-        const orbitRadius = 104;
+        const orbitRadius = 108;
         if (dist < orbitRadius) {
-          const angleFromPointer = Math.atan2(skater.y - clampedPointerY, skater.x - pointer.x);
+          const angleFromPointer = Math.atan2(s.y - clampedPointerY, s.x - pointer.x);
           targetX = pointer.x + Math.cos(angleFromPointer + 0.72) * orbitRadius;
           targetY = clamp(
             clampedPointerY + Math.sin(angleFromPointer + 0.72) * (orbitRadius * 0.45),
             rink.skateMinY,
             rink.skateMaxY,
           );
-          desiredSpeed = 96;
+          desiredSpeed = 98;
         } else {
           targetX = pointer.x;
           targetY = clampedPointerY;
-          desiredSpeed = clamp(88 + dist * 0.14, 96, 156);
+          desiredSpeed = clamp(90 + dist * 0.12, 96, 152);
         }
         maxTurnRate = 3.1;
-      } else if (skater.mode === "figure8") {
-        skater.fig8Phase += dt * 0.85;
-        targetX = skater.fig8CenterX + Math.sin(skater.fig8Phase) * skater.fig8RadiusX;
-        targetY = clamp(
-          skater.fig8CenterY + Math.sin(skater.fig8Phase * 2) * skater.fig8RadiusY * 0.75,
-          rink.skateMinY,
-          rink.skateMaxY,
-        );
-        desiredSpeed = 112;
-        maxTurnRate = 3.0;
-        if (skater.modeTimer <= 0) {
-          chooseNextChoreography();
-        }
       } else {
-        // Sweeping arc toward waypoint across the ice rink
-        const distToWp = Math.hypot(skater.waypointX - skater.x, skater.waypointY - skater.y);
-        if (distToWp < 74) {
-          if (Math.random() < 0.26 && skater.twirlTimer <= 0) {
-            triggerTwirl();
+        s.modeTimer -= dt;
+
+        if (s.mode === "scurve") {
+          s.scurvePhase += dt * s.scurveFreq;
+          if (s.x > viewW - 72) s.scurveDir = -1;
+          else if (s.x < 72) s.scurveDir = 1;
+          targetX = s.x + s.scurveDir * 165;
+          targetY = clamp(
+            s.scurveCenterY + Math.sin(s.scurvePhase) * s.scurveAmp,
+            rink.skateMinY + 6,
+            rink.skateMaxY - 6,
+          );
+          desiredSpeed = s.baseCruiseSpeed * 1.02;
+          maxTurnRate = 2.9;
+          if (s.modeTimer <= 0) chooseNextChoreography(s);
+        } else if (s.mode === "arc") {
+          s.arcAngle += dt * s.arcAngularVel;
+          targetX = s.arcCenterX + Math.cos(s.arcAngle) * s.arcRadiusX;
+          targetY = clamp(
+            s.arcCenterY + Math.sin(s.arcAngle) * s.arcRadiusY,
+            rink.skateMinY + 6,
+            rink.skateMaxY - 6,
+          );
+          desiredSpeed = s.baseCruiseSpeed * 1.04;
+          maxTurnRate = 3.0;
+          if (Math.random() < dt * 0.08 && s.twirlTimer <= 0) {
+            triggerTwirl(s);
           }
-          pickWaypoint();
+          if (s.modeTimer <= 0) chooseNextChoreography(s);
+        } else if (s.mode === "figure8") {
+          s.fig8Phase += dt * 0.86 * s.fig8Dir;
+          targetX = s.fig8CenterX + Math.sin(s.fig8Phase) * s.fig8RadiusX;
+          targetY = clamp(
+            s.fig8CenterY + Math.sin(s.fig8Phase * 2) * s.fig8RadiusY * 0.78,
+            rink.skateMinY + 6,
+            rink.skateMaxY - 6,
+          );
+          desiredSpeed = s.baseCruiseSpeed * 1.05;
+          maxTurnRate = 3.1;
+          if (s.modeTimer <= 0) chooseNextChoreography(s);
+        } else {
+          // Sweeping diagonal curve toward randomized waypoint
+          const distToWp = Math.hypot(s.waypointX - s.x, s.waypointY - s.y);
+          if (distToWp < 74) {
+            if (Math.random() < 0.24 && s.twirlTimer <= 0) {
+              triggerTwirl(s);
+            }
+            pickWaypoint(s);
+          }
+          if (s.modeTimer <= 0) chooseNextChoreography(s);
+          // Slight perpendicular curve offset makes sweeps feel like graceful arcs
+          const toX = s.waypointX - s.x;
+          const toY = s.waypointY - s.y;
+          const toLen = Math.hypot(toX, toY) || 1;
+          const arcBend = Math.min(toLen * 0.22, 48) * s.curveBias;
+          targetX = s.waypointX - (toY / toLen) * arcBend;
+          targetY = clamp(
+            s.waypointY + (toX / toLen) * arcBend * 0.45,
+            rink.skateMinY + 6,
+            rink.skateMaxY - 6,
+          );
+          desiredSpeed = s.baseCruiseSpeed + Math.sin(s.stridePhase * 2) * 14;
         }
-        if (skater.modeTimer <= 0) {
-          chooseNextChoreography();
-        }
-        desiredSpeed = 108 + Math.sin(skater.stridePhase * 2) * 14;
       }
 
-      // Soft boundary steering so skater stays gracefully within the ice rink plane
-      const marginX = 52;
-      const minY = rink.skateMinY + 6;
-      const maxY = rink.skateMaxY - 6;
-      let steerX = targetX - skater.x;
-      let steerY = targetY - skater.y;
-      if (skater.x < marginX) steerX += (marginX - skater.x) * 3.6;
-      if (skater.x > viewW - marginX) steerX -= (skater.x - (viewW - marginX)) * 3.6;
-      if (skater.y < minY) steerY += (minY - skater.y) * 5.2;
-      if (skater.y > maxY) steerY -= (skater.y - maxY) * 5.2;
+      let steerX = targetX - s.x;
+      let steerY = targetY - s.y;
+
+      // Soft boundary steering for active skaters
+      if (s.lifecycle === "active") {
+        const marginX = 54;
+        const minY = rink.skateMinY + 6;
+        const maxY = rink.skateMaxY - 6;
+        if (s.x < marginX) steerX += (marginX - s.x) * 3.6;
+        if (s.x > viewW - marginX) steerX -= (s.x - (viewW - marginX)) * 3.6;
+        if (s.y < minY) steerY += (minY - s.y) * 5.2;
+        if (s.y > maxY) steerY -= (s.y - maxY) * 5.2;
+
+        // Gentle skater-to-skater separation so skaters weave past each other gracefully
+        for (let j = 0; j < skaters.length; j += 1) {
+          const other = skaters[j];
+          if (other.id === s.id || other.lifecycle === "exiting") continue;
+          const rx = s.x - other.x;
+          const ry = s.y - other.y;
+          const d2 = rx * rx + ry * ry;
+          const minSep = 84;
+          if (d2 > 0.01 && d2 < minSep * minSep) {
+            const d = Math.sqrt(d2);
+            const push = ((minSep - d) / minSep) * 120;
+            steerX += (rx / d) * push;
+            steerY += (ry / d) * push * 0.65;
+          }
+        }
+      } else {
+        // Keep entering/exiting skaters vertically on the ice plane
+        const minY = rink.skateMinY + 6;
+        const maxY = rink.skateMaxY - 6;
+        if (s.y < minY) steerY += (minY - s.y) * 5.2;
+        if (s.y > maxY) steerY -= (s.y - maxY) * 5.2;
+      }
 
       desiredHeading = Math.atan2(steerY, steerX);
-      const angleDiff = normalizeAngle(desiredHeading - skater.heading);
+      const angleDiff = normalizeAngle(desiredHeading - s.heading);
       const desiredTurn = clamp(angleDiff * 2.5, -maxTurnRate, maxTurnRate);
 
-      skater.turnRate = lerp(skater.turnRate, desiredTurn, dt * 5.2);
-      skater.heading = normalizeAngle(skater.heading + skater.turnRate * dt);
+      s.turnRate = lerp(s.turnRate, desiredTurn, dt * 5.2);
+      s.heading = normalizeAngle(s.heading + s.turnRate * dt);
 
       // Push-off stride cadence gives subtle natural acceleration surges
-      const pushPulse = Math.max(0, Math.sin(skater.stridePhase * 2)) * 12;
-      const curveDrag = Math.abs(skater.turnRate) * 7.5;
-      skater.targetSpeed = clamp(desiredSpeed + pushPulse - curveDrag, 68, 158);
-      skater.speed = lerp(skater.speed, skater.targetSpeed, dt * 2.8);
+      const pushPulse = Math.max(0, Math.sin(s.stridePhase * 2)) * 12;
+      const curveDrag = Math.abs(s.turnRate) * 7.2;
+      s.targetSpeed = clamp(desiredSpeed + pushPulse - curveDrag, 66, 158);
+      s.speed = lerp(s.speed, s.targetSpeed, dt * 2.8);
 
-      carvingNow = Math.abs(skater.turnRate) > 1.3 && skater.speed > 72;
-      if (carvingNow && Math.random() < dt * 20) {
-        const sprayDir = skater.heading + Math.PI + (skater.turnRate > 0 ? -0.55 : 0.55);
-        emitIceSpray(skater.x, skater.y, sprayDir, 2, 0.9);
+      carvingNow = Math.abs(s.turnRate) > 1.35 && s.speed > 74;
+      if (carvingNow && Math.random() < dt * 15) {
+        const sprayDir = s.heading + Math.PI + (s.turnRate > 0 ? -0.55 : 0.55);
+        emitIceSpray(s.x, s.y, sprayDir, 2, 0.9);
       }
     }
 
     // Advance position
-    skater.x += Math.cos(skater.heading) * skater.speed * dt;
-    skater.y += Math.sin(skater.heading) * skater.speed * dt;
+    s.x += Math.cos(s.heading) * s.speed * dt;
+    s.y += Math.sin(s.heading) * s.speed * dt;
 
-    // Hard safety clamp to the ice rink plane
-    const clampRink = getRinkMetrics();
-    skater.x = clamp(skater.x, 22, viewW - 22);
-    skater.y = clamp(skater.y, clampRink.skateMinY, clampRink.skateMaxY);
+    // Clamp to the ice rink plane (active skaters stay inside viewport; entering/exiting glide across edges)
+    if (s.lifecycle === "active") {
+      s.x = clamp(s.x, 22, viewW - 22);
+    }
+    s.y = clamp(s.y, rink.skateMinY, rink.skateMaxY);
 
     // Advance stride phase proportionally to speed
-    if (skater.speed > 10 && skater.twirlTimer <= 0) {
-      skater.stridePhase += dt * (2.6 + skater.speed * 0.028);
+    if (s.speed > 10 && s.twirlTimer <= 0) {
+      s.stridePhase += dt * (2.5 + s.speed * 0.027) * s.strideRate;
     }
 
     // Twirl / playful hop state
-    if (skater.twirlTimer > 0) {
-      skater.twirlTimer = Math.max(0, skater.twirlTimer - dt);
-      const progress = 1 - skater.twirlTimer / skater.twirlDuration;
-      skater.hopHeight = Math.sin(progress * Math.PI) * 14;
-      if (skater.twirlTimer === 0) {
-        skater.hopHeight = 0;
-        skater.trailBreak = true;
-        emitIceSpray(skater.x, skater.y, skater.heading + Math.PI, 6, 0.75);
+    if (s.twirlTimer > 0) {
+      s.twirlTimer = Math.max(0, s.twirlTimer - dt);
+      const progress = 1 - s.twirlTimer / s.twirlDuration;
+      s.hopHeight = Math.sin(progress * Math.PI) * 14;
+      if (s.twirlTimer === 0) {
+        s.hopHeight = 0;
+        s.trailBreak = true;
+        emitIceSpray(s.x, s.y, s.heading + Math.PI, 6, 0.75);
       }
     } else {
-      skater.hopHeight = 0;
+      s.hopHeight = 0;
     }
 
     // Smooth facing direction & body lean proportional to turn curvature
-    const rawFacing = Math.cos(skater.heading) >= 0 ? 1 : -1;
-    skater.facingBlend = lerp(skater.facingBlend, rawFacing, dt * 7.5);
-    const targetBank = clamp(skater.turnRate * (skater.speed / 120) * 0.22, -0.34, 0.34);
-    skater.bankAngle = lerp(skater.bankAngle, targetBank, dt * 6.5);
+    const rawFacing = Math.cos(s.heading) >= 0 ? 1 : -1;
+    s.facingBlend = lerp(s.facingBlend, rawFacing, dt * 7.5);
+    const targetBank = clamp(s.turnRate * (s.speed / 120) * 0.22, -0.34, 0.34);
+    s.bankAngle = lerp(s.bankAngle, targetBank, dt * 6.5);
 
     // Springy pom-pom physics (local space relative to skater head)
-    const dirSign = skater.facingBlend >= 0 ? 1 : -1;
-    const speedFactor = clamp(skater.speed / 135, 0, 1);
-    const restPomX = -dirSign * (10.2 + speedFactor * 2.2) - skater.bankAngle * 11;
-    const restPomY = -39.0 + Math.abs(skater.bankAngle) * 3.4 + (skater.hopHeight > 0 ? 4.2 : 0);
+    const dirSign = s.facingBlend >= 0 ? 1 : -1;
+    const speedFactor = clamp(s.speed / 135, 0, 1);
+    const restPomX = -dirSign * (10.2 + speedFactor * 2.2) - s.bankAngle * 11;
+    const restPomY = -39.0 + Math.abs(s.bankAngle) * 3.4 + (s.hopHeight > 0 ? 4.2 : 0);
     const springK = 56;
     const damping = 5.8;
-    skater.pomVx += ((restPomX - skater.pomX) * springK - skater.pomVx * damping) * dt;
-    skater.pomVy += ((restPomY - skater.pomY) * springK - skater.pomVy * damping) * dt;
-    skater.pomX += skater.pomVx * dt;
-    skater.pomY += skater.pomVy * dt;
+    s.pomVx += ((restPomX - s.pomX) * springK - s.pomVx * damping) * dt;
+    s.pomVy += ((restPomY - s.pomY) * springK - s.pomVy * damping) * dt;
+    s.pomX += s.pomVx * dt;
+    s.pomY += s.pomVy * dt;
 
     // Update multi-segment scarf chain in world space (anchored at skater neck)
     const scarfLocalX = -dirSign * 2.4 * SKATER_SCALE;
     const scarfLocalY = -22.2 * SKATER_SCALE;
     const forwardTilt = dirSign * speedFactor * 0.12;
-    const totalLean = skater.bankAngle + forwardTilt;
+    const totalLean = s.bankAngle + forwardTilt;
     const cosBank = Math.cos(totalLean);
     const sinBank = Math.sin(totalLean);
-    const neckX = skater.x + scarfLocalX * cosBank - scarfLocalY * sinBank;
-    const neckY = skater.y - skater.hopHeight + scarfLocalX * sinBank + scarfLocalY * cosBank;
-    if (skater.scarf.length !== SCARF_SEGMENTS) {
-      initScarf();
+    const neckX = s.x + scarfLocalX * cosBank - scarfLocalY * sinBank;
+    const neckY = s.y - s.hopHeight + scarfLocalX * sinBank + scarfLocalY * cosBank;
+    if (s.scarf.length !== SCARF_SEGMENTS) {
+      initScarf(s);
     }
-    skater.scarf[0].x = neckX;
-    skater.scarf[0].y = neckY;
-    const flutterTime = nowMs * 0.0095;
-    for (let i = 1; i < skater.scarf.length; i += 1) {
-      const prev = skater.scarf[i - 1];
-      const curr = skater.scarf[i];
-      // Lively wind trailing opposite to heading + rippling wave flutter
-      const windX = -Math.cos(skater.heading) * (20 + skater.speed * 0.2) * dt;
+    s.scarf[0].x = neckX;
+    s.scarf[0].y = neckY;
+    const flutterTime = nowMs * 0.0095 + s.id * 1.3;
+    for (let i = 1; i < s.scarf.length; i += 1) {
+      const prev = s.scarf[i - 1];
+      const curr = s.scarf[i];
+      const windX = -Math.cos(s.heading) * (20 + s.speed * 0.2) * dt;
       const windY = (
-        -Math.sin(skater.heading) * (12 + skater.speed * 0.14) +
+        -Math.sin(s.heading) * (12 + s.speed * 0.14) +
         Math.sin(flutterTime + i * 0.85) * (16 + i * 2.2)
       ) * dt;
       curr.x += windX;
@@ -1225,35 +1542,84 @@
     }
 
     // Record dual-blade ice trail points when blades are on the ice
-    if (skater.hopHeight < 1.5 && skater.speed > 14) {
-      const moved = Math.hypot(skater.x - skater.lastTrailX, skater.y - skater.lastTrailY);
-      if (skater.trailBreak || moved >= 4.2) {
-        const perpX = -Math.sin(skater.heading);
-        const perpY = Math.cos(skater.heading);
-        const stance = (3.5 + Math.abs(Math.sin(skater.stridePhase)) * 1.9) * SKATER_SCALE;
+    if (s.hopHeight < 1.5 && s.speed > 14 && s.opacity > 0.25 && s.x >= -10 && s.x <= viewW + 10) {
+      const moved = Math.hypot(s.x - s.lastTrailX, s.y - s.lastTrailY);
+      if (s.trailBreak || moved >= 5.2) {
+        const perpX = -Math.sin(s.heading);
+        const perpY = Math.cos(s.heading);
+        const stance = (3.4 + Math.abs(Math.sin(s.stridePhase)) * 1.8) * SKATER_SCALE * s.scaleVar;
         const carve = clamp(
-          (Math.abs(skater.turnRate) / 2.8) + (skater.stopTimer > 0 ? 0.65 : 0),
+          (Math.abs(s.turnRate) / 2.8) + (s.stopTimer > 0 ? 0.65 : 0),
           0,
           1,
         );
         trails.push({
-          lx: skater.x + perpX * stance,
-          ly: skater.y + perpY * stance,
-          rx: skater.x - perpX * stance,
-          ry: skater.y - perpY * stance,
+          skaterId: s.id,
+          lx: s.x + perpX * stance,
+          ly: s.y + perpY * stance,
+          rx: s.x - perpX * stance,
+          ry: s.y - perpY * stance,
           carve,
           age: 0,
-          isBreak: skater.trailBreak,
+          isBreak: s.trailBreak,
         });
         if (trails.length > MAX_TRAIL_POINTS) {
           trails.shift();
         }
-        skater.lastTrailX = skater.x;
-        skater.lastTrailY = skater.y;
-        skater.trailBreak = false;
+        s.lastTrailX = s.x;
+        s.lastTrailY = s.y;
+        s.trailBreak = false;
       }
-    } else if (skater.hopHeight >= 1.5) {
-      skater.trailBreak = true;
+    } else if (s.hopHeight >= 1.5) {
+      s.trailBreak = true;
+    }
+  }
+
+  function updateSkaterTroupe(dt, nowMs) {
+    const bounds = getSkaterBounds();
+    if (skaters.length === 0) {
+      syncInitialSkaters();
+    }
+
+    // Pick at most ONE active skater within range to gently curve near the pointer
+    let pointerFollowerId = null;
+    if (pointer.active && (nowMs - pointer.lastMoveTime) < 2600) {
+      const rink = getRinkMetrics();
+      const clampedPy = clamp(pointer.y, rink.skateMinY, rink.skateMaxY);
+      let bestDist2 = 300 * 300;
+      for (let i = 0; i < skaters.length; i += 1) {
+        const s = skaters[i];
+        if (s.lifecycle !== "active") continue;
+        const dx = pointer.x - s.x;
+        const dy = clampedPy - s.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestDist2) {
+          bestDist2 = d2;
+          pointerFollowerId = s.id;
+        }
+      }
+    }
+
+    // Update each skater and prune those that have glided off-screen
+    for (let i = skaters.length - 1; i >= 0; i -= 1) {
+      const s = skaters[i];
+      updateSingleSkater(s, dt, nowMs, pointerFollowerId);
+      if (s.lifecycle === "exiting" && (s.x < -64 || s.x > viewW + 64 || s.opacity <= 0.02)) {
+        skaters.splice(i, 1);
+      }
+    }
+
+    // Dynamic randomized spawning from viewport edges to keep the rink lively
+    const nonExitingCount = skaters.filter(function (s) { return s.lifecycle !== "exiting"; }).length;
+    spawnCooldown -= dt;
+    if (nonExitingCount < bounds.min) {
+      spawnCooldown = Math.min(spawnCooldown, 0.35);
+    }
+    if (spawnCooldown <= 0 && skaters.length < bounds.max) {
+      skaters.push(createSkater({ initial: false }));
+      spawnCooldown = randRange(1.6, 4.4);
+    } else if (skaters.length >= bounds.max && spawnCooldown <= 0) {
+      spawnCooldown = randRange(2.0, 4.2);
     }
   }
 
@@ -1709,10 +2075,12 @@
     ctx.clip();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    for (let i = 1; i < trails.length; i += 1) {
-      const prev = trails[i - 1];
+    const prevBySkater = new Map();
+    for (let i = 0; i < trails.length; i += 1) {
       const curr = trails[i];
-      if (curr.isBreak) continue;
+      const prev = prevBySkater.get(curr.skaterId);
+      prevBySkater.set(curr.skaterId, curr);
+      if (!prev || curr.isBreak) continue;
 
       const t = curr.age / TRAIL_LIFETIME;
       const fade = (1 - t) * (1 - t);
@@ -1875,17 +2243,18 @@
     }
   }
 
-  function drawScarf() {
-    if (skater.scarf.length < 2) return;
+  function drawScarf(s) {
+    if (!s || s.scarf.length < 2) return;
     ctx.save();
+    ctx.globalAlpha *= s.opacity;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
     // Soft outline depth behind the flowing scarf
-    for (let i = 1; i < skater.scarf.length; i += 1) {
-      const a = skater.scarf[i - 1];
-      const b = skater.scarf[i];
-      const t = i / (skater.scarf.length - 1);
+    for (let i = 1; i < s.scarf.length; i += 1) {
+      const a = s.scarf[i - 1];
+      const b = s.scarf[i];
+      const t = i / (s.scarf.length - 1);
       ctx.strokeStyle = palette.hatShade;
       ctx.lineWidth = lerp(7.0, 4.2, t);
       ctx.beginPath();
@@ -1895,10 +2264,10 @@
     }
 
     // Fuller festive red scarf ribbon with crisp alternating stripes
-    for (let i = 1; i < skater.scarf.length; i += 1) {
-      const a = skater.scarf[i - 1];
-      const b = skater.scarf[i];
-      const t = i / (skater.scarf.length - 1);
+    for (let i = 1; i < s.scarf.length; i += 1) {
+      const a = s.scarf[i - 1];
+      const b = s.scarf[i];
+      const t = i / (s.scarf.length - 1);
       ctx.strokeStyle = palette.scarfMain;
       ctx.lineWidth = lerp(5.6, 3.2, t);
       ctx.beginPath();
@@ -1920,8 +2289,8 @@
     }
 
     // Triple festive scarf fringe tassels at the tail
-    const tail = skater.scarf[skater.scarf.length - 1];
-    const prev = skater.scarf[skater.scarf.length - 2];
+    const tail = s.scarf[s.scarf.length - 1];
+    const prev = s.scarf[s.scarf.length - 2];
     const tailAngle = Math.atan2(tail.y - prev.y, tail.x - prev.x);
     ctx.strokeStyle = palette.scarfStripe;
     ctx.lineWidth = 1.3;
@@ -2274,10 +2643,10 @@
     ctx.restore();
   }
 
-  function drawSkaterHeadAndHair(f, isHappy) {
+  function drawSkaterHeadAndHair(s, f, isHappy) {
     const cx = f * 0.6;
     const cy = -28.2;
-    const sway = clamp(skater.bankAngle * 3.5, -1.5, 1.5);
+    const sway = clamp(s.bankAngle * 3.5, -1.5, 1.5);
 
     // Back hair volume peeking behind ear/neck
     ctx.fillStyle = palette.hair;
@@ -2369,7 +2738,7 @@
       ctx.beginPath();
       ctx.arc(nearEyeX, nearEyeY + 0.55, 1.35, Math.PI * 1.15, Math.PI * 1.85);
       ctx.stroke();
-    } else if (skater.isBlinking) {
+    } else if (s.isBlinking) {
       // Gentle blink arcs
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -2490,8 +2859,8 @@
     ctx.stroke();
   }
 
-  function drawIllustratedSkater(facing, baseFacing, stride, isTwirling, isStopping) {
-    const pomLocalX = facing === baseFacing ? skater.pomX : -skater.pomX;
+  function drawIllustratedSkater(s, facing, baseFacing, stride, isTwirling, isStopping) {
+    const pomLocalX = facing === baseFacing ? s.pomX : -s.pomX;
 
     // Back leg & back arm (behind torso)
     drawSkateLeg(-facing * 1.6, -13.6, stride + Math.PI, facing, false, isStopping);
@@ -2507,53 +2876,54 @@
     drawScarfNeckWrap(facing);
 
     // Expressive illustrated head, warm hair/bangs, glossy/happy eyes, rosy cheeks & smile
-    drawSkaterHeadAndHair(facing, isTwirling || skater.hopHeight > 1.5);
+    drawSkaterHeadAndHair(s, facing, isTwirling || s.hopHeight > 1.5);
 
     // Plush red Santa hat with fluffy fur brim & springy bobbing pom-pom
-    drawSantaHat(facing, pomLocalX, skater.pomY);
+    drawSantaHat(facing, pomLocalX, s.pomY);
 
     // Front counter-swinging arm with fur cuff & festive red mitten
     drawWinterArm(facing * 3.1, -19.6, stride + Math.PI, facing, isTwirling, true, isStopping);
   }
 
-  function selectSpriteFrame(isTwirling, isStopping) {
+  function selectSpriteFrame(s, isTwirling, isStopping) {
     const frames = customSprite.frames;
     if (frames <= 1) return 0;
     if (frames === 4) {
       // Frame 2: joyful airborne hop/twirl
-      if (isTwirling || skater.hopHeight > 1.5) return 2;
+      if (isTwirling || s.hopHeight > 1.5) return 2;
       // Frame 3: hockey-stop / sharp carve
       if (
         isStopping ||
-        skater.stopPauseTimer > 0 ||
-        (Math.abs(skater.turnRate) > 1.35 && skater.speed > 70)
+        s.stopPauseTimer > 0 ||
+        (Math.abs(s.turnRate) > 1.35 && s.speed > 70)
       ) {
         return 3;
       }
       // Frame 0 (push-off stride) <-> Frame 1 (graceful glide)
-      if (skater.speed > 20 && Math.sin(skater.stridePhase) < -0.15) {
+      if (s.speed > 20 && Math.sin(s.stridePhase) < -0.15) {
         return 0;
       }
       return 1;
     }
-    return Math.floor(Math.abs(skater.stridePhase) * 0.8) % frames;
+    return Math.floor(Math.abs(s.stridePhase) * 0.8) % frames;
   }
 
-  function drawCustomSprite(facing, isTwirling, isStopping) {
+  function drawCustomSprite(s, facing, isTwirling, isStopping, useCompanionElf) {
     const w = customSprite.width;
     const h = customSprite.height;
-    const img = customSprite.image;
+    const img = useCompanionElf ? companionElfSprite.image : customSprite.image;
+    const frames = useCompanionElf ? 1 : customSprite.frames;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     if ("imageSmoothingQuality" in ctx) {
       ctx.imageSmoothingQuality = "high";
     }
     ctx.scale(facing, 1);
-    if (customSprite.frames > 1) {
+    if (frames > 1) {
       const natW = img.naturalWidth || img.width || 0;
       const natH = img.naturalHeight || img.height || 0;
-      const frameIdx = selectSpriteFrame(isTwirling, isStopping);
-      const frameW = natW / customSprite.frames;
+      const frameIdx = selectSpriteFrame(s, isTwirling, isStopping);
+      const frameW = natW / frames;
       ctx.drawImage(
         img,
         frameIdx * frameW,
@@ -2577,61 +2947,69 @@
     ctx.restore();
   }
 
-  function drawSkater() {
-    const bob = skater.speed > 12
-      ? Math.abs(Math.sin(skater.stridePhase)) * 2.1
-      : Math.sin(performance.now() * 0.004) * 0.7;
-    const depthScale = getSkaterDepthScale(skater.y);
-    const shadowScale = clamp(1 - skater.hopHeight * 0.025, 0.55, 1) * depthScale;
-    const useSprite = Boolean(customSprite.loaded && customSprite.image);
+  function drawSkater(s) {
+    if (!s || s.opacity <= 0.01) return;
+    const bob = s.speed > 12
+      ? Math.abs(Math.sin(s.stridePhase)) * 2.1
+      : Math.sin(performance.now() * 0.004 + s.id) * 0.7;
+    const depthScale = clamp(getSkaterDepthScale(s.y) * s.scaleVar, 0.78, 1.18);
+    const shadowScale = clamp(1 - s.hopHeight * 0.025, 0.55, 1) * depthScale;
+    const useCompanionElf = Boolean(
+      s.poseVariant === "elf" &&
+      customSprite.isDefaultPreset &&
+      companionElfSprite.loaded &&
+      companionElfSprite.image,
+    );
+    const useSprite = Boolean(useCompanionElf || (customSprite.loaded && customSprite.image));
 
-    const baseFacing = skater.facingBlend >= 0 ? 1 : -1;
-    const isStopping = skater.stopTimer > 0;
-    const speedRatio = clamp(skater.speed / 135, 0, 1);
+    const baseFacing = s.facingBlend >= 0 ? 1 : -1;
+    const isStopping = s.stopTimer > 0;
+    const speedRatio = clamp(s.speed / 135, 0, 1);
     const forwardLean = useSprite
       ? 0
       : (isStopping ? -baseFacing * 0.18 : baseFacing * speedRatio * 0.12);
-    const bodyTilt = useSprite ? skater.bankAngle * 0.65 : skater.bankAngle + forwardLean;
+    const bodyTilt = useSprite ? s.bankAngle * 0.65 : s.bankAngle + forwardLean;
 
     let facing = baseFacing;
     let spinScaleX = 1;
-    const isTwirling = skater.twirlTimer > 0;
+    const isTwirling = s.twirlTimer > 0;
     if (isTwirling) {
-      const p = 1 - skater.twirlTimer / skater.twirlDuration;
-      const cosSpin = Math.cos(p * Math.PI * 2 * skater.twirlDir);
+      const p = 1 - s.twirlTimer / s.twirlDuration;
+      const cosSpin = Math.cos(p * Math.PI * 2 * s.twirlDir);
       spinScaleX = Math.max(0.28, Math.abs(cosSpin));
       facing = cosSpin >= 0 ? facing : -facing;
     }
 
     // 1. Vertical mirror reflection of the skater on the icy surface
     const rink = getRinkMetrics();
-    const reflAlpha = palette.reflectionAlpha * clamp(1 - skater.hopHeight * 0.032, 0.35, 1);
+    const reflAlpha = palette.reflectionAlpha * s.opacity * clamp(1 - s.hopHeight * 0.032, 0.35, 1);
     ctx.save();
     traceIceRinkPath(rink);
     ctx.clip();
     ctx.globalAlpha = reflAlpha;
-    ctx.translate(skater.x, skater.y + 3.0 + (skater.hopHeight + bob) * 0.72);
+    ctx.translate(s.x, s.y + 3.0 + (s.hopHeight + bob) * 0.72);
     ctx.scale(depthScale, -depthScale * 0.58);
     ctx.rotate(-bodyTilt * 0.7);
     if (isTwirling) {
       ctx.scale(spinScaleX, 1);
     }
     if (useSprite) {
-      drawCustomSprite(facing, isTwirling, isStopping);
+      drawCustomSprite(s, facing, isTwirling, isStopping, useCompanionElf);
     } else {
       ctx.scale(SKATER_SCALE, SKATER_SCALE);
-      const stride = skater.speed > 12 ? skater.stridePhase : 0.35;
-      drawIllustratedSkater(facing, baseFacing, stride, isTwirling, isStopping);
+      const stride = s.speed > 12 ? s.stridePhase : 0.35;
+      drawIllustratedSkater(s, facing, baseFacing, stride, isTwirling, isStopping);
     }
     ctx.restore();
 
     // 2. Soft contact shadow on the ice
     ctx.save();
+    ctx.globalAlpha = s.opacity;
     ctx.fillStyle = palette.shadow;
     ctx.beginPath();
     ctx.ellipse(
-      skater.x,
-      skater.y + 3.2,
+      s.x,
+      s.y + 3.2,
       (useSprite ? 19.0 : 15.2) * shadowScale,
       (useSprite ? 4.8 : 4.4) * shadowScale,
       0,
@@ -2643,12 +3021,13 @@
 
     // 3. Trailing festive striped scarf (drawn for Canvas-illustrated skater)
     if (!useSprite) {
-      drawScarf();
+      drawScarf(s);
     }
 
     // 4. Skater body with perspective depth scale, glide posture & turn banking
     ctx.save();
-    ctx.translate(skater.x, skater.y - skater.hopHeight - bob);
+    ctx.globalAlpha = s.opacity;
+    ctx.translate(s.x, s.y - s.hopHeight - bob);
     ctx.scale(depthScale, depthScale);
     ctx.rotate(bodyTilt);
     if (isTwirling) {
@@ -2656,14 +3035,25 @@
     }
 
     if (useSprite) {
-      drawCustomSprite(facing, isTwirling, isStopping);
+      drawCustomSprite(s, facing, isTwirling, isStopping, useCompanionElf);
     } else {
       ctx.scale(SKATER_SCALE, SKATER_SCALE);
-      const stride = skater.speed > 12 ? skater.stridePhase : 0.35;
-      drawIllustratedSkater(facing, baseFacing, stride, isTwirling, isStopping);
+      const stride = s.speed > 12 ? s.stridePhase : 0.35;
+      drawIllustratedSkater(s, facing, baseFacing, stride, isTwirling, isStopping);
     }
 
     ctx.restore();
+  }
+
+  function drawSkaters() {
+    if (skaters.length === 0) return;
+    // Depth-sort by y so foreground skaters render cleanly over background skaters
+    const sorted = skaters.slice().sort(function (a, b) {
+      return a.y - b.y;
+    });
+    for (let i = 0; i < sorted.length; i += 1) {
+      drawSkater(sorted[i]);
+    }
   }
 
   function renderFrame(ts) {
@@ -2676,7 +3066,7 @@
     const dt = Math.min((ts - lastTs) / 1000, FIXED_DT_CAP);
     lastTs = ts;
 
-    updateSkater(dt, ts);
+    updateSkaterTroupe(dt, ts);
     updateParticles(dt, ts);
     updateCardMelts(dt);
 
@@ -2691,8 +3081,8 @@
     drawSnowflakes(0, 1);
     // Luminous dual-blade skate marks carved on the ice
     drawTrails();
-    // Skater + vertical ice reflection + contact shadow
-    drawSkater();
+    // Depth-sorted troupe of skaters + vertical ice reflections + contact shadows
+    drawSkaters();
     // Frosty ice-crystal spray puffs & twirl sparkles
     drawSparkles();
     // Crisp foreground 6-arm crystal snowflakes across the whole viewport
@@ -2712,9 +3102,25 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const rink = getRinkMetrics();
-    skater.x = clamp(skater.x, 32, viewW - 32);
-    skater.y = clamp(skater.y, rink.skateMinY, rink.skateMaxY);
-    skater.trailBreak = true;
+    const bounds = getSkaterBounds();
+    for (let i = 0; i < skaters.length; i += 1) {
+      const s = skaters[i];
+      if (s.lifecycle === "active") {
+        s.x = clamp(s.x, 32, viewW - 32);
+      }
+      s.y = clamp(s.y, rink.skateMinY, rink.skateMaxY);
+      s.trailBreak = true;
+    }
+    // Gracefully adapt troupe size when viewport crosses mobile/desktop breakpoint
+    let activeCount = 0;
+    for (let i = 0; i < skaters.length; i += 1) {
+      if (skaters[i].lifecycle !== "exiting") {
+        activeCount += 1;
+        if (activeCount > bounds.max) {
+          triggerExit(skaters[i]);
+        }
+      }
+    }
     syncSnowflakeCount();
     refreshMeltedCardRects();
   }
@@ -2727,8 +3133,7 @@
     document.body.appendChild(canvas);
     ctx = canvas.getContext("2d");
     resizeCanvas();
-    initScarf();
-    pickWaypoint();
+    syncInitialSkaters();
   }
 
   function startLoop() {
@@ -2909,11 +3314,14 @@
     }
     syncActiveCardTargets();
 
-    const dx = e.clientX - skater.x;
-    const dy = e.clientY - skater.y;
-    if (dx * dx + dy * dy <= 165 * 165) {
-      triggerTwirl(dx >= 0 ? 1 : -1);
-      emitIceSpray(skater.x, skater.y - 8, Math.atan2(dy, dx), 8, 1.1);
+    for (let i = 0; i < skaters.length; i += 1) {
+      const s = skaters[i];
+      const dx = e.clientX - s.x;
+      const dy = e.clientY - s.y;
+      if (dx * dx + dy * dy <= 165 * 165) {
+        triggerTwirl(s, dx >= 0 ? 1 : -1);
+        emitIceSpray(s.x, s.y - 8, Math.atan2(dy, dx), 8, 1.1);
+      }
     }
   }
 
@@ -2970,6 +3378,7 @@
     handleThemeChange(detectActiveTheme());
     mountToggleControl();
     if (!customSprite.url) {
+      preloadCompanionElfSprite();
       setSprite("default");
     }
 
@@ -3029,6 +3438,12 @@
     customSprite.token += 1;
     customSprite.image = null;
     customSprite.loaded = false;
+    companionElfSprite.token += 1;
+    companionElfSprite.image = null;
+    companionElfSprite.loaded = false;
+    skaters.length = 0;
+    trails.length = 0;
+    sparkles.length = 0;
     while (toggleButtons.length > 0) {
       const btn = toggleButtons.pop();
       if (btn && btn.parentNode) {
@@ -3058,16 +3473,36 @@
     set spriteUrl(nextUrl) { setSprite(nextUrl); },
     getState: function () {
       const melted = getMeltedCardsSnapshot();
+      const primary = skaters[0] || null;
+      const activeSkaterCount = skaters.filter(function (s) { return s.lifecycle !== "exiting"; }).length;
       return {
         enabled,
         theme: activeTheme,
         running: Boolean(rafId),
         reducedMotion: prefersReducedMotion(),
         trailCount: trails.length,
+        maxTrailPoints: MAX_TRAIL_POINTS,
         snowflakeCount: snowflakes.length,
         sparkleCount: sparkles.length,
-        skaterX: skater.x,
-        skaterY: skater.y,
+        maxSparkles: MAX_SPARKLES,
+        skaterCount: skaters.length,
+        activeSkaterCount,
+        skaters: skaters.map(function (s) {
+          return {
+            id: s.id,
+            x: Number(s.x.toFixed(1)),
+            y: Number(s.y.toFixed(1)),
+            speed: Number(s.speed.toFixed(1)),
+            mode: s.mode,
+            lifecycle: s.lifecycle,
+            scale: Number(s.scaleVar.toFixed(2)),
+            opacity: Number(s.opacity.toFixed(2)),
+            isTwirling: s.twirlTimer > 0,
+            variant: s.poseVariant,
+          };
+        }),
+        skaterX: primary ? primary.x : 0,
+        skaterY: primary ? primary.y : 0,
         rink: getRinkMetrics(),
         spriteUrl: customSprite.url,
         spriteLoaded: customSprite.loaded,
