@@ -14,10 +14,10 @@
   const DEFAULT_SPRITE_HEIGHT = 78;
   const DEFAULT_SPRITE_ANCHOR_Y = 0.96;
   const MAX_TRAIL_POINTS = 220;
-  const TRAIL_LIFETIME = 4.6;
-  const MAX_SPARKLES = 60;
-  const MAX_SNOWFLAKES_DESKTOP = 28;
-  const MAX_SNOWFLAKES_MOBILE = 16;
+  const TRAIL_LIFETIME = 4.8;
+  const MAX_SPARKLES = 72;
+  const MAX_SNOWFLAKES_DESKTOP = 76;
+  const MAX_SNOWFLAKES_MOBILE = 42;
   const SCARF_SEGMENTS = 8;
   const SCARF_SEG_LEN = 5.4;
   const SKATER_SCALE = 1.28;
@@ -57,16 +57,29 @@
   const PALETTES = {
     light: {
       scheme: "light",
-      trail: "30, 58, 138",
-      trailHighlight: "59, 130, 246",
-      trailAlpha: 0.24,
-      snow: "59, 110, 198",
+      trail: "37, 99, 235",
+      trailHighlight: "255, 255, 255",
+      trailGlow: "147, 197, 253",
+      trailAlpha: 0.34,
+      snow: "56, 130, 214",
+      snowGlow: "186, 224, 255",
       snowCore: "255, 255, 255",
-      snowAlpha: 0.42,
+      snowAlpha: 0.72,
       sparkle: "37, 99, 235",
       sparkleGold: "245, 158, 11",
       sparkleCore: "255, 255, 255",
-      shadow: "rgba(17, 24, 39, 0.16)",
+      iceTop: "rgba(219, 241, 255, 0.34)",
+      iceMid: "rgba(173, 218, 252, 0.44)",
+      iceBottom: "rgba(132, 194, 248, 0.54)",
+      iceRim: "rgba(255, 255, 255, 0.92)",
+      iceRimStroke: "rgba(59, 130, 246, 0.42)",
+      iceRimGlow: "rgba(147, 197, 253, 0.42)",
+      iceSheen: "255, 255, 255",
+      iceSheenAlpha: 0.28,
+      iceScuff: "rgba(255, 255, 255, 0.38)",
+      iceGlint: "rgba(255, 255, 255, 0.88)",
+      reflectionAlpha: 0.25,
+      shadow: "rgba(17, 34, 64, 0.2)",
       coat: "#1D4ED8",
       coatShade: "#1E3A8A",
       coatHighlight: "#60A5FA",
@@ -99,16 +112,29 @@
     },
     paper: {
       scheme: "light",
-      trail: "40, 75, 122",
-      trailHighlight: "85, 121, 168",
-      trailAlpha: 0.23,
-      snow: "71, 100, 140",
-      snowCore: "250, 246, 238",
-      snowAlpha: 0.38,
+      trail: "40, 82, 132",
+      trailHighlight: "255, 253, 248",
+      trailGlow: "160, 196, 232",
+      trailAlpha: 0.32,
+      snow: "78, 114, 158",
+      snowGlow: "194, 214, 236",
+      snowCore: "255, 253, 248",
+      snowAlpha: 0.68,
       sparkle: "40, 75, 122",
       sparkleGold: "217, 138, 22",
       sparkleCore: "255, 251, 240",
-      shadow: "rgba(38, 32, 25, 0.16)",
+      iceTop: "rgba(218, 234, 248, 0.34)",
+      iceMid: "rgba(176, 208, 236, 0.44)",
+      iceBottom: "rgba(140, 182, 220, 0.52)",
+      iceRim: "rgba(255, 253, 248, 0.9)",
+      iceRimStroke: "rgba(56, 98, 148, 0.38)",
+      iceRimGlow: "rgba(156, 194, 228, 0.38)",
+      iceSheen: "255, 253, 248",
+      iceSheenAlpha: 0.26,
+      iceScuff: "rgba(255, 253, 248, 0.34)",
+      iceGlint: "rgba(255, 253, 248, 0.85)",
+      reflectionAlpha: 0.24,
+      shadow: "rgba(38, 32, 25, 0.18)",
       coat: "#254D7F",
       coatShade: "#1A355B",
       coatHighlight: "#5582B8",
@@ -141,16 +167,29 @@
     },
     mint: {
       scheme: "light",
-      trail: "14, 98, 84",
-      trailHighlight: "43, 138, 120",
-      trailAlpha: 0.22,
-      snow: "14, 98, 84",
-      snowCore: "248, 252, 250",
-      snowAlpha: 0.38,
+      trail: "15, 118, 110",
+      trailHighlight: "240, 253, 250",
+      trailGlow: "153, 246, 228",
+      trailAlpha: 0.32,
+      snow: "20, 132, 122",
+      snowGlow: "167, 243, 228",
+      snowCore: "255, 255, 255",
+      snowAlpha: 0.68,
       sparkle: "13, 148, 136",
       sparkleGold: "245, 158, 11",
       sparkleCore: "255, 255, 255",
-      shadow: "rgba(18, 38, 32, 0.15)",
+      iceTop: "rgba(204, 245, 242, 0.34)",
+      iceMid: "rgba(153, 228, 224, 0.44)",
+      iceBottom: "rgba(104, 204, 206, 0.52)",
+      iceRim: "rgba(248, 255, 254, 0.92)",
+      iceRimStroke: "rgba(15, 118, 110, 0.38)",
+      iceRimGlow: "rgba(94, 234, 212, 0.38)",
+      iceSheen: "248, 255, 254",
+      iceSheenAlpha: 0.26,
+      iceScuff: "rgba(255, 255, 255, 0.36)",
+      iceGlint: "rgba(255, 255, 255, 0.88)",
+      reflectionAlpha: 0.24,
+      shadow: "rgba(18, 38, 32, 0.18)",
       coat: "#0F766E",
       coatShade: "#0B4F4A",
       coatHighlight: "#2DD4BF",
@@ -183,16 +222,29 @@
     },
     dark: {
       scheme: "dark",
-      trail: "147, 197, 253",
-      trailHighlight: "224, 242, 254",
-      trailAlpha: 0.32,
-      snow: "219, 234, 254",
+      trail: "186, 230, 253",
+      trailHighlight: "255, 255, 255",
+      trailGlow: "56, 189, 248",
+      trailAlpha: 0.48,
+      snow: "224, 242, 254",
+      snowGlow: "147, 197, 253",
       snowCore: "255, 255, 255",
-      snowAlpha: 0.5,
+      snowAlpha: 0.82,
       sparkle: "147, 197, 253",
       sparkleGold: "251, 191, 36",
       sparkleCore: "255, 255, 255",
-      shadow: "rgba(0, 0, 0, 0.4)",
+      iceTop: "rgba(125, 200, 255, 0.16)",
+      iceMid: "rgba(64, 152, 230, 0.26)",
+      iceBottom: "rgba(130, 206, 255, 0.34)",
+      iceRim: "rgba(224, 244, 255, 0.82)",
+      iceRimStroke: "rgba(125, 211, 252, 0.58)",
+      iceRimGlow: "rgba(56, 189, 248, 0.36)",
+      iceSheen: "224, 244, 255",
+      iceSheenAlpha: 0.14,
+      iceScuff: "rgba(224, 242, 254, 0.18)",
+      iceGlint: "rgba(255, 255, 255, 0.86)",
+      reflectionAlpha: 0.31,
+      shadow: "rgba(0, 6, 18, 0.44)",
       coat: "#3B82F6",
       coatShade: "#1D4ED8",
       coatHighlight: "#93C5FD",
@@ -225,16 +277,29 @@
     },
     midnight: {
       scheme: "dark",
-      trail: "124, 196, 250",
-      trailHighlight: "224, 242, 254",
-      trailAlpha: 0.34,
-      snow: "186, 230, 253",
-      snowCore: "240, 249, 255",
-      snowAlpha: 0.52,
+      trail: "165, 232, 255",
+      trailHighlight: "255, 255, 255",
+      trailGlow: "56, 189, 248",
+      trailAlpha: 0.52,
+      snow: "212, 240, 255",
+      snowGlow: "125, 211, 252",
+      snowCore: "255, 255, 255",
+      snowAlpha: 0.86,
       sparkle: "124, 196, 250",
       sparkleGold: "252, 211, 77",
       sparkleCore: "255, 255, 255",
-      shadow: "rgba(3, 10, 20, 0.46)",
+      iceTop: "rgba(120, 206, 255, 0.18)",
+      iceMid: "rgba(42, 146, 224, 0.28)",
+      iceBottom: "rgba(116, 204, 255, 0.38)",
+      iceRim: "rgba(224, 246, 255, 0.88)",
+      iceRimStroke: "rgba(125, 211, 252, 0.65)",
+      iceRimGlow: "rgba(56, 189, 248, 0.42)",
+      iceSheen: "224, 246, 255",
+      iceSheenAlpha: 0.16,
+      iceScuff: "rgba(212, 240, 255, 0.2)",
+      iceGlint: "rgba(255, 255, 255, 0.9)",
+      reflectionAlpha: 0.34,
+      shadow: "rgba(3, 10, 22, 0.5)",
       coat: "#38BDF8",
       coatShade: "#0284C7",
       coatHighlight: "#BAE6FD",
@@ -470,13 +535,37 @@
     lastMoveTime: 0,
   };
 
-  // Skater physical state
+  function getRinkMetrics() {
+    const height = Math.round(clamp(viewH * 0.27, 148, 244));
+    const top = Math.max(120, viewH - height);
+    const arch = clamp(viewW * 0.011, 6, 14);
+    const skateMinY = top + clamp(height * 0.18, 24, 42);
+    const skateMaxY = viewH - clamp(height * 0.12, 18, 30);
+    return {
+      top,
+      bottom: viewH,
+      height: viewH - top,
+      arch,
+      skateMinY,
+      skateMaxY,
+    };
+  }
+
+  function getSkaterDepthScale(y) {
+    const rink = getRinkMetrics();
+    const span = Math.max(1, rink.skateMaxY - rink.skateMinY);
+    const t = clamp((y - rink.skateMinY) / span, 0, 1);
+    return lerp(0.84, 1.12, t);
+  }
+
+  // Skater physical state (glides across the lower icy skating rink plane)
+  const initialRink = getRinkMetrics();
   const skater = {
     x: viewW * 0.24,
-    y: viewH * 0.72,
-    heading: -0.35,
-    speed: 96,
-    targetSpeed: 108,
+    y: lerp(initialRink.skateMinY, initialRink.skateMaxY, 0.54),
+    heading: -0.14,
+    speed: 102,
+    targetSpeed: 112,
     turnRate: 0,
     bankAngle: 0,
     facingBlend: 1,
@@ -492,13 +581,13 @@
     // Choreography
     mode: "sweep", // "sweep" | "figure8" | "carve_stop"
     modeTimer: 5.5,
-    waypointX: viewW * 0.75,
-    waypointY: viewH * 0.35,
+    waypointX: viewW * 0.76,
+    waypointY: lerp(initialRink.skateMinY, initialRink.skateMaxY, 0.42),
     fig8CenterX: viewW * 0.5,
-    fig8CenterY: viewH * 0.52,
+    fig8CenterY: lerp(initialRink.skateMinY, initialRink.skateMaxY, 0.5),
     fig8Phase: 0,
-    fig8RadiusX: Math.min(viewW * 0.26, 260),
-    fig8RadiusY: Math.min(viewH * 0.18, 140),
+    fig8RadiusX: Math.min(viewW * 0.3, 300),
+    fig8RadiusY: Math.max(24, (initialRink.skateMaxY - initialRink.skateMinY) * 0.38),
     // Springy hat pom-pom offset (local space relative to skater head)
     pomX: -10.5,
     pomY: -39.2,
@@ -527,38 +616,51 @@
   }
 
   function pickWaypoint() {
-    const padX = clamp(viewW * 0.12, 48, 120);
-    const padY = clamp(viewH * 0.14, 72, 120);
+    const rink = getRinkMetrics();
+    const padX = clamp(viewW * 0.09, 44, 110);
+    const minY = rink.skateMinY;
+    const maxY = Math.max(minY + 12, rink.skateMaxY);
     let nx = randRange(padX, Math.max(padX + 20, viewW - padX));
-    let ny = randRange(padY, Math.max(padY + 20, viewH - padY));
-    // Prefer a point reasonably far from current location for sweeping arcs
+    let ny = randRange(minY, maxY);
+    // Prefer a point reasonably far horizontally for sweeping ice-rink glides
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const dx = nx - skater.x;
       const dy = ny - skater.y;
-      if (dx * dx + dy * dy > 220 * 220) break;
+      if (dx * dx + dy * dy > 210 * 210) break;
       nx = randRange(padX, Math.max(padX + 20, viewW - padX));
-      ny = randRange(padY, Math.max(padY + 20, viewH - padY));
+      ny = randRange(minY, maxY);
     }
     skater.waypointX = nx;
     skater.waypointY = ny;
   }
 
   function createSnowflake(randomY) {
-    const layer = Math.random() < 0.28 ? 2 : Math.random() < 0.6 ? 1 : 0;
-    const depth = layer === 2 ? 1.0 : layer === 1 ? 0.68 : 0.42;
+    const roll = Math.random();
+    const layer = roll < 0.22 ? 2 : roll < 0.58 ? 1 : 0;
+    const depth = layer === 2 ? 1.0 : layer === 1 ? 0.66 : 0.4;
     return {
       x: Math.random() * viewW,
-      y: randomY ? Math.random() * viewH : -randRange(6, 28),
+      y: randomY ? Math.random() * viewH : -randRange(8, 38),
       layer,
       depth,
-      radius: layer === 2 ? randRange(2.4, 3.8) : layer === 1 ? randRange(1.5, 2.4) : randRange(1.0, 1.7),
-      vy: randRange(12, 26) * depth,
-      driftAmp: randRange(8, 22) * depth,
-      driftFreq: randRange(0.5, 1.3),
+      radius:
+        layer === 2
+          ? randRange(4.4, 7.0)
+          : layer === 1
+            ? randRange(2.4, 3.9)
+            : randRange(1.4, 2.3),
+      vy:
+        layer === 2
+          ? randRange(40, 64)
+          : layer === 1
+            ? randRange(26, 44)
+            : randRange(15, 28),
+      driftAmp: randRange(10, 28) * depth,
+      driftFreq: randRange(0.45, 1.35),
       phase: Math.random() * Math.PI * 2,
       rot: Math.random() * Math.PI * 2,
-      rotSpeed: randRange(-0.8, 0.8),
-      alphaScale: randRange(0.55, 1.0),
+      rotSpeed: randRange(-0.9, 0.9),
+      alphaScale: randRange(0.62, 1.0),
     };
   }
 
@@ -607,6 +709,9 @@
   }
 
   function chooseNextChoreography() {
+    const rink = getRinkMetrics();
+    const rinkMidY = (rink.skateMinY + rink.skateMaxY) * 0.5;
+    const rinkSpanY = Math.max(24, rink.skateMaxY - rink.skateMinY);
     const roll = Math.random();
     if (roll < 0.52) {
       skater.mode = "sweep";
@@ -615,10 +720,14 @@
     } else if (roll < 0.82) {
       skater.mode = "figure8";
       skater.modeTimer = randRange(6.5, 9.5);
-      skater.fig8CenterX = clamp(skater.x + randRange(-100, 100), viewW * 0.24, viewW * 0.76);
-      skater.fig8CenterY = clamp(skater.y + randRange(-70, 70), viewH * 0.26, viewH * 0.74);
-      skater.fig8RadiusX = clamp(viewW * 0.18, 95, 220);
-      skater.fig8RadiusY = clamp(viewH * 0.14, 65, 130);
+      skater.fig8CenterX = clamp(skater.x + randRange(-120, 120), viewW * 0.24, viewW * 0.76);
+      skater.fig8CenterY = clamp(
+        rinkMidY + randRange(-rinkSpanY * 0.14, rinkSpanY * 0.14),
+        rink.skateMinY + rinkSpanY * 0.28,
+        rink.skateMaxY - rinkSpanY * 0.28,
+      );
+      skater.fig8RadiusX = clamp(viewW * 0.24, 110, 280);
+      skater.fig8RadiusY = clamp(rinkSpanY * 0.4, 22, 62);
       skater.fig8Phase = Math.atan2(skater.y - skater.fig8CenterY, skater.x - skater.fig8CenterX);
     } else {
       skater.mode = "carve_stop";
@@ -678,37 +787,47 @@
       let targetX = skater.waypointX;
       let targetY = skater.waypointY;
 
+      const rink = getRinkMetrics();
       if (pointerEngaged) {
+        // Gently follow pointer along the ice rink plane without leaving the ice
+        const clampedPointerY = clamp(pointer.y, rink.skateMinY + 6, rink.skateMaxY - 6);
         const dx = pointer.x - skater.x;
-        const dy = pointer.y - skater.y;
+        const dy = clampedPointerY - skater.y;
         const dist = Math.hypot(dx, dy);
-        const orbitRadius = 112;
+        const orbitRadius = 104;
         if (dist < orbitRadius) {
-          // Gently glide tangentially around the cursor so we never cover it
-          const angleFromPointer = Math.atan2(skater.y - pointer.y, skater.x - pointer.x);
-          targetX = pointer.x + Math.cos(angleFromPointer + 0.7) * orbitRadius;
-          targetY = pointer.y + Math.sin(angleFromPointer + 0.7) * orbitRadius;
-          desiredSpeed = 94;
+          const angleFromPointer = Math.atan2(skater.y - clampedPointerY, skater.x - pointer.x);
+          targetX = pointer.x + Math.cos(angleFromPointer + 0.72) * orbitRadius;
+          targetY = clamp(
+            clampedPointerY + Math.sin(angleFromPointer + 0.72) * (orbitRadius * 0.45),
+            rink.skateMinY,
+            rink.skateMaxY,
+          );
+          desiredSpeed = 96;
         } else {
           targetX = pointer.x;
-          targetY = pointer.y;
-          desiredSpeed = clamp(82 + dist * 0.14, 92, 152);
+          targetY = clampedPointerY;
+          desiredSpeed = clamp(88 + dist * 0.14, 96, 156);
         }
         maxTurnRate = 3.1;
       } else if (skater.mode === "figure8") {
         skater.fig8Phase += dt * 0.85;
         targetX = skater.fig8CenterX + Math.sin(skater.fig8Phase) * skater.fig8RadiusX;
-        targetY = skater.fig8CenterY + Math.sin(skater.fig8Phase * 2) * skater.fig8RadiusY * 0.65;
-        desiredSpeed = 108;
+        targetY = clamp(
+          skater.fig8CenterY + Math.sin(skater.fig8Phase * 2) * skater.fig8RadiusY * 0.75,
+          rink.skateMinY,
+          rink.skateMaxY,
+        );
+        desiredSpeed = 112;
         maxTurnRate = 3.0;
         if (skater.modeTimer <= 0) {
           chooseNextChoreography();
         }
       } else {
-        // Sweeping arc toward waypoint
+        // Sweeping arc toward waypoint across the ice rink
         const distToWp = Math.hypot(skater.waypointX - skater.x, skater.waypointY - skater.y);
-        if (distToWp < 78) {
-          if (Math.random() < 0.24 && skater.twirlTimer <= 0) {
+        if (distToWp < 74) {
+          if (Math.random() < 0.26 && skater.twirlTimer <= 0) {
             triggerTwirl();
           }
           pickWaypoint();
@@ -716,17 +835,19 @@
         if (skater.modeTimer <= 0) {
           chooseNextChoreography();
         }
-        desiredSpeed = 104 + Math.sin(skater.stridePhase * 2) * 14;
+        desiredSpeed = 108 + Math.sin(skater.stridePhase * 2) * 14;
       }
 
-      // Soft boundary steering so skater stays gracefully within the viewport
-      const margin = 56;
+      // Soft boundary steering so skater stays gracefully within the ice rink plane
+      const marginX = 52;
+      const minY = rink.skateMinY + 6;
+      const maxY = rink.skateMaxY - 6;
       let steerX = targetX - skater.x;
       let steerY = targetY - skater.y;
-      if (skater.x < margin) steerX += (margin - skater.x) * 3.2;
-      if (skater.x > viewW - margin) steerX -= (skater.x - (viewW - margin)) * 3.2;
-      if (skater.y < margin + 24) steerY += (margin + 24 - skater.y) * 3.2;
-      if (skater.y > viewH - margin) steerY -= (skater.y - (viewH - margin)) * 3.2;
+      if (skater.x < marginX) steerX += (marginX - skater.x) * 3.6;
+      if (skater.x > viewW - marginX) steerX -= (skater.x - (viewW - marginX)) * 3.6;
+      if (skater.y < minY) steerY += (minY - skater.y) * 5.2;
+      if (skater.y > maxY) steerY -= (skater.y - maxY) * 5.2;
 
       desiredHeading = Math.atan2(steerY, steerX);
       const angleDiff = normalizeAngle(desiredHeading - skater.heading);
@@ -741,10 +862,10 @@
       skater.targetSpeed = clamp(desiredSpeed + pushPulse - curveDrag, 68, 158);
       skater.speed = lerp(skater.speed, skater.targetSpeed, dt * 2.8);
 
-      carvingNow = Math.abs(skater.turnRate) > 1.35 && skater.speed > 75;
-      if (carvingNow && Math.random() < dt * 16) {
+      carvingNow = Math.abs(skater.turnRate) > 1.3 && skater.speed > 72;
+      if (carvingNow && Math.random() < dt * 20) {
         const sprayDir = skater.heading + Math.PI + (skater.turnRate > 0 ? -0.55 : 0.55);
-        emitIceSpray(skater.x, skater.y, sprayDir, 1, 0.8);
+        emitIceSpray(skater.x, skater.y, sprayDir, 2, 0.9);
       }
     }
 
@@ -752,9 +873,10 @@
     skater.x += Math.cos(skater.heading) * skater.speed * dt;
     skater.y += Math.sin(skater.heading) * skater.speed * dt;
 
-    // Hard safety clamp
-    skater.x = clamp(skater.x, 18, viewW - 18);
-    skater.y = clamp(skater.y, 44, viewH - 18);
+    // Hard safety clamp to the ice rink plane
+    const clampRink = getRinkMetrics();
+    skater.x = clamp(skater.x, 22, viewW - 22);
+    skater.y = clamp(skater.y, clampRink.skateMinY, clampRink.skateMaxY);
 
     // Advance stride phase proportionally to speed
     if (skater.speed > 10 && skater.twirlTimer <= 0) {
@@ -860,7 +982,7 @@
     }
   }
 
-  function updateParticles(dt) {
+  function updateParticles(dt, nowMs) {
     // Age and prune trails
     for (let i = trails.length - 1; i >= 0; i -= 1) {
       trails[i].age += dt;
@@ -884,26 +1006,179 @@
       p.rot += dt * 3.2;
     }
 
-    // Update ambient snowflakes
+    // Update full-page ambient snowflakes with gentle winter breeze
+    const breeze = Math.sin((nowMs || 0) * 0.00038) * 14;
     for (let i = 0; i < snowflakes.length; i += 1) {
       const f = snowflakes[i];
       f.phase += dt * f.driftFreq;
       f.y += f.vy * dt;
-      f.x += Math.sin(f.phase) * f.driftAmp * dt;
+      f.x += (Math.sin(f.phase) * f.driftAmp + breeze * f.depth) * dt;
       f.rot += f.rotSpeed * dt;
-      if (f.y > viewH + 16) {
-        f.y = -12;
+      if (f.y > viewH + 18) {
+        f.y = -randRange(10, 26);
         f.x = Math.random() * viewW;
-      } else if (f.x < -18) {
-        f.x = viewW + 14;
-      } else if (f.x > viewW + 18) {
-        f.x = -14;
+      } else if (f.x < -22) {
+        f.x = viewW + 18;
+      } else if (f.x > viewW + 22) {
+        f.x = -18;
       }
     }
   }
 
+  function traceIceRinkPath(rink) {
+    const edgeY = rink.top + rink.arch;
+    ctx.beginPath();
+    ctx.moveTo(0, edgeY);
+    ctx.quadraticCurveTo(viewW * 0.5, rink.top - rink.arch * 0.45, viewW, edgeY);
+    ctx.lineTo(viewW, rink.bottom);
+    ctx.lineTo(0, rink.bottom);
+    ctx.closePath();
+  }
+
+  function drawIceRink(nowMs) {
+    const rink = getRinkMetrics();
+    const t = (nowMs || 0) * 0.00045;
+
+    ctx.save();
+    traceIceRinkPath(rink);
+
+    // 1. Translucent glacial ice surface gradient
+    if (typeof ctx.createLinearGradient === "function") {
+      const iceGrad = ctx.createLinearGradient(0, rink.top, 0, rink.bottom);
+      iceGrad.addColorStop(0, palette.iceTop);
+      iceGrad.addColorStop(0.45, palette.iceMid);
+      iceGrad.addColorStop(1, palette.iceBottom);
+      ctx.fillStyle = iceGrad;
+    } else {
+      ctx.fillStyle = palette.iceMid;
+    }
+    ctx.fill();
+
+    // Clip inner ice details to the rink surface
+    ctx.save();
+    traceIceRinkPath(rink);
+    ctx.clip();
+
+    // 2. Soft overhead winter rink sheen glow near the upper center
+    if (typeof ctx.createRadialGradient === "function") {
+      const glowRadius = Math.max(viewW * 0.48, 280);
+      const sheenGrad = ctx.createRadialGradient(
+        viewW * 0.5,
+        rink.top + rink.height * 0.16,
+        12,
+        viewW * 0.5,
+        rink.top + rink.height * 0.24,
+        glowRadius,
+      );
+      sheenGrad.addColorStop(0, `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * 1.15).toFixed(3)})`);
+      sheenGrad.addColorStop(0.55, `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * 0.32).toFixed(3)})`);
+      sheenGrad.addColorStop(1, `rgba(${palette.iceSheen}, 0)`);
+      ctx.fillStyle = sheenGrad;
+      ctx.beginPath();
+      ctx.ellipse(viewW * 0.5, rink.top + rink.height * 0.2, glowRadius, rink.height * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Diagonal polished-ice light reflection streaks
+    const streakDefs = [
+      { xFrac: 0.12, width: 86, alpha: 0.9 },
+      { xFrac: 0.27, width: 42, alpha: 0.7 },
+      { xFrac: 0.46, width: 112, alpha: 1.0 },
+      { xFrac: 0.64, width: 54, alpha: 0.75 },
+      { xFrac: 0.82, width: 92, alpha: 0.85 },
+    ];
+    for (let i = 0; i < streakDefs.length; i += 1) {
+      const s = streakDefs[i];
+      const shimmer = 0.78 + 0.22 * Math.sin(t * 1.6 + i * 1.35);
+      const baseX = viewW * s.xFrac + Math.sin(t + i) * 10;
+      const slant = rink.height * 0.85;
+      ctx.fillStyle = `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * s.alpha * shimmer).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(baseX, rink.top - 10);
+      ctx.lineTo(baseX + s.width, rink.top - 10);
+      ctx.lineTo(baseX + s.width - slant, rink.bottom + 10);
+      ctx.lineTo(baseX - slant, rink.bottom + 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 4. Subtle ambient ice micro-scratches / carved sheen arcs
+    ctx.strokeStyle = palette.iceScuff;
+    ctx.lineWidth = 1.0;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 4; i += 1) {
+      const cx = viewW * (0.18 + i * 0.22);
+      const cy = rink.top + rink.height * (0.34 + (i % 2) * 0.26);
+      const rx = clamp(viewW * 0.1, 64, 150);
+      const ry = clamp(rink.height * 0.14, 14, 30);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, (i % 2 === 0 ? -0.06 : 0.05), 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    }
+
+    // 5. Delicate twinkling frost crystal glints on the ice surface
+    const glintCount = viewW < 640 ? 6 : 11;
+    for (let i = 0; i < glintCount; i += 1) {
+      const pulse = Math.sin(t * 3.4 + i * 2.17);
+      if (pulse <= 0.35) continue;
+      const gx = viewW * ((i * 0.097 + 0.06) % 0.92 + 0.04);
+      const gy = rink.top + rink.height * (0.16 + ((i * 0.27) % 0.72));
+      const gAlpha = (pulse - 0.35) / 0.65;
+      const gSize = 2.0 + gAlpha * 2.2;
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.strokeStyle = palette.iceGlint;
+      ctx.globalAlpha = gAlpha * 0.72;
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(-gSize, 0);
+      ctx.lineTo(gSize, 0);
+      ctx.moveTo(0, -gSize);
+      ctx.lineTo(0, gSize);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // 6. Crisp crystalline top-edge ice rim & frost highlight
+    const edgeY = rink.top + rink.arch;
+    const ctrlY = rink.top - rink.arch * 0.45;
+
+    // Soft outer frost halo
+    ctx.strokeStyle = palette.iceRimGlow;
+    ctx.lineWidth = 7.0;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, edgeY);
+    ctx.quadraticCurveTo(viewW * 0.5, ctrlY, viewW, edgeY);
+    ctx.stroke();
+
+    // Subtle colored glacier edge definition
+    ctx.strokeStyle = palette.iceRimStroke;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, edgeY + 1.0);
+    ctx.quadraticCurveTo(viewW * 0.5, ctrlY + 1.0, viewW, edgeY + 1.0);
+    ctx.stroke();
+
+    // Bright crystalline top-edge specular highlight
+    ctx.strokeStyle = palette.iceRim;
+    ctx.lineWidth = 1.65;
+    ctx.beginPath();
+    ctx.moveTo(0, edgeY);
+    ctx.quadraticCurveTo(viewW * 0.5, ctrlY, viewW, edgeY);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function drawTrails() {
     if (trails.length < 2) return;
+    const rink = getRinkMetrics();
+    ctx.save();
+    traceIceRinkPath(rink);
+    ctx.clip();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     for (let i = 1; i < trails.length; i += 1) {
@@ -916,74 +1191,117 @@
       if (fade <= 0.01) continue;
 
       const carve = curr.carve;
-      const alpha = fade * (palette.trailAlpha + carve * 0.24);
-      const width = 1.05 + carve * 0.95;
+      const alpha = fade * (palette.trailAlpha + carve * 0.28);
+      const width = 1.2 + carve * 1.05;
 
-      // Left blade mark
+      // Soft frosted ice-groove glow beneath blades
+      ctx.strokeStyle = `rgba(${palette.trailGlow}, ${(alpha * 0.42).toFixed(3)})`;
+      ctx.lineWidth = width + 2.1;
+      ctx.beginPath();
+      ctx.moveTo(prev.lx, prev.ly);
+      ctx.lineTo(curr.lx, curr.ly);
+      ctx.moveTo(prev.rx, prev.ry);
+      ctx.lineTo(curr.rx, curr.ry);
+      ctx.stroke();
+
+      // Left & right carved blade marks
       ctx.strokeStyle = `rgba(${palette.trail}, ${alpha.toFixed(3)})`;
       ctx.lineWidth = width;
       ctx.beginPath();
       ctx.moveTo(prev.lx, prev.ly);
       ctx.lineTo(curr.lx, curr.ly);
-      ctx.stroke();
-
-      // Right blade mark
-      ctx.beginPath();
       ctx.moveTo(prev.rx, prev.ry);
       ctx.lineTo(curr.rx, curr.ry);
       ctx.stroke();
 
-      // Crisp frosted edge glint on sharp carves
-      if (carve > 0.35) {
-        ctx.strokeStyle = `rgba(${palette.trailHighlight}, ${(fade * carve * 0.28).toFixed(3)})`;
-        ctx.lineWidth = 0.85;
-        ctx.beginPath();
-        ctx.moveTo(prev.lx + 0.7, prev.ly - 0.7);
-        ctx.lineTo(curr.lx + 0.7, curr.ly - 0.7);
-        ctx.stroke();
-      }
+      // Crisp luminous frost-rim glint along freshly etched ice
+      ctx.strokeStyle = `rgba(${palette.trailHighlight}, ${(fade * (0.28 + carve * 0.42)).toFixed(3)})`;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(prev.lx + 0.6, prev.ly - 0.8);
+      ctx.lineTo(curr.lx + 0.6, curr.ly - 0.8);
+      ctx.stroke();
     }
+    ctx.restore();
   }
 
-  function drawSnowflakes() {
+  function drawSnowflakes(minLayer, maxLayer) {
+    const lo = typeof minLayer === "number" ? minLayer : 0;
+    const hi = typeof maxLayer === "number" ? maxLayer : 2;
     for (let i = 0; i < snowflakes.length; i += 1) {
       const f = snowflakes[i];
-      const alpha = palette.snowAlpha * f.alphaScale * (0.45 + f.depth * 0.55);
+      if (f.layer < lo || f.layer > hi) continue;
+
+      const alpha = palette.snowAlpha * f.alphaScale * (0.52 + f.depth * 0.48);
       ctx.save();
       ctx.translate(f.x, f.y);
 
       if (f.layer === 2) {
-        // Delicate 6-arm crystal snowflake
+        // Crisp foreground 6-arm crystal snowflake with branch ticks
         ctx.rotate(f.rot);
-        ctx.strokeStyle = `rgba(${palette.snow}, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = 1.05;
-        ctx.lineCap = "round";
         const r = f.radius;
-        for (let arm = 0; arm < 3; arm += 1) {
-          const a = (arm * Math.PI) / 3;
-          const cx = Math.cos(a) * r;
-          const cy = Math.sin(a) * r;
-          ctx.beginPath();
-          ctx.moveTo(-cx, -cy);
-          ctx.lineTo(cx, cy);
-          ctx.stroke();
-        }
-        ctx.fillStyle = `rgba(${palette.snowCore}, ${(alpha * 0.85).toFixed(3)})`;
+
+        // Soft halo behind crystal for visibility across all themes
+        ctx.fillStyle = `rgba(${palette.snowGlow}, ${(alpha * 0.24).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
         ctx.fill();
-      } else {
-        // Soft drifting snow dot
-        ctx.fillStyle = `rgba(${palette.snow}, ${alpha.toFixed(3)})`;
+
+        ctx.strokeStyle = `rgba(${palette.snow}, ${(alpha * 0.92).toFixed(3)})`;
+        ctx.lineWidth = 1.25;
+        ctx.lineCap = "round";
+        for (let arm = 0; arm < 6; arm += 1) {
+          const a = (arm * Math.PI) / 3;
+          const cosA = Math.cos(a);
+          const sinA = Math.sin(a);
+          const bx = cosA * r;
+          const by = sinA * r;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+
+          // Tiny crystalline V-branch on each arm
+          const midX = cosA * r * 0.62;
+          const midY = sinA * r * 0.62;
+          const branchLen = r * 0.34;
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.moveTo(midX, midY);
+          ctx.lineTo(midX + Math.cos(a + 0.58) * branchLen, midY + Math.sin(a + 0.58) * branchLen);
+          ctx.moveTo(midX, midY);
+          ctx.lineTo(midX + Math.cos(a - 0.58) * branchLen, midY + Math.sin(a - 0.58) * branchLen);
+          ctx.stroke();
+          ctx.lineWidth = 1.25;
+        }
+
+        // Luminous snow-white crystal core
+        ctx.fillStyle = `rgba(${palette.snowCore}, ${Math.min(1, alpha * 1.05).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (f.layer === 1) {
+        // Medium glowing snowflake
+        ctx.fillStyle = `rgba(${palette.snowGlow}, ${(alpha * 0.38).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(${palette.snow}, ${(alpha * 0.88).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
         ctx.fill();
-        if (f.layer === 1) {
-          ctx.fillStyle = `rgba(${palette.snowCore}, ${(alpha * 0.65).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(0, 0, f.radius * 0.45, 0, Math.PI * 2);
-          ctx.fill();
-        }
+
+        ctx.fillStyle = `rgba(${palette.snowCore}, ${(alpha * 0.92).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius * 0.56, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Delicate soft background snow dot
+        ctx.fillStyle = `rgba(${palette.snow}, ${(alpha * 0.72).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       ctx.restore();
@@ -1735,32 +2053,10 @@
     const bob = skater.speed > 12
       ? Math.abs(Math.sin(skater.stridePhase)) * 2.1
       : Math.sin(performance.now() * 0.004) * 0.7;
-    const shadowScale = clamp(1 - skater.hopHeight * 0.025, 0.55, 1);
+    const depthScale = getSkaterDepthScale(skater.y);
+    const shadowScale = clamp(1 - skater.hopHeight * 0.025, 0.55, 1) * depthScale;
     const useSprite = Boolean(customSprite.loaded && customSprite.image);
 
-    // 1. Soft ground shadow on the ice
-    ctx.save();
-    ctx.fillStyle = palette.shadow;
-    ctx.beginPath();
-    ctx.ellipse(
-      skater.x,
-      skater.y + 4.2,
-      (useSprite ? 18.5 : 14.8) * shadowScale,
-      (useSprite ? 5.0 : 4.6) * shadowScale,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-    ctx.restore();
-
-    // 2. Trailing festive striped scarf (drawn for Canvas-illustrated skater)
-    if (!useSprite) {
-      drawScarf();
-    }
-
-    // 3. Skater body with expressive forward glide posture & turn banking
-    ctx.save();
     const baseFacing = skater.facingBlend >= 0 ? 1 : -1;
     const isStopping = skater.stopTimer > 0;
     const speedRatio = clamp(skater.speed / 135, 0, 1);
@@ -1769,10 +2065,6 @@
       : (isStopping ? -baseFacing * 0.18 : baseFacing * speedRatio * 0.12);
     const bodyTilt = useSprite ? skater.bankAngle * 0.65 : skater.bankAngle + forwardLean;
 
-    ctx.translate(skater.x, skater.y - skater.hopHeight - bob);
-    ctx.rotate(bodyTilt);
-
-    // Twirl horizontal spin squeeze
     let facing = baseFacing;
     let spinScaleX = 1;
     const isTwirling = skater.twirlTimer > 0;
@@ -1781,6 +2073,57 @@
       const cosSpin = Math.cos(p * Math.PI * 2 * skater.twirlDir);
       spinScaleX = Math.max(0.28, Math.abs(cosSpin));
       facing = cosSpin >= 0 ? facing : -facing;
+    }
+
+    // 1. Vertical mirror reflection of the skater on the icy surface
+    const rink = getRinkMetrics();
+    const reflAlpha = palette.reflectionAlpha * clamp(1 - skater.hopHeight * 0.032, 0.35, 1);
+    ctx.save();
+    traceIceRinkPath(rink);
+    ctx.clip();
+    ctx.globalAlpha = reflAlpha;
+    ctx.translate(skater.x, skater.y + 3.0 + (skater.hopHeight + bob) * 0.72);
+    ctx.scale(depthScale, -depthScale * 0.58);
+    ctx.rotate(-bodyTilt * 0.7);
+    if (isTwirling) {
+      ctx.scale(spinScaleX, 1);
+    }
+    if (useSprite) {
+      drawCustomSprite(facing, isTwirling, isStopping);
+    } else {
+      ctx.scale(SKATER_SCALE, SKATER_SCALE);
+      const stride = skater.speed > 12 ? skater.stridePhase : 0.35;
+      drawIllustratedSkater(facing, baseFacing, stride, isTwirling, isStopping);
+    }
+    ctx.restore();
+
+    // 2. Soft contact shadow on the ice
+    ctx.save();
+    ctx.fillStyle = palette.shadow;
+    ctx.beginPath();
+    ctx.ellipse(
+      skater.x,
+      skater.y + 3.2,
+      (useSprite ? 19.0 : 15.2) * shadowScale,
+      (useSprite ? 4.8 : 4.4) * shadowScale,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.restore();
+
+    // 3. Trailing festive striped scarf (drawn for Canvas-illustrated skater)
+    if (!useSprite) {
+      drawScarf();
+    }
+
+    // 4. Skater body with perspective depth scale, glide posture & turn banking
+    ctx.save();
+    ctx.translate(skater.x, skater.y - skater.hopHeight - bob);
+    ctx.scale(depthScale, depthScale);
+    ctx.rotate(bodyTilt);
+    if (isTwirling) {
       ctx.scale(spinScaleX, 1);
     }
 
@@ -1806,13 +2149,21 @@
     lastTs = ts;
 
     updateSkater(dt, ts);
-    updateParticles(dt);
+    updateParticles(dt, ts);
 
     ctx.clearRect(0, 0, viewW, viewH);
-    drawSnowflakes();
+    // Background & midground full-page snow
+    drawSnowflakes(0, 1);
+    // Translucent icy skating rink surface, diagonal sheen & crystalline rim
+    drawIceRink(ts);
+    // Luminous dual-blade skate marks carved on the ice
     drawTrails();
-    drawSparkles();
+    // Skater + vertical ice reflection + contact shadow
     drawSkater();
+    // Frosty ice-crystal spray puffs & twirl sparkles
+    drawSparkles();
+    // Crisp foreground 6-arm crystal snowflakes across the whole viewport
+    drawSnowflakes(2, 2);
 
     rafId = window.requestAnimationFrame(renderFrame);
   }
@@ -1827,8 +2178,9 @@
     canvas.height = Math.round(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+    const rink = getRinkMetrics();
     skater.x = clamp(skater.x, 32, viewW - 32);
-    skater.y = clamp(skater.y, 64, viewH - 32);
+    skater.y = clamp(skater.y, rink.skateMinY, rink.skateMaxY);
     skater.trailBreak = true;
     syncSnowflakeCount();
   }
@@ -2092,6 +2444,7 @@
     STORAGE_KEY,
     PALETTES,
     getPalette,
+    getRinkMetrics,
     isEnabled: function () { return enabled; },
     setEnabled,
     toggle,
@@ -2108,6 +2461,9 @@
         trailCount: trails.length,
         snowflakeCount: snowflakes.length,
         sparkleCount: sparkles.length,
+        skaterX: skater.x,
+        skaterY: skater.y,
+        rink: getRinkMetrics(),
         spriteUrl: customSprite.url,
         spriteLoaded: customSprite.loaded,
         spriteFrames: customSprite.frames,

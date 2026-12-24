@@ -106,6 +106,14 @@ function createMockElement(tagName) {
         drawImage: noop("drawImage"),
         stroke: noop("stroke"),
         fill: noop("fill"),
+        createLinearGradient() {
+          calls.push(["createLinearGradient", 4]);
+          return { addColorStop() {} };
+        },
+        createRadialGradient() {
+          calls.push(["createRadialGradient", 6]);
+          return { addColorStop() {} };
+        },
       };
     },
   };
@@ -288,12 +296,17 @@ function createSandbox({
   assert.equal(api.isEnabled(), true, "Should be enabled by default when reduced motion is false");
   assert.equal(api.getState().running, true, "Animation loop should start automatically");
 
-  // Run 40 frames and verify bounded trails/snowflakes and zero runtime errors
+  // Run 40 frames and verify bounded trails/snowflakes, ice rink confinement, and zero runtime errors
   for (let i = 0; i < 40; i += 1) env.stepFrame(20);
   const st = api.getState();
   assert.ok(st.trailCount > 0 && st.trailCount <= 220, `Expected bounded trails, got ${st.trailCount}`);
-  assert.ok(st.snowflakeCount > 0 && st.snowflakeCount <= 28, `Expected bounded snowflakes, got ${st.snowflakeCount}`);
-  assert.ok(st.sparkleCount <= 60, `Expected bounded sparkles, got ${st.sparkleCount}`);
+  assert.ok(st.snowflakeCount >= 40 && st.snowflakeCount <= 76, `Expected rich bounded full-page snowflakes, got ${st.snowflakeCount}`);
+  assert.ok(st.sparkleCount <= 72, `Expected bounded sparkles, got ${st.sparkleCount}`);
+  assert.ok(st.rink && st.rink.height >= 140 && st.rink.top > 0 && st.rink.bottom === 800, "Rink metrics should define lower ice plane");
+  assert.ok(
+    st.skaterY >= st.rink.skateMinY && st.skaterY <= st.rink.skateMaxY,
+    `Skater should glide on the ice rink plane (${st.rink.skateMinY}..${st.rink.skateMaxY}), got ${st.skaterY}`,
+  );
 
   // Toggle button mounted in header with accessible state
   const toggleBtn = env.doc.querySelector("[data-holiday-toggle]");
@@ -354,9 +367,11 @@ function createSandbox({
   for (const themeId of themes) {
     const pal = api.getPalette(themeId);
     assert.ok(
-      pal && pal.trail && pal.snow && pal.coat && pal.coatShade && pal.coatHighlight &&
+      pal && pal.trail && pal.snow && pal.snowGlow && pal.iceTop && pal.iceMid && pal.iceBottom &&
+      pal.iceRim && pal.iceSheen && typeof pal.reflectionAlpha === "number" &&
+      pal.coat && pal.coatShade && pal.coatHighlight &&
       pal.hair && pal.skin && pal.gold && pal.hat && pal.scarfMain && pal.fur && pal.boot && pal.blade,
-      `Valid illustrated Christmas skater palette for ${themeId}`,
+      `Valid illustrated Christmas skater, ice rink & snow palette for ${themeId}`,
     );
     env.win.MedicalQuizTheme.emit(themeId);
     assert.equal(api.getState().theme, themeId, `State theme should update to ${themeId}`);
