@@ -76,14 +76,33 @@ const REQUIRED_HTML_ROUTES = [
   "/anatomy/index.html",
 ];
 
+const GITHUB_API_CSP_ROUTES = new Set([
+  "/",
+  "/index.html",
+  "/biochem",
+  "/biochem.html",
+  "/histology/",
+  "/histology/index.html",
+  "/immunology/",
+  "/immunology/index.html",
+  "/mayuan/",
+  "/mayuan/index.html",
+  "/anatomy/",
+  "/anatomy/index.html",
+]);
+
 for (const route of REQUIRED_HTML_ROUTES) {
   const resolved = resolveHeaders(rules, route);
   assert.deepEqual(resolved.get("x-frame-options"), ["DENY"], `X-Frame-Options mismatch on ${route}`);
   assert.deepEqual(resolved.get("x-content-type-options"), ["nosniff"], `X-Content-Type-Options mismatch on ${route}`);
   assert.deepEqual(resolved.get("referrer-policy"), ["no-referrer"], `Referrer-Policy mismatch on ${route}`);
-  const csp = route.startsWith("/histology/microscopy/")
-    ? EXPECTED_CSP.replace("img-src 'self' data:;", "img-src 'self' data: https://raw.githubusercontent.com;")
-    : EXPECTED_CSP;
+  let csp = EXPECTED_CSP;
+  if (route.startsWith("/histology/microscopy/")) {
+    csp = csp.replace("img-src 'self' data:;", "img-src 'self' data: https://raw.githubusercontent.com;");
+  }
+  if (GITHUB_API_CSP_ROUTES.has(route)) {
+    csp = csp.replace("connect-src 'self';", "connect-src 'self' https://api.github.com;");
+  }
   assert.deepEqual(resolved.get("content-security-policy"), [csp], `CSP mismatch on ${route}`);
 }
 
@@ -101,6 +120,7 @@ const STATIC_ASSETS = [
   "/shared.css",
   "/portal.css",
   "/portal.js",
+  "/materials.js",
   "/styles.css",
   "/app.js",
   "/admin.js",

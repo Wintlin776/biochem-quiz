@@ -1116,10 +1116,14 @@
     $("navBookmarkCount").textContent = st.bookmarks;
     if ($("navNotesCount")) $("navNotesCount").textContent = st.notes;
     if ($("navExcludedCount")) $("navExcludedCount").textContent = st.excluded;
+    const isMaterials = state.view === "materials";
     document.querySelectorAll(".mode-btn").forEach(btn => {
-      setCurrentState(btn, state.view !== "home" && btn.dataset.mode === state.mode, "page", "active");
+      const active = isMaterials
+        ? btn.dataset.mode === "materials"
+        : (state.view !== "home" && btn.dataset.mode === state.mode);
+      setCurrentState(btn, active, "page", "active");
     });
-    $("btnAllChapters").classList.toggle("active", state.chapter === 0);
+    $("btnAllChapters").classList.toggle("active", !isMaterials && state.chapter === 0);
   }
 
   const openChapterParts = new Set();
@@ -1144,6 +1148,7 @@
   function getResumeHintLabel(snap) {
     if (!snap) return "回到上次题号";
     if (snap.view === "home") return "返回学习总览";
+    if (snap.view === "materials") return "返回资料下载";
     if (snap.view === "examSetup") return "返回模拟自测设置";
     if (snap.view === "examResult") return "返回自测成绩单";
     const q = snap.questionId ? QUESTION_MAP.get(snap.questionId) : null;
@@ -1385,6 +1390,7 @@
     $("homeView").classList.toggle("hidden", !isHome);
     $("examSetupView").classList.toggle("hidden", state.view !== "examSetup");
     $("examResultView").classList.toggle("hidden", state.view !== "examResult");
+    $("materialsView")?.classList.toggle("hidden", state.view !== "materials");
     $("quizView").classList.toggle("hidden", state.view !== "quiz");
     $("navFooter").classList.toggle("hidden", state.view !== "quiz" || !state.list.length);
 
@@ -1397,6 +1403,9 @@
     } else if (state.view === "examResult") {
       renderExamResult();
       renderRightSheet(state.exam.questions);
+    } else if (state.view === "materials") {
+      if (typeof renderMaterials === "function") renderMaterials();
+      renderRightSheet([]);
     } else {
       renderQuizView(persist);
       renderRightSheet(state.list);
@@ -1551,6 +1560,7 @@
           <button id="homeNotesBtn" class="btn-secondary">我的笔记（${st.notes}）</button>
           <button id="homeExamBtn" class="btn-secondary">模拟自测</button>
           <button id="homeExcludedBtn" class="btn-secondary">超纲 / 💩（${st.excluded}）</button>
+          <button id="homeMaterialsBtn" class="btn-secondary">资料下载</button>
         </div>
       </div>
 
@@ -1616,6 +1626,7 @@
     $("homeNotesBtn").addEventListener("click", () => switchMode("notes", 0));
     $("homeExamBtn").addEventListener("click", () => openExamSetup());
     $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
+    $("homeMaterialsBtn")?.addEventListener("click", () => switchMode("materials"));
     $("btnWeakExam")?.addEventListener("click", () => {
       state.exam.sourceMode = "preset";
       state.exam.scope = "weak";
@@ -3171,12 +3182,44 @@
     scrollGridCellIntoView(grid, curCell);
   }
 
+  let materialsBrowser = null;
+
+  function renderMaterials() {
+    const viewEl = $("materialsView");
+    if (!viewEl || !window.QuizMaterials || typeof window.QuizMaterials.createBrowser !== "function") return;
+    if (!materialsBrowser) {
+      materialsBrowser = window.QuizMaterials.createBrowser(viewEl, {
+        mode: "single",
+        courseId,
+      });
+      materialsBrowser?.load(courseId);
+    }
+  }
+
+  function openMaterialsView() {
+    guardExamLeave(() => {
+      cancelAutoNext();
+      if (state.exam.active) {
+        stopExamTimer();
+        state.exam.active = false;
+      }
+      state.view = "materials";
+      render();
+      if ($("mainStage")) $("mainStage").scrollTop = 0;
+    });
+  }
+
   // Mode switching
   function switchMode(mode, chapterOverride) {
     guardExamLeave(() => {
       cancelAutoNext();
       if (mode === "exam") {
         openExamSetup();
+        closeMobileDrawers();
+        return;
+      }
+      if (mode === "materials") {
+        openMaterialsView();
         closeMobileDrawers();
         return;
       }
@@ -4621,7 +4664,18 @@
     updateSyncUI();
     // Restore previous session automatically (resume where user left off!)
     if (state.mode === "exam") state.mode = "practice";
-    if (Object.keys(memory.records).length > 0 && memory.lastSession.questionId) {
+    const wantsMaterials = (() => {
+      try {
+        if (typeof location === "undefined") return false;
+        return new URLSearchParams(location.search || "").get("view") === "materials" || location.hash === "#materials";
+      } catch {
+        return false;
+      }
+    })();
+    if (wantsMaterials) {
+      state.view = "materials";
+      render();
+    } else if (Object.keys(memory.records).length > 0 && memory.lastSession.questionId) {
       state.view = "quiz";
       rebuildListAndRender(false, memory.lastSession.questionId);
     } else {

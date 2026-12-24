@@ -3847,3 +3847,19 @@ dialog.lightbox::backdrop {
     transition: none;
   }
 }
+
+/* Course Materials Download View */
+.mode-btn.mode-btn-full {
+  grid-column: 1 / -1;
+}
+.materials-view {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 24px 24px 48px;
+}
+@media (max-width: 820px) {
+  .materials-view {
+    padding: 16px 14px calc(40px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
