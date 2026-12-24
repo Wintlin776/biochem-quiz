@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { ALLOWLISTED_ROOT_FILES } from "./build-dist.mjs";
 
 const ROOT = new URL("../", import.meta.url);
+const ROOT_PATH = fileURLToPath(ROOT);
 const scriptSource = readFileSync(new URL("christmas-skater.js", ROOT), "utf8");
 
 function createMockElement(tagName) {
@@ -351,25 +354,43 @@ function createSandbox({
   api.destroy();
 }
 
-// 6. All 9 HTML entry pages include christmas-skater.js and build-dist allowlists it
+// 6. EVERY HTML page in the repository includes christmas-skater.js and build-dist allowlists it
 {
-  const EXPECTED_ENTRIES = [
-    ["index.html", "christmas-skater.js"],
-    ["admin.html", "christmas-skater.js"],
-    ["biochem.html", "christmas-skater.js"],
-    ["histology/index.html", "../christmas-skater.js"],
-    ["histology/subject.html", "../christmas-skater.js"],
-    ["histology/microscopy/index.html", "../../christmas-skater.js"],
-    ["immunology/index.html", "../christmas-skater.js"],
-    ["mayuan/index.html", "../christmas-skater.js"],
-    ["anatomy/index.html", "../christmas-skater.js"],
-  ];
+  const IGNORED_DIRS = new Set(["dist", "node_modules", ".git", ".wrangler"]);
+  const discoveredHtmlFiles = [];
 
-  for (const [file, expectedSrc] of EXPECTED_ENTRIES) {
-    const html = readFileSync(new URL(file, ROOT), "utf8");
+  function walkHtml(dir, relPrefix) {
+    const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (IGNORED_DIRS.has(entry.name)) continue;
+        walkHtml(
+          path.join(dir, entry.name),
+          relPrefix ? `${relPrefix}/${entry.name}` : entry.name,
+        );
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".html")) {
+        discoveredHtmlFiles.push(relPrefix ? `${relPrefix}/${entry.name}` : entry.name);
+      }
+    }
+  }
+
+  walkHtml(ROOT_PATH, "");
+  assert.ok(discoveredHtmlFiles.length >= 9, `Expected at least 9 HTML pages, found ${discoveredHtmlFiles.length}`);
+
+  for (const relFile of discoveredHtmlFiles) {
+    const depth = relFile.split("/").length - 1;
+    const expectedSrc = `${"../".repeat(depth)}christmas-skater.js`;
+    const html = readFileSync(path.join(ROOT_PATH, relFile), "utf8");
+    const escaped = expectedSrc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const scriptRe = new RegExp(
+      `<script\\b[^>]*\\bsrc=["']${escaped}(?:\\?[^"']*)?["'][^>]*>`,
+      "i",
+    );
     assert.ok(
-      html.includes(`src="${expectedSrc}"`),
-      `${file} must include script with src="${expectedSrc}"`,
+      scriptRe.test(html),
+      `${relFile} must include <script> with src="${expectedSrc}"`,
     );
   }
 
@@ -379,4 +400,4 @@ function createSandbox({
   );
 }
 
-console.log("OK: christmas-skater toggle, persistence, reduced-motion, 5-theme palettes, visibility pause, and all 9 entry pages verified");
+console.log("OK: christmas-skater toggle, persistence, reduced-motion, 5-theme palettes, visibility pause, and all repo HTML pages verified");
