@@ -13,10 +13,12 @@ import {
   jsonWithSecurity,
   parsePositiveInt,
   peekRateLimit,
+  readJsonBody,
   sha256Hex,
 } from "../_lib/accounts.js";
 
 const METHODS = "GET, POST, OPTIONS";
+const MAX_BODY_BYTES = 8 * 1024; // 8 KB
 const ALLOWED_COURSES = ["biochem", "histology", "immunology", "mayuan", "anatomy"];
 const ALLOWED_COURSE_SET = new Set(ALLOWED_COURSES);
 
@@ -271,12 +273,11 @@ export async function onRequestPost(context) {
       }
     }
 
-    let body;
-    try {
-      body = JSON.parse(await request.text());
-    } catch {
-      return jsonResponse({ error: "JSON 请求格式无效" }, 400, request);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonResponse({ error: parsed.error, code: parsed.code }, parsed.status, request);
     }
+    const body = parsed.data;
 
     const course = typeof body?.course === "string" ? body.course.trim() : "";
     if (!ALLOWED_COURSE_SET.has(course)) {

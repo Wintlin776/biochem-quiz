@@ -18,11 +18,13 @@ import {
   maskPassphrase,
   parsePositiveInt,
   peekRateLimit,
+  readJsonBody,
   serializeAccount,
   sha256Hex,
 } from "../_lib/accounts.js";
 
 const METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
+const MAX_BODY_BYTES = 16 * 1024; // 16 KB
 const ADMIN_IP_RPM = 60;
 const ADMIN_AUTH_FAIL_LIMIT = 15;
 const MINUTE_MS = 60_000;
@@ -300,12 +302,11 @@ export async function onRequestPost(context) {
     const { request, env } = context;
     const { db, nowMs } = auth;
 
-    let body;
-    try {
-      body = JSON.parse(await request.text());
-    } catch {
-      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
+    const body = parsed.data;
 
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const currentCount = await getMemberCount(db);
@@ -392,12 +393,11 @@ export async function onRequestPatch(context) {
     const { request } = context;
     const { db, nowMs } = auth;
 
-    let body;
-    try {
-      body = JSON.parse(await request.text());
-    } catch {
-      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
+    const body = parsed.data;
 
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {
@@ -496,12 +496,11 @@ export async function onRequestDelete(context) {
     const { request, env } = context;
     const { db, nowMs } = auth;
 
-    let body;
-    try {
-      body = JSON.parse(await request.text());
-    } catch {
-      return jsonWithSecurity({ error: "JSON 请求格式无效" }, 400, request, METHODS);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+    if (!parsed.ok) {
+      return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
+    const body = parsed.data;
 
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {

@@ -643,14 +643,10 @@
     if (!toggleBtn || !container) return null;
 
     const mobileToggle = document.getElementById("btnMobileAi");
-    const mobileLayout = window.matchMedia("(max-width: 820px)");
+    const overlayLayout = window.matchMedia("(max-width: 1120px)");
+    const mobileSheetLayout = window.matchMedia("(max-width: 820px)");
     const viewport = window.visualViewport;
-    const workspace = container.closest(".workspace");
-    const backdrop = document.getElementById("drawerBackdrop");
-    const inertRegions = [...(workspace?.children || [])].filter(node => node !== container && node !== backdrop);
-    const topbar = workspace?.parentElement.querySelector(".topbar");
-    if (topbar) inertRegions.push(topbar);
-    let mobileModalOpen = false;
+    let overlayModalOpen = false;
     const desktopPromptHint = "针对本题提问（Ctrl/Cmd+V 粘贴截图，Enter 发送）";
 
     const portalSyncHref = config.portalSyncHref || (course === "biochem" ? "index.html?sync=1" : "../index.html?sync=1");
@@ -823,6 +819,7 @@
             <button id="aiAttachBtn" class="icon-btn ai-attach-btn" type="button" title="上传或直接粘贴截图" aria-label="添加图片">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
             </button>
+            <label for="aiPromptInput" class="sr-only">向 AI 助教提问</label>
             <textarea id="aiPromptInput" class="ai-input" rows="2" placeholder="${desktopPromptHint}"></textarea>
             <button id="aiSendBtn" class="btn-primary ai-send-btn" type="button">发送</button>
           </div>
@@ -1239,33 +1236,52 @@
     }
 
     function updateSheetViewport() {
-      if (!mobileModalOpen || !viewport) return;
+      if (!overlayModalOpen || !mobileSheetLayout.matches || !viewport) {
+        container.style.removeProperty("--ai-visible-height");
+        container.style.removeProperty("--ai-covered-bottom");
+        return;
+      }
       const coveredBottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
       container.style.setProperty("--ai-visible-height", `${viewport.height}px`);
       container.style.setProperty("--ai-covered-bottom", `${coveredBottom}px`);
     }
 
-    function reconcileMobileModal(showPanel) {
-      const next = showPanel && mobileLayout.matches;
-      if (next === mobileModalOpen) return;
-      const restoreFocus = mobileModalOpen && !showPanel;
-      mobileModalOpen = next;
-      container.querySelector("#aiPromptInput").placeholder = next ? "针对本题提问…" : desktopPromptHint;
+    function reconcileOverlayModal(showPanel) {
+      const next = showPanel && overlayLayout.matches;
+      const promptInput = container.querySelector("#aiPromptInput");
+      if (promptInput) {
+        promptInput.placeholder = (next && mobileSheetLayout.matches) ? "针对本题提问…" : desktopPromptHint;
+      }
+      if (next === overlayModalOpen) {
+        updateSheetViewport();
+        return;
+      }
+      const restoreFocus = overlayModalOpen && !showPanel;
+      overlayModalOpen = next;
+      const getLauncher = () => (mobileSheetLayout.matches ? mobileToggle : toggleBtn);
       if (next) {
-        container.setAttribute("role", "dialog");
-        container.setAttribute("aria-modal", "true");
-        container.querySelector("#aiCloseBtn").focus({ preventScroll: true });
+        const leftEl = document.getElementById("leftSidebar");
+        const rightEl = document.getElementById("rightSidebar");
+        window.FocusManager?.setOverlayDrawerState(leftEl, false, { restoreFocus: false });
+        window.FocusManager?.setOverlayDrawerState(rightEl, false, { restoreFocus: false });
+        window.FocusManager?.setOverlayDrawerState(container, true, {
+          trigger: getLauncher,
+          initialFocus: () => container.querySelector("#aiCloseBtn"),
+          onClose: () => {
+            if (!open) return;
+            open = false;
+            renderVisibility();
+          },
+          label: "Gemini AI 助教",
+        });
         updateSheetViewport();
       } else {
-        container.removeAttribute("role");
-        container.removeAttribute("aria-modal");
         container.style.removeProperty("--ai-visible-height");
         container.style.removeProperty("--ai-covered-bottom");
-      }
-      inertRegions.forEach(region => { region.inert = next; });
-      if (restoreFocus && !next) {
-        const launcher = mobileLayout.matches ? mobileToggle : toggleBtn;
-        if (launcher?.getClientRects().length) launcher.focus({ preventScroll: true });
+        window.FocusManager?.setOverlayDrawerState(container, false, {
+          restoreFocus,
+          trigger: getLauncher,
+        });
       }
     }
 
@@ -1296,13 +1312,13 @@
         mobileToggle.classList.toggle("hidden", hiddenByExam || !currentCtx?.q);
         mobileToggle.setAttribute("aria-expanded", String(showPanel));
       }
-      if (!showPanel) reconcileMobileModal(false);
+      if (!showPanel) reconcileOverlayModal(false);
       container.classList.toggle("hidden", !showPanel);
       toggleBtn.classList.toggle("active", showPanel);
       toggleBtn.setAttribute("aria-expanded", showPanel ? "true" : "false");
       if (ws) ws.classList.toggle("ai-open", showPanel);
       reconcileBackdrop(showPanel);
-      reconcileMobileModal(showPanel);
+      reconcileOverlayModal(showPanel);
       if (showPanel) {
         ensureKatexLoaded();
         renderContent(opts);
@@ -1463,17 +1479,8 @@
 
     buildShell();
     container.addEventListener("keydown", event => {
-      if (!mobileModalOpen || event.key === "Escape") return;
+      if (!overlayModalOpen || event.key === "Escape" || event.key === "Tab") return;
       event.stopPropagation();
-      if (event.key !== "Tab") return;
-      const controls = [...container.querySelectorAll("button, select, textarea, a[href]")]
-        .filter(element => !element.disabled && element.getClientRects().length);
-      const first = controls[0];
-      const last = controls.at(-1);
-      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
-        event.preventDefault();
-        (event.shiftKey ? last : first)?.focus();
-      }
     });
     viewport?.addEventListener("resize", updateSheetViewport);
     viewport?.addEventListener("scroll", updateSheetViewport);
@@ -1481,7 +1488,7 @@
       const hiddenByExam = !!(currentCtx && currentCtx.isExamActive);
       const showPanel = open && !hiddenByExam && !!(currentCtx && currentCtx.q);
       reconcileBackdrop(showPanel);
-      reconcileMobileModal(showPanel);
+      reconcileOverlayModal(showPanel);
       updateSheetViewport();
     });
 
@@ -1495,7 +1502,7 @@
       toggle() {
         open = !open;
         renderVisibility();
-        if (open && window.innerWidth > 820) {
+        if (open && !overlayLayout.matches) {
           setTimeout(() => {
             container.querySelector("#aiPromptInput")?.focus({ preventScroll: true });
           }, 40);
