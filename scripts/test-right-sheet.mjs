@@ -480,13 +480,6 @@ function createHarness() {
     navigator: { userAgent: "node-test" },
     HTMLElement: Object,
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-    DOMParser: class {
-      parseFromString(html) {
-        const body = createElement("body");
-        body.textContent = String(html).replace(/<[^>]+>/g, "");
-        return { body };
-      }
-    },
     setTimeout: fakeSetTimeout,
     clearTimeout: fakeClearTimeout,
     setInterval: windowObj.setInterval,
