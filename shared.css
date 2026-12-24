@@ -184,6 +184,7 @@ dialog.modal-dialog::backdrop {
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--surface-2);
+  white-space: nowrap;
 }
 
 /* Shared Sync Inputs & Status */

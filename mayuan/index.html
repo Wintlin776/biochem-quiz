@@ -307,9 +307,9 @@
             </svg>
             <span id="navCount"></span>
           </button>
-          <button id="btnMobileAi" class="mobile-ai-launcher hidden" type="button" aria-label="打开 AI 助教" aria-expanded="false" aria-haspopup="dialog" aria-controls="aiTutorSection">
+          <button id="btnMobileAi" class="mobile-ai-launcher hidden" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="aiTutorSection">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.7 1.9L21.5 19l-1.8.7L19 21.5l-.7-1.8L16.5 19l1.8-.7L19 16z"/></svg>
-            <span>问 AI</span>
+            <span>问 AI<span class="sr-only"> 助教</span></span>
           </button>
           <div class="shortcut-hint" aria-hidden="true">
             <kbd>A–E</kbd> / <kbd>1–5</kbd> 作答 · <kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · <kbd>F</kbd> 收藏
@@ -379,6 +379,24 @@
             <a id="btnManagePortalSync" class="btn-secondary" href="../index.html?sync=1">前往首页设置口令</a>
           </div>
           <div id="syncStatusText" class="sync-status-text">当前状态：未开启云同步（请前往首页统一设置口令）</div>
+        </div>
+
+        <div class="modal-divider"></div>
+
+        <div class="modal-section setting-section">
+          <h3 class="modal-subheading">键盘快捷键</h3>
+          <p id="keyboardShortcutsDesc" class="modal-desc">关闭后将停用单字符快捷键（<code>/</code>、<code>F</code>、<code>A–H</code>、<code>1–8</code>），避免语音输入或误触锁定答案；方向键、<code>Space</code> 与 <code>Esc</code> 仍保持可用。</p>
+          <div class="modal-setting-row">
+            <button id="btnKeyboardShortcuts" class="auto-next-switch modal-setting-switch" type="button" aria-pressed="true" aria-describedby="keyboardShortcutsDesc">
+              <span class="auto-next-content">
+                <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
+                  <rect width="38" height="22" rx="11" fill="#6b7280" />
+                  <circle cx="11" cy="11" r="8" fill="#fff" />
+                </svg>
+                <span>启用单字符快捷键</span>
+              </span>
+            </button>
+          </div>
         </div>
 
         <div class="modal-divider"></div>
