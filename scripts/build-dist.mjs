@@ -26,6 +26,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "course-loader.js",
   "portal.css",
   "portal.js",
+  "shared.css",
   "focus-manager.js",
   "theme-sync.js",
   "styles.css",
