@@ -1,60 +1,11 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import {
   onRequestGet,
   onRequestOptions,
   onRequestPost,
 } from "../functions/api/reactions.js";
 import * as adminFn from "../functions/api/admin.js";
-
-function sha256(str) {
-  return createHash("sha256").update(str).digest("hex");
-}
-
-function makeDb(loadFullSchema = true) {
-  const sql = new DatabaseSync(":memory:");
-  if (loadFullSchema) {
-    sql.exec(readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8"));
-  } else {
-    // Simulate a legacy production DB before course_reactions/user_reactions were created
-    const schema = readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8")
-      .replace(/CREATE TABLE IF NOT EXISTS course_reactions[\s\S]*?;/, "")
-      .replace(/CREATE TABLE IF NOT EXISTS user_reactions[\s\S]*?;/, "");
-    sql.exec(schema);
-  }
-  const db = {
-    prepare(text) {
-      const statement = sql.prepare(text);
-      return {
-        bind(...args) {
-          return {
-            first: async () => statement.get(...args),
-            all: async () => ({ results: statement.all(...args) }),
-            run: async () => ({ meta: statement.run(...args) }),
-          };
-        },
-        first: async () => statement.get(),
-        all: async () => ({ results: statement.all() }),
-        run: async () => ({ meta: statement.run() }),
-      };
-    },
-    async batch(items) {
-      sql.exec("BEGIN");
-      try {
-        const out = [];
-        for (const it of items) out.push(await it.run());
-        sql.exec("COMMIT");
-        return out;
-      } catch (err) {
-        sql.exec("ROLLBACK");
-        throw err;
-      }
-    },
-  };
-  return { sql, db };
-}
 
 async function callGet(env, url = "/api/reactions", headers = {}) {
   const request = new Request(new URL(url, "https://quiz.test"), {
@@ -81,16 +32,27 @@ async function callPost(env, payload, key = "", headers = {}) {
 
 // 1. Self-healing table creation on legacy D1 DB without course_reactions table
 {
-  const { db } = makeDb(false);
-  const env = { SYNC_DB: db };
-  const res = await callGet(env);
-  assert.equal(res.status, 200);
-  assert.equal(res.body.courses.biochem.thumbsDown, 0);
-  assert.equal(res.body.courses.anatomy.poop, 0);
+  // Simulate a legacy production DB before course_reactions/user_reactions were created
+  const { sql: legacySql, db } = createMockD1({
+    transformSchema: schema =>
+      schema
+        .replace(/CREATE TABLE IF NOT EXISTS course_reactions[\s\S]*?;/, "")
+        .replace(/CREATE TABLE IF NOT EXISTS user_reactions[\s\S]*?;/, ""),
+  });
+  try {
+    const env = { SYNC_DB: db };
+    const res = await callGet(env);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.courses.biochem.thumbsDown, 0);
+    assert.equal(res.body.courses.anatomy.poop, 0);
+  } finally {
+    legacySql.close();
+  }
 }
 
 // 2. Full schema test suite
-const { sql, db } = makeDb(true);
+const { sql, db } = createMockD1();
+try {
 const kv = new Map();
 const adminKey = "admin-pass-1234";
 const env = {
@@ -300,4 +262,71 @@ assert.equal(badCourseGet.status, 400);
   assert.equal(afterDel.body.poop, 12);
 }
 
+// Bounded JSON body enforcement on POST /api/reactions (413 before JSON.parse)
+{
+  const pad = "a".repeat(1024 * 1024);
+  const bigBody = JSON.stringify({ course: "biochem", thumbsDown: 1, pad });
+  const origJsonParse = JSON.parse;
+  let parseCalls = 0;
+  JSON.parse = (...args) => {
+    parseCalls++;
+    return origJsonParse(...args);
+  };
+  try {
+    // 1 MiB body with Content-Length -> 413 + security headers
+    const clReq = new Request("https://quiz.test/api/reactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": userA,
+        Origin: "https://biochem-quiz-alo.pages.dev",
+        "Content-Length": String(Buffer.byteLength(bigBody, "utf8")),
+      },
+      body: bigBody,
+    });
+    const clRes = await onRequestPost({ env, request: clReq });
+    assert.equal(clRes.status, 413);
+    assert.equal(clRes.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(clRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+    assert.equal(parseCalls, 0);
+
+    // 1 MiB chunked stream with omitted Content-Length -> 413 + early cancel
+    let emitted = 0;
+    let cancelled = false;
+    const enc = new TextEncoder();
+    const stream = new ReadableStream({
+      pull(controller) {
+        if (emitted >= 1024 * 1024) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(enc.encode("x".repeat(4096)));
+        emitted += 4096;
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const streamReq = new Request("https://quiz.test/api/reactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": userA,
+      },
+      body: stream,
+      duplex: "half",
+    });
+    const streamRes = await onRequestPost({ env, request: streamReq });
+    assert.equal(streamRes.status, 413);
+    assert.equal(cancelled, true);
+    assert.ok(emitted < 1024 * 1024, "stream should abort before reading 1 MiB");
+    assert.equal(parseCalls, 0);
+  } finally {
+    JSON.parse = origJsonParse;
+  }
+}
+
 console.log("test-reactions.mjs: all assertions passed!");
+} finally {
+  sql.close();
+}

@@ -70,7 +70,7 @@
       <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
 
       <!-- Left Sidebar: Modes + Chapters -->
-      <aside id="leftSidebar" class="sidebar-left">
+      <aside id="leftSidebar" class="sidebar-left" aria-label="章节目录">
         <nav class="mode-nav" aria-label="学习模式">
           <button class="mode-btn active" data-mode="practice">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -318,7 +318,7 @@
       </main>
 
       <!-- Right Sidebar: Answer Sheet / Stats -->
-      <aside id="rightSidebar" class="sidebar-right">
+      <aside id="rightSidebar" class="sidebar-right" aria-label="答题卡">
         <div class="sheet-stats">
           <div class="stat-cell">
             <strong id="statDone">0</strong>
@@ -358,7 +358,7 @@
   </div>
 
   <!-- Data Backup & Settings Modal -->
-  <div id="dataModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dataModalTitle">
+  <dialog id="dataModal" class="modal-dialog" aria-labelledby="dataModalTitle">
     <div class="modal-card">
       <div class="modal-header">
         <h2 id="dataModalTitle">学习记忆备份与管理</h2>
@@ -394,21 +394,22 @@
         <div id="modalFeedback" class="modal-feedback hidden"></div>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <!-- Image Lightbox -->
-  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="图片放大预览">
-    <button id="btnCloseLightbox" class="lightbox-close" aria-label="关闭预览">
+  <dialog id="lightbox" class="lightbox" aria-label="图片放大预览">
+    <button id="btnCloseLightbox" class="lightbox-close" type="button" aria-label="关闭预览">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
     </button>
     <img id="lightboxImg" alt="题目配图放大" />
-  </div>
+  </dialog>
 
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
   <script src="../course-loader.js"></script>
+  <script src="../focus-manager.js"></script>
   <script src="../ai-tutor.js?v=ai-sheet"></script>
   <script src="../course-config.js"></script>
   <script src="../app.js?v=topbar-search"></script>

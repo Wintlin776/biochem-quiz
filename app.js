@@ -541,7 +541,7 @@
         renderRightSheet(state.list);
       }
     }
-    if (!$("dataModal").classList.contains("hidden")) {
+    if ($("dataModal").open) {
       const st = computeGlobalStats();
       $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
     }
@@ -839,6 +839,7 @@
       ws.classList.toggle("left-collapsed", !!memory.prefs.leftCollapsed);
       ws.classList.toggle("right-collapsed", !!memory.prefs.rightCollapsed);
     }
+    syncSidebarInertState();
   }
 
   // Compute global counts
@@ -1753,7 +1754,7 @@
         return `<figure class="q-img-fig" data-lightbox="${safeSrc}"><img src="${safeSrc}" alt="${escapeHtml(cap)}" /><figcaption>${escapeHtml(cap)}</figcaption></figure>`;
       }).join("");
       imgWrap.querySelectorAll("[data-lightbox]").forEach(fig => {
-        fig.addEventListener("click", () => openLightbox(fig.dataset.lightbox));
+        fig.addEventListener("click", () => openLightbox(fig.dataset.lightbox, fig));
       });
     } else {
       imgWrap.classList.add("hidden");
@@ -2163,25 +2164,26 @@
   }
 
   // Lightbox
-  function openLightbox(src) {
+  function openLightbox(src, trigger) {
     $("lightboxImg").src = src;
-    $("lightbox").classList.remove("hidden");
+    window.FocusManager.openModalDialog($("lightbox"), trigger, $("btnCloseLightbox"));
   }
   function closeLightbox() {
-    $("lightbox").classList.add("hidden");
+    window.FocusManager.closeModalDialog($("lightbox"));
     $("lightboxImg").removeAttribute("src");
   }
 
   // Data Backup Modal
-  function openDataModal() {
+  function openDataModal(trigger) {
     const st = computeGlobalStats();
     $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
     updateSyncUI();
     $("modalFeedback").classList.add("hidden");
-    $("dataModal").classList.remove("hidden");
+    const opener = trigger instanceof HTMLElement ? trigger : undefined;
+    window.FocusManager.openModalDialog($("dataModal"), opener, $("btnCloseDataModal"));
   }
   function closeDataModal() {
-    $("dataModal").classList.add("hidden");
+    window.FocusManager.closeModalDialog($("dataModal"));
   }
   function showModalFeedback(msg, isErr) {
     const el = $("modalFeedback");
@@ -2189,56 +2191,108 @@
     el.className = "modal-feedback" + (isErr ? " error" : "");
   }
 
-  // Mobile drawers
-  function closeMobileDrawers() {
+  function syncSidebarInertState() {
     const ws = document.querySelector(".workspace");
+    if (!ws) return;
+    const left = $("leftSidebar");
+    const right = $("rightSidebar");
+    const isMobile = window.innerWidth <= 820;
+    const isTabletOrSmaller = window.innerWidth <= 1120;
+    const aiOverlayActive = !!(aiTutor && aiTutor.isOpen() && isTabletOrSmaller);
+
+    if (left) {
+      const leftHidden = isMobile
+        ? !ws.classList.contains("left-open")
+        : ws.classList.contains("left-collapsed");
+      left.inert = leftHidden || aiOverlayActive || ws.classList.contains("right-open");
+      $("btnToggleNav")?.setAttribute("aria-expanded", String(!leftHidden));
+    }
+    if (right) {
+      const rightHidden = isTabletOrSmaller
+        ? !ws.classList.contains("right-open")
+        : (ws.classList.contains("right-collapsed") || ws.classList.contains("ai-open"));
+      right.inert = rightHidden || aiOverlayActive || ws.classList.contains("left-open");
+      $("btnToggleSheet")?.setAttribute("aria-expanded", String(!rightHidden));
+    }
+  }
+
+  // Mobile drawers
+  function closeMobileDrawers(opts) {
+    const restoreFocus = !(opts && opts.restoreFocus === false);
+    const ws = document.querySelector(".workspace");
+    const wasLeftOpen = ws.classList.contains("left-open");
+    const wasRightOpen = ws.classList.contains("right-open");
     ws.classList.remove("left-open", "right-open");
+    if (wasLeftOpen) {
+      window.FocusManager.setOverlayDrawerState($("leftSidebar"), false, { restoreFocus });
+    }
+    if (wasRightOpen) {
+      window.FocusManager.setOverlayDrawerState($("rightSidebar"), false, { restoreFocus });
+    }
     if (aiTutor && aiTutor.isOpen() && window.innerWidth <= 1120) {
       aiTutor.close();
     }
     $("drawerBackdrop").classList.add("hidden");
+    syncSidebarInertState();
   }
 
-  function toggleLeftNav() {
+  function toggleLeftNav(e) {
     const ws = document.querySelector(".workspace");
+    const trigger = e?.currentTarget instanceof HTMLElement ? e.currentTarget : $("btnToggleNav");
     if (window.innerWidth <= 820) {
       const opening = !ws.classList.contains("left-open");
-      closeMobileDrawers();
+      closeMobileDrawers({ restoreFocus: !opening });
       if (opening) {
         ws.classList.add("left-open");
         $("drawerBackdrop").classList.remove("hidden");
+        syncSidebarInertState();
+        window.FocusManager.setOverlayDrawerState($("leftSidebar"), true, {
+          trigger,
+          onClose: () => closeMobileDrawers(),
+          label: "章节目录",
+        });
       }
     } else {
       memory.prefs.leftCollapsed = !memory.prefs.leftCollapsed;
       ws.classList.toggle("left-collapsed", memory.prefs.leftCollapsed);
+      syncSidebarInertState();
       saveMemory();
     }
   }
 
-  function toggleRightSheet() {
+  function toggleRightSheet(e) {
     const ws = document.querySelector(".workspace");
+    const trigger = e?.currentTarget instanceof HTMLElement ? e.currentTarget : $("btnToggleSheet");
     if (aiTutor && aiTutor.isOpen()) {
       aiTutor.close();
       if (window.innerWidth > 1120) {
         memory.prefs.rightCollapsed = false;
         ws.classList.remove("right-collapsed");
         flushRightSheetIfDirty();
+        syncSidebarInertState();
         saveMemory();
         return;
       }
     }
     if (window.innerWidth <= 1120) {
       const opening = !ws.classList.contains("right-open");
-      closeMobileDrawers();
+      closeMobileDrawers({ restoreFocus: !opening });
       if (opening) {
         ws.classList.add("right-open");
         $("drawerBackdrop").classList.remove("hidden");
         flushRightSheetIfDirty();
+        syncSidebarInertState();
+        window.FocusManager.setOverlayDrawerState($("rightSidebar"), true, {
+          trigger,
+          onClose: () => closeMobileDrawers(),
+          label: "答题卡",
+        });
       }
     } else {
       memory.prefs.rightCollapsed = !memory.prefs.rightCollapsed;
       ws.classList.toggle("right-collapsed", memory.prefs.rightCollapsed);
       if (!memory.prefs.rightCollapsed) flushRightSheetIfDirty();
+      syncSidebarInertState();
       saveMemory();
     }
   }
@@ -2314,9 +2368,8 @@
       saveMemory(false, { sync: "scheduled" });
     });
 
-    $("btnCloudSync")?.addEventListener("click", openDataModal);
+    $("btnCloudSync")?.addEventListener("click", e => openDataModal(e.currentTarget));
     $("btnCloseDataModal").addEventListener("click", closeDataModal);
-    $("dataModal").addEventListener("click", e => { if (e.target === $("dataModal")) closeDataModal(); });
 
     // Cloud sync controls
     $("btnSyncNow").addEventListener("click", async () => {
@@ -2326,6 +2379,28 @@
 
     $("btnCloseLightbox").addEventListener("click", closeLightbox);
     $("lightbox").addEventListener("click", closeLightbox);
+    $("lightbox").addEventListener("close", () => $("lightboxImg").removeAttribute("src"));
+
+    window.addEventListener("resize", () => {
+      const ws = document.querySelector(".workspace");
+      if (!ws) return;
+      if (window.innerWidth > 820 && ws.classList.contains("left-open")) {
+        ws.classList.remove("left-open");
+        window.FocusManager.setOverlayDrawerState($("leftSidebar"), false, { restoreFocus: false });
+      }
+      if (window.innerWidth > 1120 && ws.classList.contains("right-open")) {
+        ws.classList.remove("right-open");
+        window.FocusManager.setOverlayDrawerState($("rightSidebar"), false, { restoreFocus: false });
+      }
+      if (!ws.classList.contains("left-open") && !ws.classList.contains("right-open") && !(aiTutor && aiTutor.isOpen() && window.innerWidth <= 1120)) {
+        $("drawerBackdrop").classList.add("hidden");
+      }
+      if (window.innerWidth > 820) {
+        ws.classList.toggle("left-collapsed", !!memory.prefs.leftCollapsed);
+        ws.classList.toggle("right-collapsed", !!memory.prefs.rightCollapsed);
+      }
+      syncSidebarInertState();
+    });
 
     // Search
     let searchTimer = null;
@@ -2729,6 +2804,7 @@
         showToast,
         onVisibilityChange: showPanel => {
           if (!showPanel) flushRightSheetIfDirty();
+          syncSidebarInertState();
         },
         getContext: () => {
           if (state.view !== "quiz") return null;
