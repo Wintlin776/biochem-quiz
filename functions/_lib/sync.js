@@ -5,6 +5,7 @@ import {
   consumeRateLimit,
   getClientIpHash,
   getPassphraseAccount,
+  hasLegacySyncProfile,
   isAdminAccount,
   isAllowedOrigin,
   isMissingTableError,
@@ -18,6 +19,7 @@ import {
   prepareGetPassphraseAccount,
   preparePeekRateLimit,
   recordActivity,
+  sha256Hex,
 } from "./accounts.js";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -52,11 +54,7 @@ async function resolveStorageKey(request, namespace) {
   if (trimmed.length < MIN_KEY_LEN || trimmed.length > MAX_KEY_LEN) {
     return { error: `同步口令长度需在 ${MIN_KEY_LEN}～${MAX_KEY_LEN} 个字符之间` };
   }
-  const encoded = new TextEncoder().encode(trimmed);
-  const digest = await crypto.subtle.digest("SHA-256", encoded);
-  const hex = Array.from(new Uint8Array(digest))
-    .map(b => b.toString(16).padStart(2, "0"))
-    .join("");
+  const hex = await sha256Hex(trimmed);
   return { owner: `${namespace}:v1:${hex}`, hex };
 }
 
@@ -70,18 +68,6 @@ function isRegistrationPaused(env) {
   if (isTruthyFlag(env?.ALLOW_NEW_SYNC_KEYS) || isTruthyFlag(env?.ALLOW_OPEN_SYNC_REGISTRATION)) return false;
   if (isFalsyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return false;
   return true;
-}
-
-async function hasRegisteredPassphrase(env, hex) {
-  const row = await env.SYNC_DB.prepare(
-    "SELECT 1 AS ok FROM sync_users WHERE owner IN (?, ?, ?, ?, ?) LIMIT 1"
-  ).bind(`sync:v1:${hex}`, `histology:v1:${hex}`, `immunology:v1:${hex}`, `mayuan:v1:${hex}`, `anatomy:v1:${hex}`).first();
-  if (row) return true;
-  if (env.SYNC_KV) {
-    const legacy = await env.SYNC_KV.get(`sync:v1:${hex}`, "text");
-    if (legacy) return true;
-  }
-  return false;
 }
 
 function tsOf(obj) {
@@ -151,7 +137,14 @@ function mergeMemories(existingRaw, incomingRaw) {
   const examMap = new Map();
   for (const item of [...existing.examHistory, ...incoming.examHistory]) {
     if (item && typeof item === "object" && item.date) {
-      examMap.set(item.date, item);
+      const prev = examMap.get(item.date);
+      if (!prev) {
+        examMap.set(item.date, item);
+      } else {
+        const prevPending = Number(prev.pendingSelfGrade) || 0;
+        const nextPending = Number(item.pendingSelfGrade) || 0;
+        examMap.set(item.date, nextPending <= prevPending ? { ...prev, ...item } : { ...item, ...prev });
+      }
     }
   }
   const mergedExams = Array.from(examMap.values())
@@ -283,44 +276,51 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     }
     const db = env.SYNC_DB;
     const nowMs = Date.now();
-    const ipHash = await getClientIpHash(request);
+    const [ipHash, keyInfo] = await Promise.all([
+      getClientIpHash(request),
+      resolveStorageKey(request, namespace),
+    ]);
+    const { owner, hex, error: keyError } = keyInfo;
     const ipRpmLimit = parsePositiveInt(env?.SYNC_IP_RPM_LIMIT, DEFAULT_IP_RPM_LIMIT);
     const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
     const ipBucket = `sync:ip:${ipHash}`;
     const authFailLimit = parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
     const failBucket = `sync:authfail:${ipHash}`;
-    const { owner, hex, error: keyError } = await resolveStorageKey(request, namespace);
 
     let ipRate;
     let failLock;
     let account = null;
     let prefetchedHead = null;
-    try {
-      const preflightQueries = [
-        prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
-        preparePeekRateLimit(db, failBucket),
-      ];
-      if (!keyError) {
-        preflightQueries.push(
-          prepareGetPassphraseAccount(db, hex),
-          prepareProfile(db, owner),
-        );
+    let prefetchedAccountAndHead = false;
+
+    if (typeof db.batch === "function") {
+      try {
+        const preflightQueries = [
+          prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
+          preparePeekRateLimit(db, failBucket),
+        ];
+        if (!keyError) {
+          preflightQueries.push(
+            prepareGetPassphraseAccount(db, hex),
+            prepareProfile(db, owner),
+          );
+        }
+        const preflightResults = await db.batch(preflightQueries);
+        ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
+        failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
+        if (!keyError) {
+          account = preflightResults[2]?.results?.[0] || null;
+          prefetchedHead = preflightResults[3]?.results?.[0] || null;
+          prefetchedAccountAndHead = true;
+        }
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+        failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
       }
-      const preflightResults = await db.batch(preflightQueries);
-      ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
-      failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
-      if (!keyError) {
-        account = preflightResults[2]?.results?.[0] || null;
-        prefetchedHead = preflightResults[3]?.results?.[0] || null;
-      }
-    } catch (err) {
-      if (!isMissingTableError(err)) throw err;
+    } else {
       ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
       failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
-      if (!keyError) {
-        account = await getPassphraseAccount(db, hex);
-        prefetchedHead = await profile(db, owner);
-      }
     }
 
     if (!ipRate.allowed) {
@@ -360,6 +360,9 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
       }
       input = normalizeMemory(raw);
     }
+    if (!prefetchedAccountAndHead) {
+      account = await getPassphraseAccount(db, hex);
+    }
     const isEnvAdmin = !account && isAdminAccount(env, null, hex);
     const allowUnmanaged = isTruthyFlag(env?.SYNC_ALLOW_UNMANAGED_KEYS) || !isRegistrationPaused(env);
     if (account) {
@@ -375,9 +378,11 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
       await noteAuthFailure();
       return jsonResponse({ error: "已暂停新口令注册，仅允许已批准的成员口令同步，请先在首页提交口令申请并等待管理员批准", code: "registration_paused" }, 403, request);
     }
-    let head = migrateLegacyKv ? await loadProfile(env, owner, prefetchedHead) : prefetchedHead;
+    let head = prefetchedAccountAndHead
+      ? (migrateLegacyKv ? await loadProfile(env, owner, prefetchedHead) : prefetchedHead)
+      : (migrateLegacyKv ? await loadProfile(env, owner) : await profile(db, owner));
     if (!account && !isEnvAdmin && !head) {
-      const registered = await hasRegisteredPassphrase(env, hex);
+      const registered = await hasLegacySyncProfile(env, hex);
       if (!registered) await noteAuthFailure();
       if (!registered && isRegistrationPaused(env)) {
         return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步，请先在首页提交口令申请并等待管理员批准", code: "registration_paused" }, 403, request);
@@ -408,7 +413,9 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     }
     const rev = head?.rev || 0;
     const reply = { backend: "d1", ok: true, exists: !!head, updatedAt: rev, rev };
-    if (!head || since === rev) return jsonResponse({ ...reply, data: null }, 200, request);
+    if (!head || since === rev) {
+      return jsonResponse({ ...reply, data: null }, 200, request);
+    }
 
     // Clients without a cursor (including older builds) receive a full snapshot.
     const reset = typeof head.reset === "boolean" ? head.reset : (base < head.epoch || base > rev);
