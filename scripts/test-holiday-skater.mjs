@@ -123,6 +123,7 @@ function createMockElement(tagName) {
         bezierCurveTo: noop("bezierCurveTo"),
         arc: noop("arc"),
         ellipse: noop("ellipse"),
+        rect: noop("rect"),
         clip: noop("clip"),
         drawImage: noop("drawImage"),
         stroke: noop("stroke"),
@@ -396,7 +397,7 @@ function createSandbox({
   assert.equal(reloaded.getAttrTheme(), "light");
 }
 
-// 1. Default enabled state, 6-8 concurrent desktop skaters, >50% fixed ice surface, heavy snowfall, and bounded trails/sparkles
+// 1. Default enabled state, 6-8 concurrent desktop skaters, 100% full-screen fixed ice surface, full-viewport roaming, heavy snowfall, and bounded trails/sparkles
 {
   const env = createSandbox({ reducedMotion: false, innerWidth: 1440, innerHeight: 900 });
   const api = env.win.MedicalQuizHoliday;
@@ -405,28 +406,43 @@ function createSandbox({
   assert.equal(api.getState().running, true, "Animation loop should start automatically");
   assert.equal(api.getState().theme, "dark", "Default theme should be dark");
 
-  // Run 80 frames and verify 6-8 concurrent desktop skaters, bounded trails/sparkles, heavy snowfall, and >50% fixed ice surface
-  for (let i = 0; i < 80; i += 1) env.stepFrame(30);
+  // Run 80 frames and verify 6-8 concurrent desktop skaters, bounded trails/sparkles, heavy snowfall, 100% full-screen fixed ice surface, and full-viewport skater roaming
+  let observedUpperHalf = false;
+  let observedLowerHalf = false;
+  for (let i = 0; i < 80; i += 1) {
+    env.stepFrame(30);
+    const frameSt = api.getState();
+    for (const s of frameSt.skaters || []) {
+      if (s.y < 360) observedUpperHalf = true;
+      if (s.y > 540) observedLowerHalf = true;
+    }
+  }
   const st = api.getState();
   assert.ok(st.skaterCount >= 6 && st.skaterCount <= 8, `Expected 6..8 concurrent desktop skaters, got ${st.skaterCount}`);
   assert.equal(st.maxSkaters, 8, "Desktop maxSkaters should be 8");
+  assert.ok(observedUpperHalf, "Skaters must roam freely in the upper viewport (y < 360) on full-screen ice");
+  assert.ok(observedLowerHalf, "Skaters must roam freely in the lower viewport (y > 540) on full-screen ice");
   assert.ok(st.trailCount > 0 && st.trailCount <= 640, `Expected bounded trails, got ${st.trailCount}`);
   assert.ok(st.snowflakeCount >= 180 && st.snowflakeCount <= 240, `Expected heavy desktop snowfall (180..240), got ${st.snowflakeCount}`);
   assert.ok(st.sparkleCount <= 180, `Expected bounded sparkles, got ${st.sparkleCount}`);
   assert.ok(
     st.rink &&
+      st.rink.left === 0 &&
+      st.rink.top === 0 &&
+      st.rink.width === 1440 &&
+      st.rink.height === 900 &&
       st.rink.bottom === 900 &&
-      st.rink.height >= Math.round(900 * 0.58) &&
-      st.rink.height <= Math.round(900 * 0.68) &&
-      st.rink.top === 900 - st.rink.height,
-    `Ice surface should span 58%..68% of viewport height anchored to bottom, got ${JSON.stringify(st.rink)}`,
+      st.rink.arch === 0 &&
+      st.rink.skateMinY < 100 &&
+      st.rink.skateMaxY > 840,
+    `Ice surface should cover 100% of viewport (top===0, height===900, left===0, width===1440), got ${JSON.stringify(st.rink)}`,
   );
 
   // Ice surface metrics must be unaffected by page scroll
   env.win.scrollY = 400;
   env.win.dispatchEvent("scroll", {});
   const scrolledRink = api.getRinkMetrics();
-  assert.deepEqual(scrolledRink, st.rink, "Fixed ice surface geometry must be unaffected by window.scrollY");
+  assert.deepEqual(scrolledRink, st.rink, "Fixed 100% full-screen ice surface geometry must be unaffected by window.scrollY");
 
   // No toggle/close button should be mounted in the DOM, and no disable API should be exposed
   assert.equal(env.doc.querySelector("[data-holiday-toggle]"), null, "No [data-holiday-toggle] button should be mounted");
@@ -450,18 +466,32 @@ function createSandbox({
   api.destroy();
 }
 
-// 1b. Mobile concurrency caps (4-5 skaters) & heavy mobile snowfall bounds (95-130) & >50% fixed ice surface
+// 1b. Mobile concurrency caps (4-5 skaters) & heavy mobile snowfall bounds (95-130) & 100% full-screen fixed ice surface
 {
   const env = createSandbox({ reducedMotion: false, innerWidth: 390, innerHeight: 844 });
   const api = env.win.MedicalQuizHoliday;
-  for (let i = 0; i < 60; i += 1) env.stepFrame(30);
+  let mobileUpper = false;
+  let mobileLower = false;
+  for (let i = 0; i < 60; i += 1) {
+    env.stepFrame(30);
+    for (const s of api.getState().skaters || []) {
+      if (s.y < 340) mobileUpper = true;
+      if (s.y > 500) mobileLower = true;
+    }
+  }
   const st = api.getState();
   assert.ok(st.skaterCount >= 4 && st.skaterCount <= 5, `Expected 4..5 concurrent mobile skaters, got ${st.skaterCount}`);
   assert.equal(st.maxSkaters, 5, "Mobile maxSkaters should be 5");
+  assert.ok(mobileUpper && mobileLower, "Mobile skaters must roam freely across upper and lower viewport");
   assert.ok(st.snowflakeCount >= 95 && st.snowflakeCount <= 130, `Expected heavy mobile snowfall (95..130), got ${st.snowflakeCount}`);
   assert.ok(
-    st.rink && st.rink.height >= Math.round(844 * 0.58) && st.rink.height <= Math.round(844 * 0.68),
-    `Mobile ice surface should span 58%..68% of viewport height, got ${JSON.stringify(st.rink)}`,
+    st.rink &&
+      st.rink.left === 0 &&
+      st.rink.top === 0 &&
+      st.rink.width === 390 &&
+      st.rink.height === 844 &&
+      st.rink.bottom === 844,
+    `Mobile ice surface should cover 100% of viewport (390x844), got ${JSON.stringify(st.rink)}`,
   );
   api.destroy();
 }
