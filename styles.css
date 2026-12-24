@@ -278,6 +278,9 @@ sub { bottom: -0.22em; }
   border-color: var(--accent);
   background: var(--surface);
 }
+#globalSearch:focus:not(:focus-visible) {
+  outline: none;
+}
 .search-clear {
   position: absolute;
   right: 6px;
@@ -936,6 +939,10 @@ html[data-theme="dark"] .option-btn.wrong .opt-key { color: #240909; }
 .draft-input:focus, .note-input:focus {
   border-color: var(--accent);
   background: var(--surface);
+}
+.draft-input:focus:not(:focus-visible),
+.note-input:focus:not(:focus-visible) {
+  outline: none;
 }
 .reveal-bar { margin-top: 12px; display: flex; gap: 8px; }
 
@@ -2747,8 +2754,34 @@ html[data-theme="dark"] .excluded-note {
     border: 1px solid var(--border);
     border-radius: 24px;
     animation: ai-sheet-enter 220ms var(--ease);
+    transition: height 200ms var(--ease);
   }
-  .ai-header { gap: 5px; padding-block: 6px; }
+  .sidebar-ai.is-expanded {
+    height: 88vh;
+    height: min(max(88dvh, 300px), calc(var(--ai-visible-height, 100dvh) - 16px));
+  }
+  .ai-header { gap: 6px; padding-block: 8px; }
+  .ai-subbar { flex-wrap: nowrap; }
+  .ai-context-chip { flex: 1 1 auto; min-width: 0; }
+  .ai-model-select {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 44px;
+    max-width: 58%;
+    font-size: 16px;
+  }
+  .ai-mini-btn {
+    height: auto;
+    min-height: 44px;
+    padding: 0 11px;
+  }
+  .ai-expand-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .ai-expand-icon { width: 15px; height: 15px; flex-shrink: 0; }
   .ai-close-label { display: none; }
   .ai-close-icon { display: block; width: 20px; height: 20px; }
   #aiCloseBtn {
@@ -2759,8 +2792,21 @@ html[data-theme="dark"] .excluded-note {
     padding: 0;
     border-radius: 50%;
   }
+  .ai-act-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+  .ai-att-remove::after {
+    content: "";
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 44px;
+    height: 44px;
+  }
   .ai-messages { overscroll-behavior: contain; }
-  .ai-model-select { font-size: 16px; height: 36px; }
   .ai-input { font-size: 16px; }
   .ai-composer-wrap {
     padding-bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px));
@@ -2898,7 +2944,7 @@ html[data-theme="dark"] .excluded-note {
   to { transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sidebar-ai { animation: none; }
+  .sidebar-ai { animation: none; transition: none; }
 }
 
 .auto-next-switch {

@@ -1075,7 +1075,7 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   z-index: 120;
   pointer-events: none;
 }
-.admin-toast.is-err { background: var(--bad); color: #FFFFFF; }
+.admin-toast.is-err { background: var(--bad); color: var(--on-bad); }
 @media (max-width: 1023px) {
   .admin-table-wrap { overflow-x: visible; }
   .admin-table, .admin-table tbody {
@@ -1293,7 +1293,9 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   .admin-select {
     flex: 1;
     min-width: 0;
-    height: 36px;
+    height: auto;
+    min-height: 44px;
+    font-size: 16px;
   }
 }
 @media (max-width: 640px) {
@@ -1431,8 +1433,8 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
 }
 
 /* Header actions share the page surface until hovered. */
-.portal-header :is(.icon-btn, .sync-pill-btn),
-.portal-header .sync-pill-btn[data-state="synced"] {
+.portal-header :is(.icon-btn, .sync-pill-btn:not(.is-refreshed)),
+.portal-header .sync-pill-btn[data-state="synced"]:not(.is-refreshed) {
   background: transparent;
   border-color: transparent;
   box-shadow: none;

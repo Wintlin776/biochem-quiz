@@ -667,6 +667,7 @@
     const cloudSupported = location.protocol === "http:" || location.protocol === "https:";
     const threads = new Map(); // qid -> { interactionId, spoilerFreeAtStart, messages: [], revision, draftText, draftAttachments }
     let open = false;
+    let sheetExpanded = false;
     let currentCtx = null;
     let katexGeneration = 0;
     let lastRenderedMsgState = null; // { qid, count, revision, katexGen, emptyState }
@@ -900,6 +901,10 @@
             </span>
             <div class="ai-header-actions">
               <button id="aiClearBtn" class="ai-mini-btn" type="button" title="清空本题对话">清空</button>
+              <button id="aiExpandBtn" class="ai-mini-btn ai-expand-btn" type="button" aria-pressed="false" title="展开助教" aria-label="展开助教">
+                <svg class="ai-expand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                <span class="ai-expand-label">展开</span>
+              </button>
               <button id="aiCloseBtn" class="ai-mini-btn" type="button" title="收起助教" aria-label="收起助教">
                 <span class="ai-close-label">收起</span>
                 <svg class="ai-close-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -945,6 +950,13 @@
         selectedModel = nextModel;
         try { localStorage.setItem(MODEL_PREF_STORAGE_NAME, selectedModel); } catch {}
       });
+
+      const expandBtn = container.querySelector("#aiExpandBtn");
+      if (expandBtn) {
+        expandBtn.addEventListener("click", () => {
+          setSheetExpanded(!sheetExpanded);
+        });
+      }
 
       container.querySelector("#aiCloseBtn").addEventListener("click", () => {
         resetClearConfirm();
@@ -1547,6 +1559,20 @@
       updateSendButton();
     }
 
+    function setSheetExpanded(next) {
+      sheetExpanded = !!next && mobileSheetLayout.matches;
+      container.classList.toggle("is-expanded", sheetExpanded);
+      const btn = container.querySelector("#aiExpandBtn");
+      if (!btn) return;
+      btn.setAttribute("aria-pressed", sheetExpanded ? "true" : "false");
+      const labelText = sheetExpanded ? "还原" : "展开";
+      const titleText = sheetExpanded ? "还原助教高度" : "展开助教";
+      btn.title = titleText;
+      btn.setAttribute("aria-label", titleText);
+      const labelEl = btn.querySelector(".ai-expand-label");
+      if (labelEl) labelEl.textContent = labelText;
+    }
+
     function updateSheetViewport() {
       if (!overlayModalOpen || !mobileSheetLayout.matches || !viewport) {
         container.style.removeProperty("--ai-visible-height");
@@ -1563,6 +1589,9 @@
       const promptInput = container.querySelector("#aiPromptInput");
       if (promptInput) {
         promptInput.placeholder = (next && mobileSheetLayout.matches) ? "针对本题提问…" : desktopPromptHint;
+      }
+      if (!mobileSheetLayout.matches && sheetExpanded) {
+        setSheetExpanded(false);
       }
       if (next === overlayModalOpen) {
         updateSheetViewport();
@@ -1624,7 +1653,10 @@
         mobileToggle.classList.toggle("hidden", hiddenByExam || !currentCtx?.q);
         mobileToggle.setAttribute("aria-expanded", String(showPanel));
       }
-      if (!showPanel) reconcileOverlayModal(false);
+      if (!showPanel) {
+        setSheetExpanded(false);
+        reconcileOverlayModal(false);
+      }
       container.classList.toggle("hidden", !showPanel);
       toggleBtn.classList.toggle("active", showPanel);
       toggleBtn.setAttribute("aria-expanded", showPanel ? "true" : "false");

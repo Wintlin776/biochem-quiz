@@ -27,6 +27,7 @@
   --bad: #B91C1C;
   --bad-soft: #FEF2F2;
   --bad-border: #D94E4E;
+  --on-bad: #FFFFFF;
   --mid: #B45309;
   --mid-soft: #FFFBEB;
   --mid-border: #C27803;
@@ -64,6 +65,7 @@ html[data-theme="dark"] {
   --bad: #F87171;
   --bad-soft: rgba(248, 113, 113, 0.14);
   --bad-border: #E05A5A;
+  --on-bad: #0B152B;
   --mid: #FBBF24;
   --mid-soft: rgba(251, 191, 36, 0.13);
   --mid-border: #D99B16;
@@ -255,6 +257,9 @@ dialog.modal-dialog::backdrop {
 .sync-input:focus {
   border-color: var(--accent);
   background: var(--surface);
+}
+.sync-input:focus:not(:focus-visible) {
+  outline: none;
 }
 .sync-status-text {
   font-size: 0.8rem;
