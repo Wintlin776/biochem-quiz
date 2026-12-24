@@ -203,8 +203,69 @@ export async function readJsonBody(request, maxBytes) {
   }
 }
 
+const CREATE_RATE_LIMITS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS rate_limits (
+    bucket TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  )
+`;
+const CREATE_RATE_LIMITS_INDEX_SQL =
+  "CREATE INDEX IF NOT EXISTS rate_limits_expires ON rate_limits(expires_at)";
+
 export function isMissingTableError(err) {
   return /no such table/i.test(String(err?.message || err || ""));
+}
+
+async function runDdl(db, sql) {
+  const stmt = db.prepare(sql);
+  if (typeof stmt.run === "function") {
+    return stmt.run();
+  }
+  return stmt.bind().run();
+}
+
+export async function ensureRateLimitsTable(db) {
+  await runDdl(db, CREATE_RATE_LIMITS_TABLE_SQL);
+  await runDdl(db, CREATE_RATE_LIMITS_INDEX_SQL);
+}
+
+function makeRateLimitUnavailableError(cause) {
+  const err = new Error("Rate limit storage unavailable");
+  err.status = 503;
+  err.code = "rate_limit_unavailable";
+  err.cause = cause;
+  return err;
+}
+
+async function runRateLimitQuery(db, op, fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      try {
+        await ensureRateLimitsTable(db);
+        return await fn();
+      } catch (retryErr) {
+        console.error(JSON.stringify({
+          level: "error",
+          event: "rate_limit_table_init_failed",
+          op,
+          message: String(retryErr?.message || retryErr),
+          ts: new Date().toISOString(),
+        }));
+        throw makeRateLimitUnavailableError(retryErr);
+      }
+    }
+    console.error(JSON.stringify({
+      level: "error",
+      event: "rate_limit_query_failed",
+      op,
+      message: String(err?.message || err),
+      ts: new Date().toISOString(),
+    }));
+    throw makeRateLimitUnavailableError(err);
+  }
 }
 
 export function preparePeekRateLimit(db, bucket) {
@@ -227,20 +288,12 @@ export function parsePeekRateLimitRow(row, limit, nowMs) {
   };
 }
 
-export async function peekRateLimit(db, bucket, limit, nowMs, options = {}) {
+export async function peekRateLimit(db, bucket, limit, nowMs) {
   if (!db) return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
-  try {
-    const row = await preparePeekRateLimit(db, bucket).first();
-    return parsePeekRateLimitRow(row, limit, nowMs);
-  } catch (err) {
-    if (isMissingTableError(err)) {
-      if (typeof options?.onMissingTable === "function") {
-        options.onMissingTable(err);
-      }
-      return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
-    }
-    throw err;
-  }
+  const row = await runRateLimitQuery(db, "peek", () =>
+    preparePeekRateLimit(db, bucket).first()
+  );
+  return parsePeekRateLimitRow(row, limit, nowMs);
 }
 
 export function prepareConsumeRateLimit(db, bucket, expiresAtMs, nowMs) {
@@ -265,20 +318,12 @@ export function parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs) {
   };
 }
 
-export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs, options = {}) {
+export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs) {
   if (!db) return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
-  try {
-    const row = await prepareConsumeRateLimit(db, bucket, expiresAtMs, nowMs).first();
-    return parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs);
-  } catch (err) {
-    if (isMissingTableError(err)) {
-      if (typeof options?.onMissingTable === "function") {
-        options.onMissingTable(err);
-      }
-      return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
-    }
-    throw err;
-  }
+  const row = await runRateLimitQuery(db, "consume", () =>
+    prepareConsumeRateLimit(db, bucket, expiresAtMs, nowMs).first()
+  );
+  return parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs);
 }
 
 export function prepareGetPassphraseAccount(db, keyHash) {
