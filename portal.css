@@ -117,8 +117,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
 .portal-header-inner {
   max-width: 1060px;
   margin: 0 auto;
-  height: 60px;
-  padding: 0 20px;
+  min-height: 60px;
+  padding: 8px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -128,11 +128,15 @@ html[data-theme="dark"] .icon-moon { display: none; }
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   color: var(--ink);
   text-decoration: none;
   font-weight: 720;
   font-size: 0.98rem;
   letter-spacing: -0.015em;
+}
+.portal-brand-text {
+  min-width: 0;
 }
 .portal-brand-mark {
   width: 32px;
@@ -528,7 +532,6 @@ kbd {
   .course-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
-  .portal-header-inner { padding: 0 14px; }
   .course-card { padding: 18px; }
 }
 
@@ -1226,12 +1229,46 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
 }
 @media (max-width: 640px) {
   .portal-header-inner {
-    padding: 0 12px;
+    padding: 8px 12px;
     gap: 8px;
   }
+  .portal-header-inner:has(.portal-brand) {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .portal-brand {
+    gap: 8px;
+    flex: 0 1 auto;
+  }
+  .portal-brand-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .portal-brand-sep {
+    display: none;
+  }
+  .portal-brand-title {
+    font-size: 0.875rem;
+    font-weight: 720;
+    line-height: 1.25;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .portal-brand-sub {
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--muted);
+    white-space: nowrap;
+  }
   .portal-header-right {
-    gap: 6px;
+    gap: 4px;
     flex-shrink: 0;
+    margin-left: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
   .admin-back-link {
     padding: 0 9px;
@@ -1241,7 +1278,8 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   .admin-title { font-size: 0.9rem; }
   .sync-pill-btn {
     height: 34px;
-    padding: 0 10px;
+    padding: 0 8px;
+    gap: 5px;
     font-size: 0.78rem;
   }
   .admin-form-row { flex-direction: column; }

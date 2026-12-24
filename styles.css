@@ -1679,6 +1679,7 @@ dialog.modal-dialog::backdrop {
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--surface-2);
+  white-space: nowrap;
 }
 .backup-summary {
   padding: 10px 13px;
@@ -2517,10 +2518,21 @@ html[data-theme="dark"] .excluded-note {
   fill: var(--surface);
   transition: transform 140ms var(--ease);
 }
-.auto-next-switch[aria-checked="true"] rect { fill: var(--accent); }
-.auto-next-switch[aria-checked="true"] circle {
+.auto-next-switch[aria-checked="true"] rect,
+.auto-next-switch[aria-pressed="true"] rect { fill: var(--accent); }
+.auto-next-switch[aria-checked="true"] circle,
+.auto-next-switch[aria-pressed="true"] circle {
   fill: var(--on-accent);
   transform: translateX(16px);
+}
+.modal-setting-row {
+  display: flex;
+  align-items: center;
+}
+.modal-setting-switch {
+  padding-left: 0;
+  font-size: 0.88rem;
+  font-weight: 500;
 }
 @media (pointer: coarse) {
   .auto-next-switch { min-height: 44px; }
