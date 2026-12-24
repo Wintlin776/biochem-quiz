@@ -6,6 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "portal_theme";
+  const DARK_DEFAULT_MIGRATION_KEY = "portal_theme_dark_default_v1";
   const COURSE_MEM_KEYS = [
     "biochem_quiz_memory_v1",
     "histology_quiz_memory_v1",
@@ -111,6 +112,13 @@
   }
 
   function detectInitialTheme() {
+    if (readStorage(DARK_DEFAULT_MIGRATION_KEY) !== "1") {
+      writeStorage(STORAGE_KEY, "dark");
+      writeStorage(DARK_DEFAULT_MIGRATION_KEY, "1");
+      propagateToCourseMemories("dark");
+      return "dark";
+    }
+
     const saved = readStorage(STORAGE_KEY);
     if (saved && THEME_MAP[saved]) return saved;
 
@@ -195,6 +203,7 @@
     applyDomTheme(next);
     if (opts.persist !== false) {
       writeStorage(STORAGE_KEY, next);
+      writeStorage(DARK_DEFAULT_MIGRATION_KEY, "1");
       if (opts.propagateCourses !== false && opts.source !== "storage") {
         propagateToCourseMemories(next);
       }
@@ -476,6 +485,7 @@
 
   window.MedicalQuizTheme = {
     STORAGE_KEY,
+    DARK_DEFAULT_MIGRATION_KEY,
     THEMES: THEMES.slice(),
     normalizeTheme,
     getThemeMeta,

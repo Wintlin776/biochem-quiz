@@ -13,15 +13,15 @@
   const DEFAULT_SPRITE_WIDTH = 78;
   const DEFAULT_SPRITE_HEIGHT = 78;
   const DEFAULT_SPRITE_ANCHOR_Y = 0.96;
-  const MAX_TRAIL_POINTS = 320;
+  const MAX_TRAIL_POINTS = 560;
   const TRAIL_LIFETIME = 4.4;
-  const MAX_SPARKLES = 96;
+  const MAX_SPARKLES = 140;
   const MAX_SNOWFLAKES_DESKTOP = 210;
   const MAX_SNOWFLAKES_MOBILE = 115;
-  const MIN_SKATERS_DESKTOP = 3;
-  const MAX_SKATERS_DESKTOP = 5;
-  const MIN_SKATERS_MOBILE = 2;
-  const MAX_SKATERS_MOBILE = 3;
+  const MIN_SKATERS_DESKTOP = 8;
+  const MAX_SKATERS_DESKTOP = 12;
+  const MIN_SKATERS_MOBILE = 5;
+  const MAX_SKATERS_MOBILE = 7;
   const SCARF_SEGMENTS = 8;
   const SCARF_SEG_LEN = 5.4;
   const SKATER_SCALE = 1.28;
@@ -868,11 +868,13 @@
   }
 
   function getRinkMetrics() {
-    const height = Math.round(clamp(viewH * 0.27, 148, 244));
-    const top = Math.max(120, viewH - height);
-    const arch = clamp(viewW * 0.011, 6, 14);
-    const skateMinY = top + clamp(height * 0.18, 24, 42);
-    const skateMaxY = viewH - clamp(height * 0.12, 18, 30);
+    // Expansive viewport-fixed ice surface occupying ~70% of the screen, unaffected by page scroll
+    const maxAllowedHeight = Math.max(240, viewH - 64);
+    const height = Math.round(clamp(viewH * 0.70, Math.min(300, maxAllowedHeight), maxAllowedHeight));
+    const top = Math.max(64, viewH - height);
+    const arch = clamp(viewW * 0.014, 8, 18);
+    const skateMinY = top + clamp(height * 0.09, 26, 56);
+    const skateMaxY = viewH - clamp(height * 0.06, 20, 36);
     return {
       top,
       bottom: viewH,
@@ -887,7 +889,7 @@
     const rink = getRinkMetrics();
     const span = Math.max(1, rink.skateMaxY - rink.skateMinY);
     const t = clamp((y - rink.skateMinY) / span, 0, 1);
-    return lerp(0.84, 1.12, t);
+    return lerp(0.76, 1.18, t);
   }
 
   function getSkaterBounds() {
@@ -960,24 +962,24 @@
       s.scurveDir = s.x < viewW * 0.5 ? 1 : -1;
       if (Math.random() < 0.25) s.scurveDir *= -1;
       s.scurveCenterY = clamp(
-        rinkMidY + randRange(-rinkSpanY * 0.16, rinkSpanY * 0.16),
-        rink.skateMinY + rinkSpanY * 0.24,
-        rink.skateMaxY - rinkSpanY * 0.24,
+        rinkMidY + randRange(-rinkSpanY * 0.24, rinkSpanY * 0.24),
+        rink.skateMinY + rinkSpanY * 0.16,
+        rink.skateMaxY - rinkSpanY * 0.16,
       );
-      s.scurveAmp = clamp(rinkSpanY * randRange(0.28, 0.42), 18, 56);
+      s.scurveAmp = clamp(rinkSpanY * randRange(0.24, 0.38), 28, 150);
       s.scurveFreq = randRange(1.25, 2.05);
       s.scurvePhase = Math.random() * Math.PI * 2;
     } else if (mode === "arc") {
       s.mode = "arc";
       s.modeTimer = randRange(4.5, 7.5);
-      s.arcCenterX = clamp(s.x + randRange(-140, 140), viewW * 0.2, viewW * 0.8);
+      s.arcCenterX = clamp(s.x + randRange(-160, 160), viewW * 0.18, viewW * 0.82);
       s.arcCenterY = clamp(
-        rinkMidY + randRange(-rinkSpanY * 0.12, rinkSpanY * 0.12),
-        rink.skateMinY + rinkSpanY * 0.25,
-        rink.skateMaxY - rinkSpanY * 0.25,
+        rinkMidY + randRange(-rinkSpanY * 0.22, rinkSpanY * 0.22),
+        rink.skateMinY + rinkSpanY * 0.18,
+        rink.skateMaxY - rinkSpanY * 0.18,
       );
       s.arcRadiusX = clamp(viewW * randRange(0.16, 0.3), 85, 290);
-      s.arcRadiusY = clamp(rinkSpanY * randRange(0.32, 0.44), 20, 62);
+      s.arcRadiusY = clamp(rinkSpanY * randRange(0.26, 0.40), 30, 160);
       s.arcAngle = Math.atan2(
         (s.y - s.arcCenterY) / Math.max(1, s.arcRadiusY),
         (s.x - s.arcCenterX) / Math.max(1, s.arcRadiusX),
@@ -986,14 +988,14 @@
     } else if (mode === "figure8") {
       s.mode = "figure8";
       s.modeTimer = randRange(5.5, 8.8);
-      s.fig8CenterX = clamp(s.x + randRange(-120, 120), viewW * 0.22, viewW * 0.78);
+      s.fig8CenterX = clamp(s.x + randRange(-140, 140), viewW * 0.2, viewW * 0.8);
       s.fig8CenterY = clamp(
-        rinkMidY + randRange(-rinkSpanY * 0.14, rinkSpanY * 0.14),
-        rink.skateMinY + rinkSpanY * 0.26,
-        rink.skateMaxY - rinkSpanY * 0.26,
+        rinkMidY + randRange(-rinkSpanY * 0.22, rinkSpanY * 0.22),
+        rink.skateMinY + rinkSpanY * 0.18,
+        rink.skateMaxY - rinkSpanY * 0.18,
       );
       s.fig8RadiusX = clamp(viewW * randRange(0.18, 0.28), 96, 280);
-      s.fig8RadiusY = clamp(rinkSpanY * randRange(0.34, 0.44), 22, 62);
+      s.fig8RadiusY = clamp(rinkSpanY * randRange(0.26, 0.40), 32, 160);
       s.fig8Dir = Math.random() < 0.5 ? 1 : -1;
       s.fig8Phase = Math.atan2(s.y - s.fig8CenterY, s.x - s.fig8CenterX);
     } else {
@@ -1021,12 +1023,12 @@
 
     if (initial) {
       const slotIdx = typeof opts.slotIndex === "number" ? opts.slotIndex : 0;
-      const slotCount = Math.max(1, typeof opts.slotCount === "number" ? opts.slotCount : 3);
+      const slotCount = Math.max(1, typeof opts.slotCount === "number" ? opts.slotCount : 6);
       const frac = (slotIdx + 0.5) / slotCount;
-      const jitterX = randRange(-0.07, 0.07) * viewW;
-      startX = clamp(viewW * (0.14 + frac * 0.72) + jitterX, 48, viewW - 48);
-      const yBand = ((slotIdx * 0.37 + 0.22) % 0.76) + 0.12;
-      startY = clamp(lerp(minY, maxY, yBand) + randRange(-10, 10), minY, maxY);
+      const jitterX = randRange(-0.055, 0.055) * viewW;
+      startX = clamp(viewW * (0.08 + frac * 0.84) + jitterX, 42, viewW - 42);
+      const yBand = ((slotIdx * 0.61803398875 + 0.17) % 0.84) + 0.08;
+      startY = clamp(lerp(minY, maxY, yBand) + randRange(-14, 14), minY, maxY);
       const goingRight = slotIdx % 2 === 0 ? Math.random() < 0.75 : Math.random() < 0.25;
       heading = goingRight ? randRange(-0.28, 0.28) : normalizeAngle(Math.PI + randRange(-0.28, 0.28));
       lifecycle = "active";
@@ -1055,9 +1057,8 @@
 
     const baseCruiseSpeed = randRange(86, 134);
     const scaleVar = randRange(0.86, 1.08);
-    // Mix in the companion elf pose variant for ~1 out of 4 skaters (when default preset is active)
-    const existingElfCount = skaters.filter(function (item) { return item.poseVariant === "elf"; }).length;
-    const poseVariant = (existingElfCount === 0 && (id % 4 === 2 || (!initial && Math.random() < 0.25)))
+    // Mix in the companion elf pose variant for ~25-30% of skaters (when default preset is active)
+    const poseVariant = (id % 4 === 2 || (!initial && Math.random() < 0.28))
       ? "elf"
       : "sheet";
 
@@ -1139,12 +1140,12 @@
 
   function syncInitialSkaters() {
     const bounds = getSkaterBounds();
-    const initialCount = viewW < 768 ? bounds.min : Math.min(bounds.max, 4);
+    const initialCount = viewW < 768 ? Math.min(bounds.max, 6) : Math.min(bounds.max, 10);
     skaters.length = 0;
     for (let i = 0; i < initialCount; i += 1) {
       skaters.push(createSkater({ initial: true, slotIndex: i, slotCount: initialCount }));
     }
-    spawnCooldown = randRange(1.8, 3.8);
+    spawnCooldown = randRange(1.2, 2.8);
   }
 
   function triggerExit(s) {
@@ -1649,7 +1650,7 @@
           const rx = s.x - other.x;
           const ry = s.y - other.y;
           const d2 = rx * rx + ry * ry;
-          const minSep = 84;
+          const minSep = 72;
           if (d2 > 0.01 && d2 < minSep * minSep) {
             const d = Math.sqrt(d2);
             const push = ((minSep - d) / minSep) * 120;
@@ -1837,13 +1838,13 @@
     const nonExitingCount = skaters.filter(function (s) { return s.lifecycle !== "exiting"; }).length;
     spawnCooldown -= dt;
     if (nonExitingCount < bounds.min) {
-      spawnCooldown = Math.min(spawnCooldown, 0.35);
+      spawnCooldown = Math.min(spawnCooldown, 0.25);
     }
     if (spawnCooldown <= 0 && skaters.length < bounds.max) {
       skaters.push(createSkater({ initial: false }));
-      spawnCooldown = randRange(1.6, 4.4);
+      spawnCooldown = randRange(1.1, 2.8);
     } else if (skaters.length >= bounds.max && spawnCooldown <= 0) {
-      spawnCooldown = randRange(2.0, 4.2);
+      spawnCooldown = randRange(1.6, 3.2);
     }
   }
 
@@ -2183,7 +2184,7 @@
       const s = streakDefs[i];
       const shimmer = 0.78 + 0.22 * Math.sin(t * 1.6 + i * 1.35);
       const baseX = viewW * s.xFrac + Math.sin(t + i) * 10;
-      const slant = rink.height * 0.85;
+      const slant = Math.min(rink.height * 0.68, viewW * 0.45);
       ctx.fillStyle = `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * s.alpha * shimmer).toFixed(3)})`;
       ctx.beginPath();
       ctx.moveTo(baseX, rink.top - 10);
@@ -2194,36 +2195,38 @@
       ctx.fill();
     }
 
-    // 4. Perspective horizontal frost glaze bands (receding flat-plane depth cue)
-    const bandFracs = [0.09, 0.23, 0.44, 0.72];
+    // 4. Perspective horizontal frost glaze bands (receding flat-plane depth cue across expansive rink)
+    const bandFracs = [0.06, 0.16, 0.30, 0.48, 0.68, 0.86];
     for (let i = 0; i < bandFracs.length; i += 1) {
       const bf = bandFracs[i];
       const by = rink.top + rink.height * bf;
-      const bandH = 3 + bf * 11;
-      ctx.fillStyle = `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * (0.48 - bf * 0.22)).toFixed(3)})`;
+      const bandH = 3 + bf * 14;
+      ctx.fillStyle = `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * (0.46 - bf * 0.2)).toFixed(3)})`;
       ctx.fillRect(0, by, viewW, bandH);
     }
 
-    // 5. Crisp crystalline hairline ice cracks & carved skate-scuff arcs
+    // 5. Crisp crystalline hairline ice cracks & carved skate-scuff arcs across the full rink
     ctx.strokeStyle = palette.iceScuff;
     ctx.lineWidth = 1.15;
     ctx.lineCap = "round";
-    for (let i = 0; i < 5; i += 1) {
-      const cx = viewW * (0.12 + i * 0.19);
-      const cy = rink.top + rink.height * (0.3 + (i % 2) * 0.28);
-      const rx = clamp(viewW * 0.11, 68, 165);
-      const ry = clamp(rink.height * 0.15, 16, 34);
+    for (let i = 0; i < 7; i += 1) {
+      const cx = viewW * (0.1 + i * 0.135);
+      const cy = rink.top + rink.height * (0.18 + ((i * 0.23) % 0.68));
+      const rx = clamp(viewW * 0.11, 68, 175);
+      const ry = clamp(rink.height * 0.08, 18, 42);
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx, ry, (i % 2 === 0 ? -0.06 : 0.05), 0.12 * Math.PI, 0.88 * Math.PI);
       ctx.stroke();
     }
 
-    // Delicate branching crystalline ice fractures near left & right rink edges
+    // Delicate branching crystalline ice fractures across the expansive ice sheet
     const crackSeeds = [
-      { x: viewW * 0.08, y: rink.top + rink.height * 0.52, dir: 1, scale: 1.0 },
-      { x: viewW * 0.34, y: rink.top + rink.height * 0.78, dir: 1, scale: 0.85 },
-      { x: viewW * 0.76, y: rink.top + rink.height * 0.62, dir: -1, scale: 0.95 },
-      { x: viewW * 0.92, y: rink.top + rink.height * 0.42, dir: -1, scale: 0.8 },
+      { x: viewW * 0.06, y: rink.top + rink.height * 0.22, dir: 1, scale: 1.05 },
+      { x: viewW * 0.12, y: rink.top + rink.height * 0.62, dir: 1, scale: 1.0 },
+      { x: viewW * 0.36, y: rink.top + rink.height * 0.82, dir: 1, scale: 0.9 },
+      { x: viewW * 0.64, y: rink.top + rink.height * 0.36, dir: -1, scale: 0.85 },
+      { x: viewW * 0.80, y: rink.top + rink.height * 0.68, dir: -1, scale: 1.0 },
+      { x: viewW * 0.94, y: rink.top + rink.height * 0.28, dir: -1, scale: 0.9 },
     ];
     ctx.strokeStyle = palette.iceScuff;
     ctx.lineWidth = 1.05;
@@ -2243,7 +2246,7 @@
     }
 
     // 6. Delicate twinkling frost crystal glints on the ice surface
-    const glintCount = viewW < 640 ? 6 : 11;
+    const glintCount = viewW < 640 ? 10 : 18;
     for (let i = 0; i < glintCount; i += 1) {
       const pulse = Math.sin(t * 3.4 + i * 2.17);
       if (pulse <= 0.35) continue;

@@ -313,13 +313,13 @@ function createSandbox({
   // Run 40 frames and verify multiple concurrent skaters, bounded trails/snowflakes, ice rink confinement, and zero runtime errors
   for (let i = 0; i < 40; i += 1) env.stepFrame(20);
   const st = api.getState();
-  assert.ok(st.skaterCount >= 3 && st.skaterCount <= 5, `Expected 3-5 concurrent skaters on desktop, got ${st.skaterCount}`);
+  assert.ok(st.skaterCount >= 8 && st.skaterCount <= 12, `Expected 8-12 concurrent skaters on desktop, got ${st.skaterCount}`);
   assert.equal(st.skaters.length, st.skaterCount);
   assert.ok(st.trailCount > 0 && st.trailCount <= st.maxTrailPoints, `Expected bounded trails (<= ${st.maxTrailPoints}), got ${st.trailCount}`);
   assert.ok(st.snowflakeCount >= 160 && st.snowflakeCount <= 240, `Expected heavy bounded full-page desktop snowflakes (160..240), got ${st.snowflakeCount}`);
   assert.equal(st.snowflakeCount, st.maxSnowflakes, "Desktop snowflakes should fill heavy snowstorm cap");
   assert.ok(st.sparkleCount <= st.maxSparkles, `Expected bounded sparkles (<= ${st.maxSparkles}), got ${st.sparkleCount}`);
-  assert.ok(st.rink && st.rink.height >= 140 && st.rink.top > 0 && st.rink.bottom === 800, "Rink metrics should define lower ice plane");
+  assert.ok(st.rink && st.rink.height >= 520 && st.rink.top >= 64 && st.rink.bottom === 800, "Rink metrics should define expansive viewport-fixed ice plane");
   for (const s of st.skaters) {
     assert.ok(
       s.y >= st.rink.skateMinY && s.y <= st.rink.skateMaxY,
@@ -569,14 +569,25 @@ function createSandbox({
 
 // 5c. Multiple concurrent skaters: desktop vs mobile sizing, independent trajectories, dynamic spawning & bounded caps
 {
-  // Desktop troupe (3-5 skaters) with dynamic entry/exit & bounded trails/sparkles over extended simulation
+  // Desktop troupe (8-12 skaters) with dynamic entry/exit, expansive 70%-viewport rink & bounded trails/sparkles
   const desk = createSandbox({ reducedMotion: false, initialTheme: "dark", innerWidth: 1440, innerHeight: 900 });
   const deskApi = desk.win.MedicalQuizHoliday;
   desk.stepFrame(20);
   const initState = deskApi.getState();
-  assert.ok(initState.skaterCount >= 3 && initState.skaterCount <= 5, `Desktop initial skaterCount should be 3..5, got ${initState.skaterCount}`);
+  assert.ok(initState.skaterCount >= 8 && initState.skaterCount <= 12, `Desktop initial skaterCount should be 8..12, got ${initState.skaterCount}`);
+  assert.ok(
+    initState.rink.height >= 900 * 0.65 && initState.rink.bottom === 900,
+    `Ice rink should occupy most of the viewport (>=65% height), got height=${initState.rink.height} on 900px`,
+  );
+  // Scrolling must not shift the viewport-fixed ice rink metrics
+  const rinkBeforeScroll = { ...deskApi.getRinkMetrics() };
+  desk.win.dispatchEvent("scroll", {});
+  desk.stepFrame(20);
+  const rinkAfterScroll = { ...deskApi.getRinkMetrics() };
+  assert.deepEqual(rinkAfterScroll, rinkBeforeScroll, "Ice rink metrics must remain unaffected by scrolling");
+
   const distinctPositions = new Set(initState.skaters.map(s => `${Math.round(s.x)}:${Math.round(s.y)}`));
-  assert.ok(distinctPositions.size >= 3, "Concurrent skaters should spawn at distinct positions");
+  assert.ok(distinctPositions.size >= 8, "Concurrent skaters should spawn at distinct positions");
 
   const seenIds = new Set(initState.skaters.map(s => s.id));
   const seenModes = new Set(initState.skaters.map(s => s.mode));
@@ -584,7 +595,7 @@ function createSandbox({
   for (let i = 0; i < 500; i += 1) {
     desk.stepFrame(50);
     const cur = deskApi.getState();
-    assert.ok(cur.skaterCount <= 5, `Desktop skaterCount must not exceed 5, got ${cur.skaterCount}`);
+    assert.ok(cur.skaterCount <= 12, `Desktop skaterCount must not exceed 12, got ${cur.skaterCount}`);
     assert.ok(cur.trailCount <= cur.maxTrailPoints, `Trail count must stay capped <= ${cur.maxTrailPoints}, got ${cur.trailCount}`);
     assert.ok(cur.sparkleCount <= cur.maxSparkles, `Sparkle count must stay capped <= ${cur.maxSparkles}, got ${cur.sparkleCount}`);
     for (const s of cur.skaters) {
@@ -595,7 +606,7 @@ function createSandbox({
   assert.ok(seenIds.size > initState.skaterCount, `Dynamic spawning should introduce new skater IDs over time (initial=${initState.skaterCount}, totalSeen=${seenIds.size})`);
   assert.ok(seenModes.size >= 2, `Skaters should exhibit varied randomized trajectory modes, saw: ${[...seenModes].join(", ")}`);
   const finalDesk = deskApi.getState();
-  assert.ok(finalDesk.skaterCount >= 3 && finalDesk.skaterCount <= 5, `Desktop troupe should stay lively (3..5), got ${finalDesk.skaterCount}`);
+  assert.ok(finalDesk.skaterCount >= 8 && finalDesk.skaterCount <= 12, `Desktop troupe should stay lively (8..12), got ${finalDesk.skaterCount}`);
 
   // Clicking near a skater triggers a playful twirl on that skater
   const targetSkater = finalDesk.skaters[0];
@@ -605,12 +616,13 @@ function createSandbox({
   assert.ok(afterClick.skaters.some(s => s.isTwirling), "Clicking near a skater should trigger a twirl");
   deskApi.destroy();
 
-  // Mobile troupe (2-3 skaters) stays uncluttered on narrower viewports
+  // Mobile troupe (5-7 skaters) stays lively yet bounded on narrower viewports
   const mob = createSandbox({ reducedMotion: false, initialTheme: "dark", innerWidth: 390, innerHeight: 844 });
   const mobApi = mob.win.MedicalQuizHoliday;
   for (let i = 0; i < 120; i += 1) mob.stepFrame(40);
   const mobState = mobApi.getState();
-  assert.ok(mobState.skaterCount >= 2 && mobState.skaterCount <= 3, `Mobile skaterCount should be 2..3, got ${mobState.skaterCount}`);
+  assert.ok(mobState.skaterCount >= 5 && mobState.skaterCount <= 7, `Mobile skaterCount should be 5..7, got ${mobState.skaterCount}`);
+  assert.ok(mobState.rink.height >= 844 * 0.65, `Mobile ice rink should occupy most of the screen, got ${mobState.rink.height}`);
   assert.ok(mobState.snowflakeCount >= 90 && mobState.snowflakeCount <= 130, `Expected heavy bounded mobile snowflakes (90..130), got ${mobState.snowflakeCount}`);
   assert.equal(mobState.snowflakeCount, mobState.maxSnowflakes, "Mobile snowflakes should fill mobile heavy snowstorm cap");
   assert.ok(mobState.trailCount <= mobState.maxTrailPoints, "Mobile trail count must stay bounded");
@@ -668,41 +680,67 @@ function createSandbox({
   );
 }
 
-// 7. theme.js defaults to dark theme on fresh load (empty storage)
+// 7. theme.js defaults to dark theme and force-migrates existing users' light/saved profiles once
 {
   const themeSrc = readFileSync(path.join(ROOT_PATH, "theme.js"), "utf8");
-  const attrs = new Map();
-  const rootEl = {
-    style: {},
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-  };
-  const storage = new Map();
-  const mockWin = {
-    localStorage: {
-      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
-      setItem: (k, v) => { storage.set(k, String(v)); },
-    },
-    matchMedia: () => ({ matches: false }),
-    addEventListener: () => {},
-    dispatchEvent: () => {},
-  };
-  const mockDoc = {
-    readyState: "complete",
-    documentElement: rootEl,
-    querySelectorAll: () => [],
-    addEventListener: () => {},
-  };
-  const ctx = vm.createContext({
-    window: mockWin,
-    document: mockDoc,
-    localStorage: mockWin.localStorage,
-    CustomEvent: class CustomEvent { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
-  });
-  vm.runInContext(themeSrc, ctx, { filename: "theme.js" });
-  assert.equal(mockWin.MedicalQuizTheme.getTheme(), "dark", "theme.js must default to dark theme");
-  assert.equal(attrs.get("data-theme"), "dark", "documentElement data-theme must default to dark");
-  assert.equal(mockWin.MedicalQuizTheme.normalizeTheme("unknown"), "dark", "normalizeTheme must fallback to dark");
+  function runThemeVm(initialStorageEntries = []) {
+    const attrs = new Map();
+    const rootEl = {
+      style: {},
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+    };
+    const storage = new Map(initialStorageEntries);
+    const mockWin = {
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => { storage.set(k, String(v)); },
+      },
+      matchMedia: () => ({ matches: false }),
+      addEventListener: () => {},
+      dispatchEvent: () => {},
+    };
+    const mockDoc = {
+      readyState: "complete",
+      documentElement: rootEl,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+    };
+    const ctx = vm.createContext({
+      window: mockWin,
+      document: mockDoc,
+      localStorage: mockWin.localStorage,
+      CustomEvent: class CustomEvent { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
+    });
+    vm.runInContext(themeSrc, ctx, { filename: "theme.js" });
+    return { win: mockWin, attrs, storage };
+  }
+
+  // 7a. Fresh visitor (empty storage) defaults to dark and sets migration flag
+  const fresh = runThemeVm();
+  assert.equal(fresh.win.MedicalQuizTheme.getTheme(), "dark", "theme.js must default to dark theme");
+  assert.equal(fresh.attrs.get("data-theme"), "dark", "documentElement data-theme must default to dark");
+  assert.equal(fresh.win.MedicalQuizTheme.normalizeTheme("unknown"), "dark", "normalizeTheme must fallback to dark");
+  assert.equal(fresh.storage.get("portal_theme"), "dark", "Fresh visitor must persist dark theme");
+  assert.equal(fresh.storage.get(fresh.win.MedicalQuizTheme.DARK_DEFAULT_MIGRATION_KEY), "1", "Migration flag must be recorded");
+
+  // 7b. Existing user with saved "light" portal_theme & course memory is force-migrated to "dark"
+  const existing = runThemeVm([
+    ["portal_theme", "light"],
+    ["biochem_quiz_memory_v1", JSON.stringify({ prefs: { theme: "light" }, prefsUpdatedAt: 100 })],
+  ]);
+  assert.equal(existing.win.MedicalQuizTheme.getTheme(), "dark", "Existing light user must be force-migrated to dark");
+  assert.equal(existing.attrs.get("data-theme"), "dark", "Migrated DOM data-theme must be dark");
+  assert.equal(existing.storage.get("portal_theme"), "dark", "Migrated portal_theme must be updated to dark");
+  const migratedCourse = JSON.parse(existing.storage.get("biochem_quiz_memory_v1"));
+  assert.equal(migratedCourse.prefs.theme, "dark", "Course memory prefs.theme must be propagated to dark");
+  assert.ok(migratedCourse.prefsUpdatedAt > 100, "Course memory prefsUpdatedAt must be bumped for cloud sync");
+
+  // 7c. Subsequent manual theme switch after migration is preserved across reloads
+  existing.win.MedicalQuizTheme.setTheme("paper", { source: "picker" });
+  assert.equal(existing.storage.get("portal_theme"), "paper");
+  const reloaded = runThemeVm([...existing.storage.entries()]);
+  assert.equal(reloaded.win.MedicalQuizTheme.getTheme(), "paper", "Post-migration user theme choice must be preserved on reload");
 }
 
 console.log("OK: christmas-skater toggle, persistence, reduced-motion, 5-theme palettes, visibility pause, dark default theme, and all repo HTML pages verified");
