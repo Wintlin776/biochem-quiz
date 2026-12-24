@@ -573,18 +573,21 @@ kbd {
 }
 
 dialog.modal-dialog {
+  --modal-inline-gutter: calc(max(12px, env(safe-area-inset-left)) + max(12px, env(safe-area-inset-right)));
+  --modal-block-gutter: calc(max(12px, env(safe-area-inset-top)) + max(12px, env(safe-area-inset-bottom)));
   padding: 0;
   border: 0;
   margin: auto;
-  width: min(472px, calc(100vw - 32px));
-  max-width: calc(100vw - 32px);
-  max-height: calc(100dvh - 32px);
+  width: min(472px, calc(100% - var(--modal-inline-gutter)));
+  max-width: none;
+  max-height: calc(100vh - var(--modal-block-gutter));
+  max-height: calc(100dvh - var(--modal-block-gutter));
   background: transparent;
   color: inherit;
   overflow: visible;
 }
 dialog.modal-dialog:has(.admin-modal-wide) {
-  width: min(620px, calc(100vw - 32px));
+  width: min(620px, calc(100% - var(--modal-inline-gutter)));
 }
 dialog.modal-dialog::backdrop {
   background: rgba(12, 16, 24, 0.52);
@@ -592,6 +595,9 @@ dialog.modal-dialog::backdrop {
 .modal-card {
   width: 100%;
   max-width: 472px;
+  max-height: inherit;
+  display: flex;
+  flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -599,15 +605,27 @@ dialog.modal-dialog::backdrop {
   overflow: hidden;
 }
 .modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 15px 18px;
   border-bottom: 1px solid var(--border);
 }
 .modal-header h2 { margin: 0; font-size: 1.02rem; font-weight: 720; }
-.modal-header .icon-btn { border-color: transparent; }
-.modal-body { padding: 18px; }
+.modal-header .icon-btn { border-color: transparent; flex-shrink: 0; }
+.modal-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+}
+@media (max-height: 500px) {
+  .modal-header { padding: 11px 16px; }
+  .modal-body { padding: 12px 16px; }
+  .admin-keys-textarea { max-height: 120px; }
+}
 .modal-desc { margin: 0 0 12px; font-size: 0.88rem; color: var(--ink-2); line-height: 1.6; }
 .modal-desc code {
   font-family: var(--font-mono);
