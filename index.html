@@ -6,6 +6,7 @@
   <title>医学基础题库 · 刷题工作台</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="portal.css?v=vent-reactions" />
+  <script src="theme-sync.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳转到主要内容</a>
@@ -91,7 +92,7 @@
       <!-- Biochemistry Card -->
       <article class="course-card biochem">
         <div class="course-top">
-          <div class="course-title"><h3>生物化学与分子生物学（中英双语）</h3></div>
+          <div class="course-title"><h3 id="bioTitle">生物化学与分子生物学（中英双语）</h3></div>
           <button id="bioSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
         </div>
 
@@ -128,7 +129,7 @@
       <!-- Histology Card -->
       <article class="course-card histology">
         <div class="course-top">
-          <div class="course-title"><h3>组织学与胚胎学（中英双语）</h3></div>
+          <div class="course-title"><h3 id="histoTitle">组织学与胚胎学（中英双语）</h3></div>
           <button id="histoSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
         </div>
 
@@ -165,7 +166,7 @@
       <!-- Immunology Card -->
       <article class="course-card immunology">
         <div class="course-top">
-          <div class="course-title"><h3>医学免疫学</h3></div>
+          <div class="course-title"><h3 id="immunoTitle">医学免疫学</h3></div>
           <button id="immunoSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
         </div>
 
@@ -202,7 +203,7 @@
       <!-- MaoYuan Card -->
       <article class="course-card mayuan">
         <div class="course-top">
-          <div class="course-title"><h3>马克思主义基本原理</h3></div>
+          <div class="course-title"><h3 id="mayuanTitle">马克思主义基本原理</h3></div>
           <button id="mayuanSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
         </div>
 
@@ -239,7 +240,7 @@
       <!-- Anatomy Card -->
       <article class="course-card anatomy">
         <div class="course-top">
-          <div class="course-title"><h3>人体解剖学（全英）</h3></div>
+          <div class="course-title"><h3 id="anaTitle">人体解剖学（中英双语）</h3></div>
           <button id="anaSyncPill" type="button" class="sync-pill"><i class="sync-dot"></i><span>未开启同步</span></button>
         </div>
 
@@ -290,24 +291,30 @@
         </button>
       </div>
       <div class="modal-body">
-        <p class="modal-desc">全部科目共用此同步口令，只需在此设置一次即可自动开启多端同步；云端在 Cloudflare D1 中按学科命名空间（<code>sync:v1</code> / <code>histology:v1</code> / <code>immunology:v1</code> / <code>mayuan:v1</code> / <code>anatomy:v1</code>）独立隔离，互不覆盖。</p>
-        <div class="form-field">
-          <label for="portalSyncInput" class="form-label">云同步口令</label>
-          <div class="sync-input-row">
-            <input id="portalSyncInput" type="password" class="sync-input" placeholder="输入 6 位以上同步口令" autocomplete="off" spellcheck="false" />
-            <button id="btnPortalSyncVis" class="icon-btn sync-vis-btn" type="button" title="显示/隐藏口令" aria-label="显示/隐藏口令">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
-            <button id="btnPortalSyncGen" class="btn-secondary btn-sm-rect" type="button">随机生成</button>
+        <div class="sync-mode-tabs" role="tablist" aria-label="云同步口令模式">
+          <button id="tabSyncLogin" class="sync-mode-tab" type="button" role="tab" aria-selected="true" aria-controls="syncTabLoginPanel">已有口令登录</button>
+          <button id="tabSyncApply" class="sync-mode-tab" type="button" role="tab" aria-selected="false" aria-controls="syncTabApplyPanel">申请新口令</button>
+        </div>
+
+        <div id="syncTabLoginPanel" class="sync-tab-panel" role="tabpanel" aria-labelledby="tabSyncLogin">
+          <p class="modal-desc">全部 5 个科目共用同一个同步口令。在此开启后，各科学习记录会自动分开保存并同步，互不覆盖。</p>
+          <div class="form-field">
+            <label for="portalSyncInput" class="sr-only">云同步口令</label>
+            <div class="sync-input-row">
+              <input id="portalSyncInput" type="password" class="sync-input" placeholder="输入 6 位以上同步口令" autocomplete="off" spellcheck="false" />
+              <button id="btnPortalSyncVis" class="icon-btn sync-vis-btn" type="button" title="显示/隐藏口令" aria-label="显示/隐藏口令">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="sync-actions">
+            <button id="btnPortalSyncSave" class="btn-primary" type="button">开启并校验</button>
+            <button id="btnPortalSyncDisconnect" class="btn-danger-outline hidden" type="button">断开同步</button>
           </div>
         </div>
-        <div class="sync-actions">
-          <button id="btnPortalSyncSave" class="btn-primary" type="button">开启并校验</button>
-          <button id="btnPortalSyncDisconnect" class="btn-danger-outline hidden" type="button">断开同步</button>
-        </div>
-        <div id="portalSyncStatus" class="sync-status-text">当前状态：未开启云同步（仅保存在本机浏览器）</div>
-        <details id="applyPassphraseDetails" class="apply-box">
-          <summary>没有口令？提交新口令申请（需管理员批准，上限 10 个）</summary>
+
+        <div id="syncTabApplyPanel" class="sync-tab-panel hidden" role="tabpanel" aria-labelledby="tabSyncApply">
+          <p class="modal-desc">没有同步口令？填写昵称并设置口令提交申请，管理员批准后即可在「已有口令登录」中开启同步（上限 10 个名额）。</p>
           <div class="apply-form">
             <div class="form-field">
               <label for="applyLabelInput" class="form-label">昵称或备注</label>
@@ -323,12 +330,16 @@
             <button id="btnApplySubmit" class="btn-primary" type="button">提交申请</button>
             <div id="applyStatusText" class="sync-status-text hidden"></div>
           </div>
-        </details>
+        </div>
+      </div>
+      <div class="sync-modal-footer">
+        <div id="portalSyncStatus" class="sync-status-text">当前状态：未开启云同步（仅保存在本机浏览器）</div>
       </div>
     </div>
   </dialog>
 
   <script src="focus-manager.js"></script>
+  <script src="course-config.js"></script>
   <script src="portal.js"></script>
 </body>
 </html>

@@ -6,6 +6,7 @@
   <title>组织学与胚胎学 · 中英双语题库</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="../styles.css?v=topbar-search" />
+  <script src="../theme-sync.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳转到主要内容</a>
@@ -38,7 +39,7 @@
         <div class="search-wrap">
           <label for="globalSearch" class="sr-only">搜索题目</label>
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="globalSearch" type="search" placeholder="中英文搜索题干、选项或答案" autocomplete="off" />
+          <input id="globalSearch" type="search" placeholder="中英文搜索题干、选项、答案或笔记" autocomplete="off" />
           <button id="btnClearSearch" class="search-clear hidden" title="清除搜索" aria-label="清除搜索">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
@@ -121,7 +122,12 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/></svg>
             <span>模拟自测</span>
           </button>
-          <button class="mode-btn mode-btn-wide" data-mode="excluded">
+          <button class="mode-btn" data-mode="notes">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+            <span>我的笔记</span>
+            <span id="navNotesCount" class="nav-count">0</span>
+          </button>
+          <button class="mode-btn" data-mode="excluded">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
             <span>超纲 / 💩</span>
             <span id="navExcludedCount" class="nav-count">0</span>
@@ -160,6 +166,16 @@
             <div id="chapterTagBar" class="chapter-tag-bar hidden" role="group" aria-label="本章标签">
               <button id="btnChOutOfScope" class="ch-tag-btn tag-oos" type="button" aria-pressed="false" title="将整章标为超纲（刷题与组卷时自动跳过）">整章超纲</button>
               <button id="btnChPoop" class="ch-tag-btn tag-poop" type="button" aria-pressed="false" title="将整章标为 💩（刷题与组卷时自动跳过）">整章 💩</button>
+            </div>
+            <div id="notesExportBar" class="notes-export-bar hidden" role="group" aria-label="导出学习资料">
+              <button id="btnExportNotesMd" class="export-action-btn" type="button" title="导出当前筛选笔记为 Markdown 复习讲义">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>导出 Markdown</span>
+              </button>
+              <button id="btnExportNotesAnki" class="export-action-btn" type="button" title="导出当前筛选笔记为 Anki 制表符卡片（TSV）">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/></svg>
+                <span>导出 Anki TSV</span>
+              </button>
             </div>
             <div id="examTimerWrap" class="exam-timer hidden">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></svg>
@@ -390,7 +406,7 @@
       </div>
       <div class="modal-body">
         <div class="sync-section">
-          <h3 class="modal-subheading">多端云同步（Cloudflare D1）</h3>
+          <h3 class="modal-subheading">多端云同步</h3>
           <p id="syncHint" class="modal-desc">所有科目共用首页统一设置的同步口令（云端按学科独立隔离，互不覆盖）。本页仅显示同步状态与手动触发同步，口令请在首页统一管理。</p>
           <div class="sync-actions">
             <button id="btnSyncNow" class="btn-primary hidden" type="button">立即同步</button>
@@ -419,8 +435,24 @@
 
         <div class="modal-divider"></div>
 
+        <h3 class="modal-subheading">导出学习资料（Markdown / Anki）</h3>
+        <p class="modal-desc">将笔记、错题或收藏题目本地导出为可打印的 Markdown 讲义，或可直接导入 Anki 的 UTF-8 制表符卡片（TSV）。</p>
+        <div class="study-export-row">
+          <select id="studyExportScope" class="compact-select" aria-label="选择导出范围">
+            <option value="notes">我的笔记</option>
+            <option value="wrong">错题本</option>
+            <option value="bookmark">收藏夹</option>
+          </select>
+          <div class="study-export-actions">
+            <button id="btnModalExportMd" class="btn-secondary" type="button">导出 Markdown</button>
+            <button id="btnModalExportAnki" class="btn-secondary" type="button">导出 Anki TSV</button>
+          </div>
+        </div>
+
+        <div class="modal-divider"></div>
+
         <h3 class="modal-subheading">本地备份与管理</h3>
-        <p class="modal-desc">进度也会实时保存在浏览器本地（<code>localStorage</code>），无网络时仍可正常刷题，也可随时导出 JSON 备份。</p>
+        <p class="modal-desc">进度也会实时保存在当前浏览器本地，无网络时仍可正常刷题，也可随时导出 JSON 备份。</p>
         <div id="backupSummary" class="backup-summary"></div>
         <div class="modal-action-list">
           <button id="btnExportJson" class="btn-primary">导出进度备份（JSON）</button>
@@ -431,7 +463,38 @@
           <button id="btnResetChapter" class="btn-danger-outline">重置当前章节记录</button>
           <button id="btnResetAll" class="btn-danger-outline">清空全部学习记录</button>
         </div>
+        <div id="importConfirmBanner" class="import-confirm-banner hidden" role="alert">
+          <p id="importConfirmText" class="import-confirm-text"></p>
+          <div class="import-confirm-actions">
+            <button id="btnConfirmImport" class="btn-danger-outline" type="button">确认覆盖导入</button>
+            <button id="btnCancelImport" class="btn-secondary" type="button">取消</button>
+          </div>
+        </div>
         <div id="modalFeedback" class="modal-feedback hidden"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Exam Leave Confirmation Modal -->
+  <dialog id="examLeaveModal" class="modal-dialog" aria-labelledby="examLeaveModalTitle">
+    <div class="modal-card exam-leave-card">
+      <div class="modal-header">
+        <h2 id="examLeaveModalTitle">离开当前模拟自测？</h2>
+        <button id="btnCloseExamLeaveModal" class="icon-btn" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="exam-leave-summary">
+          <span>已作答 <strong id="examLeaveAnswered">0 / 0</strong> 题</span>
+          <span>用时 <strong id="examLeaveElapsed">00:00</strong></span>
+        </div>
+        <p class="exam-leave-desc">直接离开将清空本次未交卷的作答记录，你可以继续作答或立即交卷评分。</p>
+      </div>
+      <div class="modal-footer">
+        <button id="btnExamLeaveAbandon" class="btn-danger-outline" type="button">放弃本次自测</button>
+        <button id="btnExamLeaveSubmit" class="btn-secondary" type="button">交卷评分</button>
+        <button id="btnExamLeaveContinue" class="btn-primary" type="button">继续作答</button>
       </div>
     </div>
   </dialog>
@@ -448,10 +511,10 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
-  <script src="../course-loader.js"></script>
-  <script src="../focus-manager.js"></script>
-  <script src="../ai-tutor.js?v=ai-sheet"></script>
-  <script src="../course-config.js"></script>
-  <script src="../app.js?v=topbar-search"></script>
+  <script defer src="../course-loader.js"></script>
+  <script defer src="../focus-manager.js"></script>
+  <script defer src="../ai-tutor.js?v=ai-sheet"></script>
+  <script defer src="../course-config.js"></script>
+  <script defer src="../app.js?v=topbar-search"></script>
 </body>
 </html>
