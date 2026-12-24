@@ -1046,13 +1046,17 @@
     const preview = $("notePreview");
     if (!preview) return;
     const clean = String(text || "").trim();
-    if (clean) {
+    if (clean && window.QuizAiTutor && typeof window.QuizAiTutor.renderMarkdown === "function") {
       preview.classList.add("rich-content");
-      if (window.QuizAiTutor && typeof window.QuizAiTutor.renderMarkdown === "function") {
-        preview.innerHTML = window.QuizAiTutor.renderMarkdown(clean);
-      } else {
-        preview.innerHTML = escapeHtml(clean).replace(/\n/g, "<br>");
-      }
+      preview.innerHTML = window.QuizAiTutor.renderMarkdown(clean);
+      preview.classList.remove("hidden");
+    } else if (clean) {
+      preview.classList.add("rich-content");
+      preview.textContent = "";
+      clean.split("\n").forEach((line, idx) => {
+        if (idx > 0) preview.appendChild(document.createElement("br"));
+        preview.appendChild(document.createTextNode(line));
+      });
       preview.classList.remove("hidden");
     } else {
       preview.innerHTML = "";
@@ -2712,16 +2716,41 @@
       URL.revokeObjectURL(url);
     }
 
+    const HTML_TAG_STRIP_RE = /<\/?(?:table|thead|tbody|tfoot|tr|td|th|p|div|span|br|ul|ol|li|strong|b|em|i|u|sub|sup|code|pre|blockquote|h[1-6]|a|img)\b[^>]*>/gi;
+    const HTML_NAMED_ENTITIES = {
+      nbsp: " ",
+      lt: "<",
+      gt: ">",
+      quot: "\"",
+      apos: "'",
+      amp: "&",
+    };
+
+    function decodeHtmlEntities(str) {
+      return str.replace(/&(#x[0-9a-fA-F]+|#\d+|nbsp|lt|gt|quot|apos|amp);/g, (match, ent) => {
+        if (ent[0] === "#") {
+          const code = ent[1] === "x" || ent[1] === "X"
+            ? parseInt(ent.slice(2), 16)
+            : parseInt(ent.slice(1), 10);
+          return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+            ? String.fromCodePoint(code)
+            : match;
+        }
+        return Object.prototype.hasOwnProperty.call(HTML_NAMED_ENTITIES, ent)
+          ? HTML_NAMED_ENTITIES[ent]
+          : match;
+      });
+    }
+
     function htmlToPlainText(html) {
       const raw = String(html || "");
       if (!raw) return "";
-      const withBreaks = raw
+      const stripped = raw
         .replace(/<br\s*\/?>/gi, "\n")
         .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
-        .replace(/<\/(td|th)>/gi, " | ");
-      const tpl = document.createElement("template");
-      tpl.innerHTML = withBreaks;
-      return (tpl.content.textContent || "")
+        .replace(/<\/(td|th)>/gi, " | ")
+        .replace(HTML_TAG_STRIP_RE, "");
+      return decodeHtmlEntities(stripped)
         .replace(/\r\n?/g, "\n")
         .replace(/[ \t]+\n/g, "\n")
         .replace(/\n{3,}/g, "\n\n")
@@ -2738,7 +2767,7 @@
     }
 
     function sanitizeTsvField(text) {
-      return htmlToPlainText(text)
+      return String(text || "")
         .replace(/\t+/g, " ")
         .replace(/\r\n|\r|\n/g, "<br>")
         .replace(/ {2,}/g, " ")
