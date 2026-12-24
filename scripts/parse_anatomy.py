@@ -44,13 +44,73 @@ OPTION_FIXES = {
     "ana-1fd01537d5-0": {"keep": [0, 1, 2, 3, 4], "answer": "D"},
     "ana-42ca1f8198-0": {"keep": [0, 1, 2, 3, 4], "answer": "ADE"},
     "ana-b66e95db57-0": {"keep": [0, 1, 2, 3, 4], "merge": {3: 4}, "answer": "ABDE"},
-    "ana-5b919ae2f8-0": {"keep": [0, 1, 2, 3], "answer": "A"},
+    "ana-5b919ae2f8-0": {"keep": [0, 1, 2, 3], "answer": "B"},
 }
 
 # Single-choice question whose source answer contains two letters; it is a
 # multiple-response item.
 TYPE_FIXES = {
     "ana-3eb6720121-0": "multi",
+}
+
+# Verified answer / option / reference-answer corrections applied by question id.
+CONTENT_FIXES = {
+    # A. Clear answer-letter corrections
+    "ana-c323b30be7-0": {"answer": "C"},  # quadriceps femoris flexes hip + extends knee
+    "ana-5b919ae2f8-0": {"answer": "B"},  # sciatic nerve: below piriformis
+    "ana-09e043f3ec-0": {"answer": "A"},  # cut superficial to flexor retinaculum spares median n.
+    "ana-b1116b5035-0": {"answer": "D"},  # midpalmar space -> Parona space
+    "ana-a9a9bcbfbf-0": {"answer": "C"},  # medial border of triangle of auscultation = trapezius
+    "ana-0981f6605e-0": {  # align Chinese option order with English, then B is correct in both
+        "options": {"A": "腹股沟韧带", "B": "第7至第10肋软骨和剑突"},
+        "answer": "B",
+    },
+    "ana-6028f84dac-0": {"answer": "ABC"},  # hepatic pedicle includes hepatic ducts
+
+    # B. Repair option text so the keyed option is anatomically correct
+    "ana-c604f3c588-0": {
+        "options": {"B": "腹外斜肌（精索外筋膜）、腹内斜肌（提睾筋膜和肌）以及腹横筋膜（精索内筋膜）。"},
+        "optionsEn": {"B": "external oblique (external spermatic fascia), internal oblique (cremasteric fascia and muscle), and transversalis fascia (internal spermatic fascia)."},
+    },
+    "ana-4b5ebe1455-0": {
+        "options": {"A": "右腰升静脉"},
+        "optionsEn": {"A": "right ascending lumbar vein"},
+    },
+    "ana-251d770f29-0": {
+        "options": {"A": "肺门（肺根）"},
+        "optionsEn": {"A": "at the hilum (root) of the lung"},
+    },
+    "ana-d60e5cb891-0": {
+        "options": {"B": "乳头平面"},
+        "optionsEn": {"B": "nipple line"},
+    },
+    "ana-152616313e-0": {
+        "options": {"C": "剑突平面"},
+        "optionsEn": {"C": "xiphoid process"},
+    },
+    "ana-2283128f9a-0": {
+        "options": {"D": "腋中线第4肋处；斜裂沿从T3椎棘突至第6肋软骨的连线走行。"},
+        "optionsEn": {"D": "4th rib in the midaxillary line, and the oblique fissure follows a line from the spine of T3 to the 6th costal cartilage."},
+    },
+
+    # C. Confirmed ambiguities
+    "ana-4fdf149817-0": {
+        "options": {"A": "肝肾隐窝（Morison隐窝）"},
+        "optionsEn": {"A": "the hepatorenal recess (of Morison)"},
+        "explanation": "仰卧位时腹膜腔最低处为肝肾隐窝（Morison隐窝），腹腔积液常先积聚于此；立位或坐位时液体沿结肠旁沟下流，女性最低处为直肠子宫陷凹（Douglas陷凹），可经阴道后穹窿穿刺引流。男性相应结构为直肠膀胱陷凹。",
+        "explanationEn": "In the supine position the most dependent part of the peritoneal cavity is the hepatorenal recess (Morison's pouch), where fluid first collects; in the upright or sitting position fluid runs down the paracolic gutters and the lowest point in the female is the rectouterine pouch (of Douglas), accessible through the posterior vaginal fornix. The male equivalent is the rectovesical pouch.",
+    },
+    "ana-47316eb217-0": {"answer": "ACD"},  # opposition: abductor pollicis brevis + opponens muscles
+    "ana-daf9092234-0": {"answer": "ABCDE"},  # richer blood supply also distinguishes small intestine
+
+    # D. Reference-answer text corrections (subjective)
+    "ana-2e8f6d30a2-0": {
+        "answer": "奇静脉起自右腰升静脉，沿脊柱右前方上行，在第 4 胸椎水平绕右肺根向前，汇入上腔静脉。其属支有右侧肋间后静脉、半奇静脉、副半奇静脉、食管静脉及支气管静脉。左、右头臂静脉各由同侧颈内静脉与锁骨下静脉汇合而成，两侧头臂静脉汇成上腔静脉。",
+        "answerEn": "The azygos vein originates from the right ascending lumbar vein, ascends along the anterior right side of the vertebral column, and at the level of the 4th thoracic vertebra curves anteriorly around the root of the right lung to enter the superior vena cava. It receives the right posterior intercostal veins, the hemiazygos and accessory hemiazygos veins, the esophageal veins, and the bronchial veins. The left and right brachiocephalic veins are formed by the confluence of the ipsilateral internal jugular vein and subclavian vein, and these two veins then converge to form the superior vena cava.",
+    },
+    "ana-98d759e88f-0": {
+        "answerEn": "The external iliac artery extends from the anterior aspect of the sacroiliac joint to the deep surface of the inguinal ligament, continuing as the femoral artery. The external iliac vein accompanies it and is continuous with the femoral vein; the great saphenous vein drains into the femoral vein. The internal iliac artery enters the pelvic cavity anterior to the sacroiliac joint and divides into anterior and posterior trunks. The internal iliac vein accompanies the artery posteromedially.",
+    },
 }
 
 # Head & neck questions excluded per the 2026 autumn syllabus (which removed
@@ -152,6 +212,12 @@ def convert(src_question):
     out["answer"] = answer
     if explain:
         out["explanation"] = explain
+    for field, value in CONTENT_FIXES.get(qid, {}).items():
+        if isinstance(value, dict):
+            if isinstance(out.get(field), dict):
+                out[field].update(value)
+        else:
+            out[field] = value
     return out
 
 

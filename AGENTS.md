@@ -5,8 +5,8 @@ This file is the single source of truth for AI coding agents working in `Wintlin
 ## 1. Project & Deployment
 
 - **App**: Medical quiz web app for Biochemistry & Molecular Biology, Histology & Embryology, and Medical Immunology, with a shared portal and admin console.
-- **Stack**: Plain static HTML/CSS/JS with **no build step** and offline support via `<script src="data/questions.js">`.
-- **Hosting**: Cloudflare Pages with Pages Functions (`functions/`) and D1 binding `SYNC_DB` (configure project name, production URL, and D1 database in the Cloudflare dashboard).
+- **Stack**: Plain static HTML/CSS/JS with offline support via `<script src="data/questions.js">`, assembled into a clean public `dist/` output directory via `node scripts/build-dist.mjs` for Cloudflare Pages deployment.
+- **Hosting**: Cloudflare Pages with Pages Functions (`functions/` at repo root) and D1 binding `SYNC_DB` (configure project name, production URL, D1 database, **Build command**: `node scripts/build-dist.mjs`, and **Build output directory**: `dist` in the Cloudflare dashboard).
 - **Auto-Deploy**: Pushing to `main` automatically triggers a production Cloudflare Pages deployment.
 
 ## 2. Multi-Agent Collaboration Workflow
@@ -70,6 +70,11 @@ done
 node scripts/test-sync.mjs
 node scripts/test-ai.mjs
 node scripts/test-admin.mjs
+node scripts/test-middleware.mjs
+node scripts/test-build-dist.mjs
+
+# Build & verify clean public asset directory (dist/)
+node scripts/build-dist.mjs
 ```
 
 - **UI verification**: Check both `390×844` (light & dark) and `1440×900` with zero horizontal overflow.
