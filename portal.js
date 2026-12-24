@@ -1,5 +1,6 @@
 (function () {
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
+  const VIEW_MODE_KEY = "portal_course_view";
   const CLOUD_SUPPORTED = location.protocol === "http:" || location.protocol === "https:";
   const isFileProto = location.protocol === "file:";
   const COURSES = Object.entries(window.QuizCourses || {}).map(([key, cfg]) => {
@@ -51,6 +52,52 @@
   if (window.FocusManager && typeof window.FocusManager.initHeaderOverflowMenus === "function") {
     window.FocusManager.initHeaderOverflowMenus();
   }
+
+  const courseGrid = document.getElementById("courseGrid");
+  const btnViewCard = document.getElementById("btnViewCard");
+  const btnViewList = document.getElementById("btnViewList");
+
+  function normalizeViewMode(mode) {
+    return mode === "list" ? "list" : "card";
+  }
+
+  function readViewMode() {
+    try {
+      return normalizeViewMode(localStorage.getItem(VIEW_MODE_KEY));
+    } catch (e) {
+      return "card";
+    }
+  }
+
+  function applyViewMode(mode, { persist = false, announce = false } = {}) {
+    const next = normalizeViewMode(mode);
+    if (courseGrid) courseGrid.setAttribute("data-view", next);
+    if (btnViewCard) {
+      const isCard = next === "card";
+      btnViewCard.classList.toggle("active", isCard);
+      btnViewCard.setAttribute("aria-pressed", String(isCard));
+    }
+    if (btnViewList) {
+      const isList = next === "list";
+      btnViewList.classList.toggle("active", isList);
+      btnViewList.setAttribute("aria-pressed", String(isList));
+    }
+    if (persist) {
+      try { localStorage.setItem(VIEW_MODE_KEY, next); } catch (e) {}
+    }
+    if (announce) {
+      window.LiveAnnouncer?.announce(next === "list" ? "已切换为列表视图" : "已切换为卡片视图", "polite");
+    }
+  }
+
+  applyViewMode(readViewMode());
+  if (btnViewCard) {
+    btnViewCard.addEventListener("click", () => applyViewMode("card", { persist: true, announce: true }));
+  }
+  if (btnViewList) {
+    btnViewList.addEventListener("click", () => applyViewMode("list", { persist: true, announce: true }));
+  }
+
   const courseMems = COURSES.map(c => readJson(c.memKey));
 
   // Populate live stats, titles, and entry links from course-config.js
@@ -145,7 +192,11 @@
       const pill = document.getElementById(c.pfx + "SyncPill");
       if (!pill) return;
       pill.classList.toggle("on", active);
-      pill.querySelector("span").textContent = active ? "已开启云同步" : "未开启同步";
+      const pillStatus = active ? "已开启云同步（点击管理口令）" : "未开启云同步（点击设置口令）";
+      pill.title = pillStatus;
+      pill.setAttribute("aria-label", `${c.shortLabel} · ${pillStatus}`);
+      const labelSpan = pill.querySelector("span");
+      if (labelSpan) labelSpan.textContent = active ? "已开启云同步" : "未开启同步";
     });
   }
 
@@ -371,6 +422,10 @@
   });
 
   window.addEventListener("storage", e => {
+    if (e.key === VIEW_MODE_KEY) {
+      applyViewMode(e.newValue);
+      return;
+    }
     if (e.key !== SHARED_SYNC_KEY) return;
     activeSharedKey = (e.newValue || "").trim();
     refreshSyncIndicators(activeSharedKey);

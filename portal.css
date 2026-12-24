@@ -135,7 +135,8 @@ button, a { font: inherit; }
   transition: background 140ms var(--ease), transform 140ms var(--ease);
 }
 .resume-btn:hover { background: var(--navy-hover); transform: translateY(-1px); }
-.resume-btn svg { width: 17px; height: 17px; }
+.resume-btn svg { width: 17px; height: 17px; flex-shrink: 0; }
+.resume-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Summary Row */
 .portal-stats-details {
@@ -210,12 +211,63 @@ button, a { font: inherit; }
 .stat-card.warn strong { color: var(--mid); }
 .stat-card.danger strong { color: var(--bad); }
 
-/* Course Cards Grid */
+/* Course Cards & List View */
+.section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
 .section-head {
   margin: 0 0 12px;
   font-size: 1.05rem;
   font-weight: 720;
   color: var(--ink);
+}
+.section-bar .section-head {
+  margin: 0;
+}
+.view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+.view-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 620;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease), box-shadow 140ms var(--ease);
+}
+.view-toggle-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.view-toggle-btn:hover:not(.active) {
+  color: var(--ink);
+}
+.view-toggle-btn.active {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
 }
 .course-grid {
   display: grid;
@@ -294,6 +346,56 @@ button.sync-pill:hover { filter: brightness(0.95); }
   color: var(--on-good);
 }
 .sync-pill.on .sync-dot::after { content: "✓"; }
+
+.sync-pill.sync-pill-icon {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+.sync-pill.sync-pill-icon:hover {
+  filter: none;
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--ink);
+}
+.sync-pill.sync-pill-icon svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.sync-pill.sync-pill-icon .sync-dot {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 11px;
+  height: 11px;
+  font-size: 7px;
+  background: var(--surface);
+  border-color: var(--border-control);
+  color: var(--muted);
+}
+.sync-pill.sync-pill-icon .sync-dot::after { content: "−"; }
+.sync-pill.sync-pill-icon.on {
+  background: var(--good-soft);
+  border-color: transparent;
+  color: var(--good);
+}
+.sync-pill.sync-pill-icon.on:hover {
+  border-color: var(--good-border);
+}
+.sync-pill.sync-pill-icon.on .sync-dot {
+  background: var(--good);
+  border-color: var(--surface);
+  color: var(--on-good);
+}
+.sync-pill.sync-pill-icon.on .sync-dot::after { content: "✓"; }
 
 .course-title h2,
 .course-title h3 {
@@ -434,6 +536,153 @@ button.sync-pill:hover { filter: brightness(0.95); }
 
 .btn-enter svg { width: 16px; height: 16px; }
 
+/* Course List View */
+.course-grid[data-view="list"] {
+  grid-template-columns: 1fr;
+  gap: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.course-grid[data-view="list"] .course-card {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.45fr) minmax(165px, 1fr) minmax(185px, auto) auto;
+  grid-template-areas:
+    "top progress stats actions"
+    "vent progress stats actions";
+  align-items: center;
+  column-gap: 18px;
+  row-gap: 0;
+  padding: 14px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  transition: background 140ms var(--ease);
+}
+.course-grid[data-view="list"] .course-card:last-child {
+  border-bottom: 0;
+}
+.course-grid[data-view="list"] .course-card:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--border);
+  background: var(--bg);
+}
+.course-grid[data-view="list"] .course-top {
+  grid-area: top;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.course-grid[data-view="list"] .course-title h2,
+.course-grid[data-view="list"] .course-title h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.course-grid[data-view="list"] .course-progress {
+  grid-area: progress;
+  margin-top: 0;
+  gap: 5px;
+}
+.course-grid[data-view="list"] .course-progress-top {
+  font-size: 0.78rem;
+}
+.course-grid[data-view="list"] .progress-track {
+  height: 5px;
+}
+.course-grid[data-view="list"] .course-mini-stats {
+  grid-area: stats;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-block: 0;
+}
+.course-grid[data-view="list"] .mini-stat {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+.course-grid[data-view="list"] .mini-stat b {
+  font-size: 0.9rem;
+}
+.course-grid[data-view="list"] .mini-stat span {
+  font-size: 0.7rem;
+}
+.course-grid[data-view="list"] .course-vent-bar {
+  grid-area: vent;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 3px;
+  padding-top: 0;
+  border-top: 0;
+}
+.course-grid[data-view="list"] .course-vent-label,
+.course-grid[data-view="list"] .course-vent-pill {
+  font-size: 0.74rem;
+}
+.course-grid[data-view="list"] .course-actions {
+  grid-area: actions;
+  justify-content: flex-end;
+}
+.course-grid[data-view="list"] .btn-enter {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 980px) {
+  .course-grid[data-view="list"] .course-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top actions"
+      "progress progress"
+      "stats stats"
+      "vent vent";
+    row-gap: 8px;
+    column-gap: 12px;
+    padding: 14px 16px;
+  }
+  .course-grid[data-view="list"] .course-mini-stats {
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .course-grid[data-view="list"] .mini-stat {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .course-grid[data-view="list"] .course-vent-bar {
+    margin-top: 0;
+  }
+}
+@media (max-width: 600px) {
+  .course-grid[data-view="list"] .course-card {
+    padding: 13px 14px;
+    row-gap: 8px;
+    column-gap: 10px;
+  }
+  .course-grid[data-view="list"] .course-title h2,
+  .course-grid[data-view="list"] .course-title h3 {
+    font-size: 0.96rem;
+  }
+  .course-grid[data-view="list"] .btn-enter {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 0.8rem;
+  }
+  .course-grid[data-view="list"] .btn-enter svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
 /* Keyboard shortcuts */
 .portal-shortcuts {
   padding: 18px 0;
@@ -477,6 +726,42 @@ kbd {
 }
 
 /* Header Cloud Sync Indicator & Unified Modal */
+.portal-sync-btn {
+  position: relative;
+}
+.portal-sync-btn .sync-dot {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 7.5px;
+  font-weight: 900;
+  line-height: 1;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1.5px dashed var(--border-control);
+  pointer-events: none;
+}
+.portal-sync-btn .sync-dot::after { content: "−"; }
+.portal-sync-btn[data-state="synced"] {
+  color: var(--good);
+}
+.portal-sync-btn[data-state="synced"] .sync-dot {
+  background: var(--good);
+  border: 1.5px solid var(--surface);
+  color: var(--on-good);
+}
+.portal-sync-btn[data-state="synced"] .sync-dot::after { content: "✓"; }
+.portal-header .portal-sync-btn[data-state="synced"]:hover {
+  background: var(--good-soft);
+  border-color: var(--good-border);
+  color: var(--good);
+}
 .sync-pill-btn {
   display: inline-flex;
   align-items: center;
@@ -1554,6 +1839,16 @@ html[data-theme="midnight"] .admin-error-callout {
   }
   .portal-header-right {
     gap: 4px;
+  }
+  .portal-admin-link {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .portal-admin-link span {
+    display: none;
   }
   .header-overflow-wrap {
     position: relative;
