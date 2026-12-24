@@ -512,13 +512,16 @@ async function runTutorTests() {
     "Post-KaTeX HTML must be cached on subsequent question switch-back"
   );
 
-  // 5b. Clear button resets lastRenderedMsgState so empty hint renders immediately
+  // 5b. Two-step Clear button arms confirmation on first click and resets lastRenderedMsgState on second click
   const writesBeforeClear = h.stats.messagesInnerHtmlWrites;
-  h.container.querySelector("#aiClearBtn").click();
-  assert.equal(h.stats.messagesInnerHtmlWrites, writesBeforeClear + 1, "Clear button must re-render messages");
+  const clearBtn = h.container.querySelector("#aiClearBtn");
+  clearBtn.click();
+  assert.equal(h.stats.messagesInnerHtmlWrites, writesBeforeClear, "First Clear click must arm confirmation without clearing messages");
+  clearBtn.click();
+  assert.equal(h.stats.messagesInnerHtmlWrites, writesBeforeClear + 1, "Confirmed Clear click must re-render messages");
   assert(
     h.container.querySelector("#aiMessages").innerHTML.includes("ai-empty-hint"),
-    "Clear button must immediately render empty hint"
+    "Confirmed Clear click must immediately render empty hint"
   );
 
   // 5c. onKatexReady() while panel is closed still invalidates cached fallback HTML on reopen
