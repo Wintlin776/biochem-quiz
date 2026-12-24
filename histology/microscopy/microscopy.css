@@ -53,7 +53,7 @@
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control-strong);
   border-radius: var(--radius-sm);
 }
 

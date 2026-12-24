@@ -688,6 +688,32 @@ function createHarness(initialQuestions = allQuestions) {
   assert.ok(vals.indexOf("outOfScope") < vals.indexOf("poop"));
   assert.ok(vals.indexOf("poop") < vals.indexOf("ch:1"));
   assert.equal(scopeSelect.value, "outOfScope", "#examScopeSelect.value must stay synced to state.exam.scope");
+
+  // --- Test 3b: Conditional "weak" scope option ordering, parity & fallback ---
+  api.state.exam.sourceMode = "preset";
+  api.state.exam.types = new Set();
+  api.memory.records = {
+    [q1.id]: { status: "wrong", wrongCount: 1, attempts: 1 },
+  };
+  api.state.exam.scope = "weak";
+  api.renderExamSetup();
+  vals = getOptValues();
+  assert.ok(vals.includes("weak"), "weak option must appear when attempted chapters exist");
+  assert.equal(vals.indexOf("weak"), vals.indexOf("all") + 1, "weak option must appear immediately after all");
+  assert.equal(scopeSelect.value, "weak", "#examScopeSelect.value must stay synced to weak");
+  const weakPool = api.buildExamPool();
+  const weakStats = api.computeExamSetupStats();
+  assert.equal(weakStats.poolCount, weakPool.length, "computeExamSetupStats poolCount must match buildExamPool for weak scope");
+  assert.equal(weakStats.weakCount, weakPool.length, "weakCount must match weak pool length");
+  assert.equal(previewAvail.textContent, `${weakPool.length} 题`);
+
+  // Clear all records -> weak option must disappear and scope must fall back to "all"
+  api.memory.records = {};
+  api.renderExamSetup();
+  vals = getOptValues();
+  assert.ok(!vals.includes("weak"), "weak option must be removed when no weak chapters exist");
+  assert.equal(api.state.exam.scope, "all", "invalid weak scope must fall back to all");
+  assert.equal(scopeSelect.value, "all", "#examScopeSelect.value must fall back to all");
 }
 
 // --- Test 4: objectiveExamKeyCache invalidation on loader.onChunk ---
