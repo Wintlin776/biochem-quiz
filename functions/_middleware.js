@@ -13,6 +13,7 @@ const BLOCKED_PREFIXES = [
 ];
 
 const DOTFILE_RE = /(^|\/)\.(?!well-known(\/|$))/i;
+const COURSE_RAW_DATA_RE = /^\/[^/]+\/data\/raw(\/|$)/i;
 const MAX_DECODE_PASSES = 3;
 
 function notFoundResponse() {
@@ -54,6 +55,7 @@ function isBlockedPath(rawPath) {
     if (p === prefix || p.startsWith(`${prefix}/`)) return true;
   }
   if (DOTFILE_RE.test(p)) return true;
+  if (COURSE_RAW_DATA_RE.test(p)) return true;
   return false;
 }
 
