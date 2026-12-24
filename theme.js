@@ -66,7 +66,7 @@
   THEMES.forEach(t => { THEME_MAP[t.id] = t; });
 
   function normalizeTheme(id) {
-    return typeof id === "string" && THEME_MAP[id] ? id : "light";
+    return typeof id === "string" && THEME_MAP[id] ? id : "dark";
   }
 
   function getThemeMeta(id) {
@@ -120,12 +120,7 @@
       return legacy;
     }
 
-    try {
-      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        return "dark";
-      }
-    } catch {}
-    return "light";
+    return "dark";
   }
 
   let currentTheme = detectInitialTheme();

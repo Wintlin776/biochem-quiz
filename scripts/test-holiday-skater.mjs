@@ -8,6 +8,18 @@ import { ALLOWLISTED_ROOT_FILES } from "./build-dist.mjs";
 const ROOT = new URL("../", import.meta.url);
 const ROOT_PATH = fileURLToPath(ROOT);
 const scriptSource = readFileSync(new URL("christmas-skater.js", ROOT), "utf8");
+const themeSource = readFileSync(new URL("theme.js", ROOT), "utf8");
+
+function matchesSimpleSelector(el, sel) {
+  const s = sel.trim();
+  if (!s) return false;
+  if (s.startsWith(".")) return el.classList.contains(s.slice(1));
+  if (s.startsWith("[") && s.endsWith("]")) {
+    const attr = s.slice(1, -1).split("=")[0].trim();
+    return el.getAttribute(attr) !== null;
+  }
+  return el.tagName === s.toUpperCase();
+}
 
 function createMockElement(tagName) {
   const attrs = new Map();
@@ -23,6 +35,10 @@ function createMockElement(tagName) {
     width: 0,
     height: 0,
     style: {},
+    _rect: { left: 100, top: 120, width: 320, height: 200 },
+    getBoundingClientRect() {
+      return el._rect;
+    },
     classList: {
       add(...names) { names.forEach(n => classes.add(n)); },
       remove(...names) { names.forEach(n => classes.delete(n)); },
@@ -64,9 +80,12 @@ function createMockElement(tagName) {
       return child;
     },
     closest(selector) {
+      const parts = String(selector || "").split(",").map(s => s.trim()).filter(Boolean);
       let curr = el;
       while (curr) {
-        if (selector.startsWith(".") && curr.classList.contains(selector.slice(1))) return curr;
+        for (const part of parts) {
+          if (matchesSimpleSelector(curr, part)) return curr;
+        }
         curr = curr.parentNode;
       }
       return null;
@@ -89,6 +108,8 @@ function createMockElement(tagName) {
         calls,
         setTransform: noop("setTransform"),
         clearRect: noop("clearRect"),
+        fillRect: noop("fillRect"),
+        strokeRect: noop("strokeRect"),
         save: noop("save"),
         restore: noop("restore"),
         translate: noop("translate"),
@@ -123,10 +144,12 @@ function createMockElement(tagName) {
 function createSandbox({
   reducedMotion = false,
   savedPref = null,
-  initialTheme = "light",
+  initialTheme = "dark",
   withThemePicker = true,
   headerClass = "portal-header-right",
   scriptSrc = null,
+  innerWidth = 1280,
+  innerHeight = 800,
 } = {}) {
   const storage = new Map();
   if (savedPref !== null) storage.set("medical_quiz_holiday_skater_v1", savedPref);
@@ -205,12 +228,15 @@ function createSandbox({
   }
 
   const win = {
-    innerWidth: 1280,
-    innerHeight: 800,
+    innerWidth,
+    innerHeight,
     devicePixelRatio: 2,
     document: doc,
     Image: MockImage,
     performance: { now: () => now },
+    getComputedStyle() {
+      return { borderTopLeftRadius: "16px" };
+    },
     localStorage: {
       getItem(k) { return storage.has(k) ? storage.get(k) : null; },
       setItem(k, v) { storage.set(k, String(v)); },
@@ -288,25 +314,68 @@ function createSandbox({
   };
 }
 
-// 1. Default enabled state when reduced motion is off
+// 0. Default theme in theme.js is "dark" when localStorage is empty (even under OS light preference)
 {
-  const env = createSandbox({ reducedMotion: false });
+  const storage = new Map();
+  let attrTheme = "dark";
+  const docEl = {
+    style: {},
+    setAttribute(k, v) { if (k === "data-theme") attrTheme = String(v); },
+    getAttribute(k) { return k === "data-theme" ? attrTheme : null; },
+  };
+  const win = {
+    matchMedia() { return { matches: false }; },
+    addEventListener() {},
+    dispatchEvent() {},
+    CustomEvent: class CustomEvent { constructor(name, init) { this.type = name; this.detail = init?.detail; } },
+  };
+  const doc = {
+    readyState: "complete",
+    documentElement: docEl,
+    querySelectorAll() { return []; },
+    addEventListener() {},
+  };
+  const ls = {
+    getItem(k) { return storage.has(k) ? storage.get(k) : null; },
+    setItem(k, v) { storage.set(k, String(v)); },
+  };
+  const ctx = vm.createContext({ window: win, document: doc, localStorage: ls });
+  vm.runInContext(themeSource, ctx, { filename: "theme.js" });
+
+  const themeApi = win.MedicalQuizTheme;
+  assert.ok(themeApi, "window.MedicalQuizTheme should be exposed");
+  assert.equal(themeApi.getTheme(), "dark", "Default theme must be 'dark' when localStorage is empty");
+  assert.equal(attrTheme, "dark", "data-theme attribute must default to 'dark'");
+  assert.equal(docEl.style.colorScheme, "dark");
+  assert.equal(themeApi.normalizeTheme("unknown-theme"), "dark", "Unknown theme should fall back to 'dark'");
+
+  // Manual switching across all 5 themes still persists properly
+  for (const id of ["light", "paper", "mint", "dark", "midnight"]) {
+    themeApi.setTheme(id);
+    assert.equal(themeApi.getTheme(), id);
+    assert.equal(attrTheme, id);
+    assert.equal(storage.get("portal_theme"), id);
+  }
+}
+
+// 1. Default enabled state, multiple concurrent skaters (desktop & mobile), heavy snowfall, and bounded trails/sparkles
+{
+  const env = createSandbox({ reducedMotion: false, innerWidth: 1440, innerHeight: 900 });
   const api = env.win.MedicalQuizHoliday;
   assert.ok(api, "window.MedicalQuizHoliday should be exposed");
   assert.equal(api.isEnabled(), true, "Should be enabled by default when reduced motion is false");
   assert.equal(api.getState().running, true, "Animation loop should start automatically");
+  assert.equal(api.getState().theme, "dark", "Default theme should be dark");
 
-  // Run 40 frames and verify bounded trails/snowflakes, ice rink confinement, and zero runtime errors
-  for (let i = 0; i < 40; i += 1) env.stepFrame(20);
+  // Run 80 frames and verify multiple concurrent skaters, bounded trails/sparkles, and heavy snowfall
+  for (let i = 0; i < 80; i += 1) env.stepFrame(30);
   const st = api.getState();
-  assert.ok(st.trailCount > 0 && st.trailCount <= 220, `Expected bounded trails, got ${st.trailCount}`);
-  assert.ok(st.snowflakeCount >= 40 && st.snowflakeCount <= 76, `Expected rich bounded full-page snowflakes, got ${st.snowflakeCount}`);
-  assert.ok(st.sparkleCount <= 72, `Expected bounded sparkles, got ${st.sparkleCount}`);
-  assert.ok(st.rink && st.rink.height >= 140 && st.rink.top > 0 && st.rink.bottom === 800, "Rink metrics should define lower ice plane");
-  assert.ok(
-    st.skaterY >= st.rink.skateMinY && st.skaterY <= st.rink.skateMaxY,
-    `Skater should glide on the ice rink plane (${st.rink.skateMinY}..${st.rink.skateMaxY}), got ${st.skaterY}`,
-  );
+  assert.ok(st.skaterCount >= 3 && st.skaterCount <= 5, `Expected 3..5 concurrent desktop skaters, got ${st.skaterCount}`);
+  assert.equal(st.maxSkaters, 5, "Desktop maxSkaters should be 5");
+  assert.ok(st.trailCount > 0 && st.trailCount <= 520, `Expected bounded trails, got ${st.trailCount}`);
+  assert.ok(st.snowflakeCount >= 180 && st.snowflakeCount <= 240, `Expected heavy desktop snowfall (180..240), got ${st.snowflakeCount}`);
+  assert.ok(st.sparkleCount <= 160, `Expected bounded sparkles, got ${st.sparkleCount}`);
+  assert.ok(st.rink && st.rink.top === 0 && st.rink.bottom === 900 && st.rink.height === 900, "Rink should cover full frozen viewport");
 
   // Toggle button mounted in header with accessible state
   const toggleBtn = env.doc.querySelector("[data-holiday-toggle]");
@@ -323,6 +392,61 @@ function createSandbox({
 
   api.destroy();
   assert.equal(env.doc.querySelector("[data-holiday-toggle]"), null, "destroy() should remove toggle button");
+}
+
+// 1b. Mobile concurrency caps (2-3 skaters) & heavy mobile snowfall bounds (95-130)
+{
+  const env = createSandbox({ reducedMotion: false, innerWidth: 390, innerHeight: 844 });
+  const api = env.win.MedicalQuizHoliday;
+  for (let i = 0; i < 60; i += 1) env.stepFrame(30);
+  const st = api.getState();
+  assert.ok(st.skaterCount >= 2 && st.skaterCount <= 3, `Expected 2..3 concurrent mobile skaters, got ${st.skaterCount}`);
+  assert.equal(st.maxSkaters, 3, "Mobile maxSkaters should be 3");
+  assert.ok(st.snowflakeCount >= 95 && st.snowflakeCount <= 130, `Expected heavy mobile snowfall (95..130), got ${st.snowflakeCount}`);
+  api.destroy();
+}
+
+// 1c. Hover-to-clear & focus-to-clear melt state tracking on cards
+{
+  const env = createSandbox({ reducedMotion: false, innerWidth: 1440, innerHeight: 900 });
+  const api = env.win.MedicalQuizHoliday;
+  const card = createMockElement("article");
+  card.className = "course-card biochem";
+  const childHeading = createMockElement("h3");
+  card.appendChild(childHeading);
+  env.doc.body.appendChild(card);
+
+  // Initially unhovered -> zero melted cards
+  env.stepFrame(30);
+  assert.equal(api.getState().hoveredCardCount, 0);
+  assert.equal(api.getState().meltedCardCount, 0);
+
+  // Pointer moves over child inside .course-card -> card melts smoothly toward 1
+  env.win.dispatchEvent("pointermove", { clientX: 200, clientY: 200, target: childHeading });
+  for (let i = 0; i < 15; i += 1) env.stepFrame(30);
+  const hoveredState = api.getState();
+  assert.equal(hoveredState.hoveredCardCount, 1, "Hovered card should be tracked");
+  assert.equal(hoveredState.meltedCardCount, 1, "Hovered card should be melting");
+  assert.ok(hoveredState.activeMeltProgress > 0.9, `Expected melt progress near 1, got ${hoveredState.activeMeltProgress}`);
+
+  // Pointer leaves -> card smoothly re-freezes back to 0
+  env.doc.dispatchEvent("pointerleave", {});
+  for (let i = 0; i < 30; i += 1) env.stepFrame(30);
+  const leftState = api.getState();
+  assert.equal(leftState.hoveredCardCount, 0, "Unhovered state should clear hoveredCardCount");
+  assert.equal(leftState.meltedCardCount, 0, "Card should re-freeze after pointer leaves");
+
+  // Keyboard focusin on card also melts ice, focusout re-freezes
+  env.doc.dispatchEvent("focusin", { target: childHeading });
+  for (let i = 0; i < 15; i += 1) env.stepFrame(30);
+  assert.equal(api.getState().hoveredCardCount, 1, "Focused card should be tracked");
+  assert.ok(api.getState().activeMeltProgress > 0.9, "Focused card should melt ice");
+
+  env.doc.dispatchEvent("focusout", { relatedTarget: null });
+  for (let i = 0; i < 30; i += 1) env.stepFrame(30);
+  assert.equal(api.getState().meltedCardCount, 0, "Card should re-freeze after focusout");
+
+  api.destroy();
 }
 
 // 2. Respects prefers-reduced-motion: reduce by default, allows explicit user override
@@ -361,17 +485,17 @@ function createSandbox({
 
 // 4. All 5 themes have distinct palettes and update dynamically on theme change
 {
-  const env = createSandbox({ initialTheme: "light" });
+  const env = createSandbox({ initialTheme: "dark" });
   const api = env.win.MedicalQuizHoliday;
   const themes = ["light", "paper", "mint", "dark", "midnight"];
   for (const themeId of themes) {
     const pal = api.getPalette(themeId);
     assert.ok(
       pal && pal.trail && pal.snow && pal.snowGlow && pal.iceTop && pal.iceMid && pal.iceBottom &&
-      pal.iceRim && pal.iceSheen && typeof pal.reflectionAlpha === "number" &&
+      pal.iceRim && pal.iceSheen && pal.iceCrack && pal.iceMeltRim && typeof pal.reflectionAlpha === "number" &&
       pal.coat && pal.coatShade && pal.coatHighlight &&
       pal.hair && pal.skin && pal.gold && pal.hat && pal.scarfMain && pal.fur && pal.boot && pal.blade,
-      `Valid illustrated Christmas skater, ice rink & snow palette for ${themeId}`,
+      `Valid illustrated Christmas skater, ice surface & snow palette for ${themeId}`,
     );
     env.win.MedicalQuizTheme.emit(themeId);
     assert.equal(api.getState().theme, themeId, `State theme should update to ${themeId}`);
@@ -399,13 +523,14 @@ function createSandbox({
   env.stepFrame(20);
 
   // Simulate 4-frame sprite sheet load success (1024x256)
-  const defaultImg = env.createdImages[env.createdImages.length - 1];
-  assert.ok(defaultImg && defaultImg.src === "https://quiz.example.com/assets/christmas-skater-sheet.png");
+  const defaultImg = env.createdImages.find(
+    img => img.src === "https://quiz.example.com/assets/christmas-skater-sheet.png",
+  );
+  assert.ok(defaultImg, "Default 4-frame sprite sheet image should be requested");
   defaultImg.naturalWidth = 1024;
   defaultImg.naturalHeight = 256;
   defaultImg.onload();
   assert.equal(api.getState().spriteLoaded, true);
-  // Step multiple frames across stride/glide phases to verify 9-arg drawImage slicing
   for (let i = 0; i < 15; i += 1) env.stepFrame(40);
 
   // Built-in "elf" preset resolves cleanly with 1 frame
@@ -477,7 +602,7 @@ function createSandbox({
   api.destroy();
 }
 
-// 6. EVERY HTML page in the repository includes christmas-skater.js and build-dist allowlists it
+// 6. EVERY HTML page in the repository defaults to data-theme="dark", includes christmas-skater.js, and build-dist allowlists it
 {
   const IGNORED_DIRS = new Set(["dist", "node_modules", ".git", ".wrangler"]);
   const discoveredHtmlFiles = [];
@@ -515,6 +640,10 @@ function createSandbox({
       scriptRe.test(html),
       `${relFile} must include <script> with src="${expectedSrc}"`,
     );
+    assert.ok(
+      /<html\b[^>]*\bdata-theme=["']dark["']/i.test(html),
+      `${relFile} must default <html data-theme="dark"> for zero white flash`,
+    );
   }
 
   assert.ok(
@@ -523,4 +652,4 @@ function createSandbox({
   );
 }
 
-console.log("OK: christmas-skater toggle, persistence, reduced-motion, 5-theme palettes, visibility pause, and all repo HTML pages verified");
+console.log("OK: dark default theme, multi-skaters, heavy snowfall, card hover-to-clear melt, toggle, persistence, reduced-motion, 5-theme palettes, visibility pause, and all repo HTML pages verified");
