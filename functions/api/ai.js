@@ -49,6 +49,7 @@ const DEFAULT_USER_RPM_LIMIT = 10;
 const DEFAULT_USER_DAILY_LIMIT = 120;
 const MINUTE_WINDOW_MS = 60_000;
 const AUTH_FAIL_WINDOW_MS = 600_000;
+const INTERACTION_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const METHODS = "POST, OPTIONS";
 const EXPOSE_HEADERS = "Retry-After, X-RateLimit-Limit-Minute, X-RateLimit-Remaining-Minute, X-RateLimit-Limit-Day, X-RateLimit-Remaining-Day";
 
@@ -105,6 +106,52 @@ function maybeCleanupRateLimits(db, context, nowMs) {
   if (!db || Math.random() >= 0.02) return;
   const task = Promise.resolve()
     .then(() => db.prepare("DELETE FROM rate_limits WHERE expires_at <= ?").bind(nowMs).run())
+    .catch(() => {});
+  if (context && typeof context.waitUntil === "function") {
+    context.waitUntil(task);
+  }
+}
+
+function isMissingInteractionTableError(err) {
+  return /no such table.*ai_interactions/i.test(String(err?.message || err || ""));
+}
+
+async function verifyInteractionOwner(db, interactionId, keyHash) {
+  if (!db || !interactionId || !keyHash) return false;
+  try {
+    const row = await db.prepare(
+      "SELECT key_hash FROM ai_interactions WHERE interaction_id = ? LIMIT 1"
+    ).bind(interactionId).first();
+    return !!(row && row.key_hash === keyHash);
+  } catch (err) {
+    if (isMissingInteractionTableError(err)) {
+      logError("ai_interactions_table_missing", err, { op: "verify" });
+      return false;
+    }
+    throw err;
+  }
+}
+
+async function recordInteractionOwner(db, interactionId, keyHash, nowMs) {
+  if (!db || !interactionId || !keyHash || !SAFE_ID_RE.test(interactionId)) return;
+  try {
+    await db.prepare(
+      `INSERT OR IGNORE INTO ai_interactions(interaction_id, key_hash, created_at)
+       VALUES(?, ?, ?)`
+    ).bind(interactionId, keyHash, nowMs).run();
+  } catch (err) {
+    if (isMissingInteractionTableError(err)) {
+      logError("ai_interactions_table_missing", err, { op: "record" });
+      return;
+    }
+    logError("ai_interaction_record_failed", err, { op: "record" });
+  }
+}
+
+function maybeCleanupInteractions(db, context, nowMs) {
+  if (!db || Math.random() >= 0.02) return;
+  const task = Promise.resolve()
+    .then(() => db.prepare("DELETE FROM ai_interactions WHERE created_at < ?").bind(nowMs - INTERACTION_RETENTION_MS).run())
     .catch(() => {});
   if (context && typeof context.waitUntil === "function") {
     context.waitUntil(task);
@@ -351,6 +398,7 @@ export async function onRequestPost(context) {
     const ipHash = await getClientIpHash(request);
 
     maybeCleanupRateLimits(db, context, nowMs);
+    maybeCleanupInteractions(db, context, nowMs);
 
     const ipRate = await consumeRateLimit(
       db,
@@ -453,7 +501,23 @@ export async function onRequestPost(context) {
     }
 
     const prevIdRaw = typeof body?.previousInteractionId === "string" ? body.previousInteractionId.trim() : "";
-    const previousInteractionId = prevIdRaw && SAFE_ID_RE.test(prevIdRaw) ? prevIdRaw : "";
+    let previousInteractionId = "";
+    if (prevIdRaw) {
+      if (!SAFE_ID_RE.test(prevIdRaw)) {
+        return jsonResponse({
+          error: "无效或无权续接该对话，请清空对话后重新提问",
+          code: "invalid_interaction",
+        }, 403, request);
+      }
+      const owned = await verifyInteractionOwner(db, prevIdRaw, auth.hex);
+      if (!owned) {
+        return jsonResponse({
+          error: "无效或无权续接该对话，请清空对话后重新提问",
+          code: "invalid_interaction",
+        }, 403, request);
+      }
+      previousInteractionId = prevIdRaw;
+    }
 
     const course = body?.course === "histology"
       ? "histology"
@@ -602,6 +666,13 @@ export async function onRequestPost(context) {
       let finalStatus = "";
       let sentMeta = false;
       let streamClosed = false;
+      const recordedInteractionIds = new Set();
+
+      const ensureInteractionRecorded = async id => {
+        if (!id || !SAFE_ID_RE.test(id) || recordedInteractionIds.has(id)) return;
+        recordedInteractionIds.add(id);
+        await recordInteractionOwner(db, id, auth.hex, Date.now());
+      };
 
       const emit = async (event, data) => {
         if (streamClosed) return;
@@ -640,6 +711,7 @@ export async function onRequestPost(context) {
         const eventType = parsed.event_type || evName || currentEvent;
         if (eventType === "interaction.created") {
           interactionId = parsed.interaction?.id || parsed.id || interactionId;
+          await ensureInteractionRecorded(interactionId);
           if (!sentMeta) {
             sentMeta = true;
             await emit("meta", {
@@ -668,7 +740,8 @@ export async function onRequestPost(context) {
         } else if (eventType === "interaction.status_update") {
           if (parsed.status) finalStatus = String(parsed.status);
         } else if (eventType === "interaction.completed" || eventType === "interaction.incomplete") {
-          interactionId = parsed.interaction?.id || interactionId;
+          interactionId = parsed.interaction?.id || parsed.id || interactionId;
+          await ensureInteractionRecorded(interactionId);
           finalUsage = parsed.interaction?.usage || parsed.usage || finalUsage;
           finalStatus = parsed.interaction?.status || parsed.status || (eventType === "interaction.incomplete" ? "incomplete" : "completed");
         } else if (eventType === "error" || eventType === "interaction.error" || eventType === "interaction.failed") {
@@ -693,6 +766,7 @@ export async function onRequestPost(context) {
         buffer += decoder.decode();
         if (buffer.trim()) await processBlock(buffer);
         const resolvedStatus = finalStatus || "completed";
+        await ensureInteractionRecorded(interactionId);
         await emit("done", {
           interactionId,
           usage: finalUsage,
