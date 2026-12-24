@@ -137,7 +137,14 @@ function mergeMemories(existingRaw, incomingRaw) {
   const examMap = new Map();
   for (const item of [...existing.examHistory, ...incoming.examHistory]) {
     if (item && typeof item === "object" && item.date) {
-      examMap.set(item.date, item);
+      const prev = examMap.get(item.date);
+      if (!prev) {
+        examMap.set(item.date, item);
+      } else {
+        const prevPending = Number(prev.pendingSelfGrade) || 0;
+        const nextPending = Number(item.pendingSelfGrade) || 0;
+        examMap.set(item.date, nextPending <= prevPending ? { ...prev, ...item } : { ...item, ...prev });
+      }
     }
   }
   const mergedExams = Array.from(examMap.values())
