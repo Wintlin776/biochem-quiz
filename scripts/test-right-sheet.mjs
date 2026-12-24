@@ -68,25 +68,28 @@ function parseButtonChildren(html, parent) {
 
 function parseOptionChildren(html, parent) {
   const nodes = [];
-  const re = /<div\b([^>]*data-opt="[^"]*"[^>]*)>/g;
+  const re = /<button\b([^>]*data-opt="[^"]*"[^>]*)>/g;
   let match;
   while ((match = re.exec(html)) !== null) {
     const attrs = match[1];
-    const div = createElement("div");
-    div.parentNode = parent;
+    const btn = createElement("button");
+    btn.parentNode = parent;
     const attrRe = /([a-zA-Z0-9_-]+)="([^"]*)"/g;
     let am;
     while ((am = attrRe.exec(attrs)) !== null) {
       const [, k, v] = am;
-      if (k === "class") div.className = v;
+      if (k === "class") btn.className = v;
       else if (k.startsWith("data-")) {
         const camel = k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-        div.dataset[camel] = v;
+        btn.dataset[camel] = v;
       } else {
-        div.setAttribute(k, v);
+        btn.setAttribute(k, v);
       }
     }
-    nodes.push(div);
+    if (/(?:^|\s)disabled(?:\s|$|=)/.test(attrs)) {
+      btn.disabled = true;
+    }
+    nodes.push(btn);
   }
   return nodes;
 }

@@ -453,10 +453,8 @@
         <div id="backupSummary" class="backup-summary"></div>
         <div class="modal-action-list">
           <button id="btnExportJson" class="btn-primary">导出进度备份（JSON）</button>
-          <label class="btn-secondary file-label">
-            <span>导入恢复备份（JSON）</span>
-            <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
-          </label>
+          <button id="btnImportJson" type="button" class="btn-secondary">导入恢复备份（JSON）</button>
+          <input id="importJsonInput" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true" />
           <button id="btnResetChapter" class="btn-danger-outline">重置当前章节记录</button>
           <button id="btnResetAll" class="btn-danger-outline">清空全部学习记录</button>
         </div>

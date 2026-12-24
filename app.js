@@ -2601,10 +2601,11 @@
         const safeSrc = escapeHtml(src);
         const caption = Object.entries(course.imageCaptions || {}).find(([key]) => src.includes(key));
         const cap = caption?.[1] || "题目配图（点击放大）";
-        return `<figure class="q-img-fig" data-lightbox="${safeSrc}"><img src="${safeSrc}" alt="${escapeHtml(cap)}" /><figcaption>${escapeHtml(cap)}</figcaption></figure>`;
+        const safeCap = escapeHtml(cap);
+        return `<figure class="q-img-fig"><button type="button" class="q-img-trigger" data-lightbox="${safeSrc}" aria-label="放大查看：${safeCap}"><img src="${safeSrc}" alt="${safeCap}" /></button><figcaption>${safeCap}</figcaption></figure>`;
       }).join("");
-      imgWrap.querySelectorAll("[data-lightbox]").forEach(fig => {
-        fig.addEventListener("click", () => openLightbox(fig.dataset.lightbox, fig));
+      imgWrap.querySelectorAll(".q-img-trigger[data-lightbox]").forEach(btn => {
+        btn.addEventListener("click", () => openLightbox(btn.dataset.lightbox, btn));
       });
     } else {
       imgWrap.classList.add("hidden");
@@ -2636,10 +2637,16 @@
     }
 
     if (q.type === "mcq") {
+      const prevMcqEl = $("mcqOptions");
+      const activeOptBtn = typeof document !== "undefined"
+        ? document.activeElement?.closest?.("#mcqOptions [data-opt]")
+        : null;
+      const focusedOptKey = activeOptBtn && prevMcqEl.dataset.qid === String(q.id) ? activeOptBtn.dataset.opt : null;
       $("subjectiveArea").classList.add("hidden");
-      $("mcqOptions").classList.remove("hidden");
+      prevMcqEl.classList.remove("hidden");
+      prevMcqEl.dataset.qid = String(q.id);
       const keys = Object.keys(q.options || {}).sort();
-      $("mcqOptions").innerHTML = keys.map(k => {
+      prevMcqEl.innerHTML = keys.map(k => {
         const cls = ["option-btn"];
         if (!showAnsPanel) {
           if (selected.includes(k)) cls.push("selected");
@@ -2647,29 +2654,31 @@
         else if (localChoice?.includes(k)) cls.push("wrong");
         const isDisabled = showAnsPanel;
         if (isDisabled) cls.push("is-disabled");
-        const stateAttr = isDisabled ? ' aria-disabled="true"' : ` aria-pressed="${selected.includes(k)}"`;
-        return `<div class="${cls.join(" ")}" role="button" tabindex="${isDisabled ? "-1" : "0"}" data-opt="${escapeHtml(k)}"${stateAttr}>
+        const stateAttr = isDisabled ? " disabled" : ` aria-pressed="${selected.includes(k)}"`;
+        return `<button type="button" class="${cls.join(" ")}" data-opt="${escapeHtml(k)}"${stateAttr}>
           <span class="opt-key">${escapeHtml(k)}</span>
           <span class="opt-text">${bilingual(q.options[k], q.optionsEn?.[k])}</span>
-        </div>`;
+        </button>`;
       }).join("");
 
-      $("mcqOptions").querySelectorAll("[data-opt]").forEach(btn => {
+      const optBtns = prevMcqEl.querySelectorAll("[data-opt]");
+      optBtns.forEach(btn => {
         btn.addEventListener("click", () => {
-          if (btn.classList.contains("is-disabled")) return;
+          if (btn.disabled || btn.classList.contains("is-disabled")) return;
           if (window.getSelection && window.getSelection().toString().trim()) return;
           handleSelectOption(q, btn.dataset.opt);
         });
-        btn.addEventListener("keydown", e => {
-          if (btn.classList.contains("is-disabled")) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleSelectOption(q, btn.dataset.opt);
-          }
-        });
       });
+
+      if (focusedOptKey && !showAnsPanel) {
+        const nextFocusBtn = Array.from(optBtns).find(b => b.dataset.opt === focusedOptKey);
+        if (nextFocusBtn && !nextFocusBtn.disabled) {
+          nextFocusBtn.focus();
+        }
+      }
     } else {
       $("mcqOptions").classList.add("hidden");
+      $("mcqOptions").removeAttribute("data-qid");
       $("mcqOptions").innerHTML = "";
       const examSubjective = examActive;
       $("subjectiveArea").classList.toggle("hidden", !examSubjective && (isStudy || showAnsPanel));
@@ -3969,6 +3978,10 @@
       showModalFeedback("已导出备份 JSON 文件。", false);
     });
 
+    $("btnImportJson")?.addEventListener("click", () => {
+      $("importJsonInput")?.click();
+    });
+
     function applyImportedBackup(parsed) {
       const base = defaultMemory();
       const now = Date.now();
@@ -4133,7 +4146,7 @@
         if (!charShortcutsEnabled) return;
         e.preventDefault();
         $("btnBookmark").click();
-      } else if (e.key === " " && e.target.tagName !== "BUTTON") {
+      } else if (e.key === " " && !(e.target instanceof Element && e.target.closest('button, [role="button"], input, textarea, select, a, summary'))) {
         e.preventDefault();
         if (q.type !== "mcq" && !state.revealed) {
           revealSubjective();
