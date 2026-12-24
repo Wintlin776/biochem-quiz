@@ -314,51 +314,87 @@ function createSandbox({
   };
 }
 
-// 0. Default theme in theme.js is "dark" when localStorage is empty (even under OS light preference)
+// 0. Default theme in theme.js is "dark", one-time forced migration overrides legacy "light", and post-migration manual switching persists
 {
-  const storage = new Map();
-  let attrTheme = "dark";
-  const docEl = {
-    style: {},
-    setAttribute(k, v) { if (k === "data-theme") attrTheme = String(v); },
-    getAttribute(k) { return k === "data-theme" ? attrTheme : null; },
-  };
-  const win = {
-    matchMedia() { return { matches: false }; },
-    addEventListener() {},
-    dispatchEvent() {},
-    CustomEvent: class CustomEvent { constructor(name, init) { this.type = name; this.detail = init?.detail; } },
-  };
-  const doc = {
-    readyState: "complete",
-    documentElement: docEl,
-    querySelectorAll() { return []; },
-    addEventListener() {},
-  };
-  const ls = {
-    getItem(k) { return storage.has(k) ? storage.get(k) : null; },
-    setItem(k, v) { storage.set(k, String(v)); },
-  };
-  const ctx = vm.createContext({ window: win, document: doc, localStorage: ls });
-  vm.runInContext(themeSource, ctx, { filename: "theme.js" });
-
-  const themeApi = win.MedicalQuizTheme;
-  assert.ok(themeApi, "window.MedicalQuizTheme should be exposed");
-  assert.equal(themeApi.getTheme(), "dark", "Default theme must be 'dark' when localStorage is empty");
-  assert.equal(attrTheme, "dark", "data-theme attribute must default to 'dark'");
-  assert.equal(docEl.style.colorScheme, "dark");
-  assert.equal(themeApi.normalizeTheme("unknown-theme"), "dark", "Unknown theme should fall back to 'dark'");
-
-  // Manual switching across all 5 themes still persists properly
-  for (const id of ["light", "paper", "mint", "dark", "midnight"]) {
-    themeApi.setTheme(id);
-    assert.equal(themeApi.getTheme(), id);
-    assert.equal(attrTheme, id);
-    assert.equal(storage.get("portal_theme"), id);
+  function runThemeInSandbox(initialEntries = {}) {
+    const storage = new Map(Object.entries(initialEntries));
+    let attrTheme = "dark";
+    const docEl = {
+      style: {},
+      setAttribute(k, v) { if (k === "data-theme") attrTheme = String(v); },
+      getAttribute(k) { return k === "data-theme" ? attrTheme : null; },
+    };
+    const win = {
+      matchMedia() { return { matches: false }; },
+      addEventListener() {},
+      dispatchEvent() {},
+      CustomEvent: class CustomEvent { constructor(name, init) { this.type = name; this.detail = init?.detail; } },
+    };
+    const doc = {
+      readyState: "complete",
+      documentElement: docEl,
+      querySelectorAll() { return []; },
+      addEventListener() {},
+    };
+    const ls = {
+      getItem(k) { return storage.has(k) ? storage.get(k) : null; },
+      setItem(k, v) { storage.set(k, String(v)); },
+    };
+    const ctx = vm.createContext({ window: win, document: doc, localStorage: ls });
+    vm.runInContext(themeSource, ctx, { filename: "theme.js" });
+    return {
+      themeApi: win.MedicalQuizTheme,
+      storage,
+      docEl,
+      getAttrTheme: () => attrTheme,
+    };
   }
+
+  // 0a. Fresh visit (empty localStorage) -> defaults to "dark" and sets migration flag
+  const fresh = runThemeInSandbox();
+  assert.ok(fresh.themeApi, "window.MedicalQuizTheme should be exposed");
+  assert.equal(fresh.themeApi.getTheme(), "dark", "Default theme must be 'dark' when localStorage is empty");
+  assert.equal(fresh.getAttrTheme(), "dark", "data-theme attribute must default to 'dark'");
+  assert.equal(fresh.docEl.style.colorScheme, "dark");
+  assert.equal(fresh.storage.get("portal_theme"), "dark");
+  assert.equal(fresh.storage.get(fresh.themeApi.MIGRATION_KEY), "1");
+  assert.equal(fresh.themeApi.normalizeTheme("unknown-theme"), "dark", "Unknown theme should fall back to 'dark'");
+
+  // 0b. Returning visitor with legacy "light" in portal_theme & course memory (no migration flag yet) -> force-migrated to "dark" once
+  const legacy = runThemeInSandbox({
+    portal_theme: "light",
+    biochem_quiz_memory_v1: JSON.stringify({ prefs: { theme: "light" } }),
+  });
+  assert.equal(legacy.themeApi.getTheme(), "dark", "Legacy 'light' user must be force-migrated to 'dark' once");
+  assert.equal(legacy.getAttrTheme(), "dark");
+  assert.equal(legacy.storage.get("portal_theme"), "dark");
+  assert.equal(legacy.storage.get(legacy.themeApi.MIGRATION_KEY), "1");
+  assert.equal(
+    JSON.parse(legacy.storage.get("biochem_quiz_memory_v1")).prefs.theme,
+    "dark",
+    "Course memory prefs.theme should also migrate to 'dark'",
+  );
+
+  // 0c. Post-migration manual switching across all 5 themes persists and is respected on reload
+  for (const id of ["light", "paper", "mint", "dark", "midnight"]) {
+    legacy.themeApi.setTheme(id);
+    assert.equal(legacy.themeApi.getTheme(), id);
+    assert.equal(legacy.getAttrTheme(), id);
+    assert.equal(legacy.storage.get("portal_theme"), id);
+  }
+
+  // Simulate reload after user manually switched to "light" post-migration
+  legacy.themeApi.setTheme("light");
+  const reloaded = runThemeInSandbox(Object.fromEntries(legacy.storage.entries()));
+  assert.equal(
+    reloaded.themeApi.getTheme(),
+    "light",
+    "Post-migration manual choice ('light') must be respected on subsequent reloads",
+  );
+  assert.equal(reloaded.getAttrTheme(), "light");
 }
 
-// 1. Default enabled state, multiple concurrent skaters (desktop & mobile), heavy snowfall, and bounded trails/sparkles
+// 1. Default enabled state, 6-8 concurrent desktop skaters, >50% fixed ice surface, heavy snowfall, and bounded trails/sparkles
 {
   const env = createSandbox({ reducedMotion: false, innerWidth: 1440, innerHeight: 900 });
   const api = env.win.MedicalQuizHoliday;
@@ -367,15 +403,28 @@ function createSandbox({
   assert.equal(api.getState().running, true, "Animation loop should start automatically");
   assert.equal(api.getState().theme, "dark", "Default theme should be dark");
 
-  // Run 80 frames and verify multiple concurrent skaters, bounded trails/sparkles, and heavy snowfall
+  // Run 80 frames and verify 6-8 concurrent desktop skaters, bounded trails/sparkles, heavy snowfall, and >50% fixed ice surface
   for (let i = 0; i < 80; i += 1) env.stepFrame(30);
   const st = api.getState();
-  assert.ok(st.skaterCount >= 3 && st.skaterCount <= 5, `Expected 3..5 concurrent desktop skaters, got ${st.skaterCount}`);
-  assert.equal(st.maxSkaters, 5, "Desktop maxSkaters should be 5");
-  assert.ok(st.trailCount > 0 && st.trailCount <= 520, `Expected bounded trails, got ${st.trailCount}`);
+  assert.ok(st.skaterCount >= 6 && st.skaterCount <= 8, `Expected 6..8 concurrent desktop skaters, got ${st.skaterCount}`);
+  assert.equal(st.maxSkaters, 8, "Desktop maxSkaters should be 8");
+  assert.ok(st.trailCount > 0 && st.trailCount <= 640, `Expected bounded trails, got ${st.trailCount}`);
   assert.ok(st.snowflakeCount >= 180 && st.snowflakeCount <= 240, `Expected heavy desktop snowfall (180..240), got ${st.snowflakeCount}`);
-  assert.ok(st.sparkleCount <= 160, `Expected bounded sparkles, got ${st.sparkleCount}`);
-  assert.ok(st.rink && st.rink.top === 0 && st.rink.bottom === 900 && st.rink.height === 900, "Rink should cover full frozen viewport");
+  assert.ok(st.sparkleCount <= 180, `Expected bounded sparkles, got ${st.sparkleCount}`);
+  assert.ok(
+    st.rink &&
+      st.rink.bottom === 900 &&
+      st.rink.height >= Math.round(900 * 0.58) &&
+      st.rink.height <= Math.round(900 * 0.68) &&
+      st.rink.top === 900 - st.rink.height,
+    `Ice surface should span 58%..68% of viewport height anchored to bottom, got ${JSON.stringify(st.rink)}`,
+  );
+
+  // Ice surface metrics must be unaffected by page scroll
+  env.win.scrollY = 400;
+  env.win.dispatchEvent("scroll", {});
+  const scrolledRink = api.getRinkMetrics();
+  assert.deepEqual(scrolledRink, st.rink, "Fixed ice surface geometry must be unaffected by window.scrollY");
 
   // Toggle button mounted in header with accessible state
   const toggleBtn = env.doc.querySelector("[data-holiday-toggle]");
@@ -394,15 +443,19 @@ function createSandbox({
   assert.equal(env.doc.querySelector("[data-holiday-toggle]"), null, "destroy() should remove toggle button");
 }
 
-// 1b. Mobile concurrency caps (2-3 skaters) & heavy mobile snowfall bounds (95-130)
+// 1b. Mobile concurrency caps (4-5 skaters) & heavy mobile snowfall bounds (95-130) & >50% fixed ice surface
 {
   const env = createSandbox({ reducedMotion: false, innerWidth: 390, innerHeight: 844 });
   const api = env.win.MedicalQuizHoliday;
   for (let i = 0; i < 60; i += 1) env.stepFrame(30);
   const st = api.getState();
-  assert.ok(st.skaterCount >= 2 && st.skaterCount <= 3, `Expected 2..3 concurrent mobile skaters, got ${st.skaterCount}`);
-  assert.equal(st.maxSkaters, 3, "Mobile maxSkaters should be 3");
+  assert.ok(st.skaterCount >= 4 && st.skaterCount <= 5, `Expected 4..5 concurrent mobile skaters, got ${st.skaterCount}`);
+  assert.equal(st.maxSkaters, 5, "Mobile maxSkaters should be 5");
   assert.ok(st.snowflakeCount >= 95 && st.snowflakeCount <= 130, `Expected heavy mobile snowfall (95..130), got ${st.snowflakeCount}`);
+  assert.ok(
+    st.rink && st.rink.height >= Math.round(844 * 0.58) && st.rink.height <= Math.round(844 * 0.68),
+    `Mobile ice surface should span 58%..68% of viewport height, got ${JSON.stringify(st.rink)}`,
+  );
   api.destroy();
 }
 

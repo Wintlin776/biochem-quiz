@@ -19,15 +19,16 @@
   const DEFAULT_SPRITE_HEIGHT = 78;
   const DEFAULT_SPRITE_ANCHOR_Y = 0.96;
 
-  const MAX_TRAIL_POINTS = 520;
+  const MAX_TRAIL_POINTS = 640;
   const TRAIL_LIFETIME = 5.4;
-  const MAX_SPARKLES = 160;
+  const MAX_SPARKLES = 180;
   const MAX_SNOWFLAKES_DESKTOP = 210;
   const MAX_SNOWFLAKES_MOBILE = 112;
-  const MIN_SKATERS_DESKTOP = 3;
-  const MAX_SKATERS_DESKTOP = 5;
-  const MIN_SKATERS_MOBILE = 2;
-  const MAX_SKATERS_MOBILE = 3;
+  const MIN_SKATERS_DESKTOP = 6;
+  const MAX_SKATERS_DESKTOP = 8;
+  const MIN_SKATERS_MOBILE = 4;
+  const MAX_SKATERS_MOBILE = 5;
+  const ICE_SURFACE_RATIO = 0.64;
   const SCARF_SEGMENTS = 8;
   const SCARF_SEG_LEN = 5.4;
   const SKATER_SCALE = 1.24;
@@ -749,7 +750,7 @@
     } catch {}
   }
 
-  // Full-page frozen ice metrics & skater concurrency limits
+  // Fixed large frozen ice surface (>50% viewport height, unaffected by scrollY) & skater concurrency limits
   function getSkaterLimits() {
     if (viewW < 768) {
       return { min: MIN_SKATERS_MOBILE, max: MAX_SKATERS_MOBILE };
@@ -758,13 +759,16 @@
   }
 
   function getRinkMetrics() {
-    const skateMinY = Math.round(clamp(viewH * 0.14, 78, 136));
-    const skateMaxY = Math.max(skateMinY + 40, viewH - 34);
+    const height = Math.round(viewH * ICE_SURFACE_RATIO);
+    const top = viewH - height;
+    const arch = Math.round(clamp(viewH * 0.022, 12, 22));
+    const skateMinY = Math.round(top + arch + clamp(height * 0.05, 18, 34));
+    const skateMaxY = Math.max(skateMinY + 40, viewH - 28);
     return {
-      top: 0,
+      top,
       bottom: viewH,
-      height: viewH,
-      arch: 0,
+      height,
+      arch,
       skateMinY,
       skateMaxY,
     };
@@ -774,7 +778,7 @@
     const rink = getRinkMetrics();
     const span = Math.max(1, rink.skateMaxY - rink.skateMinY);
     const t = clamp((y - rink.skateMinY) / span, 0, 1);
-    return lerp(0.86, 1.10, t) * (baseScale || 1);
+    return lerp(0.80, 1.12, t) * (baseScale || 1);
   }
 
   // Multi-skater state, trails, sparkles, snowflakes
@@ -862,8 +866,8 @@
     const opts = options || {};
     const rink = getRinkMetrics();
     const fromEdge = opts.fromEdge !== false;
-    const scale = randRange(0.80, 1.14);
-    const cruiseSpeed = randRange(86, 146);
+    const scale = randRange(0.78, 1.16);
+    const cruiseSpeed = randRange(82, 152);
 
     let x;
     let y;
@@ -876,33 +880,43 @@
       if (edgeRoll < 0.42) {
         // Enter from left edge
         x = -38;
-        y = randRange(rink.skateMinY + 18, rink.skateMaxY - 18);
-        waypointX = randRange(viewW * 0.28, viewW * 0.78);
-        waypointY = randRange(rink.skateMinY + 20, rink.skateMaxY - 20);
+        y = randRange(rink.skateMinY + 14, rink.skateMaxY - 14);
+        waypointX = randRange(viewW * 0.25, viewW * 0.80);
+        waypointY = randRange(rink.skateMinY + 18, rink.skateMaxY - 18);
       } else if (edgeRoll < 0.84) {
         // Enter from right edge
         x = viewW + 38;
-        y = randRange(rink.skateMinY + 18, rink.skateMaxY - 18);
-        waypointX = randRange(viewW * 0.22, viewW * 0.72);
-        waypointY = randRange(rink.skateMinY + 20, rink.skateMaxY - 20);
+        y = randRange(rink.skateMinY + 14, rink.skateMaxY - 14);
+        waypointX = randRange(viewW * 0.20, viewW * 0.75);
+        waypointY = randRange(rink.skateMinY + 18, rink.skateMaxY - 18);
       } else {
         // Enter from bottom edge
-        x = randRange(viewW * 0.14, viewW * 0.86);
+        x = randRange(viewW * 0.12, viewW * 0.88);
         y = viewH + 34;
-        waypointX = randRange(viewW * 0.18, viewW * 0.82);
-        waypointY = randRange(rink.skateMinY + 24, rink.skateMaxY - 60);
+        waypointX = randRange(viewW * 0.16, viewW * 0.84);
+        waypointY = randRange(rink.skateMinY + 18, rink.skateMaxY - 48);
       }
       heading = Math.atan2(waypointY - y, waypointX - x);
     } else {
       const slot = typeof opts.slotIndex === "number" ? opts.slotIndex : 0;
-      const totalSlots = Math.max(1, opts.totalSlots || 3);
+      const totalSlots = Math.max(1, opts.totalSlots || 7);
       const frac = (slot + 0.5) / totalSlots;
-      x = clamp(viewW * frac + randRange(-viewW * 0.08, viewW * 0.08), 64, viewW - 64);
-      y = randRange(rink.skateMinY + 24, rink.skateMaxY - 24);
+      const bandFrac = ((slot * 3 + 1) % totalSlots) / Math.max(1, totalSlots - 1);
+      const spanY = Math.max(40, rink.skateMaxY - rink.skateMinY - 36);
+      x = clamp(viewW * frac + randRange(-viewW * 0.05, viewW * 0.05), 54, viewW - 54);
+      y = clamp(
+        rink.skateMinY + 18 + bandFrac * spanY + randRange(-26, 26),
+        rink.skateMinY + 14,
+        rink.skateMaxY - 14,
+      );
       heading = randRange(-Math.PI, Math.PI);
-      waypointX = randRange(64, viewW - 64);
-      waypointY = randRange(rink.skateMinY + 24, rink.skateMaxY - 24);
+      waypointX = randRange(58, viewW - 58);
+      waypointY = randRange(rink.skateMinY + 18, rink.skateMaxY - 18);
     }
+
+    const useElfVariant = !fromEdge && typeof opts.slotIndex === "number"
+      ? opts.slotIndex % 3 === 1
+      : Math.random() < 0.36;
 
     const sk = {
       id: nextSkaterId++,
@@ -910,7 +924,7 @@
       opacity: fromEdge ? 0.02 : 1,
       scale,
       cruiseSpeed,
-      useElfVariant: Math.random() < 0.24,
+      useElfVariant,
       x,
       y,
       heading,
@@ -1218,9 +1232,9 @@
           const ox = sk.x - other.x;
           const oy = sk.y - other.y;
           const d2 = ox * ox + oy * oy;
-          if (d2 > 1 && d2 < 96 * 96) {
+          if (d2 > 1 && d2 < 82 * 82) {
             const d = Math.sqrt(d2);
-            const push = (96 - d) * 2.2;
+            const push = (82 - d) * 2.0;
             steerX += (ox / d) * push;
             steerY += (oy / d) * push;
           }
@@ -1391,10 +1405,10 @@
     spawnCooldown -= dt;
     if (skaters.length < limits.min && spawnCooldown <= 0) {
       skaters.push(createSkater({ fromEdge: true }));
-      spawnCooldown = randRange(0.45, 1.1);
+      spawnCooldown = randRange(0.35, 0.85);
     } else if (skaters.length < limits.max && spawnCooldown <= 0) {
       skaters.push(createSkater({ fromEdge: true }));
-      spawnCooldown = randRange(1.8, 4.2);
+      spawnCooldown = randRange(1.4, 3.2);
     }
 
     // Gracefully trim excess skaters if viewport shrank
@@ -1456,23 +1470,24 @@
     }
   }
 
-  // Deterministic crystalline ice cracks across the viewport
+  // Deterministic crystalline ice cracks across the fixed ice surface
   function buildIceCracks() {
     iceCracks = [];
+    const rink = getRinkMetrics();
     const seeds = [
-      { x: 0.08, y: 0.16, angle: 0.42, segs: 5, len: 68 },
-      { x: 0.88, y: 0.18, angle: 2.55, segs: 5, len: 74 },
-      { x: 0.22, y: 0.72, angle: -0.35, segs: 6, len: 76 },
-      { x: 0.78, y: 0.78, angle: -2.45, segs: 5, len: 70 },
-      { x: 0.50, y: 0.88, angle: -1.15, segs: 4, len: 56 },
-      { x: 0.94, y: 0.54, angle: 2.88, segs: 4, len: 62 },
+      { x: 0.08, yFrac: 0.18, angle: 0.36, segs: 5, len: 68 },
+      { x: 0.88, yFrac: 0.20, angle: 2.62, segs: 5, len: 74 },
+      { x: 0.24, yFrac: 0.58, angle: -0.32, segs: 6, len: 76 },
+      { x: 0.76, yFrac: 0.64, angle: -2.48, segs: 5, len: 70 },
+      { x: 0.50, yFrac: 0.84, angle: -1.12, segs: 4, len: 56 },
+      { x: 0.94, yFrac: 0.44, angle: 2.86, segs: 4, len: 62 },
     ];
     for (let i = 0; i < seeds.length; i += 1) {
       const s = seeds[i];
       const pts = [];
       const branches = [];
       let cx = viewW * s.x;
-      let cy = viewH * s.y;
+      let cy = rink.top + rink.height * s.yFrac;
       let ang = s.angle;
       const scale = clamp(viewW / 1280, 0.55, 1.15);
       pts.push({ x: cx, y: cy });
@@ -1646,57 +1661,77 @@
     targetCtx.restore();
   }
 
+  function traceIceSurfacePath(targetCtx, rink) {
+    const edgeY = rink.top + rink.arch;
+    const ctrlY = rink.top - rink.arch;
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, edgeY);
+    targetCtx.quadraticCurveTo(viewW * 0.5, ctrlY, viewW, edgeY);
+    targetCtx.lineTo(viewW, viewH);
+    targetCtx.lineTo(0, viewH);
+    targetCtx.closePath();
+  }
+
   function drawFrozenIceContents(targetCtx, nowMs) {
     const t = (nowMs || 0) * 0.00045;
+    const rink = getRinkMetrics();
+    const topBound = rink.top - rink.arch;
 
-    // 1. Bold full-page translucent glacial ice glaze
+    targetCtx.save();
+    traceIceSurfacePath(targetCtx, rink);
+    if (typeof targetCtx.clip === "function") {
+      targetCtx.clip();
+    }
+
+    // 1. Bold fixed glacial ice sheet occupying >50% of the viewport height
     if (typeof targetCtx.createLinearGradient === "function") {
-      const iceGrad = targetCtx.createLinearGradient(0, 0, viewW * 0.25, viewH);
+      const iceGrad = targetCtx.createLinearGradient(0, topBound, viewW * 0.18, viewH);
       iceGrad.addColorStop(0, palette.iceTop);
-      iceGrad.addColorStop(0.52, palette.iceMid);
+      iceGrad.addColorStop(0.45, palette.iceMid);
       iceGrad.addColorStop(1, palette.iceBottom);
       targetCtx.fillStyle = iceGrad;
     } else {
       targetCtx.fillStyle = palette.iceMid;
     }
-    targetCtx.fillRect(0, 0, viewW, viewH);
+    targetCtx.fillRect(0, topBound, viewW, viewH - topBound + 4);
 
-    // 2. Frosted crystalline viewport-edge vignette (thick window-pane frost rim)
+    // 2. Frosted crystalline edge vignette across the ice sheet
     if (typeof targetCtx.createRadialGradient === "function") {
-      const maxR = Math.hypot(viewW * 0.5, viewH * 0.5);
+      const centerY = rink.top + rink.height * 0.52;
+      const maxR = Math.hypot(viewW * 0.5, rink.height * 0.65);
       const vig = targetCtx.createRadialGradient(
         viewW * 0.5,
-        viewH * 0.48,
-        maxR * 0.36,
+        centerY,
+        maxR * 0.34,
         viewW * 0.5,
-        viewH * 0.5,
+        centerY,
         maxR * 1.05,
       );
       vig.addColorStop(0, "rgba(255, 255, 255, 0)");
-      vig.addColorStop(0.72, "rgba(186, 232, 255, 0.06)");
+      vig.addColorStop(0.70, "rgba(186, 232, 255, 0.08)");
       vig.addColorStop(1, palette.iceVignette);
       targetCtx.fillStyle = vig;
-      targetCtx.fillRect(0, 0, viewW, viewH);
+      targetCtx.fillRect(0, topBound, viewW, viewH - topBound + 4);
     }
 
     // 3. Sweeping diagonal glossy polished-ice specular reflection bands
     const streakDefs = [
-      { xFrac: 0.08, width: 118, alpha: 0.85 },
-      { xFrac: 0.24, width: 52, alpha: 0.65 },
+      { xFrac: 0.08, width: 118, alpha: 0.88 },
+      { xFrac: 0.24, width: 52, alpha: 0.68 },
       { xFrac: 0.42, width: 152, alpha: 1.0 },
-      { xFrac: 0.60, width: 64, alpha: 0.72 },
-      { xFrac: 0.78, width: 132, alpha: 0.88 },
-      { xFrac: 0.96, width: 84, alpha: 0.70 },
+      { xFrac: 0.60, width: 64, alpha: 0.74 },
+      { xFrac: 0.78, width: 132, alpha: 0.90 },
+      { xFrac: 0.96, width: 84, alpha: 0.72 },
     ];
-    const slant = viewH * 0.52;
+    const slant = rink.height * 0.58;
     for (let i = 0; i < streakDefs.length; i += 1) {
       const s = streakDefs[i];
       const shimmer = 0.76 + 0.24 * Math.sin(t * 1.5 + i * 1.3);
       const baseX = viewW * s.xFrac + Math.sin(t + i) * 14;
       targetCtx.fillStyle = `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * s.alpha * shimmer).toFixed(3)})`;
       targetCtx.beginPath();
-      targetCtx.moveTo(baseX, -10);
-      targetCtx.lineTo(baseX + s.width, -10);
+      targetCtx.moveTo(baseX, topBound - 8);
+      targetCtx.lineTo(baseX + s.width, topBound - 8);
       targetCtx.lineTo(baseX + s.width - slant, viewH + 10);
       targetCtx.lineTo(baseX - slant, viewH + 10);
       targetCtx.closePath();
@@ -1747,9 +1782,9 @@
     targetCtx.lineWidth = 1.15;
     for (let i = 0; i < 6; i += 1) {
       const cx = viewW * (0.12 + i * 0.16);
-      const cy = viewH * (0.24 + ((i * 37) % 62) * 0.01);
+      const cy = rink.top + rink.height * (0.18 + ((i * 37) % 68) * 0.01);
       const rx = clamp(viewW * 0.11, 68, 165);
-      const ry = clamp(viewH * 0.06, 22, 54);
+      const ry = clamp(rink.height * 0.08, 22, 48);
       targetCtx.beginPath();
       targetCtx.ellipse(cx, cy, rx, ry, (i % 2 === 0 ? -0.14 : 0.12), 0.12 * Math.PI, 0.88 * Math.PI);
       targetCtx.stroke();
@@ -1761,7 +1796,7 @@
       const pulse = Math.sin(t * 3.4 + i * 2.17);
       if (pulse <= 0.25) continue;
       const gx = viewW * ((i * 0.083 + 0.04) % 0.94 + 0.03);
-      const gy = viewH * ((i * 0.193 + 0.07) % 0.88 + 0.06);
+      const gy = rink.top + rink.height * ((i * 0.193 + 0.08) % 0.86 + 0.06);
       const gAlpha = (pulse - 0.25) / 0.75;
       const gSize = 2.6 + gAlpha * 3.2;
       targetCtx.save();
@@ -1778,21 +1813,47 @@
       targetCtx.restore();
     }
 
-    // 7. Crisp icy border frame around the viewport edges
-    targetCtx.save();
-    targetCtx.strokeStyle = palette.iceRimGlow;
-    targetCtx.lineWidth = 10;
-    targetCtx.strokeRect(0, 0, viewW, viewH);
-    targetCtx.strokeStyle = palette.iceRimStroke;
-    targetCtx.lineWidth = 3;
-    targetCtx.strokeRect(1.5, 1.5, viewW - 3, viewH - 3);
-    targetCtx.strokeStyle = palette.iceRim;
-    targetCtx.lineWidth = 1.4;
-    targetCtx.strokeRect(1, 1, viewW - 2, viewH - 2);
+    // 7. Luminous dual-blade skate marks etched onto the ice surface
+    drawTrailsOnContext(targetCtx);
     targetCtx.restore();
 
-    // 8. Luminous dual-blade skate marks etched onto the ice surface
-    drawTrailsOnContext(targetCtx);
+    // 8. Glowing frost horizon rim along the upper edge of the fixed ice surface
+    const edgeY = rink.top + rink.arch;
+    const ctrlY = rink.top - rink.arch;
+    targetCtx.save();
+    targetCtx.lineCap = "round";
+
+    targetCtx.strokeStyle = palette.iceRimGlow;
+    targetCtx.lineWidth = 14;
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, edgeY);
+    targetCtx.quadraticCurveTo(viewW * 0.5, ctrlY, viewW, edgeY);
+    targetCtx.stroke();
+
+    targetCtx.strokeStyle = palette.iceRimStroke;
+    targetCtx.lineWidth = 4;
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, edgeY);
+    targetCtx.quadraticCurveTo(viewW * 0.5, ctrlY, viewW, edgeY);
+    targetCtx.stroke();
+
+    targetCtx.strokeStyle = palette.iceRim;
+    targetCtx.lineWidth = 1.8;
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, edgeY - 0.5);
+    targetCtx.quadraticCurveTo(viewW * 0.5, ctrlY - 0.5, viewW, edgeY - 0.5);
+    targetCtx.stroke();
+
+    // Subtle frosted side & bottom edge frame of the ice surface
+    targetCtx.strokeStyle = palette.iceRimGlow;
+    targetCtx.lineWidth = 6;
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, edgeY);
+    targetCtx.lineTo(0, viewH);
+    targetCtx.lineTo(viewW, viewH);
+    targetCtx.lineTo(viewW, edgeY);
+    targetCtx.stroke();
+    targetCtx.restore();
   }
 
   function drawFrozenIceOverlay(nowMs) {
@@ -1841,8 +1902,14 @@
       ctx.restore();
     }
 
-    // Draw subtle melted-frost rim glow around cleared/melting cards
+    // Draw subtle melted-frost rim glow around cleared/melting cards where they intersect the ice surface
     if (meltCards.length > 0) {
+      const rink = getRinkMetrics();
+      ctx.save();
+      traceIceSurfacePath(ctx, rink);
+      if (typeof ctx.clip === "function") {
+        ctx.clip();
+      }
       for (let i = 0; i < meltCards.length; i += 1) {
         const entry = meltCards[i];
         if (entry.melt <= 0.02 || !entry.rect) continue;
@@ -1880,6 +1947,7 @@
         ctx.stroke();
         ctx.restore();
       }
+      ctx.restore();
     }
   }
 
@@ -2977,6 +3045,10 @@
     if (!enabled) return;
     if (pointer.active) {
       refreshHoveredCardFromPoint();
+    }
+    for (let i = 0; i < meltCards.length; i += 1) {
+      const geom = readCardGeometry(meltCards[i].el);
+      if (geom) meltCards[i].rect = geom;
     }
   }
 

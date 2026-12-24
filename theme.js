@@ -6,6 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "portal_theme";
+  const DARK_DEFAULT_MIGRATION_FLAG = "medical_quiz_theme_dark_default_v2";
   const COURSE_MEM_KEYS = [
     "biochem_quiz_memory_v1",
     "histology_quiz_memory_v1",
@@ -110,7 +111,31 @@
     return null;
   }
 
+  function propagateToCourseMemories(themeId) {
+    const now = Date.now();
+    for (let i = 0; i < COURSE_MEM_KEYS.length; i++) {
+      const key = COURSE_MEM_KEYS[i];
+      const raw = readStorage(key);
+      if (!raw) continue;
+      try {
+        const mem = JSON.parse(raw);
+        if (mem && mem.prefs && typeof mem.prefs === "object" && mem.prefs.theme !== themeId) {
+          mem.prefs.theme = themeId;
+          mem.prefsUpdatedAt = now;
+          writeStorage(key, JSON.stringify(mem));
+        }
+      } catch {}
+    }
+  }
+
   function detectInitialTheme() {
+    if (readStorage(DARK_DEFAULT_MIGRATION_FLAG) !== "1") {
+      writeStorage(STORAGE_KEY, "dark");
+      writeStorage(DARK_DEFAULT_MIGRATION_FLAG, "1");
+      propagateToCourseMemories("dark");
+      return "dark";
+    }
+
     const saved = readStorage(STORAGE_KEY);
     if (saved && THEME_MAP[saved]) return saved;
 
@@ -138,23 +163,6 @@
 
   // Apply synchronously before first paint to prevent theme flash.
   applyDomTheme(currentTheme);
-
-  function propagateToCourseMemories(themeId) {
-    const now = Date.now();
-    for (let i = 0; i < COURSE_MEM_KEYS.length; i++) {
-      const key = COURSE_MEM_KEYS[i];
-      const raw = readStorage(key);
-      if (!raw) continue;
-      try {
-        const mem = JSON.parse(raw);
-        if (mem && mem.prefs && typeof mem.prefs === "object" && mem.prefs.theme !== themeId) {
-          mem.prefs.theme = themeId;
-          mem.prefsUpdatedAt = now;
-          writeStorage(key, JSON.stringify(mem));
-        }
-      } catch {}
-    }
-  }
 
   function syncPickerStates() {
     const meta = getThemeMeta(currentTheme);
@@ -463,8 +471,10 @@
 
   window.addEventListener("storage", e => {
     if (e.key !== STORAGE_KEY || !e.newValue) return;
-    if (THEME_MAP[e.newValue] && e.newValue !== currentTheme) {
-      setTheme(e.newValue, { persist: false, propagateCourses: false, source: "storage" });
+    const latest = readStorage(STORAGE_KEY);
+    const next = latest && THEME_MAP[latest] ? latest : e.newValue;
+    if (THEME_MAP[next] && next !== currentTheme) {
+      setTheme(next, { persist: false, propagateCourses: false, source: "storage" });
     }
   });
 
@@ -476,6 +486,7 @@
 
   window.MedicalQuizTheme = {
     STORAGE_KEY,
+    MIGRATION_KEY: DARK_DEFAULT_MIGRATION_FLAG,
     THEMES: THEMES.slice(),
     normalizeTheme,
     getThemeMeta,
