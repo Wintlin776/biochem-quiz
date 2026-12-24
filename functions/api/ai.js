@@ -12,10 +12,16 @@ import {
   hasLegacySyncProfile,
   isAdminAccount,
   isAllowedOrigin,
+  isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
+  parseConsumeRateLimitRow,
+  parsePeekRateLimitRow,
   parsePositiveInt,
   peekRateLimit,
+  prepareConsumeRateLimit,
+  prepareGetPassphraseAccount,
+  preparePeekRateLimit,
   recordActivity,
   sha256Hex,
 } from "../_lib/accounts.js";
@@ -158,7 +164,7 @@ function maybeCleanupInteractions(db, context, nowMs) {
   }
 }
 
-async function authorizeRequest(request, env) {
+async function authorizeRequest(request, env, prefetched = null) {
   const raw = request.headers.get("X-Sync-Key");
   if (!raw || !raw.trim()) {
     return { status: 401, error: "请先在首页设置云同步口令后再使用 AI 助教" };
@@ -170,8 +176,12 @@ async function authorizeRequest(request, env) {
   if (!env?.SYNC_DB) {
     return { status: 503, error: "尚未绑定 D1 数据库 SYNC_DB" };
   }
-  const hex = await sha256Hex(key);
-  const account = await getPassphraseAccount(env.SYNC_DB, hex);
+  const hex = (prefetched && typeof prefetched.hex === "string" && prefetched.hex)
+    ? prefetched.hex
+    : await sha256Hex(key);
+  const account = (prefetched && prefetched.hasAccount)
+    ? prefetched.account
+    : await getPassphraseAccount(env.SYNC_DB, hex);
   if (account) {
     if (account.status === "pending") {
       return { status: 403, code: "passphrase_pending", error: "该口令正在等待管理员审核批准", hex, deniedAi: true };
@@ -224,33 +234,49 @@ function inferMimeFromPath(path, contentType) {
 
 async function resolveAssetImages(rawPaths, request, env) {
   if (!Array.isArray(rawPaths) || !rawPaths.length || !env?.ASSETS?.fetch) return [];
-  const results = [];
+  const validPaths = [];
   const seen = new Set();
   for (const raw of rawPaths) {
-    if (results.length >= MAX_ASSET_IMAGES) break;
+    if (validPaths.length >= MAX_ASSET_IMAGES) break;
     if (typeof raw !== "string") continue;
     const clean = raw.trim().replace(/^\/+/, "");
     if (!clean || clean.includes("..") || !SAFE_ASSET_PATH_RE.test(clean) || seen.has(clean)) {
       continue;
     }
     seen.add(clean);
+    validPaths.push(clean);
+  }
+  if (!validPaths.length) return [];
+
+  const fetched = await Promise.all(validPaths.map(async clean => {
     try {
       const assetUrl = new URL("/" + clean, request.url);
       const res = await env.ASSETS.fetch(assetUrl);
-      if (!res || !res.ok) continue;
+      if (!res || !res.ok) {
+        logError("ai_asset_fetch_failed", new Error(`HTTP ${res?.status ?? 0}`), { path: clean });
+        return null;
+      }
       const buf = await res.arrayBuffer();
-      if (!buf.byteLength || buf.byteLength > MAX_ASSET_BYTES) continue;
+      if (!buf.byteLength || buf.byteLength > MAX_ASSET_BYTES) {
+        logError(
+          "ai_asset_fetch_failed",
+          new Error(buf.byteLength ? `Asset exceeds max size (${buf.byteLength} bytes)` : "Empty asset"),
+          { path: clean }
+        );
+        return null;
+      }
       const mimeType = inferMimeFromPath(clean, res.headers.get("Content-Type"));
-      results.push({
+      return {
         type: "image",
         data: bytesToBase64(new Uint8Array(buf)),
         mime_type: mimeType,
-      });
+      };
     } catch (err) {
       logError("ai_asset_fetch_failed", err, { path: clean });
+      return null;
     }
-  }
-  return results;
+  }));
+  return fetched.filter(Boolean);
 }
 
 function validateAttachments(rawAttachments) {
@@ -395,19 +421,52 @@ export async function onRequestPost(context) {
     const authFailLimit = parsePositiveInt(env?.AI_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
     const userRpmLimit = parsePositiveInt(env?.AI_RPM_LIMIT, DEFAULT_USER_RPM_LIMIT);
     const defaultUserDailyLimit = parsePositiveInt(env?.AI_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT);
-    const ipHash = await getClientIpHash(request);
+    const rawSyncKey = request.headers.get("X-Sync-Key");
+    const trimmedSyncKey = typeof rawSyncKey === "string" ? rawSyncKey.trim() : "";
+    const hasValidKeyFormat = trimmedSyncKey.length >= 6 && trimmedSyncKey.length <= 128;
+    const [ipHash, keyHash] = await Promise.all([
+      getClientIpHash(request),
+      hasValidKeyFormat ? sha256Hex(trimmedSyncKey) : Promise.resolve(""),
+    ]);
 
     maybeCleanupRateLimits(db, context, nowMs);
     maybeCleanupInteractions(db, context, nowMs);
 
-    const ipRate = await consumeRateLimit(
-      db,
-      `ai:ip:${ipHash}`,
-      ipRpmLimit,
-      nowMs + MINUTE_WINDOW_MS,
-      nowMs,
-      CONSUME_RATE_LIMIT_OPTS
-    );
+    const ipBucket = `ai:ip:${ipHash}`;
+    const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
+    const authFailBucket = `ai:authfail:${ipHash}`;
+
+    let ipRate;
+    let authFailLock;
+    let prefetchedAccount = null;
+    let hasPrefetchedAccount = false;
+
+    if (db && typeof db.batch === "function") {
+      try {
+        const preflightQueries = [
+          prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
+          preparePeekRateLimit(db, authFailBucket),
+        ];
+        if (keyHash) {
+          preflightQueries.push(prepareGetPassphraseAccount(db, keyHash));
+        }
+        const preflightResults = await db.batch(preflightQueries);
+        ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
+        authFailLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
+        if (keyHash) {
+          prefetchedAccount = preflightResults[2]?.results?.[0] || null;
+          hasPrefetchedAccount = true;
+        }
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs, CONSUME_RATE_LIMIT_OPTS);
+        authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs, PEEK_RATE_LIMIT_OPTS);
+      }
+    } else {
+      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs, CONSUME_RATE_LIMIT_OPTS);
+      authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs, PEEK_RATE_LIMIT_OPTS);
+    }
+
     if (!ipRate.allowed) {
       return jsonResponse({
         error: `当前 IP 请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
@@ -416,7 +475,6 @@ export async function onRequestPost(context) {
       }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
     }
 
-    const authFailLock = await peekRateLimit(db, `ai:authfail:${ipHash}`, authFailLimit, nowMs, PEEK_RATE_LIMIT_OPTS);
     if (!authFailLock.allowed) {
       return jsonResponse({
         error: `口令校验失败次数过多，请 ${authFailLock.retryAfterSec} 秒后再试`,
@@ -425,7 +483,11 @@ export async function onRequestPost(context) {
       }, 429, request, { "Retry-After": String(authFailLock.retryAfterSec) });
     }
 
-    const auth = await authorizeRequest(request, env);
+    const auth = await authorizeRequest(request, env, {
+      hex: keyHash,
+      hasAccount: hasPrefetchedAccount,
+      account: prefetchedAccount,
+    });
     if (!auth.ok) {
       if (auth.deniedAi && auth.code === "ai_disabled") {
         await recordActivity(db, context, {
@@ -773,7 +835,7 @@ export async function onRequestPost(context) {
           status: resolvedStatus,
           truncated: resolvedStatus === "incomplete",
         });
-        await recordActivity(db, context, {
+        recordActivity(db, context, {
           keyHash: auth.hex,
           action: "ai_ask",
           course,
