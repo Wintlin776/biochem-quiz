@@ -232,13 +232,16 @@ export function parsePeekRateLimitRow(row, limit, nowMs) {
   };
 }
 
-export async function peekRateLimit(db, bucket, limit, nowMs) {
+export async function peekRateLimit(db, bucket, limit, nowMs, options = {}) {
   if (!db) return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
   try {
     const row = await preparePeekRateLimit(db, bucket).first();
     return parsePeekRateLimitRow(row, limit, nowMs);
   } catch (err) {
     if (isMissingTableError(err)) {
+      if (typeof options?.onMissingTable === "function") {
+        options.onMissingTable(err);
+      }
       return { allowed: true, count: 0, remaining: limit, retryAfterSec: 0 };
     }
     throw err;
@@ -267,13 +270,16 @@ export function parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs) {
   };
 }
 
-export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs) {
+export async function consumeRateLimit(db, bucket, limit, expiresAtMs, nowMs, options = {}) {
   if (!db) return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
   try {
     const row = await prepareConsumeRateLimit(db, bucket, expiresAtMs, nowMs).first();
     return parseConsumeRateLimitRow(row, limit, expiresAtMs, nowMs);
   } catch (err) {
     if (isMissingTableError(err)) {
+      if (typeof options?.onMissingTable === "function") {
+        options.onMissingTable(err);
+      }
       return { allowed: true, count: 1, remaining: Math.max(0, limit - 1), retryAfterSec: 0 };
     }
     throw err;

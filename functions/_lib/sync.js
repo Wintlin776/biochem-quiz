@@ -19,6 +19,7 @@ import {
   prepareGetPassphraseAccount,
   preparePeekRateLimit,
   recordActivity,
+  sha256Hex,
 } from "./accounts.js";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -53,11 +54,7 @@ async function resolveStorageKey(request, namespace) {
   if (trimmed.length < MIN_KEY_LEN || trimmed.length > MAX_KEY_LEN) {
     return { error: `同步口令长度需在 ${MIN_KEY_LEN}～${MAX_KEY_LEN} 个字符之间` };
   }
-  const encoded = new TextEncoder().encode(trimmed);
-  const digest = await crypto.subtle.digest("SHA-256", encoded);
-  const hex = Array.from(new Uint8Array(digest))
-    .map(b => b.toString(16).padStart(2, "0"))
-    .join("");
+  const hex = await sha256Hex(trimmed);
   return { owner: `${namespace}:v1:${hex}`, hex };
 }
 
