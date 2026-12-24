@@ -1,3 +1,10 @@
+/* Shared GitHub repository configuration for per-subject materials downloads. */
+window.QuizMaterialsConfig = {
+  owner: "Wintlin776",
+  repo: "med-quiz-materials",
+  branch: "main",
+};
+
 /* Course metadata used by the shared quiz page. Keep IDs stable for saved progress. */
 window.QuizCourses = {
   biochem: {
@@ -14,6 +21,7 @@ window.QuizCourses = {
     bilingual: true,
     richEnglish: true,
     parts: ["第一篇 生物分子结构与功能", "第二篇 代谢及其调节", "第三篇 分子生物学", "第四篇 医学专题"],
+    materials: { path: "biochem", description: "生物化学与分子生物学课件、讲义与复习资料" },
     imageCaptions: {
       fig15_1: "图15-1 细胞类型（点击放大）",
       fig17_2: "图17-2 实验结果（点击放大）",
@@ -32,6 +40,7 @@ window.QuizCourses = {
     bilingual: true,
     showSourcePage: true,
     parts: ["组织学 · 第 1–19 章", "胚胎学 · 第 20–28 章"],
+    materials: { path: "histology", description: "组织学与胚胎学课件、图谱与复习资料" },
     multiSelectLabel: "X 多选题",
     plainMcqExplanations: true,
   },
@@ -46,6 +55,7 @@ window.QuizCourses = {
     searchPlaceholder: "搜索题干、选项或答案",
     globalKey: "IMMUNOLOGY_DATA",
     parts: ["章节习题 · 第 1–20 章", "模拟试题 · Ⅰ–Ⅲ 套"],
+    materials: { path: "immunology", description: "医学免疫学课件、重点整理与复习资料" },
     multiSelectLabel: "多项选择题",
     singleSelectLabel: "单项选择题",
     resumeTypeLabels: { A1: "单选", X: "多选" },
@@ -64,6 +74,7 @@ window.QuizCourses = {
     searchPlaceholder: "搜索题干、选项或答案",
     globalKey: "MAYUAN_DATA",
     parts: ["教材章节 · 导论–第 7 章", "附录 · 2025 考研真题"],
+    materials: { path: "mayuan", description: "马克思主义基本原理讲义、提纲与真题资料" },
     multiSelectLabel: "多项选择题",
     singleSelectLabel: "单项选择题",
     resumeTypeLabels: { A1: "单选", X: "多选" },
@@ -88,6 +99,7 @@ window.QuizCourses = {
     defaultLanguage: "en",
     dataVersion: "bilingual",
     parts: ["Unit 1 · 绪论与骨关节", "Unit 2 · 下肢", "Unit 3 · 上肢与乳腺", "Unit 4 · 胸部", "Unit 5 · 腹部", "Unit 6 · 盆部与会阴", "综合 · 病例与跨区整合"],
+    materials: { path: "anatomy", description: "人体解剖学双语课件、图谱与复习资料" },
     multiSelectLabel: "多项选择题",
     singleSelectLabel: "单项选择题",
     resumeTypeLabels: { A1: "单选", X: "多选", 判断题: "判断题" },

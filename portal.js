@@ -491,4 +491,225 @@
       el.addEventListener("touchstart", go, { once: true, passive: true });
     });
   }
+
+  // Portal Sidebar & Download Center
+  const portalShell = document.getElementById("portalShell");
+  const portalSidebar = document.getElementById("portalSidebar");
+  const portalBackdrop = document.getElementById("portalDrawerBackdrop");
+  const btnPortalNav = document.getElementById("btnPortalNav");
+  const navPortalCourses = document.getElementById("navPortalCourses");
+  const navPortalDownloads = document.getElementById("navPortalDownloads");
+  const portalSideMaterials = document.getElementById("portalSideMaterials");
+  const portalCoursesView = document.getElementById("portalCoursesView");
+  const portalDownloadsView = document.getElementById("portalDownloadsView");
+  const portalHeader = document.querySelector(".portal-header");
+  const portalMain = document.getElementById("main-content");
+  const mobileMq = window.matchMedia ? window.matchMedia("(max-width: 980px)") : null;
+
+  let activePortalView = "courses";
+  let activeMaterialsCourse = COURSES[0] ? COURSES[0].key : "";
+  let materialsBrowser = null;
+  let mobileSidebarOpen = false;
+  let desktopSidebarCollapsed = false;
+
+  if (portalSideMaterials) {
+    portalSideMaterials.innerHTML = "";
+    COURSES.forEach(c => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "portal-side-course-btn";
+      btn.dataset.materialsCourse = c.key;
+      const label = document.createElement("span");
+      label.textContent = c.shortLabel;
+      btn.appendChild(label);
+      btn.addEventListener("click", () => {
+        setPortalView("downloads", c.key);
+        closeMobileSidebar({ restoreFocus: false });
+      });
+      portalSideMaterials.appendChild(btn);
+    });
+  }
+
+  function syncSidebarNavUI() {
+    const isDownloads = activePortalView === "downloads";
+    if (navPortalCourses) {
+      navPortalCourses.classList.toggle("active", !isDownloads);
+      if (!isDownloads) navPortalCourses.setAttribute("aria-current", "page");
+      else navPortalCourses.removeAttribute("aria-current");
+    }
+    if (navPortalDownloads) {
+      navPortalDownloads.classList.toggle("active", isDownloads);
+      if (isDownloads) navPortalDownloads.setAttribute("aria-current", "page");
+      else navPortalDownloads.removeAttribute("aria-current");
+    }
+    if (portalSideMaterials) {
+      portalSideMaterials.querySelectorAll(".portal-side-course-btn").forEach(btn => {
+        const active = isDownloads && btn.dataset.materialsCourse === activeMaterialsCourse;
+        btn.classList.toggle("active", active);
+        if (active) btn.setAttribute("aria-current", "true");
+        else btn.removeAttribute("aria-current");
+      });
+    }
+  }
+
+  function isMobilePortal() {
+    return mobileMq ? mobileMq.matches : window.innerWidth <= 980;
+  }
+
+  function setPortalBackgroundInert(inertVal) {
+    if (portalMain) portalMain.inert = inertVal;
+    if (portalHeader) portalHeader.inert = inertVal;
+  }
+
+  function syncNavToggleAria() {
+    if (!btnPortalNav) return;
+    const expanded = isMobilePortal() ? mobileSidebarOpen : !desktopSidebarCollapsed;
+    btnPortalNav.setAttribute("aria-expanded", String(expanded));
+  }
+
+  function openMobileSidebar(trigger) {
+    if (!portalShell || !portalSidebar || !isMobilePortal()) return;
+    mobileSidebarOpen = true;
+    portalShell.classList.add("sidebar-open");
+    if (portalBackdrop) portalBackdrop.classList.remove("hidden");
+    setPortalBackgroundInert(true);
+    syncNavToggleAria();
+    window.FocusManager?.setOverlayDrawerState(portalSidebar, true, {
+      trigger: trigger || btnPortalNav,
+      label: "站点导航",
+      onClose: () => closeMobileSidebar({ restoreFocus: true }),
+    });
+  }
+
+  function closeMobileSidebar({ restoreFocus = true } = {}) {
+    if (!portalShell || !portalSidebar) return;
+    if (!mobileSidebarOpen) return;
+    mobileSidebarOpen = false;
+    portalShell.classList.remove("sidebar-open");
+    if (portalBackdrop) portalBackdrop.classList.add("hidden");
+    setPortalBackgroundInert(false);
+    syncNavToggleAria();
+    window.FocusManager?.setOverlayDrawerState(portalSidebar, false, { restoreFocus });
+  }
+
+  function updatePortalHistory(view, courseId) {
+    if (isFileProto) return;
+    try {
+      const url = new URL(location.href);
+      if (view === "downloads") {
+        url.searchParams.set("view", "downloads");
+        if (courseId) url.searchParams.set("course", courseId);
+        else url.searchParams.delete("course");
+      } else {
+        url.searchParams.delete("view");
+        url.searchParams.delete("course");
+      }
+      const next = url.pathname + url.search + url.hash;
+      const cur = location.pathname + location.search + location.hash;
+      if (next !== cur) history.pushState({ view, course: courseId }, "", next);
+    } catch {}
+  }
+
+  function ensureMaterialsBrowser(courseId) {
+    if (!portalDownloadsView || !window.QuizMaterials || typeof window.QuizMaterials.createBrowser !== "function") {
+      return null;
+    }
+    if (!materialsBrowser) {
+      materialsBrowser = window.QuizMaterials.createBrowser(portalDownloadsView, {
+        mode: "hub",
+        courseId,
+        onCourseChange(nextId) {
+          activeMaterialsCourse = nextId;
+          syncSidebarNavUI();
+          updatePortalHistory("downloads", nextId);
+        },
+      });
+    }
+    return materialsBrowser;
+  }
+
+  function setPortalView(view, courseId, { pushHistory = true } = {}) {
+    const isDownloads = view === "downloads";
+    const validCourse = courseId && COURSES.some(c => c.key === courseId)
+      ? courseId
+      : (activeMaterialsCourse || (COURSES[0] ? COURSES[0].key : ""));
+    activePortalView = isDownloads ? "downloads" : "courses";
+    if (isDownloads) activeMaterialsCourse = validCourse;
+
+    if (portalCoursesView) portalCoursesView.classList.toggle("hidden", isDownloads);
+    if (portalDownloadsView) portalDownloadsView.classList.toggle("hidden", !isDownloads);
+    syncSidebarNavUI();
+
+    if (isDownloads) {
+      const browser = ensureMaterialsBrowser(validCourse);
+      if (browser) browser.load(validCourse, "", { resetQuery: true });
+      if (portalMain) window.scrollTo({ top: 0, behavior: "auto" });
+    }
+    if (pushHistory) {
+      updatePortalHistory(activePortalView, isDownloads ? validCourse : "");
+    }
+  }
+
+  if (btnPortalNav) {
+    btnPortalNav.addEventListener("click", e => {
+      if (isMobilePortal()) {
+        if (mobileSidebarOpen) closeMobileSidebar({ restoreFocus: true });
+        else openMobileSidebar(e.currentTarget);
+      } else {
+        desktopSidebarCollapsed = !desktopSidebarCollapsed;
+        portalShell?.classList.toggle("sidebar-collapsed", desktopSidebarCollapsed);
+        syncNavToggleAria();
+      }
+    });
+  }
+  if (portalBackdrop) {
+    portalBackdrop.addEventListener("click", () => closeMobileSidebar({ restoreFocus: true }));
+  }
+  if (navPortalCourses) {
+    navPortalCourses.addEventListener("click", () => {
+      setPortalView("courses");
+      closeMobileSidebar({ restoreFocus: false });
+    });
+  }
+  if (navPortalDownloads) {
+    navPortalDownloads.addEventListener("click", () => {
+      setPortalView("downloads", activeMaterialsCourse);
+      closeMobileSidebar({ restoreFocus: false });
+    });
+  }
+  const portalBrandLink = document.querySelector(".portal-brand");
+  if (portalBrandLink) {
+    portalBrandLink.addEventListener("click", e => {
+      if (activePortalView === "downloads") {
+        e.preventDefault();
+        setPortalView("courses");
+      }
+    });
+  }
+
+  function handlePortalResize() {
+    if (!isMobilePortal() && mobileSidebarOpen) {
+      closeMobileSidebar({ restoreFocus: false });
+    }
+    syncNavToggleAria();
+  }
+  if (mobileMq && typeof mobileMq.addEventListener === "function") {
+    mobileMq.addEventListener("change", handlePortalResize);
+  } else {
+    window.addEventListener("resize", handlePortalResize);
+  }
+  syncNavToggleAria();
+
+  function applyUrlPortalView({ pushHistory = false } = {}) {
+    const params = new URLSearchParams(location.search);
+    if (params.get("view") === "downloads") {
+      setPortalView("downloads", params.get("course") || activeMaterialsCourse, { pushHistory });
+    } else {
+      setPortalView("courses", "", { pushHistory });
+    }
+  }
+  if (!isFileProto) {
+    window.addEventListener("popstate", () => applyUrlPortalView({ pushHistory: false }));
+  }
+  applyUrlPortalView({ pushHistory: false });
 })();
