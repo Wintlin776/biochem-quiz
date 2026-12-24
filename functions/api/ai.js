@@ -4,14 +4,26 @@
 // Protected by the existing Cloudflare D1 passphrase (X-Sync-Key) and per-account ai_enabled flag.
 
 import {
+  buildSecurityHeaders,
   consumeRateLimit,
+  getClientIpHash,
   getPassphraseAccount,
+  getUtcDateKey,
   hasLegacySyncProfile,
   isAdminAccount,
   isAllowedOrigin,
+  isMissingTableError,
   isTruthyFlag,
+  jsonWithSecurity,
+  parseConsumeRateLimitRow,
+  parsePeekRateLimitRow,
+  parsePositiveInt,
   peekRateLimit,
+  prepareConsumeRateLimit,
+  prepareGetPassphraseAccount,
+  preparePeekRateLimit,
   recordActivity,
+  sha256Hex,
 } from "../_lib/accounts.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB
@@ -43,23 +55,15 @@ const DEFAULT_USER_RPM_LIMIT = 10;
 const DEFAULT_USER_DAILY_LIMIT = 120;
 const MINUTE_WINDOW_MS = 60_000;
 const AUTH_FAIL_WINDOW_MS = 600_000;
+const INTERACTION_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const METHODS = "POST, OPTIONS";
 const EXPOSE_HEADERS = "Retry-After, X-RateLimit-Limit-Minute, X-RateLimit-Remaining-Minute, X-RateLimit-Limit-Day, X-RateLimit-Remaining-Day";
 
 function buildResponseHeaders(request, extraHeaders = {}) {
-  const headers = {
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-    "Vary": "Origin",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-Sync-Key",
+  return buildSecurityHeaders(request, METHODS, {
     "Access-Control-Expose-Headers": EXPOSE_HEADERS,
     ...extraHeaders,
-  };
-  const origin = request?.headers?.get?.("Origin");
-  if (origin && isAllowedOrigin(origin, request?.url)) {
-    headers["Access-Control-Allow-Origin"] = origin;
-  }
-  return headers;
+  });
 }
 
 function scrubSecret(text, apiKey = "") {
@@ -73,34 +77,15 @@ function scrubSecret(text, apiKey = "") {
   return out;
 }
 
-function parsePositiveInt(val, fallback) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return fallback;
-  const floored = Math.floor(n);
-  return floored > 0 ? floored : fallback;
-}
-
-function getUtcDateKey(nowMs = Date.now()) {
-  const d = new Date(nowMs);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 function getNextUtcMidnightMs(nowMs = Date.now()) {
   const d = new Date(nowMs);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 0, 0, 0);
 }
 
 function jsonResponse(payload, status = 200, request = null, extraHeaders = {}) {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: buildResponseHeaders(request, {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      ...extraHeaders,
-    }),
+  return jsonWithSecurity(payload, status, request, METHODS, {
+    "Access-Control-Expose-Headers": EXPOSE_HEADERS,
+    ...extraHeaders,
   });
 }
 
@@ -115,15 +100,6 @@ function logError(event, err, extra, apiKey = "") {
   }));
 }
 
-async function getClientIpHash(request) {
-  const cfIp = request?.headers?.get?.("CF-Connecting-IP");
-  const xff = request?.headers?.get?.("X-Forwarded-For");
-  const ip = (cfIp && cfIp.trim())
-    || (xff && xff.split(",")[0].trim())
-    || "local";
-  return (await sha256Hex(ip)).slice(0, 24);
-}
-
 function maybeCleanupRateLimits(db, context, nowMs) {
   if (!db || Math.random() >= 0.02) return;
   const task = Promise.resolve()
@@ -134,15 +110,53 @@ function maybeCleanupRateLimits(db, context, nowMs) {
   }
 }
 
-async function sha256Hex(str) {
-  const encoded = new TextEncoder().encode(str);
-  const digest = await crypto.subtle.digest("SHA-256", encoded);
-  return Array.from(new Uint8Array(digest))
-    .map(b => b.toString(16).padStart(2, "0"))
-    .join("");
+function isMissingInteractionTableError(err) {
+  return /no such table.*ai_interactions/i.test(String(err?.message || err || ""));
 }
 
-async function authorizeRequest(request, env) {
+async function verifyInteractionOwner(db, interactionId, keyHash) {
+  if (!db || !interactionId || !keyHash) return false;
+  try {
+    const row = await db.prepare(
+      "SELECT key_hash FROM ai_interactions WHERE interaction_id = ? LIMIT 1"
+    ).bind(interactionId).first();
+    return !!(row && row.key_hash === keyHash);
+  } catch (err) {
+    if (isMissingInteractionTableError(err)) {
+      logError("ai_interactions_table_missing", err, { op: "verify" });
+      return false;
+    }
+    throw err;
+  }
+}
+
+async function recordInteractionOwner(db, interactionId, keyHash, nowMs) {
+  if (!db || !interactionId || !keyHash || !SAFE_ID_RE.test(interactionId)) return;
+  try {
+    await db.prepare(
+      `INSERT OR IGNORE INTO ai_interactions(interaction_id, key_hash, created_at)
+       VALUES(?, ?, ?)`
+    ).bind(interactionId, keyHash, nowMs).run();
+  } catch (err) {
+    if (isMissingInteractionTableError(err)) {
+      logError("ai_interactions_table_missing", err, { op: "record" });
+      return;
+    }
+    logError("ai_interaction_record_failed", err, { op: "record" });
+  }
+}
+
+function maybeCleanupInteractions(db, context, nowMs) {
+  if (!db || Math.random() >= 0.02) return;
+  const task = Promise.resolve()
+    .then(() => db.prepare("DELETE FROM ai_interactions WHERE created_at < ?").bind(nowMs - INTERACTION_RETENTION_MS).run())
+    .catch(() => {});
+  if (context && typeof context.waitUntil === "function") {
+    context.waitUntil(task);
+  }
+}
+
+async function authorizeRequest(request, env, prefetched = null) {
   const raw = request.headers.get("X-Sync-Key");
   if (!raw || !raw.trim()) {
     return { status: 401, error: "请先在首页设置云同步口令后再使用 AI 助教" };
@@ -154,8 +168,12 @@ async function authorizeRequest(request, env) {
   if (!env?.SYNC_DB) {
     return { status: 503, error: "尚未绑定 D1 数据库 SYNC_DB" };
   }
-  const hex = await sha256Hex(key);
-  const account = await getPassphraseAccount(env.SYNC_DB, hex);
+  const hex = (prefetched && typeof prefetched.hex === "string" && prefetched.hex)
+    ? prefetched.hex
+    : await sha256Hex(key);
+  const account = (prefetched && prefetched.hasAccount)
+    ? prefetched.account
+    : await getPassphraseAccount(env.SYNC_DB, hex);
   if (account) {
     if (account.status === "pending") {
       return { status: 403, code: "passphrase_pending", error: "该口令正在等待管理员审核批准", hex, deniedAi: true };
@@ -208,33 +226,49 @@ function inferMimeFromPath(path, contentType) {
 
 async function resolveAssetImages(rawPaths, request, env) {
   if (!Array.isArray(rawPaths) || !rawPaths.length || !env?.ASSETS?.fetch) return [];
-  const results = [];
+  const validPaths = [];
   const seen = new Set();
   for (const raw of rawPaths) {
-    if (results.length >= MAX_ASSET_IMAGES) break;
+    if (validPaths.length >= MAX_ASSET_IMAGES) break;
     if (typeof raw !== "string") continue;
     const clean = raw.trim().replace(/^\/+/, "");
     if (!clean || clean.includes("..") || !SAFE_ASSET_PATH_RE.test(clean) || seen.has(clean)) {
       continue;
     }
     seen.add(clean);
+    validPaths.push(clean);
+  }
+  if (!validPaths.length) return [];
+
+  const fetched = await Promise.all(validPaths.map(async clean => {
     try {
       const assetUrl = new URL("/" + clean, request.url);
       const res = await env.ASSETS.fetch(assetUrl);
-      if (!res || !res.ok) continue;
+      if (!res || !res.ok) {
+        logError("ai_asset_fetch_failed", new Error(`HTTP ${res?.status ?? 0}`), { path: clean });
+        return null;
+      }
       const buf = await res.arrayBuffer();
-      if (!buf.byteLength || buf.byteLength > MAX_ASSET_BYTES) continue;
+      if (!buf.byteLength || buf.byteLength > MAX_ASSET_BYTES) {
+        logError(
+          "ai_asset_fetch_failed",
+          new Error(buf.byteLength ? `Asset exceeds max size (${buf.byteLength} bytes)` : "Empty asset"),
+          { path: clean }
+        );
+        return null;
+      }
       const mimeType = inferMimeFromPath(clean, res.headers.get("Content-Type"));
-      results.push({
+      return {
         type: "image",
         data: bytesToBase64(new Uint8Array(buf)),
         mime_type: mimeType,
-      });
+      };
     } catch (err) {
       logError("ai_asset_fetch_failed", err, { path: clean });
+      return null;
     }
-  }
-  return results;
+  }));
+  return fetched.filter(Boolean);
 }
 
 function validateAttachments(rawAttachments) {
@@ -379,17 +413,52 @@ export async function onRequestPost(context) {
     const authFailLimit = parsePositiveInt(env?.AI_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
     const userRpmLimit = parsePositiveInt(env?.AI_RPM_LIMIT, DEFAULT_USER_RPM_LIMIT);
     const defaultUserDailyLimit = parsePositiveInt(env?.AI_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT);
-    const ipHash = await getClientIpHash(request);
+    const rawSyncKey = request.headers.get("X-Sync-Key");
+    const trimmedSyncKey = typeof rawSyncKey === "string" ? rawSyncKey.trim() : "";
+    const hasValidKeyFormat = trimmedSyncKey.length >= 6 && trimmedSyncKey.length <= 128;
+    const [ipHash, keyHash] = await Promise.all([
+      getClientIpHash(request),
+      hasValidKeyFormat ? sha256Hex(trimmedSyncKey) : Promise.resolve(""),
+    ]);
 
     maybeCleanupRateLimits(db, context, nowMs);
+    maybeCleanupInteractions(db, context, nowMs);
 
-    const ipRate = await consumeRateLimit(
-      db,
-      `ai:ip:${ipHash}`,
-      ipRpmLimit,
-      nowMs + MINUTE_WINDOW_MS,
-      nowMs
-    );
+    const ipBucket = `ai:ip:${ipHash}`;
+    const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
+    const authFailBucket = `ai:authfail:${ipHash}`;
+
+    let ipRate;
+    let authFailLock;
+    let prefetchedAccount = null;
+    let hasPrefetchedAccount = false;
+
+    if (db && typeof db.batch === "function") {
+      try {
+        const preflightQueries = [
+          prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
+          preparePeekRateLimit(db, authFailBucket),
+        ];
+        if (keyHash) {
+          preflightQueries.push(prepareGetPassphraseAccount(db, keyHash));
+        }
+        const preflightResults = await db.batch(preflightQueries);
+        ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
+        authFailLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
+        if (keyHash) {
+          prefetchedAccount = preflightResults[2]?.results?.[0] || null;
+          hasPrefetchedAccount = true;
+        }
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+        authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs);
+      }
+    } else {
+      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+      authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs);
+    }
+
     if (!ipRate.allowed) {
       return jsonResponse({
         error: `当前 IP 请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
@@ -398,7 +467,6 @@ export async function onRequestPost(context) {
       }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
     }
 
-    const authFailLock = await peekRateLimit(db, `ai:authfail:${ipHash}`, authFailLimit, nowMs);
     if (!authFailLock.allowed) {
       return jsonResponse({
         error: `口令校验失败次数过多，请 ${authFailLock.retryAfterSec} 秒后再试`,
@@ -407,7 +475,11 @@ export async function onRequestPost(context) {
       }, 429, request, { "Retry-After": String(authFailLock.retryAfterSec) });
     }
 
-    const auth = await authorizeRequest(request, env);
+    const auth = await authorizeRequest(request, env, {
+      hex: keyHash,
+      hasAccount: hasPrefetchedAccount,
+      account: prefetchedAccount,
+    });
     if (!auth.ok) {
       if (auth.deniedAi && auth.code === "ai_disabled") {
         await recordActivity(db, context, {
@@ -482,7 +554,23 @@ export async function onRequestPost(context) {
     }
 
     const prevIdRaw = typeof body?.previousInteractionId === "string" ? body.previousInteractionId.trim() : "";
-    const previousInteractionId = prevIdRaw && SAFE_ID_RE.test(prevIdRaw) ? prevIdRaw : "";
+    let previousInteractionId = "";
+    if (prevIdRaw) {
+      if (!SAFE_ID_RE.test(prevIdRaw)) {
+        return jsonResponse({
+          error: "无效或无权续接该对话，请清空对话后重新提问",
+          code: "invalid_interaction",
+        }, 403, request);
+      }
+      const owned = await verifyInteractionOwner(db, prevIdRaw, auth.hex);
+      if (!owned) {
+        return jsonResponse({
+          error: "无效或无权续接该对话，请清空对话后重新提问",
+          code: "invalid_interaction",
+        }, 403, request);
+      }
+      previousInteractionId = prevIdRaw;
+    }
 
     const course = body?.course === "histology"
       ? "histology"
@@ -629,6 +717,13 @@ export async function onRequestPost(context) {
       let finalStatus = "";
       let sentMeta = false;
       let streamClosed = false;
+      const recordedInteractionIds = new Set();
+
+      const ensureInteractionRecorded = async id => {
+        if (!id || !SAFE_ID_RE.test(id) || recordedInteractionIds.has(id)) return;
+        recordedInteractionIds.add(id);
+        await recordInteractionOwner(db, id, auth.hex, Date.now());
+      };
 
       const emit = async (event, data) => {
         if (streamClosed) return;
@@ -667,6 +762,7 @@ export async function onRequestPost(context) {
         const eventType = parsed.event_type || evName || currentEvent;
         if (eventType === "interaction.created") {
           interactionId = parsed.interaction?.id || parsed.id || interactionId;
+          await ensureInteractionRecorded(interactionId);
           if (!sentMeta) {
             sentMeta = true;
             await emit("meta", {
@@ -695,7 +791,8 @@ export async function onRequestPost(context) {
         } else if (eventType === "interaction.status_update") {
           if (parsed.status) finalStatus = String(parsed.status);
         } else if (eventType === "interaction.completed" || eventType === "interaction.incomplete") {
-          interactionId = parsed.interaction?.id || interactionId;
+          interactionId = parsed.interaction?.id || parsed.id || interactionId;
+          await ensureInteractionRecorded(interactionId);
           finalUsage = parsed.interaction?.usage || parsed.usage || finalUsage;
           finalStatus = parsed.interaction?.status || parsed.status || (eventType === "interaction.incomplete" ? "incomplete" : "completed");
         } else if (eventType === "error" || eventType === "interaction.error" || eventType === "interaction.failed") {
@@ -720,13 +817,14 @@ export async function onRequestPost(context) {
         buffer += decoder.decode();
         if (buffer.trim()) await processBlock(buffer);
         const resolvedStatus = finalStatus || "completed";
+        await ensureInteractionRecorded(interactionId);
         await emit("done", {
           interactionId,
           usage: finalUsage,
           status: resolvedStatus,
           truncated: resolvedStatus === "incomplete",
         });
-        await recordActivity(db, context, {
+        recordActivity(db, context, {
           keyHash: auth.hex,
           action: "ai_ask",
           course,
