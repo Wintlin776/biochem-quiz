@@ -156,7 +156,11 @@ export async function onRequestGet(context) {
       message: String(err?.message || err),
       ts: new Date().toISOString(),
     }));
-    return jsonResponse({ error: "读取学科情绪计数失败" }, 500, request);
+    const status = err?.status === 503 ? 503 : 500;
+    return jsonResponse({
+      error: status === 503 ? "限流存储暂不可用，请稍后重试" : "读取学科情绪计数失败",
+      ...(err?.code ? { code: err.code } : {}),
+    }, status, request);
   }
 }
 
@@ -309,6 +313,10 @@ export async function onRequestPost(context) {
       message: String(err?.message || err),
       ts: new Date().toISOString(),
     }));
-    return jsonResponse({ error: "记录情绪计数失败，请稍后重试" }, 500, request);
+    const status = err?.status === 503 ? 503 : 500;
+    return jsonResponse({
+      error: status === 503 ? "限流存储暂不可用，请稍后重试" : "记录情绪计数失败，请稍后重试",
+      ...(err?.code ? { code: err.code } : {}),
+    }, status, request);
   }
 }
