@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="../styles.css?v=topbar-search" />
 </head>
 <body>
+  <a class="skip-link" href="#main-content">跳转到主要内容</a>
   <div id="app" class="app-shell">
     <!-- Top Header -->
     <header class="topbar">
@@ -19,7 +20,14 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
           <span>首页</span>
         </a>
-        <button id="btnGoHome" class="brand" title="返回学习总览">
+        <button id="btnGoHome" class="brand" type="button" title="返回学习总览" aria-label="返回学习总览">
+          <svg class="brand-overview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>
+            <rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+          </svg>
+          <span class="brand-compact-label">总览</span>
           <span class="brand-text">
             <strong>马克思主义基本原理题库</strong>
           </span>
@@ -73,7 +81,7 @@
       <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
 
       <!-- Left Sidebar: Modes + Chapters -->
-      <aside id="leftSidebar" class="sidebar-left">
+      <aside id="leftSidebar" class="sidebar-left" aria-label="章节目录">
         <nav class="mode-nav" aria-label="学习模式">
           <button class="mode-btn active" data-mode="practice">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -119,7 +127,7 @@
       </aside>
 
       <!-- Center Content Stage -->
-      <main class="study-column">
+      <main id="main-content" class="study-column" tabindex="-1">
         <div id="mainStage" class="main-stage">
         <!-- Dashboard / Home View -->
         <section id="homeView" class="home-view hidden"></section>
@@ -306,9 +314,9 @@
             </svg>
             <span id="navCount"></span>
           </button>
-          <button id="btnMobileAi" class="mobile-ai-launcher hidden" type="button" aria-label="打开 AI 助教" aria-expanded="false" aria-haspopup="dialog" aria-controls="aiTutorSection">
+          <button id="btnMobileAi" class="mobile-ai-launcher hidden" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="aiTutorSection">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.7 1.9L21.5 19l-1.8.7L19 21.5l-.7-1.8L16.5 19l1.8-.7L19 16z"/></svg>
-            <span>问 AI</span>
+            <span>问 AI<span class="sr-only"> 助教</span></span>
           </button>
           <div class="shortcut-hint" aria-hidden="true">
             <kbd>A–E</kbd> / <kbd>1–5</kbd> 作答 · <kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · <kbd>F</kbd> 收藏
@@ -321,7 +329,7 @@
       </main>
 
       <!-- Right Sidebar: Answer Sheet / Stats -->
-      <aside id="rightSidebar" class="sidebar-right">
+      <aside id="rightSidebar" class="sidebar-right" aria-label="答题卡">
         <div class="sheet-stats">
           <div class="stat-cell">
             <strong id="statDone">0</strong>
@@ -361,7 +369,7 @@
   </div>
 
   <!-- Data Backup & Settings Modal -->
-  <div id="dataModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dataModalTitle">
+  <dialog id="dataModal" class="modal-dialog" aria-labelledby="dataModalTitle">
     <div class="modal-card">
       <div class="modal-header">
         <h2 id="dataModalTitle">学习记忆备份与管理</h2>
@@ -382,6 +390,24 @@
 
         <div class="modal-divider"></div>
 
+        <div class="modal-section setting-section">
+          <h3 class="modal-subheading">键盘快捷键</h3>
+          <p id="keyboardShortcutsDesc" class="modal-desc">关闭后将停用单字符快捷键（<code>/</code>、<code>F</code>、<code>A–H</code>、<code>1–8</code>），避免语音输入或误触锁定答案；方向键、<code>Space</code> 与 <code>Esc</code> 仍保持可用。</p>
+          <div class="modal-setting-row">
+            <button id="btnKeyboardShortcuts" class="auto-next-switch modal-setting-switch" type="button" aria-pressed="true" aria-describedby="keyboardShortcutsDesc">
+              <span class="auto-next-content">
+                <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
+                  <rect width="38" height="22" rx="11" fill="#6b7280" />
+                  <circle cx="11" cy="11" r="8" fill="#fff" />
+                </svg>
+                <span>启用单字符快捷键</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="modal-divider"></div>
+
         <h3 class="modal-subheading">本地备份与管理</h3>
         <p class="modal-desc">进度也会实时保存在浏览器本地（<code>localStorage</code>），无网络时仍可正常刷题，也可随时导出 JSON 备份。</p>
         <div id="backupSummary" class="backup-summary"></div>
@@ -397,23 +423,24 @@
         <div id="modalFeedback" class="modal-feedback hidden"></div>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <!-- Image Lightbox -->
-  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="图片放大预览">
-    <button id="btnCloseLightbox" class="lightbox-close" aria-label="关闭预览">
+  <dialog id="lightbox" class="lightbox" aria-label="图片放大预览">
+    <button id="btnCloseLightbox" class="lightbox-close" type="button" aria-label="关闭预览">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
     </button>
     <img id="lightboxImg" alt="题目配图放大" />
-  </div>
+  </dialog>
 
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
-  <script src="../course-loader.js"></script>
-  <script src="../ai-tutor.js?v=ai-sheet"></script>
-  <script src="../course-config.js"></script>
-  <script src="../app.js?v=topbar-search"></script>
+  <script defer src="../course-loader.js"></script>
+  <script defer src="../focus-manager.js"></script>
+  <script defer src="../ai-tutor.js?v=ai-sheet"></script>
+  <script defer src="../course-config.js"></script>
+  <script defer src="../app.js?v=topbar-search"></script>
 </body>
 </html>

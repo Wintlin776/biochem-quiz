@@ -49,12 +49,13 @@
       ? url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(dataVersion)
       : url;
 
+    const DEFAULT_SHARD_PATTERN = "data/shards/ch{num}.json";
     const loadedChapters = new Set();
     const pendingChapters = new Map();
     const chunkListeners = [];
     const statusListeners = [];
     let manifest = null;
-    let shardPattern = "data/shards/ch{num}.json";
+    let shardPattern = DEFAULT_SHARD_PATTERN;
     let allPromise = null;
     let kickoffPrefetch = null;
     let allDone = false;
@@ -80,6 +81,30 @@
       for (let i = 0; i < statusListeners.length; i++) {
         try { statusListeners[i](nextStatus, payload); } catch {}
       }
+    }
+
+    function predictInitialChapter() {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const sess = parsed && parsed.lastSession;
+          const ch = Number(sess && sess.chapter);
+          if (Number.isInteger(ch) && ch > 0) return ch;
+          const qid = sess && typeof sess.questionId === "string" ? sess.questionId : "";
+          const m = qid.match(/^ch(\d+)-/);
+          if (m) {
+            const qCh = Number(m[1]);
+            if (Number.isInteger(qCh) && qCh > 0) return qCh;
+          }
+          const mockM = qid.match(/^mock(\d+)-/);
+          if (mockM) {
+            const mCh = 20 + Number(mockM[1]);
+            if (Number.isInteger(mCh) && mCh > 0) return mCh;
+          }
+        }
+      } catch {}
+      return 1;
     }
 
     function readLastChapter(chapters) {
@@ -168,19 +193,21 @@
       return fallbackPromise;
     }
 
-    function fetchShard(chNum) {
+    function fetchShard(chNum, isCancelled) {
       if (usedFallback || loadedChapters.has(chNum)) return Promise.resolve([]);
       if (fallbackPromise) return fallbackPromise.then(() => []);
       if (fallbackFailed) return Promise.reject(new Error("题库加载失败"));
       if (pendingChapters.has(chNum)) return pendingChapters.get(chNum);
-      const p = fetch(versioned(shardUrlFor(chNum)))
+      let p;
+      p = fetch(versioned(shardUrlFor(chNum)))
         .then(res => {
           if (!res.ok) throw new Error("HTTP " + res.status);
           return res.json();
         })
         .then(qs => {
+          if (pendingChapters.get(chNum) === p) pendingChapters.delete(chNum);
+          if (isCancelled && isCancelled()) return [];
           loadedChapters.add(chNum);
-          pendingChapters.delete(chNum);
           if (Array.isArray(qs)) notifyChunk(chNum, qs);
           if (manifest && loadedChapters.size >= manifest.chapters.length) {
             allDone = true;
@@ -188,7 +215,7 @@
           return Array.isArray(qs) ? qs : [];
         })
         .catch(err => {
-          pendingChapters.delete(chNum);
+          if (pendingChapters.get(chNum) === p) pendingChapters.delete(chNum);
           throw err;
         });
       pendingChapters.set(chNum, p);
@@ -307,18 +334,37 @@
         return full;
       }
 
+      let cancelSpeculative = false;
       try {
-        const manRes = await fetch(versioned(manifestUrl));
+        const predictedCh = predictInitialChapter();
+        const manifestPromise = fetch(versioned(manifestUrl));
+        const speculativePromise = fetchShard(predictedCh, () => cancelSpeculative)
+          .then(qs => ({ ok: true, qs }))
+          .catch(() => ({ ok: false, qs: null }));
+
+        const manRes = await manifestPromise;
         if (!manRes.ok) throw new Error("HTTP " + manRes.status);
         manifest = await manRes.json();
         if (!manifest || !Array.isArray(manifest.chapters) || !manifest.meta) {
           throw new Error("Invalid manifest");
         }
+        const patternMatchesDefault =
+          typeof manifest.shardPattern !== "string" ||
+          manifest.shardPattern === DEFAULT_SHARD_PATTERN;
         if (typeof manifest.shardPattern === "string") {
           shardPattern = manifest.shardPattern;
         }
         const initialCh = readLastChapter(manifest.chapters);
-        const firstQs = await fetchShard(initialCh);
+        let firstQs;
+        if (initialCh === predictedCh && patternMatchesDefault) {
+          const spec = await speculativePromise;
+          firstQs = spec.ok ? spec.qs : await fetchShard(initialCh);
+        } else {
+          cancelSpeculative = true;
+          loadedChapters.delete(predictedCh);
+          pendingChapters.delete(predictedCh);
+          firstQs = await fetchShard(initialCh);
+        }
         if (manifest.chapters.length <= 1) allDone = true;
         return {
           meta: manifest.meta,
@@ -327,7 +373,10 @@
         };
       } catch {
         // Safe fallback to full bundle if shards/manifest are unreachable
+        cancelSpeculative = true;
         usedFallback = true;
+        loadedChapters.clear();
+        pendingChapters.clear();
         const full = await loadFallbackBundle(versioned(bundleUrl), globalKey);
         allDone = true;
         full.chapters.forEach(c => loadedChapters.add(c.chapter));
