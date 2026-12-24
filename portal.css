@@ -31,6 +31,8 @@
   --radius: 16px;
   --radius-sm: 10px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --portal-header-height: 61px;
+  --portal-scroll-offset: var(--portal-header-height);
 }
 
 html[data-theme="dark"] {
@@ -63,6 +65,9 @@ html[data-theme="dark"] {
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+html {
+  scroll-padding-top: calc(var(--portal-scroll-offset) + env(safe-area-inset-top, 0px) + 16px);
+}
 html, body {
   margin: 0;
   padding: 0;
@@ -117,7 +122,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 .portal-header-inner {
   max-width: 1060px;
   margin: 0 auto;
-  min-height: 60px;
+  min-height: calc(var(--portal-header-height) - 1px);
   padding: 8px 20px;
   display: flex;
   align-items: center;
@@ -1228,6 +1233,7 @@ html[data-theme="dark"] .admin-badge.warn { background: rgba(251, 191, 36, 0.16)
   }
 }
 @media (max-width: 640px) {
+  :root { --portal-scroll-offset: 100px; }
   .portal-header-inner {
     padding: 8px 12px;
     gap: 8px;
