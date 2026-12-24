@@ -29,8 +29,8 @@ export const ALLOWLISTED_ROOT_FILES = [
   "shared.css",
   "live-announcer.js",
   "focus-manager.js",
-  "theme-sync.js",
   "styles.css",
+  "theme.js",
   "_headers",
   "_routes.json",
 ];

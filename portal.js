@@ -48,20 +48,9 @@
     return { done, good, bad, due, wrongBook, latestTs: memTs };
   }
 
-  // Sync theme via shared QuizTheme helper
-  if (window.QuizTheme && typeof window.QuizTheme.applyTheme === "function") {
-    window.QuizTheme.applyTheme(window.QuizTheme.getTheme());
-  }
-  document.getElementById("btnPortalTheme").addEventListener("click", () => {
-    if (window.QuizTheme && typeof window.QuizTheme.toggleTheme === "function") {
-      window.QuizTheme.toggleTheme();
-    }
-  });
-
   if (window.FocusManager && typeof window.FocusManager.initHeaderOverflowMenus === "function") {
     window.FocusManager.initHeaderOverflowMenus();
   }
-
   const courseMems = COURSES.map(c => readJson(c.memKey));
 
   // Populate live stats, titles, and entry links from course-config.js

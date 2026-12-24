@@ -293,14 +293,8 @@
   }
 
   let memory = loadMemory();
-  if (window.QuizTheme && typeof window.QuizTheme.readSavedPortalTheme === "function") {
-    const portalTheme = window.QuizTheme.readSavedPortalTheme();
-    if (portalTheme) memory.prefs.theme = portalTheme;
-  }
-  if (window.QuizTheme && typeof window.QuizTheme.subscribe === "function") {
-    window.QuizTheme.subscribe(theme => {
-      memory.prefs.theme = theme;
-    });
+  if (window.MedicalQuizTheme) {
+    memory.prefs.theme = window.MedicalQuizTheme.getTheme();
   }
   let syncCfg = loadSyncConfig();
   let saveTimer = null;
@@ -900,7 +894,12 @@
   function applyPrefs() {
     syncAutoNextUI();
     syncKeyboardShortcutsUI();
-    document.documentElement.setAttribute("data-theme", memory.prefs.theme || "light");
+    const theme = memory.prefs.theme || "light";
+    if (window.MedicalQuizTheme) {
+      window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: true, source: "prefs" });
+    } else {
+      document.documentElement.setAttribute("data-theme", theme);
+    }
     document.documentElement.setAttribute("data-font", memory.prefs.fontSize || "md");
     const ws = document.querySelector(".workspace");
     if (window.innerWidth > 820) {
@@ -3421,16 +3420,18 @@
       showToast(next === "md" ? "字号：标准" : next === "lg" ? "字号：大号" : "字号：特大");
     });
 
-    $("btnTheme").addEventListener("click", () => {
-      const next = memory.prefs.theme === "dark" ? "light" : "dark";
-      memory.prefs.theme = next;
-      if (window.QuizTheme && typeof window.QuizTheme.setTheme === "function") {
-        window.QuizTheme.setTheme(next, { skipCourseKey: STORAGE_KEY });
-      }
-      touchPrefs();
-      applyPrefs();
-      saveMemory(false, { sync: "scheduled" });
-    });
+    if (window.MedicalQuizTheme) {
+      window.MedicalQuizTheme.onChange((nextTheme, detail) => {
+        if (detail && detail.source === "prefs") return;
+        if (memory.prefs.theme !== nextTheme) {
+          memory.prefs.theme = nextTheme;
+          if (!detail || detail.source !== "storage") {
+            touchPrefs();
+            saveMemory(false, { sync: "scheduled" });
+          }
+        }
+      });
+    }
 
     $("btnCloudSync")?.addEventListener("click", e => openDataModal(e.currentTarget));
     $("btnCloseDataModal").addEventListener("click", closeDataModal);
@@ -4111,9 +4112,6 @@
       };
       state.multiDrafts = {};
       state.sessionAnswers = {};
-      if (window.QuizTheme && typeof window.QuizTheme.setTheme === "function" && memory.prefs.theme) {
-        window.QuizTheme.setTheme(memory.prefs.theme, { skipCourseKey: STORAGE_KEY });
-      }
       saveMemory(true, { sync: "force" });
       applyPrefs();
       rebuildListAndRender(false);
