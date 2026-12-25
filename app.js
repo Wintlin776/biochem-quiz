@@ -1138,7 +1138,7 @@
       ws.classList.toggle("left-collapsed", !!memory.prefs.leftCollapsed);
       ws.classList.toggle("right-collapsed", !!memory.prefs.rightCollapsed);
     }
-    syncSidebarInertState();
+    syncViewChrome();
   }
 
   // Compute global counts
@@ -1652,6 +1652,7 @@
     syncSidebarCounterBadges(st);
     const isMaterials = state.view === "materials";
     document.querySelectorAll(".mode-btn").forEach(btn => {
+      if (!btn.dataset.mode) return;
       const active = isMaterials
         ? btn.dataset.mode === "materials"
         : (state.view !== "home" && btn.dataset.mode === state.mode);
@@ -1950,6 +1951,7 @@
     $("materialsView")?.classList.toggle("hidden", state.view !== "materials");
     $("quizView").classList.toggle("hidden", state.view !== "quiz");
     $("navFooter").classList.toggle("hidden", state.view !== "quiz" || !state.list.length);
+    if (typeof syncViewChrome === "function") syncViewChrome();
 
     if (state.view === "home") {
       renderHome(snapshot);
@@ -2120,6 +2122,7 @@
           <button id="homeNotesBtn" class="btn-secondary">我的笔记（${st.notes}）</button>
           <button id="homeExamBtn" class="btn-secondary">模拟自测</button>
           <button id="homeExcludedBtn" class="btn-secondary">超纲 / 💩（${st.excluded}）</button>
+          ${course.microscopyHref ? `<a id="homeMicroscopyBtn" class="btn-secondary" href="${escapeHtml(course.microscopyHref)}">标本识图</a>` : ""}
           <button id="homeMaterialsBtn" class="btn-secondary">资料下载</button>
         </div>
       </div>
@@ -4081,9 +4084,14 @@
     }
   }
 
+  function isRightSheetAvailableForView(view = state.view) {
+    return view === "quiz" || view === "examResult";
+  }
+
   function isRightSheetVisible() {
+    if (!isRightSheetAvailableForView()) return false;
     const ws = document.querySelector(".workspace");
-    if (!ws || ws.classList.contains("ai-open")) return false;
+    if (!ws || ws.classList.contains("ai-open") || ws.classList.contains("right-hidden-by-view")) return false;
     if (window.innerWidth <= 1120) return ws.classList.contains("right-open");
     return !ws.classList.contains("right-collapsed");
   }
@@ -4391,6 +4399,23 @@
     window.LiveAnnouncer?.announce(msg, "polite");
   }
 
+  function syncViewChrome() {
+    const ws = document.querySelector(".workspace");
+    const showRightSheet = isRightSheetAvailableForView();
+    if (ws) {
+      ws.classList.toggle("right-hidden-by-view", !showRightSheet);
+      if (!showRightSheet && ws.classList.contains("right-open")) {
+        ws.classList.remove("right-open");
+        window.FocusManager?.setOverlayDrawerState($("rightSidebar"), false, { restoreFocus: false });
+        if (!ws.classList.contains("left-open") && !(aiTutor && aiTutor.isOpen() && window.innerWidth <= 1120)) {
+          $("drawerBackdrop")?.classList.add("hidden");
+        }
+      }
+    }
+    $("btnToggleSheet")?.classList.toggle("hidden", !showRightSheet);
+    syncSidebarInertState();
+  }
+
   function syncSidebarInertState() {
     const ws = document.querySelector(".workspace");
     if (!ws) return;
@@ -4408,9 +4433,12 @@
       $("btnToggleNav")?.setAttribute("aria-expanded", String(!leftHidden));
     }
     if (right) {
-      const rightHidden = isTabletOrSmaller
-        ? !ws.classList.contains("right-open")
-        : (ws.classList.contains("right-collapsed") || ws.classList.contains("ai-open"));
+      const rightHiddenByView = !isRightSheetAvailableForView() || ws.classList.contains("right-hidden-by-view");
+      const rightHidden = rightHiddenByView
+        ? true
+        : (isTabletOrSmaller
+          ? !ws.classList.contains("right-open")
+          : (ws.classList.contains("right-collapsed") || ws.classList.contains("ai-open")));
       right.inert = rightHidden || aiOverlayActive || ws.classList.contains("left-open");
       $("btnToggleSheet")?.setAttribute("aria-expanded", String(!rightHidden));
     }
@@ -4461,6 +4489,7 @@
   }
 
   function toggleRightSheet(e) {
+    if (!isRightSheetAvailableForView()) return;
     const ws = document.querySelector(".workspace");
     const trigger = e?.currentTarget instanceof HTMLElement ? e.currentTarget : $("btnToggleSheet");
     if (aiTutor && aiTutor.isOpen()) {
@@ -4803,6 +4832,7 @@
 
     // Modes
     document.querySelectorAll(".mode-btn").forEach(btn => {
+      if (!btn.dataset.mode) return;
       btn.addEventListener("click", () => switchMode(btn.dataset.mode));
     });
 

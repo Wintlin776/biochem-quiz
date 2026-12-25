@@ -502,6 +502,7 @@ textarea::placeholder {
   font-size: 0.85rem;
   font-weight: 650;
   border: var(--border-width) solid transparent;
+  text-decoration: none;
   cursor: pointer;
   transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard), transform var(--motion-instant) var(--ease-out), box-shadow var(--motion-fast) var(--ease-standard);
 }
