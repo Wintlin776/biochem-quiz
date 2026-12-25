@@ -447,27 +447,39 @@
     resumeLabel.textContent = `开始刷题 · ${COURSES[0].label}`;
   }
 
-  async function loadCourseReactions() {
-    if (!CLOUD_SUPPORTED) return;
-    try {
-      const res = await fetch("/api/reactions", { method: "GET", cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!data || !data.courses || typeof data.courses !== "object" || Array.isArray(data.courses)) return;
-      const map = data.courses;
-      COURSES.forEach(c => {
-        const entry = map[c.key] || {};
-        const downEl = document.getElementById(c.pfx + "VentDown");
-        const poopEl = document.getElementById(c.pfx + "VentPoop");
-        if (downEl) downEl.textContent = Math.max(0, Number(entry.thumbsDown) || 0).toLocaleString();
-        if (poopEl) poopEl.textContent = Math.max(0, Number(entry.poop) || 0).toLocaleString();
-        const bar = (downEl || poopEl)?.closest(".course-vent-bar");
-        if (bar) bar.classList.remove("hidden");
-      });
-    } catch {}
+  let inFlightReactionsPromise = null;
+  function loadCourseReactions() {
+    if (!CLOUD_SUPPORTED) return Promise.resolve();
+    if (inFlightReactionsPromise) return inFlightReactionsPromise;
+    const requestPromise = (async () => {
+      try {
+        const res = await fetch("/api/reactions", { method: "GET", cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.courses || typeof data.courses !== "object" || Array.isArray(data.courses)) return;
+        const map = data.courses;
+        COURSES.forEach(c => {
+          const entry = map[c.key] || {};
+          const downEl = document.getElementById(c.pfx + "VentDown");
+          const poopEl = document.getElementById(c.pfx + "VentPoop");
+          if (downEl) downEl.textContent = Math.max(0, Number(entry.thumbsDown) || 0).toLocaleString();
+          if (poopEl) poopEl.textContent = Math.max(0, Number(entry.poop) || 0).toLocaleString();
+          const bar = (downEl || poopEl)?.closest(".course-vent-bar");
+          if (bar) bar.classList.remove("hidden");
+        });
+      } catch {}
+    })().finally(() => {
+      if (inFlightReactionsPromise === requestPromise) {
+        inFlightReactionsPromise = null;
+      }
+    });
+    inFlightReactionsPromise = requestPromise;
+    return requestPromise;
   }
   loadCourseReactions();
-  window.addEventListener("pageshow", () => { loadCourseReactions(); });
+  window.addEventListener("pageshow", event => {
+    if (event && event.persisted) return loadCourseReactions();
+  });
 
   // Intent prefetch: warm tiny manifest.json (~1.5 KB br) when hovering/touching a course entry
   if (CLOUD_SUPPORTED) {
