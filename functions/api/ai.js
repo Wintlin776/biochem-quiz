@@ -4,6 +4,9 @@
 // Protected by the existing Cloudflare D1 passphrase (X-Sync-Key) and per-account ai_enabled flag.
 
 import {
+  COURSE_ID_SET,
+  COURSE_SYNC_NAMESPACES,
+  LEGACY_KV_NAMESPACE,
   MAX_PASSPHRASE_LEN,
   MIN_PASSPHRASE_LEN,
   buildSecurityHeaders,
@@ -52,7 +55,22 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
   "image/gif",
 ]);
-const SAFE_ASSET_PATH_RE = /^(?:(?:histology|immunology|mayuan|anatomy)\/)?assets\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
+const NON_ROOT_ASSET_COURSES = Object.entries(COURSE_SYNC_NAMESPACES)
+  .filter(([, namespace]) => namespace !== LEGACY_KV_NAMESPACE)
+  .map(([course]) => course.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+const SAFE_ASSET_PATH_RE = NON_ROOT_ASSET_COURSES.length
+  ? new RegExp(
+      `^(?:(?:${NON_ROOT_ASSET_COURSES.join("|")})\\/)?assets\\/[a-zA-Z0-9._-]+\\.(?:png|jpe?g|webp|gif)$`,
+      "i"
+    )
+  : /^assets\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
+const COURSE_TEXTBOOK_LABELS = Object.freeze({
+  biochem: "《生物化学与分子生物学》（人民卫生出版社教材口径）",
+  histology: "《组织学与胚胎学》（人民卫生出版社教材口径）",
+  immunology: "《医学免疫学》（人民卫生出版社教材口径）",
+  mayuan: "《马克思主义基本原理》（高等教育出版社统编教材口径）",
+  anatomy: "《人体解剖学（全英）》（Human Anatomy，英文授课口径）",
+});
 const SAFE_ID_RE = /^[a-zA-Z0-9._:-]{1,256}$/;
 
 const DEFAULT_IP_RPM_LIMIT = 30;
@@ -293,15 +311,9 @@ function clipText(val, max = 8000) {
 }
 
 function buildSystemInstruction({ course, language, spoilerFree }) {
-  const courseName = course === "histology"
-    ? "《组织学与胚胎学》（人民卫生出版社教材口径）"
-    : course === "immunology"
-      ? "《医学免疫学》（人民卫生出版社教材口径）"
-      : course === "mayuan"
-        ? "《马克思主义基本原理》（高等教育出版社统编教材口径）"
-        : course === "anatomy"
-          ? "《人体解剖学（全英）》（Human Anatomy，英文授课口径）"
-          : "《生物化学与分子生物学》（人民卫生出版社教材口径）";
+  const courseName = Object.hasOwn(COURSE_TEXTBOOK_LABELS, course)
+    ? COURSE_TEXTBOOK_LABELS[course]
+    : COURSE_TEXTBOOK_LABELS.biochem;
   const langRule = language === "en"
     ? "优先使用准确、自然的英文（English）作答；必要时在括号内补充关键中文术语。"
     : language === "both"
@@ -561,15 +573,7 @@ export async function onRequestPost(context) {
       previousInteractionId = prevIdRaw;
     }
 
-    const course = body?.course === "histology"
-      ? "histology"
-      : body?.course === "immunology"
-        ? "immunology"
-        : body?.course === "mayuan"
-          ? "mayuan"
-          : body?.course === "anatomy"
-            ? "anatomy"
-            : "biochem";
+    const course = COURSE_ID_SET.has(body?.course) ? body.course : "biochem";
     const language = body?.language === "en" || body?.language === "both" ? body.language : "zh";
     const spoilerFree = body?.spoilerFree === true;
     const question = body?.question && typeof body.question === "object" ? body.question : null;

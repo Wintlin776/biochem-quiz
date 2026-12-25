@@ -42,11 +42,314 @@
     return target instanceof HTMLElement ? target : null;
   }
 
-  function focusSafely(el) {
+  const STABLE_DATA_ATTRS = [
+    "data-chapter",
+    "data-part-toggle",
+    "data-source-mode",
+    "data-exam-ch",
+    "data-exam-type",
+    "data-size",
+    "data-ch-tag-oos",
+    "data-ch-tag-poop",
+    "data-weak-ch",
+    "data-home-ch",
+    "data-retake-exam",
+    "data-course-id",
+    "data-crumb-path",
+    "data-dir-path",
+    "data-approve-sync",
+    "data-approve-all",
+    "data-reject",
+    "data-rename",
+    "data-toggle-sync",
+    "data-toggle-ai",
+    "data-limit-input",
+    "data-toggle-status",
+    "data-delete",
+    "data-key-hash",
+  ];
+
+  const TRANSIENT_DATA_ATTRS = new Set([
+    "data-next-status",
+    "data-state",
+    "data-loading",
+  ]);
+
+  const ROW_ITEM_SELECTOR = "tr, .admin-pending-item, li";
+
+  function focusSafely(el, options) {
     if (!(el instanceof HTMLElement)) return false;
     if (!el.isConnected || el.disabled || !isElementVisible(el)) return false;
+    const allowTabindexFallback = Boolean(options && options.allowTabindexFallback);
+    if (allowTabindexFallback && !el.matches(FOCUSABLE_SELECTOR) && !el.hasAttribute("tabindex")) {
+      el.setAttribute("tabindex", "-1");
+    }
     el.focus({ preventScroll: true });
     return document.activeElement === el;
+  }
+
+  function findByAttribute(container, attrName, attrValue, tagName) {
+    if (!container || !attrName) return null;
+    const candidates = container.querySelectorAll(`[${attrName}]`);
+    let fallbackMatch = null;
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (el.getAttribute(attrName) === attrValue) {
+        if (!tagName || el.tagName === tagName) return el;
+        if (!fallbackMatch) fallbackMatch = el;
+      }
+    }
+    return fallbackMatch;
+  }
+
+  function extractDefaultKey(el, container) {
+    if (!(el instanceof HTMLElement)) return null;
+    if (el.id) {
+      return { type: "id", value: el.id };
+    }
+    for (let i = 0; i < STABLE_DATA_ATTRS.length; i++) {
+      const attr = STABLE_DATA_ATTRS[i];
+      if (el.hasAttribute(attr)) {
+        return {
+          type: "attr",
+          attr,
+          value: el.getAttribute(attr),
+          tagName: el.tagName,
+        };
+      }
+    }
+    if (el.attributes) {
+      for (let i = 0; i < el.attributes.length; i++) {
+        const name = el.attributes[i].name;
+        if (name.startsWith("data-") && !TRANSIENT_DATA_ATTRS.has(name)) {
+          return {
+            type: "attr",
+            attr: name,
+            value: el.attributes[i].value,
+            tagName: el.tagName,
+          };
+        }
+      }
+    }
+    const row = el.closest(ROW_ITEM_SELECTOR);
+    if (row && container && container.contains(row) && row.hasAttribute("data-key-hash")) {
+      const rowFocusables = getFocusableElements(row);
+      const indexInRow = rowFocusables.indexOf(el);
+      return {
+        type: "row-hash",
+        value: row.getAttribute("data-key-hash"),
+        indexInRow: indexInRow >= 0 ? indexInRow : 0,
+      };
+    }
+    return null;
+  }
+
+  function resolveKeyDescriptor(descriptor, container) {
+    if (!descriptor || !container) return null;
+    if (typeof descriptor === "function") {
+      return resolveElement(descriptor(container), container);
+    }
+    if (typeof descriptor === "string") {
+      return resolveElement(descriptor, container);
+    }
+    if (descriptor instanceof HTMLElement) {
+      return descriptor;
+    }
+    if (typeof descriptor === "object") {
+      if (typeof descriptor.find === "function") {
+        const found = resolveElement(descriptor.find(container), container);
+        if (found) return found;
+      }
+      if (typeof descriptor.selector === "string") {
+        const found = resolveElement(descriptor.selector, container);
+        if (found) return found;
+      }
+      if (descriptor.type === "id") {
+        const byId = document.getElementById(descriptor.value);
+        if (byId && (byId === container || container.contains(byId))) return byId;
+        return findByAttribute(container, "id", descriptor.value);
+      }
+      if (descriptor.type === "attr") {
+        return findByAttribute(container, descriptor.attr, descriptor.value, descriptor.tagName);
+      }
+      if (descriptor.type === "row-hash") {
+        const row = findByAttribute(container, "data-key-hash", descriptor.value);
+        if (row) {
+          const rowFocusables = getFocusableElements(row);
+          if (rowFocusables.length) {
+            return rowFocusables[Math.min(descriptor.indexInRow || 0, rowFocusables.length - 1)];
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function tryFocusCandidates(candidates, container, info) {
+    if (!candidates) return false;
+    const list = Array.isArray(candidates) ? candidates : [candidates];
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      const target = typeof item === "function"
+        ? resolveElement(item(container, info), container)
+        : resolveElement(item, container);
+      if (target && focusSafely(target, { allowTabindexFallback: true })) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function captureFocus(container, options) {
+    const noop = () => false;
+    noop.wasInside = false;
+    noop.cancel = () => {};
+    if (!(container instanceof HTMLElement)) return noop;
+
+    const opts = typeof options === "function" ? { resolveKey: options } : (options || {});
+    const activeEl = opts.activeElement instanceof HTMLElement
+      ? opts.activeElement
+      : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+
+    const wasInside = Boolean(activeEl && (activeEl === container || container.contains(activeEl)));
+    if (!wasInside) return noop;
+
+    const customKey = typeof opts.resolveKey === "function"
+      ? opts.resolveKey(activeEl, container)
+      : null;
+    const defaultKey = extractDefaultKey(activeEl, container);
+
+    const focusablesBefore = getFocusableElements(container);
+    const activeIndex = focusablesBefore.indexOf(activeEl);
+
+    let rowSelector = null;
+    let rowIndex = -1;
+    let controlAttr = defaultKey && defaultKey.type === "attr" ? defaultKey.attr : null;
+    const activeRow = activeEl.closest(ROW_ITEM_SELECTOR);
+    if (activeRow && activeRow !== container && container.contains(activeRow)) {
+      if (activeRow.tagName === "TR") rowSelector = "tr";
+      else if (activeRow.classList.contains("admin-pending-item")) rowSelector = ".admin-pending-item";
+      else if (activeRow.tagName === "LI") rowSelector = "li";
+      if (rowSelector) {
+        const rowsBefore = Array.from(container.querySelectorAll(rowSelector));
+        rowIndex = rowsBefore.indexOf(activeRow);
+      }
+    }
+
+    let userMovedFocus = false;
+    let cleanedUp = false;
+    const trackFocusOut = opts.trackFocusOut !== false;
+    const onFocusIn = event => {
+      if (event.target instanceof HTMLElement && event.target !== activeEl) {
+        userMovedFocus = true;
+      }
+    };
+    if (trackFocusOut) {
+      document.addEventListener("focusin", onFocusIn, true);
+    }
+
+    const cancel = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      if (trackFocusOut) {
+        document.removeEventListener("focusin", onFocusIn, true);
+      }
+    };
+
+    const info = {
+      activeEl,
+      key: customKey || defaultKey,
+      activeIndex,
+      rowIndex,
+      rowSelector,
+      controlAttr,
+    };
+
+    const restore = restoreOptions => {
+      cancel();
+      if (!container.isConnected) return false;
+
+      if (activeEl.isConnected && document.activeElement === activeEl) {
+        return true;
+      }
+
+      const rOpts = restoreOptions || {};
+      const force = Boolean(rOpts.force || opts.force);
+      const current = document.activeElement;
+      const focusLostToDocument = !current || current === document.body || current === document.documentElement;
+      const focusStillInside = current instanceof Node && (current === container || container.contains(current));
+
+      if (!force) {
+        if (trackFocusOut && userMovedFocus && !focusLostToDocument) {
+          return false;
+        }
+        if (!focusLostToDocument && !focusStillInside) {
+          return false;
+        }
+      }
+
+      const preferFallbackFirst = Boolean(rOpts.preferFallbackFirst || opts.preferFallbackFirst);
+
+      // 1. Exact match via custom key or default stable key
+      const matched = resolveKeyDescriptor(customKey, container)
+        || resolveKeyDescriptor(defaultKey, container);
+      if (matched && focusSafely(matched)) return true;
+
+      const tryCustomFallbacks = () => {
+        if (tryFocusCandidates(rOpts.fallback, container, info)) return true;
+        if (customKey && typeof customKey === "object" && tryFocusCandidates(customKey.fallback, container, info)) {
+          return true;
+        }
+        if (tryFocusCandidates(opts.fallback, container, info)) return true;
+        return false;
+      };
+
+      // 2. If caller prefers custom fallbacks before sibling row matching (e.g. folder navigation)
+      if (preferFallbackFirst && tryCustomFallbacks()) return true;
+
+      // 3. Next sibling row/item in container
+      if (rowSelector && rowIndex >= 0) {
+        const rowsAfter = Array.from(container.querySelectorAll(rowSelector)).filter(isElementVisible);
+        if (rowsAfter.length) {
+          const nextRow = rowsAfter[Math.min(rowIndex, rowsAfter.length - 1)];
+          if (controlAttr) {
+            const sameControl = nextRow.querySelector(`[${controlAttr}]`);
+            if (sameControl && focusSafely(sameControl)) return true;
+          }
+          const rowFocusables = getFocusableElements(nextRow);
+          if (rowFocusables.length && focusSafely(rowFocusables[0])) return true;
+        }
+      }
+
+      // 4. Custom fallbacks (from restoreOptions, customKey.fallback, or capture options)
+      if (!preferFallbackFirst && tryCustomFallbacks()) return true;
+
+      // 4. Next sibling focusable or first focusable in container
+      const focusablesAfter = getFocusableElements(container);
+      if (focusablesAfter.length) {
+        const targetIndex = activeIndex >= 0
+          ? Math.min(activeIndex, focusablesAfter.length - 1)
+          : 0;
+        if (focusSafely(focusablesAfter[targetIndex])) return true;
+        if (targetIndex !== 0 && focusSafely(focusablesAfter[0])) return true;
+      }
+
+      // 5. Fallback to container itself with tabindex="-1"
+      return focusSafely(container, { allowTabindexFallback: true });
+    };
+
+    restore.wasInside = true;
+    restore.key = customKey || defaultKey;
+    restore.cancel = cancel;
+    return restore;
+  }
+
+  function preserveFocus(container, renderFn, options) {
+    if (typeof renderFn !== "function") return undefined;
+    const restore = captureFocus(container, options);
+    const result = renderFn();
+    restore();
+    return result;
   }
 
   function focusInitialTarget(container, initialFocus) {
@@ -245,9 +548,29 @@
       return menuEl.classList.contains("is-open");
     }
 
+    function hasOpenNestedThemeMenu() {
+      return Boolean(menuEl.querySelector(".theme-menu:not(.hidden)"));
+    }
+
+    function closeNestedThemeMenus() {
+      if (window.MedicalQuizTheme && typeof window.MedicalQuizTheme.closeMenus === "function") {
+        window.MedicalQuizTheme.closeMenus(menuEl, false);
+        return;
+      }
+      menuEl.querySelectorAll(".theme-menu:not(.hidden)").forEach(nestedMenu => {
+        nestedMenu.classList.add("hidden");
+        const picker = nestedMenu.closest(".theme-picker");
+        const nestedTrigger = picker ? picker.querySelector(".theme-trigger") : null;
+        if (nestedTrigger) nestedTrigger.setAttribute("aria-expanded", "false");
+      });
+    }
+
     function setOpen(open, { restoreFocus = false } = {}) {
       const next = Boolean(open) && mediaQuery.matches;
       const wasOpen = isOpen();
+      if (!next) {
+        closeNestedThemeMenus();
+      }
       menuEl.classList.toggle("is-open", next);
       triggerEl.setAttribute("aria-expanded", next ? "true" : "false");
       if (!next && wasOpen && restoreFocus) {
@@ -287,13 +610,14 @@
     });
 
     document.addEventListener("keydown", event => {
-      if (!isOpen()) return;
+      if (!isOpen() || event.defaultPrevented) return;
       if (event.key === "Escape") {
+        if (hasOpenNestedThemeMenu()) return;
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
         setOpen(false, { restoreFocus: true });
       }
-    }, true);
+    });
 
     const handleMediaChange = e => {
       if (!e.matches && isOpen()) {
@@ -325,6 +649,9 @@
 
   window.FocusManager = {
     getFocusableElements,
+    focusSafely,
+    captureFocus,
+    preserveFocus,
     openModalDialog,
     closeModalDialog,
     setOverlayDrawerState,
