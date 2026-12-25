@@ -4197,8 +4197,9 @@
     if (!grid || !curCell) return;
     const cell = curCell.getBoundingClientRect();
     const box = grid.getBoundingClientRect();
-    if (cell.top < box.top) grid.scrollTop += cell.top - box.top;
-    else if (cell.bottom > box.bottom) grid.scrollTop += cell.bottom - box.bottom;
+    const pad = 6;
+    if (cell.top < box.top + pad) grid.scrollTop += cell.top - (box.top + pad);
+    else if (cell.bottom > box.bottom - pad) grid.scrollTop += cell.bottom - (box.bottom - pad);
   }
 
   // Render Right Answer Sheet (lazy when hidden, O(1) incremental updates)
