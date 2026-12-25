@@ -1023,7 +1023,9 @@
     revealed: false,
     multiDrafts: {},
     sessionAnswers: {}, // for practice/review/wrong instant answers during current view
-    noteOpen: false,
+    noteState: null, // null | "collapsed" | "reading" | "editing"
+    noteQuestionId: null,
+    clearedNoteUndo: null, // null | { qid: string, text: string }
     // Exam state
     exam: {
       active: false,
@@ -1066,6 +1068,12 @@
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2200);
   }
 
+  function resetNoteState() {
+    state.noteState = null;
+    state.noteQuestionId = null;
+    state.clearedNoteUndo = null;
+  }
+
   let autoNextTimer = null;
   function cancelAutoNext() {
     if (autoNextTimer !== null) {
@@ -1092,7 +1100,7 @@
       if (state.index < state.list.length - 1) {
         state.index++;
         state.revealed = false;
-        state.noteOpen = false;
+        resetNoteState();
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -1879,7 +1887,7 @@
       state.index = Math.max(0, state.list.length - 1);
     }
     state.revealed = false;
-    state.noteOpen = false;
+    resetNoteState();
     render();
   }
 
@@ -2704,7 +2712,7 @@
     state.list = picked;
     state.index = 0;
     state.revealed = false;
-    state.noteOpen = false;
+    resetNoteState();
     closeMobileDrawers();
     startExamTimer();
     render();
@@ -3501,10 +3509,70 @@
     syncResumeHintUI();
   }
 
+  function getExportableCurrentNotes() {
+    return state.list.filter(q => {
+      if (isExcluded(q)) return false;
+      const r = getRec(q.id);
+      return !!(r && r.note && r.note.trim());
+    });
+  }
+
+  function syncNotesExportBar() {
+    const notesExportBar = $("notesExportBar");
+    if (!notesExportBar) return;
+    const showNotesExport = state.mode === "notes";
+    notesExportBar.classList.toggle("hidden", !showNotesExport);
+    if (!showNotesExport) return;
+    const count = getExportableCurrentNotes().length;
+    const countEl = $("notesExportCount");
+    if (countEl) countEl.textContent = `可导出 ${count} 题`;
+    if ($("btnExportNotesMd")) $("btnExportNotesMd").disabled = count === 0;
+    if ($("btnExportNotesAnki")) $("btnExportNotesAnki").disabled = count === 0;
+  }
+
+  function getInitialNoteState(hasNote) {
+    return hasNote ? "editing" : "collapsed";
+  }
+
+  function getNoteToggleLabelText(noteState, hasNote) {
+    if (noteState === "editing") return "收起个人笔记";
+    if (noteState === "reading") return "编辑个人笔记";
+    return hasNote ? "展开个人笔记" : "添加个人笔记";
+  }
+
   function syncNoteToggleUI(isOpen) {
     const open = !!isOpen;
     $("noteEditorWrap").classList.toggle("hidden", !open);
     setExpandedState($("btnToggleNote"), open, "noteEditorWrap");
+  }
+
+  function syncNoteSectionUI(q, rec) {
+    const hasNote = !!(rec && rec.note && rec.note.trim());
+    const qid = q ? q.id : null;
+    if (!q || state.noteQuestionId !== qid || !state.noteState) {
+      state.noteQuestionId = qid;
+      state.noteState = getInitialNoteState(hasNote);
+      if (state.clearedNoteUndo && state.clearedNoteUndo.qid !== qid) {
+        state.clearedNoteUndo = null;
+      }
+    }
+    const noteState = state.noteState;
+    const isOpen = noteState === "editing" || noteState === "reading";
+    const isReading = noteState === "reading";
+    syncNoteToggleUI(isOpen);
+    $("noteEditorWrap")?.closest?.(".note-section")?.classList.toggle("note-reading-mode", isReading);
+    $("noteToggleLabel").textContent = getNoteToggleLabelText(noteState, hasNote);
+    const clearBtn = $("btnClearNote");
+    if (clearBtn) clearBtn.classList.toggle("hidden", !hasNote);
+    const hintEl = $("noteExportHint");
+    if (hintEl) hintEl.classList.toggle("hidden", state.mode !== "notes");
+    const clearedNotice = $("noteClearedNotice");
+    if (clearedNotice) {
+      const showNotice = state.mode === "notes"
+        && !hasNote
+        && !!(state.clearedNoteUndo && state.clearedNoteUndo.qid === qid);
+      clearedNotice.classList.toggle("hidden", !showNotice);
+    }
   }
 
   function syncVentVisibility() {
@@ -3553,15 +3621,7 @@
       }
     }
 
-    const notesExportBar = $("notesExportBar");
-    if (notesExportBar) {
-      const showNotesExport = state.mode === "notes";
-      notesExportBar.classList.toggle("hidden", !showNotesExport);
-      if (showNotesExport) {
-        if ($("btnExportNotesMd")) $("btnExportNotesMd").disabled = !total;
-        if ($("btnExportNotesAnki")) $("btnExportNotesAnki").disabled = !total;
-      }
-    }
+    if (typeof syncNotesExportBar === "function") syncNotesExportBar();
 
     syncFilterUI();
     if (typeof renderSharedSetBanner === "function") renderSharedSetBanner();
@@ -3938,16 +3998,9 @@
     }
 
   // Personal Note (strictly escaped / Markdown + KaTeX preview)
-    const hasNote = !!(rec.note && rec.note.trim());
-    const noteReading = state.mode === "notes" && hasNote && !state.noteOpen;
-    $("noteToggleLabel").textContent = hasNote
-      ? (state.mode === "notes" && state.noteOpen ? "收起编辑框" : "编辑个人笔记")
-      : "添加个人笔记";
     $("noteInput").value = rec.note || "";
     renderNotePreview(rec.note || "");
-    const showNoteEditor = state.noteOpen || hasNote;
-    syncNoteToggleUI(showNoteEditor);
-    $("noteEditorWrap")?.closest?.(".note-section")?.classList.toggle("note-reading-mode", noteReading);
+    if (typeof syncNoteSectionUI === "function") syncNoteSectionUI(q, rec);
     $("noteSavedTag").classList.add("hidden");
     if (aiTutor) aiTutor.syncContext();
 
@@ -4549,7 +4602,7 @@
       cancelAutoNext();
       state.index = parseInt(cell.dataset.goto, 10);
       state.revealed = false;
-      state.noteOpen = false;
+      resetNoteState();
       if (state.view === "quiz") {
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
@@ -5020,25 +5073,36 @@
       const q = state.list[state.index];
       const rec = q ? getRec(q.id) : null;
       const hasNote = !!(rec && rec.note && rec.note.trim());
-      state.noteOpen = !state.noteOpen;
-      const noteReading = state.mode === "notes" && hasNote && !state.noteOpen;
-      syncNoteToggleUI(state.noteOpen || noteReading);
-      $("noteEditorWrap")?.closest?.(".note-section")?.classList.toggle("note-reading-mode", noteReading);
-      $("noteToggleLabel").textContent = hasNote
-        ? (state.mode === "notes" && state.noteOpen ? "收起编辑框" : "编辑个人笔记")
-        : "添加个人笔记";
-      if (state.noteOpen) $("noteInput").focus();
+      if (!state.noteState || (q && state.noteQuestionId !== q.id)) {
+        state.noteQuestionId = q ? q.id : null;
+        state.noteState = getInitialNoteState(hasNote);
+      }
+      if (state.noteState === "editing") {
+        state.noteState = "collapsed";
+      } else {
+        state.noteState = "editing";
+      }
+      syncNoteSectionUI(q, rec);
+      if (state.noteState === "editing") $("noteInput").focus();
     });
-    $("noteInput").addEventListener("input", e => {
-      const q = state.list[state.index];
+    function applyNoteValueChange(q, nextValue, opts = {}) {
       if (!q) return;
       const rec = ensureRec(q.id);
-      const hadNote = !!(rec.note && rec.note.trim());
-      rec.note = e.target.value;
+      const prevNote = rec.note || "";
+      const hadNote = !!prevNote.trim();
+      rec.note = nextValue;
       const hasNoteNow = !!(rec.note && rec.note.trim());
+      if (state.mode === "notes" && hadNote && !hasNoteNow) {
+        state.clearedNoteUndo = { qid: q.id, text: prevNote };
+      } else if (hasNoteNow && state.clearedNoteUndo && state.clearedNoteUndo.qid === q.id) {
+        state.clearedNoteUndo = null;
+      }
       touchRec(rec, q.id);
       saveMemory(false, { sync: "scheduled" });
-      if (hadNote !== hasNoteNow) updateSidebarCounters();
+      if (hadNote !== hasNoteNow) {
+        updateSidebarCounters();
+        syncNotesExportBar();
+      }
       const savedTag = $("noteSavedTag");
       const savedTagWasHidden = savedTag.classList.contains("hidden");
       savedTag.classList.remove("hidden");
@@ -5058,15 +5122,37 @@
           }
         }, 1200);
       }
-      $("noteToggleLabel").textContent = hasNoteNow
-        ? (state.mode === "notes" && state.noteOpen ? "收起编辑框" : "编辑个人笔记")
-        : "添加个人笔记";
-      clearTimeout(notePreviewTimer);
-      const nextNote = rec.note;
-      notePreviewTimer = setTimeout(() => {
-        notePreviewTimer = null;
-        renderNotePreview(nextNote);
-      }, 140);
+      syncNoteSectionUI(q, rec);
+      if (opts.immediatePreview) {
+        renderNotePreview(rec.note);
+      } else {
+        clearTimeout(notePreviewTimer);
+        const nextNote = rec.note;
+        notePreviewTimer = setTimeout(() => {
+          notePreviewTimer = null;
+          renderNotePreview(nextNote);
+        }, 140);
+      }
+    }
+    $("noteInput").addEventListener("input", e => {
+      const q = state.list[state.index];
+      applyNoteValueChange(q, e.target.value, { immediatePreview: false });
+    });
+    $("btnClearNote")?.addEventListener("click", () => {
+      const q = state.list[state.index];
+      if (!q) return;
+      $("noteInput").value = "";
+      applyNoteValueChange(q, "", { immediatePreview: true });
+      $("noteInput").focus();
+    });
+    $("btnUndoClearNote")?.addEventListener("click", () => {
+      const q = state.list[state.index];
+      if (!q || !state.clearedNoteUndo || state.clearedNoteUndo.qid !== q.id) return;
+      const restored = state.clearedNoteUndo.text;
+      state.clearedNoteUndo = null;
+      $("noteInput").value = restored;
+      applyNoteValueChange(q, restored, { immediatePreview: true });
+      showToast("已恢复本题笔记");
     });
 
     // Prev / Next
@@ -5075,7 +5161,7 @@
       if (state.index > 0) {
         state.index--;
         state.revealed = false;
-        state.noteOpen = false;
+        resetNoteState();
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -5086,7 +5172,7 @@
       if (state.index < state.list.length - 1) {
         state.index++;
         state.revealed = false;
-        state.noteOpen = false;
+        resetNoteState();
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -5117,119 +5203,298 @@
       URL.revokeObjectURL(url);
     }
 
-    const HTML_BLOCK_BREAK_TAGS = new Set(["p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"]);
-    const HTML_CELL_BREAK_TAGS = new Set(["td", "th"]);
-    const HTML_NAMED_ENTITIES = {
-      nbsp: " ",
-      lt: "<",
-      gt: ">",
-      quot: "\"",
-      apos: "'",
-      amp: "&",
-    };
+    const EXPORT_DROP_TAGS = new Set(["script", "style", "iframe", "object", "embed", "noscript"]);
+    const EXPORT_BLOCK_TAGS = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6"]);
+    const EXPORT_KNOWN_HTML_TAGS = "(?:sub|sup|table|thead|tbody|tfoot|tr|th|td|br|p|div|span|strong|b|em|i|u|ol|ul|li|h[1-6]|script|style|iframe|object|embed|img)";
+    const EXPORT_NON_TAG_LT_RE = new RegExp(`<(?!(?:\\/?${EXPORT_KNOWN_HTML_TAGS}(?:\\s[^>]*)?\\/?>|!--))`, "gi");
 
-    function decodeHtmlEntities(str) {
-      return str.replace(/&(#x[0-9a-fA-F]+|#\d+|nbsp|lt|gt|quot|apos|amp);/g, (match, ent) => {
-        if (ent[0] === "#") {
-          const code = ent[1] === "x" || ent[1] === "X"
-            ? parseInt(ent.slice(2), 16)
-            : parseInt(ent.slice(1), 10);
-          return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
-            ? String.fromCodePoint(code)
-            : match;
-        }
-        return Object.hasOwn(HTML_NAMED_ENTITIES, ent)
-          ? HTML_NAMED_ENTITIES[ent]
-          : match;
-      });
+    function escapeExportHtmlText(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
     }
 
-    function isAsciiLetter(code) {
-      return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+    function preEscapeNonHtmlAngles(html) {
+      return String(html || "").replace(EXPORT_NON_TAG_LT_RE, "&lt;");
     }
 
-    function stripHtmlTagsOnce(str) {
-      let out = "";
-      let i = 0;
-      const len = str.length;
-      while (i < len) {
-        if (str[i] === "<" && i + 1 < len) {
-          const nextCode = str.charCodeAt(i + 1);
-          const isClosing = nextCode === 47; // '/'
-          const isCommentOrDecl = nextCode === 33; // '!'
-          const startsTag = isAsciiLetter(nextCode)
-            || (isClosing && i + 2 < len && isAsciiLetter(str.charCodeAt(i + 2)))
-            || isCommentOrDecl;
-          if (startsTag) {
-            const closeIdx = str.indexOf(">", i + 1);
-            if (closeIdx !== -1) {
-              if (!isCommentOrDecl) {
-                const nameStart = isClosing ? i + 2 : i + 1;
-                let nameEnd = nameStart;
-                while (nameEnd < closeIdx) {
-                  const c = str.charCodeAt(nameEnd);
-                  if (isAsciiLetter(c) || (c >= 48 && c <= 57)) {
-                    nameEnd++;
-                  } else {
-                    break;
-                  }
-                }
-                const tagName = str.slice(nameStart, nameEnd).toLowerCase();
-                if (!isClosing && tagName === "br") {
-                  out += "\n";
-                } else if (isClosing && HTML_BLOCK_BREAK_TAGS.has(tagName)) {
-                  out += "\n";
-                } else if (isClosing && HTML_CELL_BREAK_TAGS.has(tagName)) {
-                  out += " | ";
-                }
-              }
-              i = closeIdx + 1;
-              continue;
-            }
-          }
-        }
-        out += str[i];
-        i++;
-      }
-      return out;
+    function parseHtmlToFragment(html) {
+      const tpl = document.createElement("template");
+      tpl.innerHTML = preEscapeNonHtmlAngles(html);
+      return tpl.content;
     }
 
-    function htmlToPlainText(html) {
-      let current = String(html || "");
-      if (!current) return "";
-      let prev;
-      do {
-        prev = current;
-        current = stripHtmlTagsOnce(current);
-      } while (current !== prev);
-      return decodeHtmlEntities(current)
-        .replace(/\r\n?/g, "\n")
-        .replace(/[ \t]+\n/g, "\n")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim();
-    }
-
-    function formatExportField(zh, en) {
-      const zhText = htmlToPlainText(zh);
-      const enText = typeof en === "string" && en.trim() ? htmlToPlainText(en) : "";
-      if (!course.bilingual || !enText) return zhText;
-      if (language === "en") return enText;
-      if (language === "both") return zhText ? `${zhText}\n${enText}` : enText;
-      return zhText || enText;
-    }
-
-    function sanitizeTsvField(text) {
-      return String(text || "")
+    function serializePlainTextForAnki(text) {
+      return escapeExportHtmlText(text)
         .replace(/\t+/g, " ")
         .replace(/\r\n|\r|\n/g, "<br>")
         .replace(/ {2,}/g, " ")
         .trim();
     }
 
+    function serializeCellSpanAttrs(el) {
+      let attrs = "";
+      const colspan = parseInt(el.getAttribute("colspan"), 10);
+      const rowspan = parseInt(el.getAttribute("rowspan"), 10);
+      if (Number.isFinite(colspan) && colspan > 1) attrs += ` colspan="${colspan}"`;
+      if (Number.isFinite(rowspan) && rowspan > 1) attrs += ` rowspan="${rowspan}"`;
+      return attrs;
+    }
+
+    function serializeTableRowsForAnki(trElements) {
+      let out = "";
+      for (const tr of trElements) {
+        let cells = "";
+        for (const child of tr.children) {
+          const cellTag = child.tagName.toLowerCase();
+          if (cellTag !== "th" && cellTag !== "td") continue;
+          const inner = serializeNodesForAnki(child.childNodes, true)
+            .replace(/^(?:<br>)+|(?:<br>)+$/g, "")
+            .trim();
+          cells += `<${cellTag}${serializeCellSpanAttrs(child)}>${inner}</${cellTag}>`;
+        }
+        if (cells) out += `<tr>${cells}</tr>`;
+      }
+      return out;
+    }
+
+    function serializeTableForAnki(tableEl) {
+      const theadRows = [];
+      const tbodyRows = [];
+      for (const child of tableEl.children) {
+        const tag = child.tagName.toLowerCase();
+        if (tag === "thead") {
+          for (const tr of child.children) {
+            if (tr.tagName.toLowerCase() === "tr") theadRows.push(tr);
+          }
+        } else if (tag === "tbody" || tag === "tfoot") {
+          for (const tr of child.children) {
+            if (tr.tagName.toLowerCase() === "tr") tbodyRows.push(tr);
+          }
+        } else if (tag === "tr") {
+          tbodyRows.push(child);
+        }
+      }
+      const headHtml = serializeTableRowsForAnki(theadRows);
+      const bodyHtml = serializeTableRowsForAnki(tbodyRows);
+      if (!headHtml && !bodyHtml) return "";
+      let inner = "";
+      if (headHtml) inner += `<thead>${headHtml}</thead>`;
+      if (bodyHtml) inner += `<tbody>${bodyHtml}</tbody>`;
+      return `<table>${inner}</table>`;
+    }
+
+    function serializeNodesForAnki(nodes, inTableCell = false) {
+      let out = "";
+      for (const node of nodes) {
+        if (node.nodeType === 3) {
+          const text = escapeExportHtmlText(node.nodeValue || "")
+            .replace(/\t+/g, " ")
+            .replace(/\r\n|\r|\n/g, inTableCell ? " " : "<br>");
+          out += text;
+        } else if (node.nodeType === 1) {
+          const tag = node.tagName.toLowerCase();
+          if (EXPORT_DROP_TAGS.has(tag)) continue;
+          if (tag === "br") {
+            out += "<br>";
+          } else if (tag === "sub" || tag === "sup") {
+            const inner = serializeNodesForAnki(node.childNodes, inTableCell);
+            if (inner) out += `<${tag}>${inner}</${tag}>`;
+          } else if (tag === "table") {
+            const tableHtml = serializeTableForAnki(node);
+            if (tableHtml) {
+              if (!inTableCell && out && !out.endsWith("<br>")) out += "<br>";
+              out += tableHtml;
+              if (!inTableCell) out += "<br>";
+            }
+          } else if (tag === "ol" || tag === "ul") {
+            const items = [];
+            let idx = 1;
+            for (const li of node.children) {
+              if (li.tagName.toLowerCase() !== "li") continue;
+              const itemHtml = serializeNodesForAnki(li.childNodes, inTableCell)
+                .replace(/^(?:<br>)+|(?:<br>)+$/g, "")
+                .trim();
+              if (itemHtml) {
+                items.push(tag === "ol" ? `${idx}. ${itemHtml}` : `• ${itemHtml}`);
+                idx++;
+              }
+            }
+            if (items.length) {
+              if (out && !out.endsWith("<br>")) out += "<br>";
+              out += items.join("<br>");
+              if (!inTableCell) out += "<br>";
+            }
+          } else if (EXPORT_BLOCK_TAGS.has(tag)) {
+            const inner = serializeNodesForAnki(node.childNodes, inTableCell)
+              .replace(/^(?:<br>)+|(?:<br>)+$/g, "")
+              .trim();
+            if (inner) {
+              if (out && !out.endsWith("<br>")) out += "<br>";
+              out += inner;
+              if (!inTableCell) out += "<br>";
+            }
+          } else {
+            out += serializeNodesForAnki(node.childNodes, inTableCell);
+          }
+        }
+      }
+      return out;
+    }
+
+    function serializeHtmlForAnki(html) {
+      const raw = String(html || "");
+      if (!raw) return "";
+      const frag = parseHtmlToFragment(raw);
+      return serializeNodesForAnki(frag.childNodes, false)
+        .replace(/\t+/g, " ")
+        .replace(/\r\n|\r|\n/g, "<br>")
+        .replace(/(?:<br>){3,}/g, "<br><br>")
+        .replace(/^(?:<br>)+|(?:<br>)+$/g, "")
+        .trim();
+    }
+
+    function serializeTableForMarkdown(tableEl) {
+      const allRows = [];
+      for (const child of tableEl.children) {
+        const tag = child.tagName.toLowerCase();
+        if (tag === "thead" || tag === "tbody" || tag === "tfoot") {
+          for (const tr of child.children) {
+            if (tr.tagName.toLowerCase() === "tr") allRows.push(tr);
+          }
+        } else if (tag === "tr") {
+          allRows.push(child);
+        }
+      }
+      if (!allRows.length) return "";
+      const grid = [];
+      for (let r = 0; r < allRows.length; r++) {
+        if (!grid[r]) grid[r] = [];
+        let col = 0;
+        for (const child of allRows[r].children) {
+          const cellTag = child.tagName.toLowerCase();
+          if (cellTag !== "th" && cellTag !== "td") continue;
+          while (grid[r][col] !== undefined) col++;
+          const colspan = Math.max(1, parseInt(child.getAttribute("colspan"), 10) || 1);
+          const rowspan = Math.max(1, parseInt(child.getAttribute("rowspan"), 10) || 1);
+          const cellText = serializeNodesForMarkdown(child.childNodes, true)
+            .replace(/[\t\r\n]+/g, " ")
+            .replace(/ {2,}/g, " ")
+            .trim();
+          for (let dr = 0; dr < rowspan; dr++) {
+            if (!grid[r + dr]) grid[r + dr] = [];
+            for (let dc = 0; dc < colspan; dc++) {
+              grid[r + dr][col + dc] = (dr === 0 && dc === 0) ? cellText : "";
+            }
+          }
+          col += colspan;
+        }
+      }
+      const colCount = grid.reduce((max, row) => Math.max(max, row ? row.length : 0), 0);
+      if (!colCount) return "";
+      const formatRow = row => {
+        const padded = [];
+        for (let c = 0; c < colCount; c++) {
+          padded.push((row && row[c] !== undefined) ? row[c] : "");
+        }
+        return `| ${padded.join(" | ")} |`;
+      };
+      const lines = [
+        formatRow(grid[0]),
+        `| ${Array(colCount).fill("---").join(" | ")} |`,
+      ];
+      for (let r = 1; r < grid.length; r++) {
+        lines.push(formatRow(grid[r]));
+      }
+      return `\n\n${lines.join("\n")}\n\n`;
+    }
+
+    function serializeNodesForMarkdown(nodes, inTableCell = false) {
+      let out = "";
+      for (const node of nodes) {
+        if (node.nodeType === 3) {
+          let text = node.nodeValue || "";
+          if (inTableCell) {
+            text = text.replace(/\|/g, "\\|").replace(/[\t\r\n]+/g, " ");
+          }
+          out += text;
+        } else if (node.nodeType === 1) {
+          const tag = node.tagName.toLowerCase();
+          if (EXPORT_DROP_TAGS.has(tag)) continue;
+          if (tag === "br") {
+            out += inTableCell ? "<br>" : "\n";
+          } else if (tag === "sub" || tag === "sup") {
+            const inner = serializeNodesForMarkdown(node.childNodes, inTableCell);
+            if (inner) out += `<${tag}>${inner}</${tag}>`;
+          } else if (tag === "table") {
+            out += serializeTableForMarkdown(node);
+          } else if (tag === "ol" || tag === "ul") {
+            const items = [];
+            let idx = 1;
+            for (const li of node.children) {
+              if (li.tagName.toLowerCase() !== "li") continue;
+              const itemText = serializeNodesForMarkdown(li.childNodes, inTableCell).trim();
+              if (itemText) {
+                items.push(tag === "ol" ? `${idx}. ${itemText}` : `- ${itemText}`);
+                idx++;
+              }
+            }
+            if (items.length) {
+              if (inTableCell) {
+                out += items.join("<br>");
+              } else {
+                out += `\n${items.join("\n")}\n`;
+              }
+            }
+          } else if (EXPORT_BLOCK_TAGS.has(tag)) {
+            const inner = serializeNodesForMarkdown(node.childNodes, inTableCell).trim();
+            if (inner) {
+              if (inTableCell) out += (out ? " " : "") + inner;
+              else out += `\n${inner}\n`;
+            }
+          } else {
+            out += serializeNodesForMarkdown(node.childNodes, inTableCell);
+          }
+        }
+      }
+      return out;
+    }
+
+    function serializeHtmlForMarkdown(html) {
+      const raw = String(html || "");
+      if (!raw) return "";
+      const frag = parseHtmlToFragment(raw);
+      return serializeNodesForMarkdown(frag.childNodes, false)
+        .replace(/\r\n?/g, "\n")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    }
+
+    function formatExportField(zh, en, format = "md") {
+      const serialize = format === "anki" ? serializeHtmlForAnki : serializeHtmlForMarkdown;
+      const joiner = format === "anki" ? "<br>" : "\n";
+      const zhText = serialize(zh);
+      const enText = typeof en === "string" && en.trim() ? serialize(en) : "";
+      if (!course.bilingual || !enText) return zhText;
+      if (language === "en") return enText;
+      if (language === "both") return zhText ? `${zhText}${joiner}${enText}` : enText;
+      return zhText || enText;
+    }
+
     function getQuestionTypeLabel(q) {
       if (q.subType === "X") return course.multiSelectLabel || "X 多选题";
       if (q.type === "mcq") return course.singleSelectLabel || `${q.subType} 型题`;
       return q.subType || "主观题";
+    }
+
+    function formatMarkdownLabeledBlock(label, text) {
+      if (!text) return [];
+      if (text.startsWith("|") || text.includes("\n|")) {
+        return [`**${label}**：`, "", text, ""];
+      }
+      return [`**${label}**：${text}`, ""];
     }
 
     function exportStudyMarkdown(questions, scopeLabel, fileTag = "notes") {
@@ -5254,20 +5519,20 @@
           const rec = getRec(q.id);
           lines.push(`### 第 ${q.num} 题（${getQuestionTypeLabel(q)}）`, "");
           if (q.groupPrompt) {
-            lines.push(`> ${htmlToPlainText(q.groupPrompt)}`, "");
+            lines.push(`> ${serializeHtmlForMarkdown(q.groupPrompt)}`, "");
           }
-          lines.push(formatExportField(q.stem, q.stemEn), "");
+          lines.push(formatExportField(q.stem, q.stemEn, "md"), "");
           if (q.type === "mcq" && q.options) {
             Object.keys(q.options).sort().forEach(k => {
-              lines.push(`- **${k}.** ${formatExportField(q.options[k], q.optionsEn?.[k]).replace(/\n/g, " ")}`);
+              lines.push(`- **${k}.** ${formatExportField(q.options[k], q.optionsEn?.[k], "md").replace(/\n/g, " ")}`);
             });
             lines.push("");
           }
-          const ansText = q.type === "mcq" ? String(q.answer || "") : formatExportField(q.answer, q.answerEn);
-          lines.push(`**参考答案**：${ansText}`, "");
-          const expText = formatExportField(q.explanation, q.explanationEn);
+          const ansText = q.type === "mcq" ? String(q.answer || "") : formatExportField(q.answer, q.answerEn, "md");
+          lines.push(...formatMarkdownLabeledBlock("参考答案", ansText));
+          const expText = formatExportField(q.explanation, q.explanationEn, "md");
           if (expText) {
-            lines.push(`**考点解析**：${expText}`, "");
+            lines.push(...formatMarkdownLabeledBlock("考点解析", expText));
           }
           const noteText = (rec.note || "").trim();
           if (noteText) {
@@ -5283,34 +5548,38 @@
     function exportStudyAnkiTsv(questions, scopeLabel, fileTag = "notes") {
       if (!questions.length) return false;
       const stamp = new Date().toISOString().slice(0, 10);
-      const rows = questions.map(q => {
+      const rows = [
+        "#separator:tab",
+        "#html:true",
+      ];
+      questions.forEach(q => {
         const rec = getRec(q.id);
         const ch = CHAPTER_MAP.get(q.chapter);
         const chLabel = ch ? ch.title : `第 ${q.chapter} 章`;
-        const frontParts = [`[${chLabel} · ${getQuestionTypeLabel(q)} 第${q.num}题]`];
-        if (q.groupPrompt) frontParts.push(htmlToPlainText(q.groupPrompt));
-        frontParts.push(formatExportField(q.stem, q.stemEn));
+        const frontParts = [serializePlainTextForAnki(`[${chLabel} · ${getQuestionTypeLabel(q)} 第${q.num}题]`)];
+        if (q.groupPrompt) frontParts.push(serializeHtmlForAnki(q.groupPrompt));
+        frontParts.push(formatExportField(q.stem, q.stemEn, "anki"));
         if (q.type === "mcq" && q.options) {
           const opts = Object.keys(q.options).sort().map(k =>
-            `${k}. ${formatExportField(q.options[k], q.optionsEn?.[k]).replace(/\n/g, " ")}`
+            `${escapeExportHtmlText(k)}. ${formatExportField(q.options[k], q.optionsEn?.[k], "anki")}`
           );
-          frontParts.push(opts.join("\n"));
+          frontParts.push(opts.join("<br>"));
         }
-        const ansText = q.type === "mcq" ? String(q.answer || "") : formatExportField(q.answer, q.answerEn);
+        const ansText = q.type === "mcq"
+          ? serializePlainTextForAnki(q.answer || "")
+          : formatExportField(q.answer, q.answerEn, "anki");
         const backParts = [`答案：${ansText}`];
-        const expText = formatExportField(q.explanation, q.explanationEn);
+        const expText = formatExportField(q.explanation, q.explanationEn, "anki");
         if (expText) backParts.push(`解析：${expText}`);
         const noteText = (rec.note || "").trim();
-        if (noteText) backParts.push(`个人笔记：\n${noteText}`);
+        if (noteText) backParts.push(`个人笔记：<br>${serializePlainTextForAnki(noteText)}`);
         const cleanTag = s => String(s || "").replace(/\s+/g, "_").replace(/\t/g, "");
         const tags = [courseId, `ch${q.chapter}`, q.subType || q.type, fileTag].map(cleanTag).filter(Boolean).join(" ");
-        return [
-          sanitizeTsvField(frontParts.join("\n")),
-          sanitizeTsvField(backParts.join("\n\n")),
-          tags,
-        ].join("\t");
+        const frontField = frontParts.filter(Boolean).join("<br>").replace(/\t+/g, " ").replace(/\r\n|\r|\n/g, "<br>");
+        const backField = backParts.filter(Boolean).join("<br><br>").replace(/\t+/g, " ").replace(/\r\n|\r|\n/g, "<br>");
+        rows.push([frontField, backField, tags].join("\t"));
       });
-      downloadTextFile("\uFEFF" + rows.join("\n"), `${courseId}-${fileTag}-anki-${stamp}.tsv`, "text/tab-separated-values;charset=utf-8");
+      downloadTextFile(rows.join("\n"), `${courseId}-${fileTag}-anki-${stamp}.tsv`, "text/tab-separated-values;charset=utf-8");
       return true;
     }
 
@@ -5326,10 +5595,10 @@
     }
 
     function runStudyExport(scope, format, fromModal) {
-      const scopeLabels = { notes: "我的笔记", wrong: "错题本", bookmark: "收藏夹" };
+      const scopeLabels = { notes: "我的笔记", currentNotes: "我的笔记", wrong: "错题本", bookmark: "收藏夹" };
       const label = scopeLabels[scope] || "学习资料";
       const exec = () => {
-        const list = scope === "currentNotes" ? state.list.slice() : collectQuestionsByScope(scope);
+        const list = scope === "currentNotes" ? getExportableCurrentNotes() : collectQuestionsByScope(scope);
         const fileTag = scope === "currentNotes" ? "notes" : scope;
         const effectiveLabel = scope === "currentNotes" ? getStageTitle() : label;
         if (!list.length) {
@@ -5617,12 +5886,15 @@
           touchRec(rec, q.id);
           saveMemory(false, { sync: "scheduled" });
           updateSidebarCounters();
-          state.noteOpen = true;
+          syncNotesExportBar();
+          if (state.clearedNoteUndo && state.clearedNoteUndo.qid === q.id) {
+            state.clearedNoteUndo = null;
+          }
+          state.noteQuestionId = q.id;
+          state.noteState = "editing";
           $("noteInput").value = rec.note;
-          syncNoteToggleUI(true);
-          $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
+          syncNoteSectionUI(q, rec);
           $("noteSavedTag").classList.remove("hidden");
-          $("noteToggleLabel").textContent = state.mode === "notes" ? "收起编辑框" : "编辑个人笔记";
           renderNotePreview(rec.note);
           showToast("已写入本题个人笔记");
         },
