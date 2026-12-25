@@ -1226,6 +1226,13 @@
     });
   }
 
+  function preserveContainerFocus(container, renderFn, options) {
+    if (window.FocusManager && typeof window.FocusManager.preserveFocus === "function") {
+      return window.FocusManager.preserveFocus(container, renderFn, options);
+    }
+    return renderFn();
+  }
+
   // Render chapter tree in left sidebar
   function renderChapterTree() {
     const container = $("chapterTree");
@@ -1265,7 +1272,9 @@
       });
       html += `</div></div>`;
     });
-    container.innerHTML = html;
+    preserveContainerFocus(container, () => {
+      container.innerHTML = html;
+    });
   }
 
   // Filtering logic
@@ -1545,7 +1554,9 @@
         </table></div>`
       : `<p class="analytics-empty">暂无模拟自测记录，点击上方「模拟自测」开始第一套试卷。</p>`;
 
-    $("homeView").innerHTML = `
+    const homeEl = $("homeView");
+    preserveContainerFocus(homeEl, () => {
+      homeEl.innerHTML = `
       <nav class="course-switch" aria-label="切换题库">${Object.entries(courses).map(([id, item]) =>
         id === courseId ? `<span aria-current="page">${escapeHtml(item.name)}</span>`
           : `<a href="${escapeHtml(courseHref(id))}">${escapeHtml(item.name)}</a>`).join("")}</nav>
@@ -1611,68 +1622,69 @@
       <div class="home-part-list">${partsHtml}</div>
     `;
 
-    languagePicker($("homeLanguage"));
-    $("homeContinueBtn").addEventListener("click", () => {
-      state.mode = memory.lastSession.mode && memory.lastSession.mode !== "exam" ? memory.lastSession.mode : "practice";
-      state.chapter = memory.lastSession.chapter ?? 1;
-      state.typeFilter = memory.lastSession.typeFilter || "all";
-      state.statusFilter = memory.lastSession.statusFilter || "all";
-      state.view = "quiz";
-      syncFilterUI();
-      rebuildListAndRender(false, memory.lastSession.questionId);
-    });
-    $("homeReviewBtn").addEventListener("click", () => switchMode("review", 0));
-    $("homeWrongBtn").addEventListener("click", () => switchMode("wrong", 0));
-    $("homeNotesBtn").addEventListener("click", () => switchMode("notes", 0));
-    $("homeExamBtn").addEventListener("click", () => openExamSetup());
-    $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
-    $("homeMaterialsBtn")?.addEventListener("click", () => switchMode("materials"));
-    $("btnWeakExam")?.addEventListener("click", () => {
-      state.exam.sourceMode = "preset";
-      state.exam.scope = "weak";
-      state.exam.chapters.clear();
-      openExamSetup();
-    });
-    $("btnToggleExamHistory")?.addEventListener("click", () => {
-      state.showAllExamHistory = !state.showAllExamHistory;
-      renderHome();
-    });
-    $("homeView").querySelectorAll("[data-weak-ch]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.mode = "practice";
-        state.chapter = parseInt(btn.dataset.weakCh, 10);
-        state.typeFilter = "all";
-        state.statusFilter = "all";
+      languagePicker($("homeLanguage"));
+      $("homeContinueBtn").addEventListener("click", () => {
+        state.mode = memory.lastSession.mode && memory.lastSession.mode !== "exam" ? memory.lastSession.mode : "practice";
+        state.chapter = memory.lastSession.chapter ?? 1;
+        state.typeFilter = memory.lastSession.typeFilter || "all";
+        state.statusFilter = memory.lastSession.statusFilter || "all";
         state.view = "quiz";
         syncFilterUI();
-        rebuildListAndRender(true);
+        rebuildListAndRender(false, memory.lastSession.questionId);
       });
-    });
-    $("homeView").querySelectorAll("[data-retake-exam]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const idx = parseInt(btn.dataset.retakeExam, 10);
-        const item = visibleExams[idx];
-        if (item && Array.isArray(item.missedIds)) {
-          startMissedRetake(item.missedIds);
-        }
+      $("homeReviewBtn").addEventListener("click", () => switchMode("review", 0));
+      $("homeWrongBtn").addEventListener("click", () => switchMode("wrong", 0));
+      $("homeNotesBtn").addEventListener("click", () => switchMode("notes", 0));
+      $("homeExamBtn").addEventListener("click", () => openExamSetup());
+      $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
+      $("homeMaterialsBtn")?.addEventListener("click", () => switchMode("materials"));
+      $("btnWeakExam")?.addEventListener("click", () => {
+        state.exam.sourceMode = "preset";
+        state.exam.scope = "weak";
+        state.exam.chapters.clear();
+        openExamSetup();
       });
-    });
-    $("homeView").querySelectorAll("[data-home-ch]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.mode = "practice";
-        state.chapter = parseInt(btn.dataset.homeCh, 10);
-        state.typeFilter = "all";
-        state.statusFilter = "all";
-        state.view = "quiz";
-        syncFilterUI();
-        rebuildListAndRender(true);
+      $("btnToggleExamHistory")?.addEventListener("click", () => {
+        state.showAllExamHistory = !state.showAllExamHistory;
+        renderHome();
       });
-    });
-    $("homeView").querySelectorAll("[data-ch-tag-oos]").forEach(btn => {
-      btn.addEventListener("click", () => toggleChapterTag(parseInt(btn.dataset.chTagOos, 10), "outOfScope"));
-    });
-    $("homeView").querySelectorAll("[data-ch-tag-poop]").forEach(btn => {
-      btn.addEventListener("click", () => toggleChapterTag(parseInt(btn.dataset.chTagPoop, 10), "poop"));
+      homeEl.querySelectorAll("[data-weak-ch]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.mode = "practice";
+          state.chapter = parseInt(btn.dataset.weakCh, 10);
+          state.typeFilter = "all";
+          state.statusFilter = "all";
+          state.view = "quiz";
+          syncFilterUI();
+          rebuildListAndRender(true);
+        });
+      });
+      homeEl.querySelectorAll("[data-retake-exam]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = parseInt(btn.dataset.retakeExam, 10);
+          const item = visibleExams[idx];
+          if (item && Array.isArray(item.missedIds)) {
+            startMissedRetake(item.missedIds);
+          }
+        });
+      });
+      homeEl.querySelectorAll("[data-home-ch]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.mode = "practice";
+          state.chapter = parseInt(btn.dataset.homeCh, 10);
+          state.typeFilter = "all";
+          state.statusFilter = "all";
+          state.view = "quiz";
+          syncFilterUI();
+          rebuildListAndRender(true);
+        });
+      });
+      homeEl.querySelectorAll("[data-ch-tag-oos]").forEach(btn => {
+        btn.addEventListener("click", () => toggleChapterTag(parseInt(btn.dataset.chTagOos, 10), "outOfScope"));
+      });
+      homeEl.querySelectorAll("[data-ch-tag-poop]").forEach(btn => {
+        btn.addEventListener("click", () => toggleChapterTag(parseInt(btn.dataset.chTagPoop, 10), "poop"));
+      });
     });
   }
 
@@ -1932,7 +1944,9 @@
       }),
     ].join("");
 
-    $("examSetupView").innerHTML = `
+    const examSetupEl = $("examSetupView");
+    preserveContainerFocus(examSetupEl, () => {
+      examSetupEl.innerHTML = `
       <div class="panel-card">
         <div class="exam-setup-header">
           <h1>模拟自测</h1>
@@ -2019,87 +2033,88 @@
       </div>
     `;
 
-    const initialPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
-    if (lastExamPoolText !== null && initialPoolText && initialPoolText !== lastExamPoolText) {
-      window.LiveAnnouncer?.announce(initialPoolText, "polite");
-    }
-    lastExamPoolText = initialPoolText;
+      const initialPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
+      if (lastExamPoolText !== null && initialPoolText && initialPoolText !== lastExamPoolText) {
+        window.LiveAnnouncer?.announce(initialPoolText, "polite");
+      }
+      lastExamPoolText = initialPoolText;
 
-    $("examSourceSwitch").addEventListener("click", e => {
-      const btn = e.target.closest("button[data-source-mode]");
-      if (!btn) return;
-      const next = btn.dataset.sourceMode;
-      if (next !== "preset" && next !== "chapters") return;
-      if (state.exam.sourceMode === next) return;
-      state.exam.sourceMode = next;
-      renderExamSetup();
-    });
-    $("examScopeSelect").value = state.exam.scope;
-    $("examScopeSelect").addEventListener("change", e => {
-      state.exam.scope = e.target.value;
-      renderExamSetup();
-    });
-    $("btnExamChAll").addEventListener("click", () => {
-      state.exam.chapters = new Set(CHAPTERS.map(c => c.chapter));
-      renderExamSetup();
-    });
-    $("btnExamChNone").addEventListener("click", () => {
-      state.exam.chapters.clear();
-      renderExamSetup();
-    });
-    $("examChapterPicks").addEventListener("change", e => {
-      const input = e.target.closest("input[data-exam-ch]");
-      if (!input) return;
-      const ch = parseInt(input.dataset.examCh, 10);
-      if (input.checked) state.exam.chapters.add(ch);
-      else state.exam.chapters.delete(ch);
-      renderExamSetup();
-    });
-    $("examTypePills").addEventListener("click", e => {
-      const btn = e.target.closest("button[data-exam-type]");
-      if (!btn) return;
-      const key = btn.dataset.examType;
-      if (key === "all") {
-        state.exam.types = new Set();
-      } else {
-        if (allTypesActive) {
-          state.exam.types = new Set([key]);
-        } else if (state.exam.types.has(key)) {
-          if (state.exam.types.size === 1) {
-            showToast("至少保留一种题型；如需全选请点击「全部题型」");
-            return;
-          }
-          state.exam.types.delete(key);
-        } else {
-          state.exam.types.add(key);
-        }
-        if (state.exam.types.size === typeKeys.length) state.exam.types = new Set();
-      }
-      renderExamSetup();
-    });
-    $("examSizePills").addEventListener("click", e => {
-      const btn = e.target.closest("button[data-size]");
-      if (!btn) return;
-      state.exam.size = parseInt(btn.dataset.size, 10);
-      state.exam.customSize = "";
-      renderExamSetup();
-    });
-    $("examSizeInput").addEventListener("input", e => {
-      const clean = e.target.value.replace(/[^\d]/g, "").slice(0, 4);
-      if (e.target.value !== clean) e.target.value = clean;
-      state.exam.customSize = clean;
-      updateExamPreviewDOM(buildExamPool());
-      const updatedPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
-      if (updatedPoolText && updatedPoolText !== lastExamPoolText) {
-        lastExamPoolText = updatedPoolText;
-        window.LiveAnnouncer?.announce(updatedPoolText, "polite");
-      }
-      const customOn = /^[1-9]\d*$/.test(clean);
-      $("examSizePills").querySelectorAll("[data-size]").forEach(b => {
-        setPressedState(b, !customOn && parseInt(b.dataset.size, 10) === state.exam.size);
+      $("examSourceSwitch").addEventListener("click", e => {
+        const btn = e.target.closest("button[data-source-mode]");
+        if (!btn) return;
+        const next = btn.dataset.sourceMode;
+        if (next !== "preset" && next !== "chapters") return;
+        if (state.exam.sourceMode === next) return;
+        state.exam.sourceMode = next;
+        renderExamSetup();
       });
+      $("examScopeSelect").value = state.exam.scope;
+      $("examScopeSelect").addEventListener("change", e => {
+        state.exam.scope = e.target.value;
+        renderExamSetup();
+      });
+      $("btnExamChAll").addEventListener("click", () => {
+        state.exam.chapters = new Set(CHAPTERS.map(c => c.chapter));
+        renderExamSetup();
+      });
+      $("btnExamChNone").addEventListener("click", () => {
+        state.exam.chapters.clear();
+        renderExamSetup();
+      });
+      $("examChapterPicks").addEventListener("change", e => {
+        const input = e.target.closest("input[data-exam-ch]");
+        if (!input) return;
+        const ch = parseInt(input.dataset.examCh, 10);
+        if (input.checked) state.exam.chapters.add(ch);
+        else state.exam.chapters.delete(ch);
+        renderExamSetup();
+      });
+      $("examTypePills").addEventListener("click", e => {
+        const btn = e.target.closest("button[data-exam-type]");
+        if (!btn) return;
+        const key = btn.dataset.examType;
+        if (key === "all") {
+          state.exam.types = new Set();
+        } else {
+          if (allTypesActive) {
+            state.exam.types = new Set([key]);
+          } else if (state.exam.types.has(key)) {
+            if (state.exam.types.size === 1) {
+              showToast("至少保留一种题型；如需全选请点击「全部题型」");
+              return;
+            }
+            state.exam.types.delete(key);
+          } else {
+            state.exam.types.add(key);
+          }
+          if (state.exam.types.size === typeKeys.length) state.exam.types = new Set();
+        }
+        renderExamSetup();
+      });
+      $("examSizePills").addEventListener("click", e => {
+        const btn = e.target.closest("button[data-size]");
+        if (!btn) return;
+        state.exam.size = parseInt(btn.dataset.size, 10);
+        state.exam.customSize = "";
+        renderExamSetup();
+      });
+      $("examSizeInput").addEventListener("input", e => {
+        const clean = e.target.value.replace(/[^\d]/g, "").slice(0, 4);
+        if (e.target.value !== clean) e.target.value = clean;
+        state.exam.customSize = clean;
+        updateExamPreviewDOM(buildExamPool());
+        const updatedPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
+        if (updatedPoolText && updatedPoolText !== lastExamPoolText) {
+          lastExamPoolText = updatedPoolText;
+          window.LiveAnnouncer?.announce(updatedPoolText, "polite");
+        }
+        const customOn = /^[1-9]\d*$/.test(clean);
+        $("examSizePills").querySelectorAll("[data-size]").forEach(b => {
+          setPressedState(b, !customOn && parseInt(b.dataset.size, 10) === state.exam.size);
+        });
+      });
+      $("btnStartExam").addEventListener("click", startExam);
     });
-    $("btnStartExam").addEventListener("click", startExam);
   }
 
   function startExamWithQuestions(picked, toastMessage) {
