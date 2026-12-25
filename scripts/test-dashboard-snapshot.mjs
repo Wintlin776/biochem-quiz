@@ -145,6 +145,33 @@ function createStatsHarness({ data, course, loadedChapters = null, fixedNow = 17
     }
   };
 
+  const preamble = `
+    const DEFAULT_REC = Object.freeze({
+      status: "unseen",
+      userChoice: null,
+      attempts: 0,
+      wrongCount: 0,
+      correctStreak: 0,
+      intervalDays: 0,
+      lastReviewedAt: 0,
+      updatedAt: 0,
+      nextReviewAt: 0,
+      bookmarked: false,
+      note: "",
+      wrongResolved: false,
+      outOfScope: false,
+      poop: false,
+    });
+    const EMPTY_CHAPTER_TAG = Object.freeze({ outOfScope: false, poop: false });
+    const OOS_CHAPTER_TAG = Object.freeze({ outOfScope: true, poop: false });
+    const POOP_CHAPTER_TAG = Object.freeze({ outOfScope: false, poop: true });
+    const BOTH_CHAPTER_TAG = Object.freeze({ outOfScope: true, poop: true });
+    let cachedGlobalStats = null;
+    const cachedChapterStats = new Map();
+    function __getCachedStats() {
+      return { cachedGlobalStats, cachedChapterStats };
+    }
+  `;
   const ctx = {
     Date: FakeDate,
     DAY_MS,
@@ -157,7 +184,7 @@ function createStatsHarness({ data, course, loadedChapters = null, fixedNow = 17
     memory,
   };
   vm.createContext(ctx);
-  vm.runInContext(combined, ctx, { filename: "app-stats-subset.js" });
+  vm.runInContext(`${preamble}\n${combined}`, ctx, { filename: "app-stats-subset.js" });
 
   // Instrument getRec and getChapterTag after definition
   const origGetRec = ctx.getRec;
@@ -202,6 +229,16 @@ function assertSnapshotMatchesLegacy(harness, label) {
   assert.equal(snapCounters.questionsSomeCalls, 0, `${label}: zero QUESTIONS.some() calls`);
   assert.equal(snapCounters.getRecAllocations, 0, `${label}: zero getRec() unseen allocations`);
   assert.equal(snapCounters.getChapterTagCalls, 0, `${label}: zero getChapterTag() calls`);
+
+  const cachedAfterSnap = ctx.__getCachedStats();
+  assert.deepEqual(cachedAfterSnap.cachedGlobalStats, snap.global, `${label}: cachedGlobalStats must sync with snapshot.global`);
+  assert.notStrictEqual(cachedAfterSnap.cachedGlobalStats, snap.global, `${label}: cachedGlobalStats must not alias snapshot.global`);
+  for (const c of CHAPTERS) {
+    const cachedCh = cachedAfterSnap.cachedChapterStats.get(c.chapter);
+    const snapCh = snap.chapters.get(c.chapter);
+    assert.deepEqual(cachedCh, snapCh, `${label}: cachedChapterStats[${c.chapter}] must sync with snapshot.chapters`);
+    assert.notStrictEqual(cachedCh, snapCh, `${label}: cachedChapterStats[${c.chapter}] must not alias snapshot.chapters`);
+  }
 
   const legacyGlobal = ctx.computeGlobalStats();
   const legacyForecast = ctx.computeReviewForecast(7);
@@ -340,6 +377,7 @@ function assertSnapshotMatchesLegacy(harness, label) {
 // ---------------------------------------------------------------------------
 {
   const renderSrc = extractFunctionSource(appSrc, "render");
+  const syncSidebarBadgesSrc = extractFunctionSource(appSrc, "syncSidebarCounterBadges");
   const updateSidebarSrc = extractFunctionSource(appSrc, "updateSidebarCounters");
   const renderChapterTreeSrc = extractFunctionSource(appSrc, "renderChapterTree");
   const renderHomeSrc = extractFunctionSource(appSrc, "renderHome");
@@ -394,6 +432,7 @@ function assertSnapshotMatchesLegacy(harness, label) {
     escapeHtml: s => String(s ?? ""),
     preserveContainerFocus: (_container, renderFn) => renderFn(),
     setCurrentState() {},
+    preserveContainerFocus: (_container, fn) => fn(),
     languagePicker() {},
     formatExamDate: () => ({ short: "—", full: "" }),
     formatDuration: () => "0:00",
@@ -411,6 +450,8 @@ function assertSnapshotMatchesLegacy(harness, label) {
     computeTypeAccuracy() { legacyCalls++; return sampleSnapshot.typeAccuracy; },
     computeWeakChapters() { legacyCalls++; return sampleSnapshot.weakChapters; },
     getChapterTag() { legacyCalls++; return { outOfScope: false, poop: false }; },
+    cachedGlobalStats: null,
+    cachedChapterStats: new Map(),
     Map,
     Set,
     Object,
@@ -421,7 +462,7 @@ function assertSnapshotMatchesLegacy(harness, label) {
   };
   vm.createContext(ctx);
   vm.runInContext(
-    `${updateSidebarSrc}\n${renderChapterTreeSrc}\n${renderHomeSrc}\n${renderSrc}`,
+    `${syncSidebarBadgesSrc}\n${updateSidebarSrc}\n${renderChapterTreeSrc}\n${renderHomeSrc}\n${renderSrc}`,
     ctx,
     { filename: "app-home-render-subset.js" }
   );
@@ -429,6 +470,18 @@ function assertSnapshotMatchesLegacy(harness, label) {
   ctx.render(false);
   assert.equal(snapshotCalls, 1, "render() on home view must invoke computeDashboardSnapshot() exactly once");
   assert.equal(legacyCalls, 0, "render() on home view must not call legacy full-scan stats helpers");
+  assert.deepEqual({ ...ctx.cachedGlobalStats }, sampleSnapshot.global, "updateSidebarCounters(snapshot.global) must sync cachedGlobalStats");
+  assert.notStrictEqual(ctx.cachedGlobalStats, sampleSnapshot.global, "cachedGlobalStats must not alias snapshot.global");
+  assert.deepEqual(
+    { ...ctx.cachedChapterStats.get(sampleChapter.chapter) },
+    sampleSnapshot.chapters.get(sampleChapter.chapter),
+    "renderChapterTree(snapshot.chapters, snapshot.chapterTags) must sync cachedChapterStats"
+  );
+  assert.notStrictEqual(
+    ctx.cachedChapterStats.get(sampleChapter.chapter),
+    sampleSnapshot.chapters.get(sampleChapter.chapter),
+    "cachedChapterStats entry must not alias snapshot.chapters entry"
+  );
 }
 
 // ---------------------------------------------------------------------------
