@@ -74,6 +74,179 @@ html[data-theme="midnight"] {
   --vent-poop-hover-bg: rgba(252, 211, 77, 0.22);
 }
 
+html[data-theme="cyberpunk"] {
+  --surface-3: #231D48;
+  --rail-bg: #0B0917;
+  --oos-bg: rgba(192, 132, 252, 0.18);
+  --oos-border: rgba(192, 132, 252, 0.55);
+  --oos-ink: #E9D5FF;
+  --poop-bg: rgba(255, 214, 10, 0.16);
+  --poop-border: rgba(255, 214, 10, 0.52);
+  --poop-ink: #FFF07C;
+  --vent-down-hover-bg: rgba(255, 56, 136, 0.24);
+  --vent-poop-hover-bg: rgba(255, 214, 10, 0.22);
+}
+
+html[data-theme="brutalist"] {
+  --surface-3: #F4F0DE;
+  --rail-bg: #FFF9E0;
+  --oos-bg: #E9D5FF;
+  --oos-border: #09090B;
+  --oos-ink: #3B0764;
+  --poop-bg: #FEF08A;
+  --poop-border: #09090B;
+  --poop-ink: #713F12;
+  --vent-down-hover-bg: rgba(217, 30, 24, 0.16);
+  --vent-poop-hover-bg: rgba(255, 230, 0, 0.48);
+}
+
+html[data-theme="terminal"] {
+  --surface-3: #142B1A;
+  --rail-bg: #060E08;
+  --oos-bg: rgba(167, 139, 250, 0.16);
+  --oos-border: rgba(167, 139, 250, 0.5);
+  --oos-ink: #DDD6FE;
+  --poop-bg: rgba(255, 184, 0, 0.16);
+  --poop-border: rgba(255, 184, 0, 0.5);
+  --poop-ink: #FFD966;
+  --vent-down-hover-bg: rgba(255, 107, 122, 0.22);
+  --vent-poop-hover-bg: rgba(255, 184, 0, 0.22);
+}
+
+html[data-theme="editorial"] {
+  --surface-3: #E6DDCE;
+  --rail-bg: #F9F5EE;
+  --oos-bg: #F2ECF9;
+  --oos-border: #BEAADF;
+  --oos-ink: #4C1D95;
+  --poop-bg: #FBF1D4;
+  --poop-border: #D9961A;
+  --poop-ink: #823E0A;
+  --vent-down-hover-bg: rgba(185, 28, 44, 0.12);
+  --vent-poop-hover-bg: rgba(154, 74, 10, 0.14);
+}
+
+html[data-theme="synthwave"] {
+  --surface-3: #391E6B;
+  --rail-bg: rgba(20, 10, 40, 0.92);
+  --oos-bg: rgba(216, 180, 254, 0.18);
+  --oos-border: rgba(216, 180, 254, 0.52);
+  --oos-ink: #F3E8FF;
+  --poop-bg: rgba(255, 184, 77, 0.18);
+  --poop-border: rgba(255, 184, 77, 0.55);
+  --poop-ink: #FFE0A3;
+  --vent-down-hover-bg: rgba(255, 107, 139, 0.24);
+  --vent-poop-hover-bg: rgba(255, 184, 77, 0.24);
+}
+
+html[data-theme="biolum"] {
+  --surface-3: #133B4C;
+  --rail-bg: rgba(5, 20, 28, 0.92);
+  --oos-bg: rgba(196, 181, 253, 0.16);
+  --oos-border: rgba(196, 181, 253, 0.45);
+  --oos-ink: #DDD6FE;
+  --poop-bg: rgba(250, 204, 21, 0.16);
+  --poop-border: rgba(250, 204, 21, 0.48);
+  --poop-ink: #FEF08A;
+  --vent-down-hover-bg: rgba(255, 120, 133, 0.22);
+  --vent-poop-hover-bg: rgba(250, 204, 21, 0.22);
+}
+
+html[data-theme="swiss"] {
+  --surface-3: #E4E4E7;
+  --rail-bg: #FAFAFB;
+  --oos-bg: #F4F4F5;
+  --oos-border: #18181B;
+  --oos-ink: #18181B;
+  --poop-bg: #FEFCE8;
+  --poop-border: #A16207;
+  --poop-ink: #854D0E;
+  --vent-down-hover-bg: rgba(225, 6, 0, 0.12);
+  --vent-poop-hover-bg: rgba(161, 98, 7, 0.14);
+}
+
+/* ===== Radical Theme Quiz Surface Treatments ===== */
+html[data-theme="cyberpunk"] .topbar {
+  border-bottom: 1.5px solid rgba(0, 240, 255, 0.45);
+  box-shadow: 0 2px 18px rgba(0, 240, 255, 0.12);
+}
+html[data-theme="cyberpunk"] .question-card {
+  border-color: rgba(0, 240, 255, 0.4);
+  border-top: 2px solid #00F0FF;
+}
+html[data-theme="cyberpunk"] .option-btn:hover {
+  border-color: #00F0FF;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
+}
+
+html[data-theme="brutalist"] .topbar {
+  border-bottom: 2.5px solid #09090B;
+}
+html[data-theme="brutalist"] .question-card {
+  border: 2.5px solid #09090B;
+  box-shadow: 5px 5px 0 #09090B;
+}
+html[data-theme="brutalist"] .option-btn {
+  border: 2px solid #09090B;
+  box-shadow: 3px 3px 0 #09090B;
+}
+html[data-theme="brutalist"] .option-btn:hover {
+  background: #FFF9C4;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #09090B;
+}
+html[data-theme="brutalist"] .option-btn.selected {
+  background: #FFE600;
+  border-color: #09090B;
+}
+
+html[data-theme="terminal"] .topbar {
+  border-bottom: 1px solid #2E8544;
+}
+html[data-theme="terminal"] .question-card {
+  border: 1px solid #2E8544;
+  border-top: 2px solid #39FF6E;
+}
+
+html[data-theme="editorial"] .topbar {
+  border-bottom: 2px solid #171412;
+}
+html[data-theme="editorial"] .question-card {
+  border-top: 3px solid var(--accent);
+}
+
+html[data-theme="synthwave"] .topbar,
+html[data-theme="synthwave"] .question-card,
+html[data-theme="biolum"] .topbar,
+html[data-theme="biolum"] .question-card {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+html[data-theme="synthwave"] .topbar {
+  border-bottom: 1.5px solid rgba(255, 95, 162, 0.45);
+}
+html[data-theme="biolum"] .topbar {
+  border-bottom: 1px solid rgba(34, 230, 184, 0.35);
+}
+
+html[data-theme="swiss"] .topbar {
+  border-bottom: 2px solid #000000;
+}
+html[data-theme="swiss"] .question-card {
+  border: 1.5px solid #000000;
+  border-top: 4px solid #E10600;
+}
+html[data-theme="swiss"] .option-btn.selected {
+  background: #000000;
+  border-color: #000000;
+  color: #FFFFFF;
+}
+html[data-theme="swiss"] .option-btn.selected .opt-key {
+  background: #E10600;
+  border-color: #E10600;
+  color: #FFFFFF;
+}
+
 html[data-font="lg"] {
   --q-font-size: 1.1875rem;
   --body-font-size: 1.03rem;
@@ -332,7 +505,15 @@ sub { bottom: -0.22em; }
 html[data-theme="dark"] .sync-btn[data-state="pending"] .sync-dot,
 html[data-theme="dark"] .sync-btn[data-state="syncing"] .sync-dot,
 html[data-theme="midnight"] .sync-btn[data-state="pending"] .sync-dot,
-html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #241400; }
+html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot,
+html[data-theme="cyberpunk"] .sync-btn[data-state="pending"] .sync-dot,
+html[data-theme="cyberpunk"] .sync-btn[data-state="syncing"] .sync-dot,
+html[data-theme="terminal"] .sync-btn[data-state="pending"] .sync-dot,
+html[data-theme="terminal"] .sync-btn[data-state="syncing"] .sync-dot,
+html[data-theme="synthwave"] .sync-btn[data-state="pending"] .sync-dot,
+html[data-theme="synthwave"] .sync-btn[data-state="syncing"] .sync-dot,
+html[data-theme="biolum"] .sync-btn[data-state="pending"] .sync-dot,
+html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #241400; }
 @keyframes syncPulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
@@ -983,7 +1164,7 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   border: 1px solid var(--border);
   border-radius: min(var(--control-radius), 12px);
 }
-:root:not([data-theme="light"]):not([data-theme="paper"]):not([data-theme="mint"]) .q-img-fig img {
+:root:not([data-theme="light"]):not([data-theme="paper"]):not([data-theme="mint"]):not([data-theme="brutalist"]):not([data-theme="editorial"]):not([data-theme="swiss"]) .q-img-fig img {
   filter: brightness(0.94) contrast(1.02);
 }
 .q-img-fig figcaption {
@@ -3855,8 +4036,9 @@ dialog.lightbox[open]::backdrop {
 }
 .analytics-panel {
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow, none);
   padding: 18px;
   display: flex;
   flex-direction: column;

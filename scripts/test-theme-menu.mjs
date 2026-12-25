@@ -444,7 +444,7 @@ function createEnv({ narrowViewport = true } = {}) {
   assert.ok(roleMenu, "Inner role='menu' container should exist");
   assert.equal(roleMenu.getAttribute("aria-labelledby"), head.id, "role='menu' should reference heading via aria-labelledby");
   assert.ok(!roleMenu.contains(head), "div.theme-menu-head must not be inside role='menu'");
-  assert.equal(roleMenu.children.length, 5, "role='menu' should contain all 5 theme options");
+  assert.equal(roleMenu.children.length, 12, "role='menu' should contain all 12 theme options");
   for (const child of roleMenu.children) {
     assert.equal(child.getAttribute("role"), "menuitemradio", "Every direct child of role='menu' must have role='menuitemradio'");
   }
@@ -489,6 +489,22 @@ function createEnv({ narrowViewport = true } = {}) {
   assert.equal(btnTheme.getAttribute("aria-expanded"), "false");
   assert.equal(doc.activeElement, btnTheme, "Focus should restore to #btnTheme after Space selection");
   assert.equal(polite.textContent, "已切换至护眼暖纸主题");
+
+  // 2b. ArrowRight / ArrowLeft grid navigation and selecting a radical theme ("cyberpunk", "brutalist", "swiss")
+  doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
+  options[5].focus(); // cyberpunk
+  assert.equal(options[5].dataset.themeId, "cyberpunk");
+  doc.dispatchEvent(options[5], "keydown", { key: "ArrowRight" });
+  assert.equal(doc.activeElement, options[6], "ArrowRight should move to next theme option ('brutalist')");
+  doc.dispatchEvent(options[6], "keydown", { key: "ArrowLeft" });
+  assert.equal(doc.activeElement, options[5], "ArrowLeft should move back to previous theme option ('cyberpunk')");
+  doc.dispatchEvent(options[5], "keydown", { key: "Enter" });
+  flushRaf();
+  assert.equal(win.MedicalQuizTheme.getTheme(), "cyberpunk");
+  assert.equal(win.MedicalQuizTheme.isDarkTheme("cyberpunk"), true);
+  assert.equal(win.MedicalQuizTheme.isDarkTheme("brutalist"), false);
+  assert.equal(win.MedicalQuizTheme.isDarkTheme("swiss"), false);
+  assert.equal(polite.textContent, "已切换至赛博霓虹主题");
 }
 
 // 3. Nested Escape in #topbarOverflowMenu closes #btnThemeMenu first, then #topbarOverflowMenu
