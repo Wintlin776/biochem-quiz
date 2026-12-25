@@ -2882,16 +2882,27 @@
       }
 
       const explanation = $("explanationContent");
-      if (course.plainMcqExplanations) {
-        $("explanationBlock").classList.toggle("hidden", q.type !== "mcq");
-        explanation.textContent = (q.answerRecovered ? "原书此处缺印，以下为推断补答。 " : "") + (q.explanation || "");
+      const hasStaticExplanation = course.plainMcqExplanations
+        ? (q.type === "mcq" && !!(q.answerRecovered || (q.explanation && String(q.explanation).trim())))
+        : !!(q.explanationEn || (q.explanation && String(q.explanation).trim()));
+      if (hasStaticExplanation) {
+        $("explanationBlock").classList.remove("hidden");
+        if (course.plainMcqExplanations) {
+          explanation.textContent = (q.answerRecovered ? "原书此处缺印，以下为推断补答。 " : "") + (q.explanation || "");
+        } else {
+          explanation.innerHTML = q.explanationEn
+            ? bilingual(q.explanation, q.explanationEn)
+            : course.richEnglish
+              ? sanitizeRichHtml(q.explanation)
+              : renderRich(q.explanation);
+        }
+        if (typeof resetInlineExplanationUI === "function") resetInlineExplanationUI();
+      } else if (typeof syncInlineExplanation === "function") {
+        $("explanationBlock").classList.remove("hidden");
+        syncInlineExplanation(q);
       } else {
         $("explanationBlock").classList.toggle("hidden", !course.richEnglish && !q.explanation);
-        explanation.innerHTML = q.explanationEn
-          ? bilingual(q.explanation, q.explanationEn)
-          : course.richEnglish
-            ? sanitizeRichHtml(q.explanation || "暂无解析。")
-            : renderRich(q.explanation);
+        explanation.innerHTML = course.richEnglish ? sanitizeRichHtml("暂无解析。") : "";
       }
       const schedHint = $("reviewScheduleHint");
       const hintText = (!isStudy && !examReview && rec.lastReviewedAt) ? formatRelativeReview(rec) : "";
@@ -2905,6 +2916,7 @@
       panel.classList.add("hidden");
       $("refAnswerContent").replaceChildren();
       $("explanationContent").replaceChildren();
+      if (typeof resetInlineExplanationUI === "function") resetInlineExplanationUI();
     }
 
   // Personal Note (strictly escaped / Markdown + KaTeX preview)
@@ -4398,8 +4410,333 @@
     });
   }
 
+  // ---- Inline Shared AI Explanations (D1 Cache) ----
+  const EXPLANATIONS_ENDPOINT = "/api/explanations";
+  const inlineExplanationCache = new Map();
+  let inlineExpDefaultSubtitle = "";
+  const EXP_SPARKLE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.7 1.9L21.5 19l-1.8.7L19 21.5l-.7-1.8L16.5 19l1.8-1.1L19 16z"/></svg>';
+  const EXP_NOTE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M12 7v6M9 10h6"/></svg>';
+  const EXP_TUTOR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  const EXP_REGEN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+
+  function getInlineExpKey(q) {
+    return `${courseId}:${q.id}:${language || "zh"}`;
+  }
+
+  function getCachedInlineExplanationText(q) {
+    if (!q) return "";
+    const entry = inlineExplanationCache.get(getInlineExpKey(q));
+    return entry && entry.status === "ready" && entry.explanation ? entry.explanation : "";
+  }
+
+  function resetInlineExplanationUI() {
+    const sub = $("explanationSubtitle");
+    if (sub && inlineExpDefaultSubtitle) sub.textContent = inlineExpDefaultSubtitle;
+    const badge = $("explanationBadge");
+    if (badge) {
+      badge.classList.add("hidden");
+      badge.innerHTML = "";
+    }
+    const area = $("explanationAiArea");
+    if (area) {
+      area.classList.add("hidden");
+      area.innerHTML = "";
+    }
+  }
+
+  function renderExplanationMd(md) {
+    const text = String(md || "").trim();
+    if (!text) return "";
+    if (typeof window !== "undefined" && window.QuizAiTutor && typeof window.QuizAiTutor.renderMarkdown === "function") {
+      return window.QuizAiTutor.renderMarkdown(text);
+    }
+    return escapeHtml(text).replace(/\n/g, "<br>");
+  }
+
+  function extractQuestionAssetPaths(q) {
+    const paths = [];
+    const seen = new Set();
+    const re = /src=["']([^"']*assets\/[^"']+)["']/gi;
+    for (const field of [q.stem, q.stemEn, q.answer, q.answerEn]) {
+      if (typeof field !== "string" || !field) continue;
+      let m;
+      while ((m = re.exec(field)) !== null) {
+        const clean = m[1].replace(/^\.?\//, "");
+        if (clean && !seen.has(clean)) {
+          seen.add(clean);
+          paths.push(clean);
+        }
+      }
+    }
+    return paths;
+  }
+
+  function buildExplanationQuestionPayload(q) {
+    const toText = (typeof window !== "undefined" && window.QuizAiTutor && typeof window.QuizAiTutor.htmlToReadableText === "function")
+      ? window.QuizAiTutor.htmlToReadableText
+      : s => String(s || "");
+    const ch = CHAPTER_MAP.get(q.chapter);
+    const options = {};
+    const optionsEn = {};
+    if (q.options && typeof q.options === "object") {
+      Object.keys(q.options).sort().forEach(k => {
+        options[k] = toText(q.options[k]);
+        if (q.optionsEn && q.optionsEn[k]) optionsEn[k] = toText(q.optionsEn[k]);
+      });
+    }
+    return {
+      id: q.id,
+      courseLabel: course.name || courseId,
+      chapter: q.chapter,
+      chapterTitle: ch ? ch.title : "",
+      type: q.type,
+      subType: q.subType,
+      num: q.num,
+      groupPrompt: q.groupPrompt || "",
+      stem: toText(q.stem),
+      stemEn: q.stemEn ? toText(q.stemEn) : "",
+      options: Object.keys(options).length ? options : undefined,
+      optionsEn: Object.keys(optionsEn).length ? optionsEn : undefined,
+      answer: toText(q.answer),
+      answerEn: q.answerEn ? toText(q.answerEn) : "",
+      missingAnswer: !!q.missingAnswer,
+      assetImages: extractQuestionAssetPaths(q),
+    };
+  }
+
+  function renderInlineExplanationUI(q, entry) {
+    if (state.view !== "quiz" || state.list[state.index]?.id !== q.id) return;
+    const sub = $("explanationSubtitle");
+    const badge = $("explanationBadge");
+    const content = $("explanationContent");
+    const area = $("explanationAiArea");
+    if (!content || !area) return;
+
+    if (sub) sub.textContent = "考点解析";
+
+    if (entry.status === "ready" && entry.explanation) {
+      if (badge) {
+        const label = entry.cached
+          ? "AI 共享解析 · 已缓存（不扣额度）"
+          : "AI 共享解析 · 已生成并缓存";
+        badge.innerHTML = `${EXP_SPARKLE_SVG}<span>${label}</span>`;
+        badge.classList.remove("hidden");
+      }
+      content.innerHTML = renderExplanationMd(entry.explanation);
+      const regenBtn = entry.isAdmin
+        ? `<button type="button" class="exp-action-btn exp-action-regen" data-exp-action="regenerate" ${entry.regenerating ? "disabled" : ""}>${EXP_REGEN_SVG}<span>${entry.regenerating ? "重新生成中…" : "重新生成"}</span></button>`
+        : "";
+      const errBanner = entry.error
+        ? `<div class="explanation-ai-error" role="alert">${escapeHtml(entry.error)}</div>`
+        : "";
+      area.innerHTML = `
+        ${errBanner}
+        <div class="explanation-ai-actions">
+          <button type="button" class="exp-action-btn" data-exp-action="save-note">${EXP_NOTE_SVG}<span>保存到笔记</span></button>
+          <button type="button" class="exp-action-btn exp-action-tutor" data-exp-action="follow-up">${EXP_TUTOR_SVG}<span>在 AI 助教中追问</span></button>
+          ${regenBtn}
+        </div>
+      `;
+      area.classList.remove("hidden");
+      return;
+    }
+
+    if (badge) {
+      badge.classList.add("hidden");
+      badge.innerHTML = "";
+    }
+    content.innerHTML = "";
+
+    if (!CLOUD_SUPPORTED) {
+      area.innerHTML = `<div class="explanation-ai-status">当前处于本地离线模式，在线访问可查看或生成 AI 共享解析。</div>`;
+      area.classList.remove("hidden");
+      return;
+    }
+
+    if (entry.status === "loading") {
+      area.innerHTML = `<div class="explanation-ai-status">正在查询共享解析…</div>`;
+      area.classList.remove("hidden");
+      return;
+    }
+
+    if (entry.status === "generating") {
+      area.innerHTML = `
+        <div class="explanation-ai-miss">
+          <button type="button" class="btn-ai-explain" disabled>${EXP_SPARKLE_SVG}<span>正在生成 AI 解析…</span></button>
+          <span class="explanation-ai-hint">生成完成后将写入共享缓存，后续查看不消耗额度</span>
+        </div>
+      `;
+      area.classList.remove("hidden");
+      return;
+    }
+
+    const errHtml = entry.status === "error" && entry.error
+      ? `<div class="explanation-ai-error" role="alert">${escapeHtml(entry.error)}${entry.needsSyncKey ? ` <a class="exp-sync-link" href="${escapeHtml(courseRoot + "index.html?sync=1")}">前往首页设置口令</a>` : ""}</div>`
+      : "";
+    const btnLabel = entry.status === "error" ? "重试生成 AI 解析" : "生成 AI 解析";
+    const hintText = q.missingAnswer
+      ? "本题原题库缺少参考答案，点击可生成基于教材口径的 AI 共享解析"
+      : "本题暂无静态解析，生成后将共享缓存，后续查看不扣额度";
+    area.innerHTML = `
+      ${errHtml}
+      <div class="explanation-ai-miss">
+        <button type="button" class="btn-ai-explain" data-exp-action="generate">${EXP_SPARKLE_SVG}<span>${btnLabel}</span></button>
+        <span class="explanation-ai-hint">${hintText}</span>
+      </div>
+    `;
+    area.classList.remove("hidden");
+  }
+
+  function syncInlineExplanation(q) {
+    if (!q) return;
+    const key = getInlineExpKey(q);
+    let entry = inlineExplanationCache.get(key);
+    if (entry && (entry.status === "ready" || entry.status === "loading" || entry.status === "generating" || entry.status === "miss")) {
+      renderInlineExplanationUI(q, entry);
+      return;
+    }
+    if (!CLOUD_SUPPORTED || typeof fetch !== "function") {
+      renderInlineExplanationUI(q, { status: "miss" });
+      return;
+    }
+    entry = { status: "loading", explanation: "", cached: false, isAdmin: false, error: "" };
+    inlineExplanationCache.set(key, entry);
+    renderInlineExplanationUI(q, entry);
+
+    const reqUrl = `${EXPLANATIONS_ENDPOINT}?course=${encodeURIComponent(courseId)}&qid=${encodeURIComponent(q.id)}&lang=${encodeURIComponent(language || "zh")}`;
+    const headers = {};
+    if (syncCfg.key && syncCfg.key.length >= 6) headers["X-Sync-Key"] = syncCfg.key;
+
+    fetch(reqUrl, { method: "GET", headers })
+      .then(async res => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) throw new Error(data?.error || `HTTP ${res.status}`);
+        if (data.cached && data.explanation) {
+          const next = {
+            status: "ready",
+            explanation: data.explanation,
+            cached: true,
+            model: data.model || "",
+            hitCount: Number(data.hitCount || 0),
+            isAdmin: !!data.isAdmin,
+            error: "",
+          };
+          inlineExplanationCache.set(key, next);
+          renderInlineExplanationUI(q, next);
+          if (aiTutor) aiTutor.syncContext();
+        } else {
+          const next = {
+            status: "miss",
+            explanation: "",
+            cached: false,
+            isAdmin: !!data.isAdmin,
+            error: "",
+          };
+          inlineExplanationCache.set(key, next);
+          renderInlineExplanationUI(q, next);
+        }
+      })
+      .catch(() => {
+        const next = { status: "miss", explanation: "", cached: false, isAdmin: false, error: "" };
+        inlineExplanationCache.set(key, next);
+        renderInlineExplanationUI(q, next);
+      });
+  }
+
+  async function requestGenerateExplanation(q, force = false) {
+    if (!q || !CLOUD_SUPPORTED || typeof fetch !== "function") return;
+    const key = getInlineExpKey(q);
+    const prev = inlineExplanationCache.get(key) || { status: "miss", explanation: "", cached: false, isAdmin: false };
+    const syncKey = (syncCfg.key || "").trim();
+    if (!syncKey || syncKey.length < 6) {
+      const next = {
+        ...prev,
+        status: prev.explanation ? "ready" : "error",
+        error: "请先在首页设置云同步口令后再生成 AI 解析。",
+        needsSyncKey: true,
+      };
+      inlineExplanationCache.set(key, next);
+      renderInlineExplanationUI(q, next);
+      return;
+    }
+
+    const loadingEntry = force && prev.explanation
+      ? { ...prev, regenerating: true, error: "" }
+      : { ...prev, status: "generating", error: "", needsSyncKey: false };
+    inlineExplanationCache.set(key, loadingEntry);
+    renderInlineExplanationUI(q, loadingEntry);
+
+    try {
+      const res = await fetch(EXPLANATIONS_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Sync-Key": syncKey,
+        },
+        body: JSON.stringify({
+          course: courseId,
+          qid: q.id,
+          lang: language || "zh",
+          force,
+          question: buildExplanationQuestionPayload(q),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.explanation) {
+        const errMsg = data?.error || `生成失败（HTTP ${res.status}）`;
+        const next = force && prev.explanation
+          ? { ...prev, regenerating: false, error: errMsg }
+          : { status: "error", explanation: "", cached: false, isAdmin: !!prev.isAdmin, error: errMsg, needsSyncKey: res.status === 401 };
+        inlineExplanationCache.set(key, next);
+        renderInlineExplanationUI(q, next);
+        return;
+      }
+      const readyEntry = {
+        status: "ready",
+        explanation: data.explanation,
+        cached: !!data.cached,
+        model: data.model || "",
+        hitCount: Number(data.hitCount || 0),
+        isAdmin: !!data.isAdmin,
+        regenerating: false,
+        error: "",
+      };
+      inlineExplanationCache.set(key, readyEntry);
+      renderInlineExplanationUI(q, readyEntry);
+      if (aiTutor) aiTutor.syncContext();
+      if (force) showToast("已重新生成并更新共享解析");
+    } catch {
+      const next = force && prev.explanation
+        ? { ...prev, regenerating: false, error: "网络异常，请稍后重试" }
+        : { status: "error", explanation: "", cached: false, isAdmin: !!prev.isAdmin, error: "网络异常，请稍后重试" };
+      inlineExplanationCache.set(key, next);
+      renderInlineExplanationUI(q, next);
+    }
+  }
+
+  function appendExplanationToNote(q, md) {
+    const clean = String(md || "").trim();
+    if (!q || !clean) return;
+    const rec = ensureRec(q.id);
+    rec.note = rec.note && rec.note.trim()
+      ? `${rec.note.trim()}\n\n[AI 共享解析]\n${clean}`
+      : `[AI 共享解析]\n${clean}`;
+    touchRec(rec, q.id);
+    saveMemory(false, { sync: "scheduled" });
+    updateSidebarCounters();
+    state.noteOpen = true;
+    $("noteInput").value = rec.note;
+    syncNoteToggleUI(true);
+    $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
+    $("noteSavedTag").classList.remove("hidden");
+    $("noteToggleLabel").textContent = state.mode === "notes" ? "收起编辑框" : "编辑个人笔记";
+    renderNotePreview(rec.note);
+    showToast("已保存到本题个人笔记");
+  }
+
   // Initialize
   function init() {
+    inlineExpDefaultSubtitle = ($("explanationSubtitle")?.textContent || "考点解析").trim();
     applyPrefs();
     if (course.searchPlaceholder && $("globalSearch")) {
       $("globalSearch").placeholder = course.searchPlaceholder;
@@ -4430,6 +4767,7 @@
             language,
             localChoice: localChoice || "",
             note: rec.note || "",
+            sharedExplanation: getCachedInlineExplanationText(q),
             showAnsPanel,
             isExamActive: examActive,
           };
@@ -4464,6 +4802,31 @@
     $("chapterSelect").innerHTML = '<option value="0">全部章节</option>' + CHAPTERS.map(chapter =>
       `<option value="${chapter.chapter}">${escapeHtml(chapter.title)}</option>`
     ).join("");
+    $("explanationAiArea")?.addEventListener("click", e => {
+      const btn = e.target?.closest?.("[data-exp-action]");
+      if (!btn || btn.disabled) return;
+      const q = state.list[state.index];
+      if (!q) return;
+      const action = btn.dataset.expAction;
+      if (action === "generate") {
+        requestGenerateExplanation(q, false);
+      } else if (action === "regenerate") {
+        requestGenerateExplanation(q, true);
+      } else if (action === "save-note") {
+        const text = getCachedInlineExplanationText(q);
+        if (text) appendExplanationToNote(q, text);
+      } else if (action === "follow-up") {
+        if (aiTutor) {
+          aiTutor.syncContext();
+          if (typeof aiTutor.openForFollowUp === "function") {
+            aiTutor.openForFollowUp();
+          } else if (!aiTutor.isOpen()) {
+            aiTutor.toggle();
+          }
+        }
+      }
+    });
+
   // ---- Course Vent Reactions ("科目拉" 👎 / 💩) ----
   const REACTIONS_ENDPOINT = "/api/reactions";
   const VENT_MAX_BATCH = 50;
@@ -4781,6 +5144,12 @@
       const input = $("noteInput");
       if (preview && input && !preview.classList.contains("hidden") && input.value.trim()) {
         preview.innerHTML = window.QuizAiTutor.renderMarkdown(input.value);
+      }
+      const q = state.list[state.index];
+      const expText = getCachedInlineExplanationText(q);
+      const expEl = $("explanationContent");
+      if (q && expText && expEl && !$("answerPanel")?.classList.contains("hidden")) {
+        expEl.innerHTML = renderExplanationMd(expText);
       }
     });
   }

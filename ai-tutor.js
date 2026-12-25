@@ -864,7 +864,7 @@
           assetImages,
           answer: spoilerFree ? undefined : htmlToReadableText(q.answer),
           answerEn: spoilerFree || !q.answerEn ? undefined : htmlToReadableText(q.answerEn),
-          explanation: spoilerFree ? undefined : htmlToReadableText(q.explanation),
+          explanation: spoilerFree ? undefined : (htmlToReadableText(q.explanation) || String(ctx.sharedExplanation || "").trim()),
         },
       };
     }
@@ -1938,6 +1938,16 @@
         resetClearConfirm();
         open = false;
         renderVisibility();
+      },
+      openForFollowUp() {
+        open = true;
+        renderVisibility();
+        setTimeout(() => {
+          const inputEl = container.querySelector("#aiPromptInput");
+          if (inputEl && !inputEl.disabled) {
+            inputEl.focus({ preventScroll: true });
+          }
+        }, 40);
       },
       isOpen() {
         return open && !container.classList.contains("hidden");

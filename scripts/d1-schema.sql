@@ -71,3 +71,17 @@ CREATE TABLE IF NOT EXISTS ai_interactions (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ai_interactions_created ON ai_interactions(created_at);
+CREATE TABLE IF NOT EXISTS question_explanations (
+  course TEXT NOT NULL,
+  qid TEXT NOT NULL,
+  lang TEXT NOT NULL DEFAULT 'zh',
+  explanation_md TEXT NOT NULL,
+  model TEXT NOT NULL DEFAULT '',
+  prompt_version INTEGER NOT NULL DEFAULT 1,
+  created_by_hash TEXT NOT NULL DEFAULT '',
+  hit_count INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (course, qid, lang)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS question_explanations_updated ON question_explanations(course, updated_at DESC);
