@@ -3828,8 +3828,10 @@
       revealSubjective();
     });
     $("qStem").addEventListener("keydown", e => {
-      if (e.key === "Enter") {
+      if (e.currentTarget.getAttribute("role") !== "button") return;
+      if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
         e.preventDefault();
+        e.stopPropagation();
         revealSubjective();
       }
     });
