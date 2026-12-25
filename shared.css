@@ -591,6 +591,7 @@ dialog.modal-dialog::backdrop {
     display: flex;
     flex-direction: column;
     width: 100%;
+    flex-shrink: 0;
   }
   .header-overflow-menu .theme-trigger {
     justify-content: flex-start;
@@ -604,22 +605,76 @@ dialog.modal-dialog::backdrop {
   }
   .header-overflow-menu .theme-menu {
     position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
     width: 100%;
     max-width: none;
     margin-top: 4px;
-    padding: 4px;
+    padding: 6px;
     border-radius: 10px;
     box-shadow: none;
     background: var(--bg);
     border-color: var(--border);
     transform: none !important;
   }
+  .header-overflow-menu .theme-menu.hidden {
+    display: none;
+  }
   .header-overflow-menu .theme-menu-head {
     display: none;
   }
   .header-overflow-menu .theme-option {
-    min-height: 40px;
+    min-width: 0;
+    min-height: 38px;
     padding: 6px 8px;
+    gap: 6px;
+    border-radius: 8px;
+    border-color: var(--border);
+    background: var(--surface);
+  }
+  .header-overflow-menu .theme-option:hover {
+    background: var(--surface-2);
+  }
+  .header-overflow-menu .theme-option.is-active {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+  }
+  .header-overflow-menu .theme-option-swatch {
+    width: 20px;
+    height: 18px;
+    padding: 2px;
+    border-radius: 5px;
+  }
+  .header-overflow-menu .theme-option-text {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .header-overflow-menu .theme-option-name {
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .header-overflow-menu .theme-option.is-active .theme-option-name {
+    color: var(--accent-ink);
+  }
+  .header-overflow-menu .theme-option-desc {
+    display: none;
+  }
+  .header-overflow-menu .theme-option-check {
+    display: none;
+    width: 14px;
+    height: 14px;
+  }
+  .header-overflow-menu .theme-option-check svg {
+    width: 14px;
+    height: 14px;
+  }
+  .header-overflow-menu .theme-option.is-active .theme-option-check {
+    display: inline-flex;
+    opacity: 1;
   }
 }
 

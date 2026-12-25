@@ -2272,8 +2272,11 @@ dialog.lightbox::backdrop {
     position: absolute;
     top: calc(100% + 6px);
     right: 0;
-    min-width: 196px;
-    max-width: calc(100vw - 56px);
+    min-width: min(252px, calc(100vw - 48px));
+    width: min(272px, calc(100vw - 48px));
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - var(--topbar-h) - 16px);
+    max-height: calc(100dvh - var(--topbar-h) - 16px);
     padding: 6px;
     border: 1px solid var(--border-strong);
     border-radius: 12px;
@@ -2282,6 +2285,13 @@ dialog.lightbox::backdrop {
     z-index: 60;
     flex-direction: column;
     gap: 4px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .header-overflow-menu > * {
+    flex-shrink: 0;
   }
   .header-overflow-menu.is-open {
     display: flex;
