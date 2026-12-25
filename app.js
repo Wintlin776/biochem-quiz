@@ -1093,6 +1093,270 @@
     return ranked.slice(0, maxItems);
   }
 
+  // Single-pass dashboard snapshot aggregator for home overview and sidebar
+  function computeDashboardSnapshot(forecastDays = 7, weakLimit = 5) {
+    const now = Date.now();
+    const forecastCount = Math.max(1, Number(forecastDays) || 7);
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    const startMs = todayStart.getTime();
+    const todayEnd = startMs + DAY_MS;
+
+    const forecastBuckets = Array.from({ length: forecastCount }, (_, i) => ({
+      offset: i,
+      label: i === 0 ? "今天" : i === 1 ? "明天" : `第${i + 1}天`,
+      count: 0,
+    }));
+
+    const rawChapterTags = memory.prefs && memory.prefs.chapterTags && typeof memory.prefs.chapterTags === "object"
+      ? memory.prefs.chapterTags
+      : null;
+    const chapterTags = new Map();
+    const chapters = new Map();
+
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      const chNum = CHAPTERS[i].chapter;
+      const rawTag = rawChapterTags ? rawChapterTags[String(chNum)] : null;
+      chapterTags.set(chNum, {
+        outOfScope: !!(rawTag && rawTag.outOfScope),
+        poop: !!(rawTag && rawTag.poop),
+      });
+      const list = CHAPTER_QUESTIONS.get(chNum);
+      if ((!list || !list.length) && loader && !loader.isChapterLoaded(chNum)) {
+        const metaCh = CHAPTER_MAP.get(chNum);
+        chapters.set(chNum, {
+          total: metaCh && metaCh.counts ? metaCh.counts.total : 0,
+          done: 0,
+          good: 0,
+          bad: 0,
+          excluded: 0,
+        });
+      } else {
+        chapters.set(chNum, { total: 0, done: 0, good: 0, bad: 0, excluded: 0 });
+      }
+    }
+
+    const filterEntries = Object.entries(course.filters || {});
+    const nonMcqStats = [];
+    const nonMcqKeys = new Set();
+    let mcqStat = null;
+    let mcqIndex = -1;
+    for (let i = 0; i < filterEntries.length; i++) {
+      const [key, label] = filterEntries[i];
+      const bucket = {
+        key,
+        label: key === label && /^[AB]\d$/.test(key) ? `${label} 型题` : label,
+        total: 0,
+        done: 0,
+        good: 0,
+        bad: 0,
+        fuzzy: 0,
+        acc: null,
+        _origIdx: i,
+      };
+      if (key === "mcq") {
+        mcqStat = bucket;
+        mcqIndex = i;
+      } else {
+        nonMcqStats.push(bucket);
+        nonMcqKeys.add(key);
+      }
+    }
+
+    let hasGranularMcq = false;
+    let activeTotal = 0, done = 0, good = 0, bad = 0, fuzzy = 0, wrongBook = 0, bookmarks = 0, due = 0, notes = 0;
+    let excluded = 0, outOfScope = 0, poop = 0;
+    const records = memory.records;
+
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      const q = QUESTIONS[i];
+      if (!hasGranularMcq && q.type === "mcq" && nonMcqKeys.has(q.subType)) {
+        hasGranularMcq = true;
+      }
+
+      const chNum = q.chapter;
+      let chTag = chapterTags.get(chNum);
+      if (!chTag) {
+        const rawTag = rawChapterTags ? rawChapterTags[String(chNum)] : null;
+        chTag = {
+          outOfScope: !!(rawTag && rawTag.outOfScope),
+          poop: !!(rawTag && rawTag.poop),
+        };
+        chapterTags.set(chNum, chTag);
+      }
+
+      let chStats = chapters.get(chNum);
+      if (!chStats) {
+        chStats = { total: 0, done: 0, good: 0, bad: 0, excluded: 0 };
+        chapters.set(chNum, chStats);
+      }
+
+      const r = records[q.id];
+      const oos = !!(r && r.outOfScope) || chTag.outOfScope;
+      const pp = !!(r && r.poop) || chTag.poop;
+      if (oos) outOfScope++;
+      if (pp) poop++;
+      if (oos || pp) {
+        excluded++;
+        chStats.excluded++;
+        continue;
+      }
+
+      activeTotal++;
+      chStats.total++;
+
+      let matchedNonMcq = null;
+      let matchedOrigIdx = Infinity;
+      for (let j = 0; j < nonMcqStats.length; j++) {
+        const item = nonMcqStats[j];
+        if (q.type === item.key || q.subType === item.key) {
+          matchedNonMcq = item;
+          matchedOrigIdx = item._origIdx;
+          item.total++;
+          break;
+        }
+      }
+      const matchMcq = mcqStat !== null && (q.type === "mcq" || q.subType === "mcq") && mcqIndex < matchedOrigIdx;
+      if (matchMcq) {
+        mcqStat.total++;
+      }
+
+      if (r) {
+        const recDone = isDone(r);
+        const recMastered = isMastered(r);
+        const recBad = isBad(r);
+        const recFuzzy = isFuzzy(r);
+
+        if (recDone) {
+          done++;
+          chStats.done++;
+          if (matchedNonMcq) matchedNonMcq.done++;
+          if (matchMcq) mcqStat.done++;
+        }
+        if (recMastered) {
+          good++;
+          chStats.good++;
+          if (matchedNonMcq) matchedNonMcq.good++;
+          if (matchMcq) mcqStat.good++;
+        }
+        if (recBad) {
+          bad++;
+          chStats.bad++;
+          if (matchedNonMcq) matchedNonMcq.bad++;
+          if (matchMcq) mcqStat.bad++;
+        }
+        if (recFuzzy) {
+          fuzzy++;
+          if (matchedNonMcq) matchedNonMcq.fuzzy++;
+          if (matchMcq) mcqStat.fuzzy++;
+        }
+        if (isActiveWrong(r)) wrongBook++;
+        if (r.bookmarked) bookmarks++;
+        if (isDueForReview(r, now)) due++;
+        if (r.note && r.note.trim()) notes++;
+
+        if (r.status !== "unseen" && r.nextReviewAt > 0) {
+          if (r.nextReviewAt < todayEnd) {
+            forecastBuckets[0].count++;
+          } else {
+            const offset = Math.floor((r.nextReviewAt - startMs) / DAY_MS);
+            if (offset >= 1 && offset < forecastCount) {
+              forecastBuckets[offset].count++;
+            }
+          }
+        }
+      }
+    }
+
+    let forecastTotal = 0;
+    let forecastMax = 0;
+    for (let i = 0; i < forecastBuckets.length; i++) {
+      forecastTotal += forecastBuckets[i].count;
+      if (forecastBuckets[i].count > forecastMax) forecastMax = forecastBuckets[i].count;
+    }
+
+    const activeTypeBuckets = [];
+    if (hasGranularMcq || !mcqStat) {
+      for (let i = 0; i < nonMcqStats.length; i++) {
+        activeTypeBuckets.push(nonMcqStats[i]);
+      }
+    } else {
+      let insertedMcq = false;
+      for (let i = 0; i < nonMcqStats.length; i++) {
+        if (!insertedMcq && mcqIndex < nonMcqStats[i]._origIdx) {
+          activeTypeBuckets.push(mcqStat);
+          insertedMcq = true;
+        }
+        activeTypeBuckets.push(nonMcqStats[i]);
+      }
+      if (!insertedMcq) activeTypeBuckets.push(mcqStat);
+    }
+
+    const typeAccuracy = [];
+    for (let i = 0; i < activeTypeBuckets.length; i++) {
+      const item = activeTypeBuckets[i];
+      if (item.total <= 0) continue;
+      const attempted = item.good + item.bad + item.fuzzy;
+      typeAccuracy.push({
+        key: item.key,
+        label: item.label,
+        total: item.total,
+        done: item.done,
+        good: item.good,
+        bad: item.bad,
+        fuzzy: item.fuzzy,
+        acc: attempted > 0 ? Math.round((item.good / attempted) * 100) : null,
+      });
+    }
+
+    const maxWeak = Math.max(1, Number(weakLimit) || 5);
+    const shortTitleFn = course.chapterShortTitle || (c => c.title);
+    const ranked = [];
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      const c = CHAPTERS[i];
+      const ct = chapterTags.get(c.chapter);
+      if (ct && (ct.outOfScope || ct.poop)) continue;
+      const cs = chapters.get(c.chapter);
+      if (!cs || cs.total <= 0 || cs.done <= 0) continue;
+      const acc = Math.round((cs.good / cs.done) * 100);
+      ranked.push({
+        chapter: c.chapter,
+        title: c.title,
+        shortTitle: shortTitleFn(c),
+        total: cs.total,
+        done: cs.done,
+        good: cs.good,
+        bad: cs.done - cs.good,
+        acc,
+      });
+    }
+    ranked.sort((a, b) => (a.acc - b.acc) || (b.bad - a.bad) || (a.chapter - b.chapter));
+    const weakChapters = ranked.slice(0, maxWeak);
+
+    return {
+      global: {
+        total: activeTotal,
+        rawTotal: QUESTIONS.length,
+        done,
+        good,
+        bad,
+        fuzzy,
+        wrongBook,
+        bookmarks,
+        due,
+        notes,
+        excluded,
+        outOfScope,
+        poop,
+      },
+      chapters,
+      chapterTags,
+      forecast: { days: forecastBuckets, total: forecastTotal, max: forecastMax },
+      typeAccuracy,
+      weakChapters,
+    };
+  }
+
   function formatExamDate(ts) {
     const num = Number(ts);
     if (!Number.isFinite(num) || num <= 0) return { short: "—", full: "" };
@@ -1108,8 +1372,8 @@
     };
   }
 
-  function updateSidebarCounters() {
-    const st = computeGlobalStats();
+  function updateSidebarCounters(globalStats) {
+    const st = globalStats || computeGlobalStats();
     $("dueCountBadge").textContent = st.due;
     $("navDueCount").textContent = st.due;
     $("navWrongCount").textContent = st.wrongBook;
@@ -1227,7 +1491,7 @@
   }
 
   // Render chapter tree in left sidebar
-  function renderChapterTree() {
+  function renderChapterTree(chapterStatsMap, chapterTagMap) {
     const container = $("chapterTree");
     const byPart = new Map();
     CHAPTERS.forEach(c => {
@@ -1247,8 +1511,8 @@
       if (containsCurrent) html += '<span class="part-current">当前章节</span>';
       html += `</button><div class="part-items" id="chapter-part-${partNum}">`;
       group.items.forEach(c => {
-        const cs = computeChapterStats(c.chapter);
-        const ct = getChapterTag(c.chapter);
+        const cs = (chapterStatsMap && chapterStatsMap.get(c.chapter)) || computeChapterStats(c.chapter);
+        const ct = (chapterTagMap && chapterTagMap.get(c.chapter)) || getChapterTag(c.chapter);
         const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
         const active = state.view === "quiz" && state.chapter === c.chapter && state.mode !== "exam";
@@ -1377,10 +1641,13 @@
 
   // Main Render Router
   function render(persist = true) {
-    updateSidebarCounters();
-    renderChapterTree();
-
     const isHome = state.view === "home";
+    const snapshot = isHome && typeof computeDashboardSnapshot === "function"
+      ? computeDashboardSnapshot()
+      : null;
+    updateSidebarCounters(snapshot ? snapshot.global : undefined);
+    renderChapterTree(snapshot ? snapshot.chapters : undefined, snapshot ? snapshot.chapterTags : undefined);
+
     const btnGoHome = $("btnGoHome");
     if (btnGoHome) {
       btnGoHome.classList.toggle("active", isHome);
@@ -1395,7 +1662,7 @@
     $("navFooter").classList.toggle("hidden", state.view !== "quiz" || !state.list.length);
 
     if (state.view === "home") {
-      renderHome();
+      renderHome(snapshot);
       renderRightSheet([]);
     } else if (state.view === "examSetup") {
       renderExamSetup();
@@ -1414,8 +1681,9 @@
   }
 
   // Render Home Overview
-  function renderHome() {
-    const st = computeGlobalStats();
+  function renderHome(snapshot) {
+    const snap = snapshot || computeDashboardSnapshot();
+    const st = snap.global;
     const acc = (st.good + st.bad) > 0 ? Math.round((st.good / (st.good + st.bad)) * 100) + "%" : "—";
     const lastQ = memory.lastSession.questionId ? QUESTION_MAP.get(memory.lastSession.questionId) : null;
     const lastCh = lastQ ? CHAPTER_MAP.get(lastQ.chapter) : null;
@@ -1433,8 +1701,8 @@
       partsHtml += `<details class="home-part-panel" data-home-part="${number}"${expanded.has(String(number)) ? " open" : ""}>
         <summary>${escapeHtml(g.title)}</summary><div class="home-ch-table">`;
       g.items.forEach(c => {
-        const cs = computeChapterStats(c.chapter);
-        const ct = getChapterTag(c.chapter);
+        const cs = snap.chapters.get(c.chapter) || computeChapterStats(c.chapter);
+        const ct = (snap.chapterTags && snap.chapterTags.get(c.chapter)) || getChapterTag(c.chapter);
         const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
         const cAcc = (cs.good + cs.bad) > 0 ? Math.round((cs.good / (cs.good + cs.bad)) * 100) + "%" : "—";
@@ -1458,9 +1726,9 @@
     const resumeType = course.resumeTypeLabels?.[lastQ?.subType] || lastQ?.subType;
 
     // Course analytics data (all exclude outOfScope and poop questions)
-    const forecast = computeReviewForecast(7);
-    const typeAccList = computeTypeAccuracy();
-    const weakChapters = computeWeakChapters(5);
+    const forecast = snap.forecast;
+    const typeAccList = snap.typeAccuracy;
+    const weakChapters = snap.weakChapters;
     const examHistory = Array.isArray(memory.examHistory) ? memory.examHistory : [];
     const visibleExams = state.showAllExamHistory ? examHistory : examHistory.slice(0, 5);
 
@@ -4743,18 +5011,31 @@
 
   // Hook progressive background shards cleanly without resetting active question
   let chunkRefreshTimer = null;
+  let prefetchInFlight = false;
+  let prefetchAddedCount = 0;
+
+  function applyChunkRefresh() {
+    if (state.view === "home") {
+      const snapshot = computeDashboardSnapshot();
+      updateSidebarCounters(snapshot.global);
+      renderChapterTree(snapshot.chapters, snapshot.chapterTags);
+      renderHome(snapshot);
+    } else {
+      updateSidebarCounters();
+      renderChapterTree();
+    }
+  }
+
   function scheduleChunkRefresh() {
     if (chunkRefreshTimer !== null) return;
     chunkRefreshTimer = setTimeout(() => {
       chunkRefreshTimer = null;
-      updateSidebarCounters();
-      if (state.view === "home") renderHome();
-      else renderChapterTree();
+      applyChunkRefresh();
     }, 120);
   }
 
   if (loader && typeof loader.onChunk === "function") {
-    loader.onChunk((chNum, qs) => {
+    loader.onChunk((chNum, qs, meta) => {
       if (!Array.isArray(qs) || !qs.length) return;
       const bucket = CHAPTER_QUESTIONS.get(chNum) || [];
       let added = 0;
@@ -4770,7 +5051,12 @@
       if (added > 0) {
         CHAPTER_QUESTIONS.set(chNum, bucket);
         searchIndexCache = null;
-        scheduleChunkRefresh();
+        const isPrefetch = prefetchInFlight && (!meta || meta.source !== "demand");
+        if (isPrefetch) {
+          prefetchAddedCount += added;
+        } else {
+          scheduleChunkRefresh();
+        }
       }
     });
   }
@@ -4787,7 +5073,22 @@
 
   init();
   if (loader && typeof loader.startBackgroundPrefetch === "function") {
-    loader.startBackgroundPrefetch();
+    const alreadyLoaded = typeof loader.isAllLoaded === "function" && loader.isAllLoaded();
+    if (!alreadyLoaded) {
+      prefetchInFlight = true;
+      prefetchAddedCount = 0;
+      Promise.resolve(loader.startBackgroundPrefetch()).finally(() => {
+        prefetchInFlight = false;
+        if (prefetchAddedCount > 0) {
+          prefetchAddedCount = 0;
+          if (chunkRefreshTimer !== null) {
+            clearTimeout(chunkRefreshTimer);
+            chunkRefreshTimer = null;
+          }
+          applyChunkRefresh();
+        }
+      });
+    }
   }
   } // end boot()
 
