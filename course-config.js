@@ -57,7 +57,7 @@ window.QuizCourses = {
     portalEntry: "immunology/",
     totalQuestions: 1785,
     syncEndpoint: "/immunology/api/sync",
-    searchPlaceholder: "搜索题干、选项或答案",
+    searchPlaceholder: "搜索题干、选项、答案或解析",
     globalKey: "IMMUNOLOGY_DATA",
     parts: ["章节习题 · 第 1–20 章", "模拟试题 · Ⅰ–Ⅲ 套"],
     materials: { path: "immunology", description: "医学免疫学课件、重点整理与复习资料" },
