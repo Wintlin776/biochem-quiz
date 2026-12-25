@@ -1048,7 +1048,119 @@ try {
   assert(recreatedTable, "expected rate_limits table to be auto-created");
   assert(recreatedIndex, "expected rate_limits_expires index to be auto-created");
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging & missing rate_limits table auto-creation");
+  // 20. Streaming 4 MB body limit without Content-Length cancels stream early and preserves 413/400 messages
+  sql.exec("DELETE FROM rate_limits");
+  capturedUpstream = [];
+  function makeTrackedStream(chunkCount, prefix, suffix, chunkSize = 65536) {
+    const enc = new TextEncoder();
+    const prefixBytes = enc.encode(prefix);
+    const padChunk = new Uint8Array(chunkSize).fill(97);
+    const suffixBytes = enc.encode(suffix);
+    const stats = { bytesRead: 0, chunksRead: 0, cancelled: false };
+    let stage = -1;
+    const stream = new ReadableStream({
+      pull(controller) {
+        if (stage === -1) {
+          stage = 0;
+          stats.bytesRead += prefixBytes.byteLength;
+          stats.chunksRead += 1;
+          controller.enqueue(prefixBytes);
+          return;
+        }
+        if (stage < chunkCount) {
+          stage += 1;
+          stats.bytesRead += padChunk.byteLength;
+          stats.chunksRead += 1;
+          controller.enqueue(padChunk);
+          return;
+        }
+        if (stage === chunkCount) {
+          stage += 1;
+          stats.bytesRead += suffixBytes.byteLength;
+          stats.chunksRead += 1;
+          controller.enqueue(suffixBytes);
+          return;
+        }
+        controller.close();
+      },
+      cancel() {
+        stats.cancelled = true;
+      },
+    }, { highWaterMark: 0 });
+    return { stream, stats };
+  }
+
+  const { stream: oversizedAiStream, stats: oversizedAiStats } = makeTrackedStream(
+    72,
+    '{"prompt":"hi","question":{"stem":"s"},"pad":"',
+    '"}'
+  );
+  const oversizedAiRes = await onRequestPost({
+    request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": managedKey,
+        "CF-Connecting-IP": "198.51.100.86",
+      },
+      body: oversizedAiStream,
+      duplex: "half",
+    }),
+    env: strictEnv,
+    waitUntil: p => { pendingWaitUntil.push(p); },
+  });
+  assert.equal(oversizedAiRes.status, 413);
+  assert.equal((await oversizedAiRes.json()).error, "请求内容超出 4 MB 上限，请减少或压缩图片后重试");
+  assert.equal(oversizedAiStats.cancelled, true);
+  assert(
+    oversizedAiStats.bytesRead <= 4 * 1024 * 1024 + 65536,
+    `expected AI stream to stop within one 64 KiB chunk past 4 MiB, got ${oversizedAiStats.bytesRead}`
+  );
+  assert.equal(capturedUpstream.length, 0);
+
+  // Oversized Content-Length rejects immediately without reading stream bytes
+  const { stream: clStream, stats: clStats } = makeTrackedStream(
+    72,
+    '{"prompt":"hi","question":{"stem":"s"},"pad":"',
+    '"}'
+  );
+  const clRes = await onRequestPost({
+    request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": String(4 * 1024 * 1024 + 1),
+        "X-Sync-Key": managedKey,
+        "CF-Connecting-IP": "198.51.100.86",
+      },
+      body: clStream,
+      duplex: "half",
+    }),
+    env: strictEnv,
+    waitUntil: p => { pendingWaitUntil.push(p); },
+  });
+  assert.equal(clRes.status, 413);
+  assert.equal((await clRes.json()).error, "请求内容超出 4 MB 上限，请减少或压缩图片后重试");
+  assert.equal(clStats.bytesRead, 0);
+
+  // Invalid JSON returns localized 400 error
+  const badAiJsonRes = await onRequestPost({
+    request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Sync-Key": managedKey,
+        "CF-Connecting-IP": "198.51.100.86",
+      },
+      body: "{bad-json",
+    }),
+    env: strictEnv,
+    waitUntil: p => { pendingWaitUntil.push(p); },
+  });
+  assert.equal(badAiJsonRes.status, 400);
+  assert.equal((await badAiJsonRes.json()).error, "JSON 请求格式无效");
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging, missing rate_limits table auto-creation & 4 MB streaming body limit");
 } finally {
   await Promise.allSettled(pendingWaitUntil);
   globalThis.fetch = origFetch;

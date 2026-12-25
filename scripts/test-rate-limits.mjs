@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { createMockD1 } from "./_lib/mock-d1.mjs";
 import {
   consumeRateLimit,
   ensureRateLimitsTable,
@@ -12,45 +12,15 @@ import * as applyFn from "../functions/api/passphrase-apply.js";
 import * as reactionsFn from "../functions/api/reactions.js";
 import * as syncFn from "../functions/api/sync.js";
 
-const fullSchema = readFileSync(new URL("./d1-schema.sql", import.meta.url), "utf8");
-
-const RETURNS_ROWS_RE = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b|\bRETURNING\b/i;
-
 function makeDb({ bindOnly = false } = {}) {
-  const sql = new DatabaseSync(":memory:");
-  sql.exec(fullSchema);
+  const { sql, db: baseDb } = createMockD1();
   const preparedSql = [];
   const db = {
+    ...baseDb,
     prepare(text) {
       preparedSql.push(text);
-      const stmt = sql.prepare(text);
-      const returnsRows = RETURNS_ROWS_RE.test(text);
-      const makeRunner = args => ({
-        first: async () => stmt.get(...args),
-        all: async () => ({ results: stmt.all(...args) }),
-        run: async () => ({ meta: stmt.run(...args) }),
-        _batchExec: () => returnsRows
-          ? { results: stmt.all(...args), success: true, meta: { changes: 0 } }
-          : { results: [], success: true, meta: stmt.run(...args) },
-      });
-      if (bindOnly) {
-        return { bind: (...args) => makeRunner(args) };
-      }
-      return {
-        ...makeRunner([]),
-        bind: (...args) => makeRunner(args),
-      };
-    },
-    async batch(queries) {
-      sql.exec("BEGIN");
-      try {
-        const results = queries.map(q => q._batchExec());
-        sql.exec("COMMIT");
-        return results;
-      } catch (err) {
-        sql.exec("ROLLBACK");
-        throw err;
-      }
+      const stmt = baseDb.prepare(text);
+      return bindOnly ? { bind: stmt.bind } : stmt;
     },
   };
   return { sql, db, preparedSql };
