@@ -4430,7 +4430,7 @@
       window.FocusManager.setOverlayDrawerState($("rightSidebar"), false, { restoreFocus });
     }
     if (aiTutor && aiTutor.isOpen() && window.innerWidth <= 1120) {
-      aiTutor.close();
+      aiTutor.close({ restoreFocus });
     }
     $("drawerBackdrop").classList.add("hidden");
     syncSidebarInertState();
@@ -4464,7 +4464,7 @@
     const ws = document.querySelector(".workspace");
     const trigger = e?.currentTarget instanceof HTMLElement ? e.currentTarget : $("btnToggleSheet");
     if (aiTutor && aiTutor.isOpen()) {
-      aiTutor.close();
+      aiTutor.close({ restoreFocus: false });
       if (window.innerWidth > 1120) {
         memory.prefs.rightCollapsed = false;
         ws.classList.remove("right-collapsed");
@@ -5514,16 +5514,33 @@
     document.addEventListener("keydown", e => {
       const tag = (e.target.tagName || "").toUpperCase();
       if (e.key === "Escape") {
+        if (e.defaultPrevented) return;
+        if ($("lightbox")?.open) {
+          closeLightbox();
+          return;
+        }
+        if ($("examLeaveModal")?.open) {
+          closeExamLeaveModal();
+          return;
+        }
+        if ($("dataModal")?.open) {
+          closeDataModal();
+          return;
+        }
         if (topbarEl && topbarEl.classList.contains("search-open")) {
           const wasInSearch = document.activeElement === $("globalSearch");
           setSearchOpen(false);
           if (wasInSearch && searchToggleBtn) searchToggleBtn.focus();
+          return;
         }
-        closeLightbox();
-        closeDataModal();
-        closeExamLeaveModal();
+        if (state.tagPopoverOpen) {
+          setTagPopoverOpen(false);
+          return;
+        }
         closeMobileDrawers();
-        if (state.tagPopoverOpen) setTagPopoverOpen(false);
+        if (aiTutor && aiTutor.isOpen() && window.innerWidth > 1120) {
+          aiTutor.close({ restoreFocus: true });
+        }
         return;
       }
       if ($("examLeaveModal")?.open || $("dataModal")?.open || $("lightbox")?.open) return;

@@ -976,9 +976,7 @@
       }
 
       container.querySelector("#aiCloseBtn").addEventListener("click", () => {
-        resetClearConfirm();
-        open = false;
-        renderVisibility();
+        close({ restoreFocus: true });
       });
 
       container.querySelector("#aiClearBtn").addEventListener("click", () => {
@@ -991,6 +989,7 @@
         if (!clearConfirmArmed) {
           clearConfirmArmed = true;
           updateClearButton();
+          window.LiveAnnouncer?.announce("再次点击确认清空本题对话", "polite");
           clearConfirmTimer = setTimeout(() => {
             clearConfirmTimer = null;
             clearConfirmArmed = false;
@@ -1009,6 +1008,8 @@
         }
         lastRenderedMsgState = null;
         renderContent();
+        focusPanelEntry();
+        window.LiveAnnouncer?.announce("已清空本题对话", "polite");
       });
 
       container.querySelector("#aiAttachBtn").addEventListener("click", () => {
@@ -1080,12 +1081,66 @@
       renderAttachments();
     }
 
-    function renderAttachments() {
+    function focusElement(el) {
+      if (!el) return false;
+      if (window.FocusManager && typeof window.FocusManager.focusSafely === "function") {
+        return window.FocusManager.focusSafely(el);
+      }
+      if (el.disabled || typeof el.focus !== "function") return false;
+      el.focus({ preventScroll: true });
+      return true;
+    }
+
+    function focusPanelEntry() {
+      const preferred = () => {
+        const inputEl = container.querySelector("#aiPromptInput");
+        if (inputEl && !inputEl.disabled) return inputEl;
+        return container.querySelector("#aiCloseBtn") || container;
+      };
+      if (window.FocusManager && typeof window.FocusManager.focusInitialTarget === "function") {
+        window.FocusManager.focusInitialTarget(container, preferred);
+        return;
+      }
+      const target = preferred();
+      if (target && typeof target.focus === "function") {
+        if (target === container && !container.hasAttribute?.("tabindex")) {
+          container.setAttribute("tabindex", "-1");
+        }
+        target.focus({ preventScroll: true });
+      }
+    }
+
+    function focusComposerAfterAction() {
+      const sendBtn = container.querySelector("#aiSendBtn");
+      if (sendBtn && !sendBtn.disabled && focusElement(sendBtn)) return;
+      const inputEl = container.querySelector("#aiPromptInput");
+      if (inputEl && !inputEl.disabled && focusElement(inputEl)) return;
+      focusPanelEntry();
+    }
+
+    function focusAttachmentFallback() {
+      const attachBtn = container.querySelector("#aiAttachBtn");
+      if (attachBtn && !attachBtn.disabled && focusElement(attachBtn)) return;
+      focusPanelEntry();
+    }
+
+    function renderAttachments(opts) {
       const wrap = container.querySelector("#aiAttachmentPreview");
       if (!wrap) return;
+      const activeEl = document.activeElement;
+      const activeInWrap = Boolean(activeEl && typeof wrap.contains === "function" && wrap.contains(activeEl));
+      const hasExplicitIdx = Boolean(opts && typeof opts.focusAfterRemove === "number");
+      const shouldRecoverFocus = hasExplicitIdx || activeInWrap;
+      const targetIdx = hasExplicitIdx
+        ? opts.focusAfterRemove
+        : (activeEl && activeEl.dataset && activeEl.dataset.rmAtt !== undefined ? Number(activeEl.dataset.rmAtt) : 0);
+
       if (!pendingAttachments.length) {
         wrap.classList.add("hidden");
         wrap.innerHTML = "";
+        if (shouldRecoverFocus) {
+          focusAttachmentFallback();
+        }
         return;
       }
       wrap.classList.remove("hidden");
@@ -1095,15 +1150,24 @@
           <button type="button" class="ai-att-remove" data-rm-att="${idx}" aria-label="移除图片">×</button>
         </div>
       `).join("");
-      wrap.querySelectorAll("[data-rm-att]").forEach(btn => {
+      const removeBtns = Array.from(wrap.querySelectorAll("[data-rm-att]"));
+      removeBtns.forEach(btn => {
         btn.addEventListener("click", () => {
-          pendingAttachments.splice(Number(btn.dataset.rmAtt), 1);
+          const rmIdx = Number(btn.dataset.rmAtt);
+          pendingAttachments.splice(rmIdx, 1);
           if (currentCtx?.q?.id) {
             saveDraftForQuestion(currentCtx.q.id);
           }
-          renderAttachments();
+          renderAttachments({ focusAfterRemove: rmIdx });
         });
       });
+      if (shouldRecoverFocus) {
+        const clampedIdx = Math.max(0, Math.min(targetIdx, removeBtns.length - 1));
+        const nextBtn = removeBtns[clampedIdx] || removeBtns[0];
+        if (!nextBtn || !focusElement(nextBtn)) {
+          focusAttachmentFallback();
+        }
+      }
     }
 
     function cancelPendingScroll() {
@@ -1472,6 +1536,9 @@
             skipClearComposer: true,
             retryAssistantIdx: idx,
           });
+          if (streaming) {
+            focusComposerAfterAction();
+          }
         });
       });
 
@@ -1488,6 +1555,9 @@
           sendPrompt("请从刚才中断的位置继续说完，不要重复前文。", {
             skipClearComposer: true,
           });
+          if (streaming) {
+            focusComposerAfterAction();
+          }
         });
       });
 
@@ -1610,7 +1680,7 @@
       container.style.setProperty("--ai-covered-bottom", `${coveredBottom}px`);
     }
 
-    function reconcileOverlayModal(showPanel) {
+    function reconcileOverlayModal(showPanel, opts) {
       const next = showPanel && overlayLayout.matches;
       const promptInput = container.querySelector("#aiPromptInput");
       if (promptInput) {
@@ -1623,7 +1693,8 @@
         updateSheetViewport();
         return;
       }
-      const restoreFocus = overlayModalOpen && !showPanel;
+      const allowRestore = !(opts && opts.restoreFocus === false);
+      const restoreFocus = allowRestore && overlayModalOpen && !showPanel;
       overlayModalOpen = next;
       const getLauncher = () => (mobileSheetLayout.matches ? mobileToggle : toggleBtn);
       if (next) {
@@ -1635,9 +1706,7 @@
           trigger: getLauncher,
           initialFocus: () => container.querySelector("#aiCloseBtn"),
           onClose: () => {
-            if (!open) return;
-            open = false;
-            renderVisibility();
+            close({ restoreFocus: true });
           },
           label: "Gemini AI 助教",
         });
@@ -1681,7 +1750,7 @@
       }
       if (!showPanel) {
         setSheetExpanded(false);
-        reconcileOverlayModal(false);
+        reconcileOverlayModal(false, opts);
       }
       container.classList.toggle("hidden", !showPanel);
       container.inert = !showPanel;
@@ -1689,7 +1758,7 @@
       toggleBtn.setAttribute("aria-expanded", showPanel ? "true" : "false");
       if (ws) ws.classList.toggle("ai-open", showPanel);
       reconcileBackdrop(showPanel);
-      reconcileOverlayModal(showPanel);
+      reconcileOverlayModal(showPanel, opts);
       if (showPanel) {
         ensureKatexLoaded();
         renderContent(opts);
@@ -1908,6 +1977,11 @@
         if (messagesEl) messagesEl.setAttribute("aria-busy", "false");
         if (assistantMsg.error) {
           window.LiveAnnouncer?.announce(assistantMsg.error, "assertive");
+        } else if (assistantMsg.aborted) {
+          window.LiveAnnouncer?.announce(
+            assistantMsg.text ? "已停止生成" : "已停止生成，尚未收到回复内容",
+            "polite"
+          );
         } else if (assistantMsg.text) {
           window.LiveAnnouncer?.announce("AI 助教已回复完成", "polite");
         }
@@ -1936,26 +2010,32 @@
       }
     });
 
+    function close(opts) {
+      if (!open) return;
+      const restoreFocus = Boolean(opts && opts.restoreFocus);
+      const wasOverlay = overlayModalOpen;
+      resetClearConfirm();
+      open = false;
+      renderVisibility({ restoreFocus });
+      if (restoreFocus && !wasOverlay && !overlayLayout.matches) {
+        if (window.FocusManager && typeof window.FocusManager.restoreTriggerFocus === "function") {
+          window.FocusManager.restoreTriggerFocus(toggleBtn);
+        } else if (toggleBtn && typeof toggleBtn.focus === "function") {
+          toggleBtn.focus({ preventScroll: true });
+        }
+      }
+    }
+
     return {
       toggle() {
         open = !open;
         if (!open) resetClearConfirm();
         renderVisibility();
-        if (open && !overlayLayout.matches) {
-          setTimeout(() => {
-            const inputEl = container.querySelector("#aiPromptInput");
-            if (inputEl && !inputEl.disabled) {
-              inputEl.focus({ preventScroll: true });
-            }
-          }, 40);
+        if (open && !container.classList.contains("hidden") && !overlayLayout.matches) {
+          focusPanelEntry();
         }
       },
-      close() {
-        if (!open) return;
-        resetClearConfirm();
-        open = false;
-        renderVisibility();
-      },
+      close,
       isOpen() {
         return open && !container.classList.contains("hidden");
       },
