@@ -19,47 +19,87 @@
     {
       id: "light",
       name: "默认浅色",
-      desc: "经典亮白 · 学院蓝",
+      desc: "经典素净 · 标准界面",
       scheme: "light",
       swatchBg: "#F4F5F8",
       swatchSurface: "#FFFFFF",
+      swatchInk: "#111827",
+      swatchBorder: "#C6CCD8",
       swatchAccent: "#1E3A8A",
+      previewRadius: "10px",
+      previewFont: '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif',
+      previewSample: "文A",
+      typography: "classic-sans",
+      surface: "workbook",
+      density: "balanced",
     },
     {
       id: "paper",
       name: "护眼暖纸",
-      desc: "低眩光暖纸 · 久读护眼",
+      desc: "暖调纸感 · 衬线阅读",
       scheme: "light",
       swatchBg: "#F3EDE2",
       swatchSurface: "#FAF6EE",
+      swatchInk: "#262019",
+      swatchBorder: "#B9A88E",
       swatchAccent: "#284B7A",
+      previewRadius: "4px",
+      previewFont: '"Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif',
+      previewSample: "文A",
+      typography: "editorial-serif",
+      surface: "ruled-flat",
+      density: "relaxed",
     },
     {
       id: "mint",
       name: "清新薄荷",
-      desc: "柔和浅绿 · 临床清静",
+      desc: "柔和护眼 · 圆润无衬线",
       scheme: "light",
       swatchBg: "#ECF4F0",
       swatchSurface: "#F8FCFA",
+      swatchInk: "#122620",
+      swatchBorder: "#A8C7B9",
       swatchAccent: "#0E6254",
+      previewRadius: "14px",
+      previewFont: '"Hiragino Maru Gothic ProN", "PingFang SC", "Noto Sans SC", "Trebuchet MS", ui-rounded, sans-serif',
+      previewSample: "文A",
+      typography: "humanist-sans",
+      surface: "bento-soft",
+      density: "airy",
     },
     {
       id: "dark",
       name: "深邃暗黑",
-      desc: "夜间低亮 · 专注刷题",
+      desc: "低光环境 · 舒适暗调",
       scheme: "dark",
       swatchBg: "#0C1018",
       swatchSurface: "#141A26",
+      swatchInk: "#F3F4F6",
+      swatchBorder: "#37455E",
       swatchAccent: "#93B4F8",
+      previewRadius: "12px",
+      previewFont: '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif',
+      previewSample: "文A",
+      typography: "system-sans",
+      surface: "night-slate",
+      density: "comfortable",
     },
     {
       id: "midnight",
       name: "静谧深蓝",
-      desc: "低眩光深蓝 · 温和护眼",
+      desc: "专注夜间 · 等宽精密",
       scheme: "dark",
       swatchBg: "#0A1422",
       swatchSurface: "#111F33",
+      swatchInk: "#EBF2FA",
+      swatchBorder: "#559FD9",
       swatchAccent: "#7CC4FA",
+      previewRadius: "4px",
+      previewFont: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace',
+      previewSample: "文A",
+      typography: "console-mono",
+      surface: "hairline-oled",
+      density: "compact",
     },
   ];
 
@@ -218,11 +258,22 @@
     const sw = document.createElement("span");
     sw.className = "theme-option-swatch";
     sw.setAttribute("aria-hidden", "true");
-    sw.style.background = theme.swatchBg;
-    sw.innerHTML =
-      `<span class="theme-option-swatch-card" style="background:${theme.swatchSurface}">` +
-        `<span class="theme-option-swatch-bar" style="background:${theme.swatchAccent}"></span>` +
-      `</span>`;
+    sw.style.background = theme.swatchSurface;
+    sw.style.color = theme.swatchInk;
+    sw.style.borderColor = theme.swatchBorder;
+    sw.style.borderRadius = theme.previewRadius;
+    sw.style.fontFamily = theme.previewFont;
+
+    const glyph = document.createElement("span");
+    glyph.className = "theme-option-swatch-glyph";
+    glyph.textContent = theme.previewSample || "文A";
+    sw.appendChild(glyph);
+
+    const bar = document.createElement("span");
+    bar.className = "theme-option-swatch-bar";
+    bar.style.background = theme.swatchAccent;
+    sw.appendChild(bar);
+
     return sw;
   }
 
@@ -282,7 +333,7 @@
 
     const head = document.createElement("div");
     head.className = "theme-menu-head";
-    head.textContent = "外观主题";
+    head.textContent = "外观主题 · 字体与质感";
     menu.appendChild(head);
 
     const items = THEMES.map(theme => {
