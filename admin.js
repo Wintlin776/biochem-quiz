@@ -6,16 +6,33 @@
   const COURSE_SHORT_NAMES = new Map(
     COURSE_ENTRIES.map(([id, cfg]) => [id, cfg.shortName || cfg.name || id])
   );
+  const MODEL_DISPLAY_NAMES = new Map([
+    ["gemini-helium", "Gemini Helium"],
+    ["gemini-4-hydrogen", "Gemini 4 Hydrogen"],
+    ["gemini-3.5-flash-lite", "Flash-Lite"],
+    ["gemini-4-neon", "Gemini 4 Neon"],
+  ]);
   let adminKey = "";
   let latestAccounts = [];
+  let latestMemberLimit = 10;
+  let latestRemainingSlots = 10;
   let toastTimer = null;
   let copyResetTimer = null;
+  let pendingHighlightTimer = null;
   let isLoggingIn = false;
   let isRenaming = false;
   let renameTarget = null;
+  let isDeleting = false;
+  let deleteTarget = null;
   const pendingKeyHashes = new Set();
 
   const $ = id => document.getElementById(id);
+
+  function formatModelName(modelId) {
+    const id = String(modelId || "").trim();
+    if (!id) return "";
+    return MODEL_DISPLAY_NAMES.get(id) || id;
+  }
 
   function escapeHtml(str) {
     return String(str || "")
@@ -209,6 +226,163 @@
     input.select();
   }
 
+  function computeLocalSummary(accounts) {
+    const members = accounts.filter(a => !a.isAdmin);
+    const memberCount = members.filter(a => a.status !== "pending").length;
+    const memberLimit = latestMemberLimit || 10;
+    return {
+      memberCount,
+      memberLimit,
+      remainingSlots: Math.max(0, memberLimit - memberCount),
+      pendingCount: members.filter(a => a.status === "pending").length,
+      aiEnabledCount: members.filter(a => a.status === "active" && a.aiEnabled).length,
+      totalAiRequests: accounts.reduce((sum, a) => sum + Number(a.aiRequestsTotal || 0), 0),
+      totalAiTokens: accounts.reduce((sum, a) => sum + Number(a.aiTokensTotal || 0), 0),
+    };
+  }
+
+  function applyQuotaControls(remainingSlots, memberCount, memberLimit) {
+    const slots = Math.max(0, Number(remainingSlots ?? 0));
+    const limit = Math.max(1, Number(memberLimit || latestMemberLimit || 10));
+    const used = Math.max(0, Number(memberCount ?? (limit - slots)));
+    const isFull = slots <= 0;
+    latestMemberLimit = limit;
+    latestRemainingSlots = slots;
+
+    const slotsText = $("remainingSlotsText");
+    if (slotsText) {
+      slotsText.textContent = `当前剩余 ${slots} 个名额`;
+      slotsText.classList.toggle("is-full", isFull);
+    }
+
+    const quotaHint = $("quotaFullHint");
+    if (quotaHint) {
+      if (isFull) {
+        quotaHint.textContent = `名额已满（${used}/${limit}），请先删除旧口令释放名额`;
+        quotaHint.classList.remove("hidden");
+      } else {
+        quotaHint.textContent = "";
+        quotaHint.classList.add("hidden");
+      }
+    }
+
+    const createOneBtn = $("btnCreateOne");
+    const batchCreateBtn = $("btnBatchCreate");
+    const batchInput = $("batchCountInput");
+    if (createOneBtn) createOneBtn.disabled = isFull;
+    if (batchCreateBtn) batchCreateBtn.disabled = isFull;
+    if (batchInput) {
+      batchInput.disabled = isFull;
+      if (!isFull) {
+        batchInput.max = String(slots);
+        if (Number(batchInput.value) > slots) {
+          batchInput.value = String(slots);
+        } else if (!batchInput.value || Number(batchInput.value) < 1) {
+          batchInput.value = "1";
+        }
+      }
+    }
+
+    const pendingList = $("pendingList");
+    if (pendingList) {
+      pendingList.querySelectorAll("[data-approve-sync], [data-approve-all]").forEach(btn => {
+        btn.disabled = isFull;
+        if (isFull) {
+          btn.title = "名额已满，请先删除旧口令释放名额";
+        } else {
+          btn.removeAttribute("title");
+        }
+      });
+    }
+  }
+
+  function applySummary(summary) {
+    const s = summary || {};
+    const memberCount = Number(s.memberCount || 0);
+    const memberLimit = Number(s.memberLimit || latestMemberLimit || 10);
+    const remainingSlots = s.remainingSlots !== undefined
+      ? Number(s.remainingSlots)
+      : Math.max(0, memberLimit - memberCount);
+
+    $("admQuota").textContent = `${memberCount} / ${memberLimit}`;
+    $("admPending").textContent = String(s.pendingCount || 0);
+    $("admAiEnabled").textContent = String(s.aiEnabledCount || 0);
+    $("admAiUsage").textContent = String(s.totalAiRequests || 0);
+    $("admAiTokens").textContent = `累计 AI 调用 · ${formatTokens(s.totalAiTokens || 0)} tokens`;
+    applyQuotaControls(remainingSlots, memberCount, memberLimit);
+  }
+
+  function applyAccountPatchToRow(keyHash, updatedAccount) {
+    const idx = latestAccounts.findIndex(a => a.keyHash === keyHash);
+    if (idx >= 0) {
+      latestAccounts[idx] = { ...latestAccounts[idx], ...updatedAccount };
+    }
+    const merged = idx >= 0 ? latestAccounts[idx] : updatedAccount;
+    const tbody = $("accountsTbody");
+    const row = tbody
+      ? Array.from(tbody.querySelectorAll("tr")).find(tr => tr.dataset.keyHash === keyHash)
+      : null;
+    if (row && merged) {
+      const syncInput = row.querySelector("[data-toggle-sync]");
+      if (syncInput && merged.syncEnabled !== undefined) {
+        syncInput.checked = Boolean(merged.syncEnabled);
+      }
+      const aiInput = row.querySelector("[data-toggle-ai]");
+      if (aiInput && merged.aiEnabled !== undefined) {
+        aiInput.checked = Boolean(merged.aiEnabled);
+      }
+      const limInput = row.querySelector("[data-limit-input]");
+      if (limInput && merged.aiDailyLimit !== undefined) {
+        limInput.value = merged.aiDailyLimit === null ? "" : String(merged.aiDailyLimit);
+      }
+    }
+    applySummary(computeLocalSummary(latestAccounts));
+  }
+
+  function openDeleteModal(keyHash, label, trigger) {
+    if (!keyHash || pendingKeyHashes.has(keyHash) || isDeleting) return;
+    const displayLabel = label || "该成员";
+    deleteTarget = { keyHash, label: displayLabel, trigger: trigger || null };
+    const descEl = $("deleteModalDesc");
+    const errEl = $("deleteError");
+    if (descEl) {
+      descEl.textContent = `确定删除成员「${displayLabel}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，并立即释放 1 个成员名额。`;
+    }
+    if (errEl) {
+      errEl.textContent = "";
+      errEl.classList.add("hidden");
+    }
+    window.FocusManager.openModalDialog($("deleteModal"), trigger, $("btnCancelDelete"));
+  }
+
+  function focusPendingCard(keyHash) {
+    const pendingList = $("pendingList");
+    if (!pendingList) return;
+    const card = Array.from(pendingList.querySelectorAll(".admin-pending-item"))
+      .find(el => el.dataset.keyHash === keyHash);
+    if (!card) return;
+
+    const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof card.scrollIntoView === "function") {
+      card.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "center" });
+    }
+    pendingList.querySelectorAll(".admin-pending-item.is-highlighted")
+      .forEach(el => el.classList.remove("is-highlighted"));
+    card.classList.add("is-highlighted");
+    clearTimeout(pendingHighlightTimer);
+    pendingHighlightTimer = setTimeout(() => {
+      card.classList.remove("is-highlighted");
+    }, 1800);
+
+    const focusTarget = card.querySelector("[data-approve-sync]:not([disabled]), [data-approve-all]:not([disabled]), [data-reject]:not([disabled])");
+    if (focusTarget) {
+      focusTarget.focus({ preventScroll: true });
+    } else {
+      if (!card.hasAttribute("tabindex")) card.setAttribute("tabindex", "-1");
+      card.focus({ preventScroll: true });
+    }
+  }
+
   function renderPending(accounts) {
     const pending = accounts.filter(a => a.status === "pending");
     const section = $("pendingSection");
@@ -219,6 +393,8 @@
       list.innerHTML = "";
       return;
     }
+    const isFull = latestRemainingSlots <= 0;
+    const disabledAttr = isFull ? ` disabled title="名额已满，请先删除旧口令释放名额"` : "";
     section.classList.remove("hidden");
     list.innerHTML = pending.map(a => `
       <div class="admin-pending-item" data-key-hash="${escapeHtml(a.keyHash)}">
@@ -227,8 +403,8 @@
           <span class="admin-muted">掩码 ${escapeHtml(a.keyHint)} · 申请于 ${escapeHtml(formatExactTime(a.createdAt))}</span>
         </div>
         <div class="admin-pending-actions">
-          <button type="button" class="sync-pill-btn" data-approve-sync="${escapeHtml(a.keyHash)}">批准（仅同步）</button>
-          <button type="button" class="sync-pill-btn admin-action-btn" data-approve-all="${escapeHtml(a.keyHash)}">批准 + 开 Gemini</button>
+          <button type="button" class="sync-pill-btn" data-approve-sync="${escapeHtml(a.keyHash)}"${disabledAttr}>批准（仅同步）</button>
+          <button type="button" class="sync-pill-btn admin-action-btn" data-approve-all="${escapeHtml(a.keyHash)}"${disabledAttr}>批准 + 开 Gemini</button>
           <button type="button" class="btn-danger-outline admin-btn-sm" data-reject="${escapeHtml(a.keyHash)}">拒绝删除</button>
         </div>
       </div>
@@ -252,10 +428,15 @@
       const aiLimitVal = a.aiDailyLimit === null ? "" : String(a.aiDailyLimit);
       const ops = a.isAdmin
         ? `<span class="admin-muted">主口令受保护</span>`
-        : `<div class="admin-row-ops">
-             <button type="button" class="admin-mini-btn" data-toggle-status="${escapeHtml(a.keyHash)}" data-next-status="${a.status === "active" ? "disabled" : "active"}">${a.status === "active" ? "停用" : "启用"}</button>
-             <button type="button" class="admin-mini-btn danger" data-delete="${escapeHtml(a.keyHash)}">删除</button>
-           </div>`;
+        : a.status === "pending"
+          ? `<div class="admin-row-ops">
+               <button type="button" class="admin-mini-btn" data-review-pending="${escapeHtml(a.keyHash)}">去审核</button>
+               <button type="button" class="admin-mini-btn danger" data-delete="${escapeHtml(a.keyHash)}">删除</button>
+             </div>`
+          : `<div class="admin-row-ops">
+               <button type="button" class="admin-mini-btn" data-toggle-status="${escapeHtml(a.keyHash)}" data-next-status="${a.status === "active" ? "disabled" : "active"}">${a.status === "active" ? "停用" : "启用"}</button>
+               <button type="button" class="admin-mini-btn danger" data-delete="${escapeHtml(a.keyHash)}">删除</button>
+             </div>`;
 
       const ventDown = Number(a.ventThumbsDown || 0);
       const ventPoop = Number(a.ventPoop || 0);
@@ -352,8 +533,9 @@
       let desc = "";
       if (act.action === "ai_ask") {
         const qInfo = d.chapter ? `${courseName} 第${d.chapter}章 第${d.num ?? "?"}题` : courseName;
+        const modelLabel = formatModelName(d.model);
         const tok = d.tokens ? ` · ${formatTokens(d.tokens)} tok` : "";
-        desc = `${qInfo ? `${qInfo} · ` : ""}${d.model || ""}${tok}${d.prompt ? ` — “${d.prompt}”` : ""}`;
+        desc = `${qInfo ? `${qInfo} · ` : ""}${modelLabel}${tok}${d.prompt ? ` — “${d.prompt}”` : ""}`;
       } else if (act.action === "sync_push") {
         desc = `${courseName} ${d.replace ? "覆盖上传" : "增量同步"} ${d.changed || 0} 道题目记录`;
       } else if (act.action === "ai_denied") {
@@ -439,17 +621,7 @@
       setAuthError("");
       showDashboard();
 
-      const s = data.summary || {};
-      $("admQuota").textContent = `${s.memberCount || 0} / ${s.memberLimit || 10}`;
-      $("admPending").textContent = String(s.pendingCount || 0);
-      $("admAiEnabled").textContent = String(s.aiEnabledCount || 0);
-      $("admAiUsage").textContent = String(s.totalAiRequests || 0);
-      $("admAiTokens").textContent = `累计 AI 调用 · ${formatTokens(s.totalAiTokens || 0)} tokens`;
-      $("remainingSlotsText").textContent = `当前剩余 ${s.remainingSlots ?? 0} 个名额`;
-      const batchInput = $("batchCountInput");
-      if (s.remainingSlots > 0 && Number(batchInput.value) > s.remainingSlots) {
-        batchInput.value = String(s.remainingSlots);
-      }
+      applySummary(data.summary || {});
 
       renderPending(data.accounts || []);
       renderAccounts(data.accounts || []);
@@ -471,9 +643,10 @@
     }
   }
 
-  async function patchAccount(keyHash, patch, successMsg, control) {
+  async function patchAccount(keyHash, patch, successMsg, control, opts = {}) {
     if (!keyHash || pendingKeyHashes.has(keyHash)) return false;
-    const focusContainer = resolveAdminFocusContainer(control);
+    const isInline = Boolean(opts.inline);
+    const focusContainer = !isInline ? resolveAdminFocusContainer(control) : null;
     const restoreFocus = focusContainer && window.FocusManager && typeof window.FocusManager.captureFocus === "function"
       ? window.FocusManager.captureFocus(focusContainer, {
           fallback: [() => getAdminFallbackTarget(keyHash)],
@@ -482,53 +655,41 @@
     pendingKeyHashes.add(keyHash);
     setControlBusy(control, true);
     try {
-      await apiFetch("PATCH", "/api/admin", { keyHash, ...patch });
+      const res = await apiFetch("PATCH", "/api/admin", { keyHash, ...patch });
+      if (isInline) {
+        applyAccountPatchToRow(keyHash, res?.account || patch);
+      }
       if (successMsg) showToast(successMsg);
       return true;
     } catch (err) {
+      if (isInline) {
+        opts.rollback?.();
+      }
       showToast(err.message || "更新失败", true);
+      if (isInline && control && control.isConnected && document.activeElement !== control) {
+        control.focus({ preventScroll: true });
+      }
       return false;
     } finally {
-      try {
-        await loadDashboard({ preserveFocus: false });
-      } finally {
+      if (isInline) {
         pendingKeyHashes.delete(keyHash);
         setControlBusy(control, false);
-        restoreFocus?.();
+      } else {
+        try {
+          await loadDashboard({ preserveFocus: false });
+        } finally {
+          pendingKeyHashes.delete(keyHash);
+          setControlBusy(control, false);
+          restoreFocus?.();
+        }
       }
     }
   }
 
-  async function deleteAccount(keyHash, label, control) {
-    if (!keyHash || pendingKeyHashes.has(keyHash)) return false;
-    const wasControlFocused = Boolean(control && document.activeElement === control);
-    if (!window.confirm(`确定删除成员「${label}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，对方将立即无法同步、提交发泄计数或使用 Gemini（名额会立即释放）。`)) return false;
-    const focusContainer = resolveAdminFocusContainer(control);
-    const activeAfterConfirm = document.activeElement;
-    const confirmDroppedFocus = wasControlFocused
-      && (!activeAfterConfirm || activeAfterConfirm === document.body || activeAfterConfirm === document.documentElement);
-    const restoreFocus = focusContainer && window.FocusManager && typeof window.FocusManager.captureFocus === "function"
-      ? window.FocusManager.captureFocus(focusContainer, {
-          activeElement: confirmDroppedFocus ? control : undefined,
-          fallback: [() => getAdminFallbackTarget()],
-        })
-      : null;
-    pendingKeyHashes.add(keyHash);
-    setControlBusy(control, true);
-    try {
-      await apiFetch("DELETE", "/api/admin", { keyHash });
-      showToast("已删除口令、清除云端进度并释放名额");
-      await loadDashboard({ preserveFocus: false });
-      restoreFocus?.();
-      return true;
-    } catch (err) {
-      restoreFocus?.cancel?.();
-      showToast(err.message || "删除失败", true);
-      return false;
-    } finally {
-      pendingKeyHashes.delete(keyHash);
-      setControlBusy(control, false);
-    }
+  function deleteAccount(keyHash, label, control) {
+    if (!keyHash || pendingKeyHashes.has(keyHash) || isDeleting) return false;
+    openDeleteModal(keyHash, label, control);
+    return true;
   }
 
   function bindEvents() {
@@ -630,6 +791,9 @@
         });
         $("newLabelInput").value = "";
         $("newPassInput").value = "";
+        if (typeof res.remainingSlots === "number") {
+          applyQuotaControls(res.remainingSlots);
+        }
         openCreatedModal(res.created || [], btn);
         await loadDashboard();
       } catch (err) {
@@ -651,6 +815,9 @@
           syncEnabled: $("batchSyncChk").checked,
           aiEnabled: $("batchAiChk").checked,
         });
+        if (typeof res.remainingSlots === "number") {
+          applyQuotaControls(res.remainingSlots);
+        }
         openCreatedModal(res.created || [], btn);
         await loadDashboard();
       } catch (err) {
@@ -685,27 +852,73 @@
     $("accountsTbody").addEventListener("change", e => {
       const syncChk = e.target.closest("[data-toggle-sync]");
       if (syncChk) {
-        if (isControlBusy(syncChk) || pendingKeyHashes.has(syncChk.dataset.toggleSync)) {
-          syncChk.checked = !syncChk.checked;
+        const kh = syncChk.dataset.toggleSync;
+        const prevChecked = !syncChk.checked;
+        if (isControlBusy(syncChk) || pendingKeyHashes.has(kh)) {
+          syncChk.checked = prevChecked;
           return;
         }
-        patchAccount(syncChk.dataset.toggleSync, { syncEnabled: syncChk.checked }, syncChk.checked ? "已开启云同步" : "已关闭云同步", syncChk);
+        patchAccount(
+          kh,
+          { syncEnabled: syncChk.checked },
+          syncChk.checked ? "已开启云同步" : "已关闭云同步",
+          syncChk,
+          {
+            inline: true,
+            rollback: () => {
+              syncChk.checked = prevChecked;
+            },
+          }
+        );
         return;
       }
       const aiChk = e.target.closest("[data-toggle-ai]");
       if (aiChk) {
-        if (isControlBusy(aiChk) || pendingKeyHashes.has(aiChk.dataset.toggleAi)) {
-          aiChk.checked = !aiChk.checked;
+        const kh = aiChk.dataset.toggleAi;
+        const prevChecked = !aiChk.checked;
+        if (isControlBusy(aiChk) || pendingKeyHashes.has(kh)) {
+          aiChk.checked = prevChecked;
           return;
         }
-        patchAccount(aiChk.dataset.toggleAi, { aiEnabled: aiChk.checked }, aiChk.checked ? "已授权使用 Gemini AI" : "已关闭 Gemini AI 权限", aiChk);
+        patchAccount(
+          kh,
+          { aiEnabled: aiChk.checked },
+          aiChk.checked ? "已授权使用 Gemini AI" : "已关闭 Gemini AI 权限",
+          aiChk,
+          {
+            inline: true,
+            rollback: () => {
+              aiChk.checked = prevChecked;
+            },
+          }
+        );
         return;
       }
       const limInput = e.target.closest("[data-limit-input]");
       if (limInput) {
-        if (isControlBusy(limInput) || pendingKeyHashes.has(limInput.dataset.limitInput)) return;
+        const kh = limInput.dataset.limitInput;
+        const acct = latestAccounts.find(a => a.keyHash === kh);
+        const prevLimit = acct && acct.aiDailyLimit !== null && acct.aiDailyLimit !== undefined
+          ? String(acct.aiDailyLimit)
+          : "";
+        if (isControlBusy(limInput) || pendingKeyHashes.has(kh)) {
+          limInput.value = prevLimit;
+          return;
+        }
         const val = limInput.value.trim();
-        patchAccount(limInput.dataset.limitInput, { aiDailyLimit: val === "" ? null : Number(val) }, val === "" ? "已恢复默认每日上限" : `已设每日上限 ${val} 次`, limInput);
+        if (val === prevLimit) return;
+        patchAccount(
+          kh,
+          { aiDailyLimit: val === "" ? null : Number(val) },
+          val === "" ? "已恢复默认每日上限" : `已设每日上限 ${val} 次`,
+          limInput,
+          {
+            inline: true,
+            rollback: () => {
+              limInput.value = prevLimit;
+            },
+          }
+        );
       }
     });
 
@@ -716,6 +929,12 @@
         const kh = renameBtn.dataset.rename;
         const acct = latestAccounts.find(a => a.keyHash === kh);
         openRenameModal(kh, acct, renameBtn);
+        return;
+      }
+      const reviewBtn = e.target.closest("[data-review-pending]");
+      if (reviewBtn) {
+        if (isControlBusy(reviewBtn)) return;
+        focusPendingCard(reviewBtn.dataset.reviewPending);
         return;
       }
       const statusBtn = e.target.closest("[data-toggle-status]");
@@ -739,6 +958,7 @@
 
     const createdDialog = $("createdModal");
     const renameDialog = $("renameModal");
+    const deleteDialog = $("deleteModal");
 
     const closeCreatedModal = () => {
       resetCopyButtonState();
@@ -747,6 +967,10 @@
     const closeRenameModal = () => {
       if (isRenaming) return;
       window.FocusManager.closeModalDialog(renameDialog);
+    };
+    const closeDeleteModal = () => {
+      if (isDeleting) return;
+      window.FocusManager.closeModalDialog(deleteDialog);
     };
 
     createdDialog.addEventListener("close", resetCopyButtonState);
@@ -759,6 +983,81 @@
       if (errEl) {
         errEl.textContent = "";
         errEl.classList.add("hidden");
+      }
+    });
+    deleteDialog.addEventListener("cancel", e => {
+      if (isDeleting) e.preventDefault();
+    });
+    deleteDialog.addEventListener("close", () => {
+      deleteTarget = null;
+      const errEl = $("deleteError");
+      if (errEl) {
+        errEl.textContent = "";
+        errEl.classList.add("hidden");
+      }
+    });
+
+    $("btnCloseDeleteModal").addEventListener("click", closeDeleteModal);
+    $("btnCancelDelete").addEventListener("click", closeDeleteModal);
+    $("btnConfirmDelete").addEventListener("click", async () => {
+      if (isDeleting || !deleteTarget) return;
+      const { keyHash, trigger } = deleteTarget;
+      const errEl = $("deleteError");
+      const confirmBtn = $("btnConfirmDelete");
+      const cancelBtn = $("btnCancelDelete");
+      const closeBtn = $("btnCloseDeleteModal");
+      const focusContainer = resolveAdminFocusContainer(trigger);
+      const restoreDeleteFocus = focusContainer && window.FocusManager && typeof window.FocusManager.captureFocus === "function"
+        ? window.FocusManager.captureFocus(focusContainer, {
+            activeElement: trigger,
+            trackFocusOut: false,
+            fallback: [() => getAdminFallbackTarget()],
+          })
+        : null;
+
+      isDeleting = true;
+      pendingKeyHashes.add(keyHash);
+      setControlBusy(trigger, true);
+      if (errEl) {
+        errEl.textContent = "";
+        errEl.classList.add("hidden");
+      }
+      cancelBtn.disabled = true;
+      closeBtn.disabled = true;
+      setControlBusy(confirmBtn, true);
+      confirmBtn.textContent = "删除中…";
+
+      let ok = false;
+      try {
+        await apiFetch("DELETE", "/api/admin", { keyHash });
+        ok = true;
+        latestAccounts = latestAccounts.filter(a => a.keyHash !== keyHash);
+        applySummary(computeLocalSummary(latestAccounts));
+        showToast("已删除口令、清除云端进度并释放名额");
+        await loadDashboard({ preserveFocus: false });
+      } catch (err) {
+        const msg = err.message || "删除失败";
+        if (errEl) {
+          errEl.textContent = msg;
+          errEl.classList.remove("hidden");
+        }
+        showToast(msg, true);
+      } finally {
+        isDeleting = false;
+        pendingKeyHashes.delete(keyHash);
+        setControlBusy(trigger, false);
+        cancelBtn.disabled = false;
+        closeBtn.disabled = false;
+        setControlBusy(confirmBtn, false);
+        confirmBtn.textContent = "确认删除";
+      }
+
+      if (ok) {
+        window.FocusManager.closeModalDialog(deleteDialog);
+        restoreDeleteFocus?.({ force: true });
+      } else {
+        restoreDeleteFocus?.cancel?.();
+        cancelBtn.focus();
       }
     });
 
@@ -832,6 +1131,9 @@
       } else if (renameDialog.open) {
         e.preventDefault();
         closeRenameModal();
+      } else if (deleteDialog.open) {
+        e.preventDefault();
+        closeDeleteModal();
       }
     });
 
