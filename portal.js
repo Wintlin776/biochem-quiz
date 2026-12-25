@@ -495,7 +495,7 @@
       link.href = url;
       document.head.appendChild(link);
     };
-    ["bioEnterLink", "immunoEnterLink", "mayuanEnterLink", "anaEnterLink", "resumePrimaryBtn"].forEach(id => {
+    [...COURSES.map(c => `${c.pfx}EnterLink`), "resumePrimaryBtn"].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
       const go = () => prefetchManifest(el.getAttribute("href") || "");
