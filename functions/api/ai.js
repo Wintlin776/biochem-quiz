@@ -720,12 +720,7 @@ export async function onRequestPost(context) {
       return runSequentialPostAuthChecks();
     };
 
-    const shouldLoadAssets = Boolean((!prevIdRaw || body?.includePageImages === true) && question);
-    const [postAuth, assetImages, userAttachments] = await Promise.all([
-      runPostAuthChecks(),
-      shouldLoadAssets ? resolveAssetImages(question.assetImages, request, env) : Promise.resolve([]),
-      Promise.resolve(validateAttachments(body?.attachments)),
-    ]);
+    const postAuth = await runPostAuthChecks();
 
     if (!postAuth.owned) {
       return jsonResponse({
@@ -762,6 +757,11 @@ export async function onRequestPost(context) {
       });
     }
 
+    const shouldLoadAssets = Boolean((!previousInteractionId || body?.includePageImages === true) && question);
+    const assetImages = shouldLoadAssets
+      ? await resolveAssetImages(question.assetImages, request, env)
+      : [];
+    const userAttachments = validateAttachments(body?.attachments);
     const allImages = [...assetImages, ...userAttachments];
 
     let textInput = "";

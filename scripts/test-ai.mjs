@@ -1048,7 +1048,7 @@ try {
   assert(recreatedTable, "expected rate_limits table to be auto-created");
   assert(recreatedIndex, "expected rate_limits_expires index to be auto-created");
 
-  // 20. Streaming 4 MB body limit without Content-Length cancels stream early and preserves 413/400 messages
+  // 22. Streaming 4 MB body limit without Content-Length cancels stream early and preserves 413/400 messages
   sql.exec("DELETE FROM rate_limits");
   capturedUpstream = [];
   function makeTrackedStream(chunkCount, prefix, suffix, chunkSize = 65536) {
@@ -1160,7 +1160,85 @@ try {
   assert.equal(badAiJsonRes.status, 400);
   assert.equal((await badAiJsonRes.json()).error, "JSON 请求格式无效");
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging, missing rate_limits table auto-creation & 4 MB streaming body limit");
+  // 23. Rejected 403/429 requests must not invoke ASSETS.fetch
+  sql.exec("DELETE FROM rate_limits");
+  let rejectedAssetFetchCount = 0;
+  const spyAssets = {
+    async fetch() {
+      rejectedAssetFetchCount += 1;
+      return new Response(Buffer.from("SHOULD_NOT_FETCH"), {
+        status: 200,
+        headers: { "Content-Type": "image/png" },
+      });
+    },
+  };
+
+  // 23a. 403 invalid_interaction with includePageImages=true must not fetch assets
+  const invalidOwnerAssetRes = await callAi({
+    prompt: "unowned interaction with page images",
+    previousInteractionId: "inter_unowned_asset_guard_001",
+    includePageImages: true,
+    question: { stem: "s", assetImages: ["assets/img1.png"] },
+  }, {
+    key: managedKey,
+    env: { ...strictEnv, ASSETS: spyAssets, AI_RPM_LIMIT: "10", AI_DAILY_LIMIT: "50" },
+    ip: "198.51.100.88",
+  });
+  assert.equal(invalidOwnerAssetRes.status, 403);
+  assert.equal((await invalidOwnerAssetRes.json()).code, "invalid_interaction");
+  assert.equal(rejectedAssetFetchCount, 0, "403 invalid_interaction must not invoke ASSETS.fetch");
+
+  // 23b. 429 user RPM limit must not fetch assets
+  sql.exec("DELETE FROM rate_limits");
+  const rpmSeedRes = await callAi({
+    prompt: "consume rpm slot",
+    question: { stem: "s" },
+  }, {
+    key: envAdminKey,
+    env: { ...adminEnv, AI_RPM_LIMIT: "1", AI_DAILY_LIMIT: "10" },
+    ip: "198.51.100.89",
+  });
+  assert.equal(rpmSeedRes.status, 200);
+  await rpmSeedRes.text();
+
+  const rpmBlockedAssetRes = await callAi({
+    prompt: "rpm blocked with page images",
+    question: { stem: "s", assetImages: ["assets/img1.png"] },
+  }, {
+    key: envAdminKey,
+    env: { ...adminEnv, ASSETS: spyAssets, AI_RPM_LIMIT: "1", AI_DAILY_LIMIT: "10" },
+    ip: "198.51.100.89",
+  });
+  assert.equal(rpmBlockedAssetRes.status, 429);
+  assert.equal(rpmBlockedAssetRes.headers.get("X-RateLimit-Remaining-Minute"), "0");
+  assert.equal(rejectedAssetFetchCount, 0, "429 RPM rate-limited request must not invoke ASSETS.fetch");
+
+  // 23c. 429 user daily limit must not fetch assets
+  sql.exec("DELETE FROM rate_limits");
+  const daySeedRes = await callAi({
+    prompt: "consume daily slot",
+    question: { stem: "s" },
+  }, {
+    key: envAdminKey,
+    env: { ...adminEnv, AI_RPM_LIMIT: "10", AI_DAILY_LIMIT: "1" },
+    ip: "198.51.100.90",
+  });
+  assert.equal(daySeedRes.status, 200);
+  await daySeedRes.text();
+
+  const dayBlockedAssetRes = await callAi({
+    prompt: "daily blocked with page images",
+    question: { stem: "s", assetImages: ["assets/img1.png"] },
+  }, {
+    key: envAdminKey,
+    env: { ...adminEnv, ASSETS: spyAssets, AI_RPM_LIMIT: "10", AI_DAILY_LIMIT: "1" },
+    ip: "198.51.100.90",
+  });
+  assert.equal(dayBlockedAssetRes.status, 429);
+  assert.equal(dayBlockedAssetRes.headers.get("X-RateLimit-Remaining-Day"), "0");
+  assert.equal(rejectedAssetFetchCount, 0, "429 daily rate-limited request must not invoke ASSETS.fetch");
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging, missing rate_limits table auto-creation, 4 MB streaming body limit & post-auth asset gating");
 } finally {
   await Promise.allSettled(pendingWaitUntil);
   globalThis.fetch = origFetch;
