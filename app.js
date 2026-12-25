@@ -5416,7 +5416,7 @@
         if (node.nodeType === 3) {
           let text = node.nodeValue || "";
           if (inTableCell) {
-            text = text.replace(/\|/g, "\\|").replace(/[\t\r\n]+/g, " ");
+            text = text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/[\t\r\n]+/g, " ");
           }
           out += text;
         } else if (node.nodeType === 1) {
