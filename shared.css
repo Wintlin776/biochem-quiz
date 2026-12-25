@@ -5,6 +5,11 @@
   --bg: #0C1018;
   --surface: #141A26;
   --surface-2: #1D2535;
+  --surface-media: #182030;
+  --surface-media-mat: #E8EDF4;
+  --surface-media-border: #37455E;
+  --image-caption-color: #A9B4C6;
+  --media-conceal: #0F141F;
   --rail-bg: #101520;
   --ink: #F3F4F6;
   --ink-2: #D1D5DB;
@@ -44,6 +49,7 @@
 
   --radius: 16px;
   --radius-sm: 10px;
+  --control-radius: 8px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -53,6 +59,12 @@ html[data-theme="light"] {
   --bg: #F4F5F8;
   --surface: #FFFFFF;
   --surface-2: #ECEDF3;
+  --surface-media: #F8F9FC;
+  --surface-media-mat: #FFFFFF;
+  --surface-media-border: #C6CCD8;
+  --image-caption-color: #4B5563;
+  --control-radius: 8px;
+  --media-conceal: #1F2937;
   --rail-bg: #F9FAFC;
   --ink: #111827;
   --ink-2: #374151;
@@ -95,6 +107,12 @@ html[data-theme="paper"] {
   --bg: #F3EDE2;
   --surface: #FAF6EE;
   --surface-2: #E9E0D0;
+  --surface-media: #F4EDE0;
+  --surface-media-mat: #FAF6EE;
+  --surface-media-border: #C5B69E;
+  --image-caption-color: #5C5042;
+  --control-radius: 8px;
+  --media-conceal: #332B22;
   --rail-bg: #F6F1E7;
   --ink: #262019;
   --ink-2: #473D32;
@@ -135,6 +153,12 @@ html[data-theme="mint"] {
   --bg: #ECF4F0;
   --surface: #F8FCFA;
   --surface-2: #DFECE6;
+  --surface-media: #EEF6F2;
+  --surface-media-mat: #F8FCFA;
+  --surface-media-border: #A8C7B9;
+  --image-caption-color: #3F5951;
+  --control-radius: 8px;
+  --media-conceal: #1B332C;
   --rail-bg: #F2F8F5;
   --ink: #122620;
   --ink-2: #2C453D;
@@ -175,6 +199,12 @@ html[data-theme="dark"] {
   --bg: #0C1018;
   --surface: #141A26;
   --surface-2: #1D2535;
+  --surface-media: #182030;
+  --surface-media-mat: #E8EDF4;
+  --surface-media-border: #37455E;
+  --image-caption-color: #A9B4C6;
+  --control-radius: 8px;
+  --media-conceal: #0F141F;
   --rail-bg: #101520;
   --ink: #F3F4F6;
   --ink-2: #D1D5DB;
@@ -215,6 +245,12 @@ html[data-theme="midnight"] {
   --bg: #0A1422;
   --surface: #111F33;
   --surface-2: #192B44;
+  --surface-media: #15253B;
+  --surface-media-mat: #E3ECF5;
+  --surface-media-border: #34527A;
+  --image-caption-color: #A3BAD4;
+  --control-radius: 8px;
+  --media-conceal: #0D1829;
   --rail-bg: #0D192B;
   --ink: #EBF2FA;
   --ink-2: #C2D3E6;
@@ -667,7 +703,7 @@ dialog.modal-dialog::backdrop {
   width: 6px;
   height: 6px;
   border-radius: 99px;
-  background: #DC2626;
+  background: var(--bad);
   border: 1.5px solid var(--surface);
   opacity: 0;
   transform: scale(0.6);
