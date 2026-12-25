@@ -436,13 +436,16 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
 }
 
 .workspace.left-collapsed { grid-template-columns: 0 minmax(0, 1fr) var(--right-w); }
-.workspace.right-collapsed { grid-template-columns: var(--left-w) minmax(0, 1fr) 0; }
-.workspace.left-collapsed.right-collapsed { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.workspace.right-collapsed,
+.workspace.right-hidden-by-view { grid-template-columns: var(--left-w) minmax(0, 1fr) 0; }
+.workspace.left-collapsed.right-collapsed,
+.workspace.left-collapsed.right-hidden-by-view { grid-template-columns: 0 minmax(0, 1fr) 0; }
 .workspace.ai-open { grid-template-columns: var(--left-w) minmax(0, 1fr) var(--ai-w); }
 .workspace.left-collapsed.ai-open { grid-template-columns: 0 minmax(0, 1fr) var(--ai-w); }
 .workspace.right-collapsed.ai-open { grid-template-columns: var(--left-w) minmax(0, 1fr) var(--ai-w); }
 .workspace.left-collapsed.right-collapsed.ai-open { grid-template-columns: 0 minmax(0, 1fr) var(--ai-w); }
-.workspace.ai-open .sidebar-right { display: none; }
+.workspace.ai-open .sidebar-right,
+.workspace.right-hidden-by-view .sidebar-right { display: none; }
 
 .drawer-backdrop {
   position: absolute;
@@ -501,6 +504,7 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   font-size: 0.81rem;
   font-weight: 550;
   text-align: left;
+  text-decoration: none;
   transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
 }
 .mode-btn svg { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.82; }
@@ -2330,7 +2334,12 @@ dialog.lightbox[open]::backdrop {
 }
 
 @media (max-width: 820px) {
-  .workspace, .workspace.left-collapsed, .workspace.right-collapsed, .workspace.left-collapsed.right-collapsed {
+  .workspace,
+  .workspace.left-collapsed,
+  .workspace.right-collapsed,
+  .workspace.left-collapsed.right-collapsed,
+  .workspace.right-hidden-by-view,
+  .workspace.left-collapsed.right-hidden-by-view {
     grid-template-columns: minmax(0, 1fr);
   }
   .sidebar-left {
@@ -3702,29 +3711,82 @@ dialog.lightbox[open]::backdrop {
 }
 @keyframes ventPop {
   0% { transform: scale(1); }
-  45% { transform: scale(1.07); }
+  40% { transform: scale(1.08); }
   100% { transform: scale(1); }
 }
-@keyframes ventFloat {
-  0% { opacity: 0.95; transform: translate(-50%, 0) scale(0.92); }
-  100% { opacity: 0; transform: translate(-50%, -26px) scale(1.08); }
-}
 .vent-btn.is-popping {
-  animation: ventPop 200ms var(--ease);
+  animation: ventPop 170ms var(--ease);
 }
-.vent-floater {
-  position: absolute;
-  left: 50%;
-  top: -6px;
+.vent-btn.vent-down.is-vent-reduced-ack {
+  background: var(--bad-soft);
+  border-color: var(--bad-border);
+  color: var(--bad);
+}
+.vent-btn.vent-poop.is-vent-reduced-ack {
+  background: var(--mid-soft);
+  border-color: var(--mid-border);
+  color: var(--mid);
+}
+.vent-fx-layer {
+  position: fixed;
+  inset: 0;
   pointer-events: none;
-  font-size: 0.78rem;
-  font-weight: 720;
-  color: var(--accent-ink);
-  white-space: nowrap;
-  animation: ventFloat 560ms var(--ease) forwards;
+  overflow: hidden;
+  z-index: 120;
+  contain: layout style;
 }
-.vent-btn.vent-down .vent-floater { color: var(--bad); }
-.vent-btn.vent-poop .vent-floater { color: var(--mid); }
+.vent-projectile {
+  position: fixed;
+  left: 0;
+  top: 0;
+  font-size: 1.55rem;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.22));
+}
+.vent-impact-ring {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid var(--bad);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.vent-impact-ring.vent-impact-poop {
+  border-color: var(--mid);
+}
+.vent-impact-spark {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bad);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.vent-impact-spark.vent-impact-poop {
+  background: var(--mid);
+}
+.topbar .brand.is-vent-hit-down,
+.topbar .brand.active.is-vent-hit-down {
+  background: var(--bad-soft);
+  border-color: var(--bad-border);
+  color: var(--bad);
+}
+.topbar .brand.is-vent-hit-poop,
+.topbar .brand.active.is-vent-hit-poop {
+  background: var(--mid-soft);
+  border-color: var(--mid-border);
+  color: var(--mid);
+}
 @media (max-width: 600px) {
   .vent-section {
     flex-direction: column;
@@ -3740,12 +3802,54 @@ dialog.lightbox[open]::backdrop {
     min-height: 38px;
   }
 }
+@keyframes ventAckDown {
+  0% { background-color: transparent; border-color: transparent; }
+  18%, 65% { background-color: var(--bad-soft); border-color: var(--bad-border); color: var(--bad); }
+  100% { background-color: transparent; border-color: transparent; }
+}
+@keyframes ventAckPoop {
+  0% { background-color: transparent; border-color: transparent; }
+  18%, 65% { background-color: var(--mid-soft); border-color: var(--mid-border); color: var(--mid); }
+  100% { background-color: transparent; border-color: transparent; }
+}
+@keyframes ventBtnAckDown {
+  0%, 100% { background-color: var(--surface); border-color: var(--border-control-strong); color: var(--ink-2); }
+  18%, 65% { background-color: var(--bad-soft); border-color: var(--bad-border); color: var(--bad); }
+}
+@keyframes ventBtnAckPoop {
+  0%, 100% { background-color: var(--surface); border-color: var(--border-control-strong); color: var(--ink-2); }
+  18%, 65% { background-color: var(--mid-soft); border-color: var(--mid-border); color: var(--mid); }
+}
 @media (prefers-reduced-motion: reduce) {
   .vent-btn,
-  .vent-btn.is-popping,
-  .vent-floater {
-    animation: none;
+  .topbar .brand {
     transition: none;
+  }
+  .vent-btn.is-popping {
+    animation: none;
+  }
+  .vent-btn.vent-down.is-vent-reduced-ack {
+    animation: ventBtnAckDown 220ms var(--ease) 1;
+  }
+  .vent-btn.vent-poop.is-vent-reduced-ack {
+    animation: ventBtnAckPoop 220ms var(--ease) 1;
+  }
+  .topbar .brand.is-vent-hit-down,
+  .topbar .brand.active.is-vent-hit-down {
+    background: transparent;
+    border-color: transparent;
+    color: inherit;
+    animation: ventAckDown 320ms var(--ease) 1;
+  }
+  .topbar .brand.is-vent-hit-poop,
+  .topbar .brand.active.is-vent-hit-poop {
+    background: transparent;
+    border-color: transparent;
+    color: inherit;
+    animation: ventAckPoop 320ms var(--ease) 1;
+  }
+  .vent-fx-layer {
+    display: none;
   }
 }
 
