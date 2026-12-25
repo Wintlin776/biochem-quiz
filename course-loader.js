@@ -31,6 +31,7 @@
   function createLoader(cfg) {
     const {
       storageKey,
+      sessionKey,
       globalKey,
       manifestUrl = "data/manifest.json",
       bundleUrl = "data/questions.js",
@@ -43,12 +44,17 @@
     const DEFAULT_SHARD_PATTERN = "data/shards/ch{num}.json";
     const loadedChapters = new Set();
     const pendingChapters = new Map();
+    const demandChapters = new Set();
     const chunkListeners = [];
     let manifest = null;
     let shardPattern = DEFAULT_SHARD_PATTERN;
     let allPromise = null;
     let allDone = false;
     let usedFallback = false;
+    let sessionRead = false;
+    let cachedSession = null;
+    let memoryRead = false;
+    let cachedMemory = null;
 
     function chapterFromQuestionId(qid) {
       if (typeof qid !== "string" || !qid) return 0;
@@ -74,17 +80,56 @@
       }
     }
 
-    function predictInitialChapter() {
-      const urlCh = chapterFromQuestionId(readUrlQuestionId());
-      if (urlCh > 0) return urlCh;
+    function readSessionPayload() {
+      if (sessionRead) return cachedSession;
+      sessionRead = true;
+      if (!sessionKey) return null;
+      try {
+        const raw = localStorage.getItem(sessionKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object" && parsed.lastSession && typeof parsed.lastSession === "object") {
+            cachedSession = parsed;
+            return cachedSession;
+          }
+        }
+      } catch {}
+      return null;
+    }
+
+    function readLegacyMemoryOnce() {
+      if (memoryRead) return cachedMemory;
+      memoryRead = true;
+      if (!storageKey) return null;
       try {
         const raw = localStorage.getItem(storageKey);
         if (raw) {
           const parsed = JSON.parse(raw);
-          const sess = parsed && parsed.lastSession;
-          const ch = Number(sess && sess.chapter);
+          if (parsed && typeof parsed === "object") {
+            cachedMemory = parsed;
+            return cachedMemory;
+          }
+        }
+      } catch {}
+      return null;
+    }
+
+    function getLastSession() {
+      const sessPayload = readSessionPayload();
+      if (sessPayload) return sessPayload.lastSession;
+      const legacyMem = readLegacyMemoryOnce();
+      return legacyMem && typeof legacyMem.lastSession === "object" ? legacyMem.lastSession : null;
+    }
+
+    function predictInitialChapter() {
+      const urlCh = chapterFromQuestionId(readUrlQuestionId());
+      if (urlCh > 0) return urlCh;
+      try {
+        const sess = getLastSession();
+        if (sess) {
+          const ch = Number(sess.chapter);
           if (Number.isInteger(ch) && ch > 0) return ch;
-          const qCh = chapterFromQuestionId(sess && sess.questionId);
+          const qCh = chapterFromQuestionId(sess.questionId);
           if (qCh > 0) return qCh;
         }
       } catch {}
@@ -95,13 +140,11 @@
       const urlCh = chapterFromQuestionId(readUrlQuestionId());
       if (urlCh > 0 && chapters.some(c => c.chapter === urlCh)) return urlCh;
       try {
-        const raw = localStorage.getItem(storageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const sess = parsed && parsed.lastSession;
-          const ch = Number(sess && sess.chapter);
+        const sess = getLastSession();
+        if (sess) {
+          const ch = Number(sess.chapter);
           if (ch > 0 && chapters.some(c => c.chapter === ch)) return ch;
-          const qCh = chapterFromQuestionId(sess && sess.questionId);
+          const qCh = chapterFromQuestionId(sess.questionId);
           if (qCh > 0 && chapters.some(c => c.chapter === qCh)) return qCh;
         }
       } catch {}
@@ -112,9 +155,9 @@
       return shardPattern.replace("{num}", pad2(chNum));
     }
 
-    function notifyChunk(chNum, questions) {
+    function notifyChunk(chNum, questions, meta) {
       for (let i = 0; i < chunkListeners.length; i++) {
-        try { chunkListeners[i](chNum, questions); } catch {}
+        try { chunkListeners[i](chNum, questions, meta); } catch {}
       }
     }
 
@@ -129,13 +172,15 @@
         })
         .then(qs => {
           if (pendingChapters.get(chNum) === p) pendingChapters.delete(chNum);
+          const isOnDemand = demandChapters.delete(chNum);
           if (isCancelled && isCancelled()) return [];
           loadedChapters.add(chNum);
-          if (Array.isArray(qs)) notifyChunk(chNum, qs);
+          if (Array.isArray(qs)) notifyChunk(chNum, qs, { source: isOnDemand ? "demand" : "prefetch" });
           return Array.isArray(qs) ? qs : [];
         })
         .catch(err => {
           if (pendingChapters.get(chNum) === p) pendingChapters.delete(chNum);
+          demandChapters.delete(chNum);
           throw err;
         });
       pendingChapters.set(chNum, p);
@@ -252,6 +297,7 @@
       startBackgroundPrefetch,
       ensureChapter(chNum) {
         if (usedFallback || !chNum || loadedChapters.has(chNum)) return Promise.resolve();
+        demandChapters.add(chNum);
         return fetchShard(chNum).then(() => {});
       },
       ensureAll() {
@@ -272,6 +318,18 @@
       },
       onChunk(fn) {
         if (typeof fn === "function") chunkListeners.push(fn);
+      },
+      consumeInitialMemory() {
+        if (!memoryRead) return { loaded: false, data: null };
+        const data = cachedMemory;
+        cachedMemory = null;
+        return { loaded: true, data };
+      },
+      consumeInitialSession() {
+        if (!sessionRead) return { loaded: false, data: null };
+        const data = cachedSession;
+        cachedSession = null;
+        return { loaded: true, data };
       },
     };
   }

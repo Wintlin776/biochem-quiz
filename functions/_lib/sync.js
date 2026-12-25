@@ -1,18 +1,21 @@
 // Shared Cloudflare Pages progress sync handler.
 
 import {
-  buildSecurityHeaders,
+  MAX_PASSPHRASE_LEN,
+  MIN_PASSPHRASE_LEN,
+  checkAllowedOrigin,
   consumeRateLimit,
+  createOptionsHandler,
   ensureSyncRecordCountColumn,
   getClientIpHash,
   getPassphraseAccount,
   hasLegacySyncProfile,
   isAdminAccount,
-  isAllowedOrigin,
   isMissingColumnError,
   isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
+  logError,
   parseConsumeRateLimitRow,
   parsePeekRateLimitRow,
   parsePositiveInt,
@@ -20,13 +23,13 @@ import {
   prepareConsumeRateLimit,
   prepareGetPassphraseAccount,
   preparePeekRateLimit,
+  readJsonBody,
   recordActivity,
+  requireSyncDb,
   sha256Hex,
 } from "./accounts.js";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
-const MIN_KEY_LEN = 6;
-const MAX_KEY_LEN = 128;
 
 const METHODS = "GET, PUT, OPTIONS";
 const DEFAULT_IP_RPM_LIMIT = 240;
@@ -38,23 +41,14 @@ function jsonResponse(payload, status = 200, request = null, extraHeaders = {}) 
   return jsonWithSecurity(payload, status, request, METHODS, extraHeaders);
 }
 
-function logError(event, err) {
-  console.error(JSON.stringify({
-    level: "error",
-    event,
-    message: err && err.message ? String(err.message) : String(err),
-    ts: new Date().toISOString(),
-  }));
-}
-
 async function resolveStorageKey(request, namespace) {
   const raw = request.headers.get("X-Sync-Key");
   if (!raw) {
     return { error: "缺少同步口令请求头 X-Sync-Key" };
   }
   const trimmed = raw.trim();
-  if (trimmed.length < MIN_KEY_LEN || trimmed.length > MAX_KEY_LEN) {
-    return { error: `同步口令长度需在 ${MIN_KEY_LEN}～${MAX_KEY_LEN} 个字符之间` };
+  if (trimmed.length < MIN_PASSPHRASE_LEN || trimmed.length > MAX_PASSPHRASE_LEN) {
+    return { error: `同步口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间` };
   }
   const hex = await sha256Hex(trimmed);
   return { owner: `${namespace}:v1:${hex}`, hex };
@@ -168,12 +162,7 @@ function mergeMemories(existingRaw, incomingRaw) {
   };
 }
 
-export async function onRequestOptions(context) {
-  return new Response(null, {
-    status: 204,
-    headers: buildSecurityHeaders(context?.request, METHODS),
-  });
-}
+export const onRequestOptions = createOptionsHandler(METHODS);
 
 // The profile revision is a server cursor. Device timestamps only resolve edits.
 function prepareProfile(db, owner) {
@@ -299,11 +288,10 @@ async function writeChanges(db, owner, head, input, replace, base, since) {
 async function sync(context, { course, namespace, migrateLegacyKv }) {
   const { request, env } = context;
   try {
-    if (!env?.SYNC_DB) return jsonResponse({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503, request);
-    const origin = request.headers.get("Origin");
-    if (origin && !isAllowedOrigin(origin, request.url)) {
-      return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
-    }
+    const dbError = requireSyncDb(env, request, METHODS);
+    if (dbError) return dbError;
+    const originError = checkAllowedOrigin(request, METHODS);
+    if (originError) return originError;
     const db = env.SYNC_DB;
     const nowMs = Date.now();
     const [ipHash, keyInfo] = await Promise.all([
@@ -377,23 +365,6 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     if (!Number.isSafeInteger(since) || since < 0) return jsonResponse({ error: "同步版本无效" }, 400, request);
     const base = since || Number(url.searchParams.get("base") || 0);
     if (!Number.isSafeInteger(base) || base < 0) return jsonResponse({ error: "本机版本无效" }, 400, request);
-    let input;
-    if (request.method === "PUT") {
-      const text = await request.text();
-      if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
-        return jsonResponse({ error: "同步数据超出 2 MB 上限" }, 413, request);
-      }
-      let payload;
-      try { payload = JSON.parse(text); }
-      catch { return jsonResponse({ error: "JSON 格式无效" }, 400, request); }
-      const raw = payload?.data || payload;
-      if (!raw?.records || typeof raw.records !== "object" || Array.isArray(raw.records) ||
-          Object.entries(raw.records).some(([id, r]) => !/^[a-zA-Z0-9_-]{1,100}$/.test(id)
-            || Object.hasOwn(Object.prototype, id) || !r || typeof r !== "object" || Array.isArray(r))) {
-        return jsonResponse({ error: "题目记录无效" }, 400, request);
-      }
-      input = normalizeMemory(raw);
-    }
     if (!prefetchedAccountAndHead) {
       account = await getPassphraseAccount(db, hex);
     }
@@ -416,6 +387,24 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
       if (!registered && isRegistrationPaused(env)) {
         return jsonResponse({ error: "已暂停新口令注册，仅允许已有口令同步，请先在首页提交口令申请并等待管理员批准", code: "registration_paused" }, 403, request);
       }
+    }
+    let input;
+    if (request.method === "PUT") {
+      const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+      if (!parsed.ok) {
+        if (parsed.code === "payload_too_large") {
+          return jsonResponse({ error: "同步数据超出 2 MB 上限" }, 413, request);
+        }
+        return jsonResponse({ error: "JSON 格式无效" }, 400, request);
+      }
+      const payload = parsed.data;
+      const raw = payload?.data || payload;
+      if (!raw?.records || typeof raw.records !== "object" || Array.isArray(raw.records) ||
+          Object.entries(raw.records).some(([id, r]) => !/^[a-zA-Z0-9_-]{1,100}$/.test(id)
+            || Object.hasOwn(Object.prototype, id) || !r || typeof r !== "object" || Array.isArray(r))) {
+        return jsonResponse({ error: "题目记录无效" }, 400, request);
+      }
+      input = normalizeMemory(raw);
     }
     const replace = !!input && url.searchParams.get("force") === "1";
     const writtenCount = input ? Object.keys(input.records).length : 0;

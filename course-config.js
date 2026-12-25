@@ -10,6 +10,8 @@ window.QuizCourses = {
   biochem: {
     filters: { mcq: "选择题", A1: "A1", A2: "A2", B1: "B1", term: "名词解释", short: "简答题" },
     name: "生化与分子生物学",
+    shortName: "生化",
+    aiLabel: "生物化学与分子生物学",
     portalPrefix: "bio",
     portalTitle: "生物化学与分子生物学（中英双语）",
     portalEntry: "biochem.html",
@@ -30,6 +32,7 @@ window.QuizCourses = {
   histology: {
     filters: { mcq: "选择题", A1: "A1", A2: "A2", B1: "B1", X: "X 多选", essay: "论述题", term: "名词解释", short: "简答题" },
     name: "组织学与胚胎学",
+    shortName: "组胚",
     portalPrefix: "histo",
     portalTitle: "组织学与胚胎学（中英双语）",
     portalEntry: "histology/subject.html",
@@ -47,6 +50,7 @@ window.QuizCourses = {
   immunology: {
     filters: { mcq: "选择题", A1: "单选", X: "多选", blank: "填空题", judge: "判断改错", term: "名词解释", short: "简答题", essay: "论述题" },
     name: "医学免疫学",
+    shortName: "免疫",
     portalPrefix: "immuno",
     portalTitle: "医学免疫学",
     portalEntry: "immunology/",
@@ -66,6 +70,7 @@ window.QuizCourses = {
   mayuan: {
     filters: { A1: "单选", X: "多选" },
     name: "马克思主义基本原理",
+    shortName: "马原",
     portalPrefix: "mayuan",
     portalTitle: "马克思主义基本原理",
     portalEntry: "mayuan/",
@@ -88,6 +93,8 @@ window.QuizCourses = {
   anatomy: {
     filters: { mcq: "选择题", A1: "单选", X: "多选", 判断题: "判断题", blank: "填空题", short: "简答题" },
     name: "人体解剖学",
+    shortName: "解剖",
+    aiLabel: "人体解剖学（全英）",
     portalPrefix: "ana",
     portalTitle: "人体解剖学（中英双语）",
     portalEntry: "anatomy/",

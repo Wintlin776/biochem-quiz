@@ -505,9 +505,22 @@
   let ctx = null;
   let iceCanvas = null;
   let iceCtx = null;
+  let staticIceCanvas = null;
+  let staticIceCtx = null;
+  let staticIceDirty = true;
   let snowBallStamp = null;
   let snowCrystalStamp = null;
   let iceCracks = [];
+
+  const TRAIL_FADE_BUCKETS = 8;
+  const TRAIL_CARVE_TIERS = 2;
+  const TRAIL_BUCKET_COUNT = TRAIL_FADE_BUCKETS * TRAIL_CARVE_TIERS;
+  const trailBuckets = [];
+  for (let b = 0; b < TRAIL_BUCKET_COUNT; b += 1) {
+    trailBuckets.push([]);
+  }
+  let trailStylePalette = null;
+  let trailBucketStyles = null;
 
   const toggleButtons = [];
   let unsubscribeTheme = null;
@@ -1407,6 +1420,7 @@
         );
         if (!sk.trailBreak) {
           trails.push({
+            sid: sk.id,
             x1l: sk.lastLeftX,
             y1l: sk.lastLeftY,
             x2l: lx,
@@ -1562,22 +1576,68 @@
     }
   }
 
-  // Offscreen ice compositing layer for smooth rounded-rect card melt cutouts
+  // Offscreen ice compositing layer for smooth rounded-rect card melt cutouts (allocated lazily)
   function ensureIceLayer() {
-    if (typeof document.createElement !== "function") return;
+    if (typeof document.createElement !== "function") return false;
     if (!iceCanvas) {
       iceCanvas = document.createElement("canvas");
       iceCtx = iceCanvas && typeof iceCanvas.getContext === "function"
         ? iceCanvas.getContext("2d")
         : null;
     }
-    if (iceCanvas && iceCtx) {
-      iceCanvas.width = Math.round(viewW * dpr);
-      iceCanvas.height = Math.round(viewH * dpr);
+    if (
+      !iceCanvas ||
+      !iceCtx ||
+      typeof iceCtx.clearRect !== "function" ||
+      typeof iceCtx.fillRect !== "function"
+    ) {
+      return false;
+    }
+    const targetW = Math.round(viewW * dpr);
+    const targetH = Math.round(viewH * dpr);
+    if (iceCanvas.width !== targetW || iceCanvas.height !== targetH) {
+      iceCanvas.width = targetW;
+      iceCanvas.height = targetH;
       if (typeof iceCtx.setTransform === "function") {
         iceCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
     }
+    return true;
+  }
+
+  // Cached static ice backdrop (glaze, vignette, cracks, scuffs, perimeter borders)
+  function ensureStaticIceLayer() {
+    if (typeof document.createElement !== "function") return false;
+    if (!staticIceCanvas) {
+      staticIceCanvas = document.createElement("canvas");
+      staticIceCtx = staticIceCanvas && typeof staticIceCanvas.getContext === "function"
+        ? staticIceCanvas.getContext("2d")
+        : null;
+    }
+    if (
+      !staticIceCanvas ||
+      !staticIceCtx ||
+      typeof staticIceCtx.clearRect !== "function" ||
+      typeof staticIceCtx.fillRect !== "function"
+    ) {
+      return false;
+    }
+    const targetW = Math.round(viewW * dpr);
+    const targetH = Math.round(viewH * dpr);
+    const sizeChanged = staticIceCanvas.width !== targetW || staticIceCanvas.height !== targetH;
+    if (staticIceDirty || sizeChanged) {
+      if (sizeChanged) {
+        staticIceCanvas.width = targetW;
+        staticIceCanvas.height = targetH;
+      }
+      if (typeof staticIceCtx.setTransform === "function") {
+        staticIceCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      staticIceCtx.clearRect(0, 0, viewW, viewH);
+      drawStaticIceLayer(staticIceCtx);
+      staticIceDirty = false;
+    }
+    return true;
   }
 
   // Pre-rendered offscreen snowflake sprites for silky 60fps heavy snowfall
@@ -1665,49 +1725,121 @@
     }
   }
 
+  function getTrailBucketStyles() {
+    if (trailStylePalette === palette && trailBucketStyles) {
+      return trailBucketStyles;
+    }
+    const styles = new Array(TRAIL_BUCKET_COUNT);
+    for (let c = 0; c < TRAIL_CARVE_TIERS; c += 1) {
+      const repCarve = c === 1 ? 0.78 : 0.2;
+      const width = 1.35 + repCarve * 1.15;
+      const glowWidth = width + 2.6;
+      for (let f = 0; f < TRAIL_FADE_BUCKETS; f += 1) {
+        const repFade = (f + 0.5) / TRAIL_FADE_BUCKETS;
+        const alpha = repFade * (palette.trailAlpha + repCarve * 0.26);
+        styles[c * TRAIL_FADE_BUCKETS + f] = {
+          glowStyle: `rgba(${palette.trailGlow}, ${(alpha * 0.48).toFixed(3)})`,
+          glowWidth,
+          bladeStyle: `rgba(${palette.trail}, ${Math.min(1, alpha).toFixed(3)})`,
+          bladeWidth: width,
+          highlightStyle: `rgba(${palette.trailHighlight}, ${Math.min(1, repFade * (0.42 + repCarve * 0.45)).toFixed(3)})`,
+        };
+      }
+    }
+    trailStylePalette = palette;
+    trailBucketStyles = styles;
+    return styles;
+  }
+
+  function compareTrailBucket(a, b) {
+    return a.sid - b.sid;
+  }
+
   function drawTrailsOnContext(targetCtx) {
     if (trails.length === 0) return;
-    targetCtx.save();
-    targetCtx.lineCap = "round";
-    targetCtx.lineJoin = "round";
+
+    let anyBucket = false;
     for (let i = 0; i < trails.length; i += 1) {
       const seg = trails[i];
       const t = seg.age / TRAIL_LIFETIME;
       const fade = (1 - t) * (1 - t);
       if (fade <= 0.01) continue;
 
-      const carve = seg.carve;
-      const alpha = fade * (palette.trailAlpha + carve * 0.26);
-      const width = 1.35 + carve * 1.15;
+      const fadeIdx = clamp(Math.floor(fade * TRAIL_FADE_BUCKETS), 0, TRAIL_FADE_BUCKETS - 1);
+      const carveIdx = seg.carve >= 0.45 ? 1 : 0;
+      trailBuckets[carveIdx * TRAIL_FADE_BUCKETS + fadeIdx].push(seg);
+      anyBucket = true;
+    }
+    if (!anyBucket) return;
 
-      // Soft frosted ice-groove glow beneath blades
-      targetCtx.strokeStyle = `rgba(${palette.trailGlow}, ${(alpha * 0.48).toFixed(3)})`;
-      targetCtx.lineWidth = width + 2.6;
+    const styles = getTrailBucketStyles();
+    targetCtx.save();
+    targetCtx.lineCap = "round";
+    targetCtx.lineJoin = "round";
+
+    for (let b = 0; b < TRAIL_BUCKET_COUNT; b += 1) {
+      const bucket = trailBuckets[b];
+      const len = bucket.length;
+      if (len === 0) continue;
+
+      if (len > 1) {
+        bucket.sort(compareTrailBucket);
+      }
+
+      const st = styles[b];
+
+      // Build dual-blade path once (coalescing continuous polylines) and stroke for both glow & blade marks
       targetCtx.beginPath();
-      targetCtx.moveTo(seg.x1l, seg.y1l);
-      targetCtx.lineTo(seg.x2l, seg.y2l);
-      targetCtx.moveTo(seg.x1r, seg.y1r);
-      targetCtx.lineTo(seg.x2r, seg.y2r);
+      let prevX = NaN;
+      let prevY = NaN;
+      for (let j = 0; j < len; j += 1) {
+        const seg = bucket[j];
+        if (seg.x1l !== prevX || seg.y1l !== prevY) {
+          targetCtx.moveTo(seg.x1l, seg.y1l);
+        }
+        targetCtx.lineTo(seg.x2l, seg.y2l);
+        prevX = seg.x2l;
+        prevY = seg.y2l;
+      }
+      prevX = NaN;
+      prevY = NaN;
+      for (let j = 0; j < len; j += 1) {
+        const seg = bucket[j];
+        if (seg.x1r !== prevX || seg.y1r !== prevY) {
+          targetCtx.moveTo(seg.x1r, seg.y1r);
+        }
+        targetCtx.lineTo(seg.x2r, seg.y2r);
+        prevX = seg.x2r;
+        prevY = seg.y2r;
+      }
+      targetCtx.strokeStyle = st.glowStyle;
+      targetCtx.lineWidth = st.glowWidth;
       targetCtx.stroke();
 
-      // Left & right carved blade marks
-      targetCtx.strokeStyle = `rgba(${palette.trail}, ${Math.min(1, alpha).toFixed(3)})`;
-      targetCtx.lineWidth = width;
-      targetCtx.beginPath();
-      targetCtx.moveTo(seg.x1l, seg.y1l);
-      targetCtx.lineTo(seg.x2l, seg.y2l);
-      targetCtx.moveTo(seg.x1r, seg.y1r);
-      targetCtx.lineTo(seg.x2r, seg.y2r);
+      targetCtx.strokeStyle = st.bladeStyle;
+      targetCtx.lineWidth = st.bladeWidth;
       targetCtx.stroke();
 
       // Crisp luminous frost-rim glint along freshly etched ice
-      targetCtx.strokeStyle = `rgba(${palette.trailHighlight}, ${Math.min(1, fade * (0.42 + carve * 0.45)).toFixed(3)})`;
+      targetCtx.strokeStyle = st.highlightStyle;
       targetCtx.lineWidth = 1.0;
       targetCtx.beginPath();
-      targetCtx.moveTo(seg.x1l + 0.6, seg.y1l - 0.8);
-      targetCtx.lineTo(seg.x2l + 0.6, seg.y2l - 0.8);
+      prevX = NaN;
+      prevY = NaN;
+      for (let j = 0; j < len; j += 1) {
+        const seg = bucket[j];
+        if (seg.x1l !== prevX || seg.y1l !== prevY) {
+          targetCtx.moveTo(seg.x1l + 0.6, seg.y1l - 0.8);
+        }
+        targetCtx.lineTo(seg.x2l + 0.6, seg.y2l - 0.8);
+        prevX = seg.x2l;
+        prevY = seg.y2l;
+      }
       targetCtx.stroke();
+
+      bucket.length = 0;
     }
+
     targetCtx.restore();
   }
 
@@ -1717,8 +1849,7 @@
     targetCtx.closePath();
   }
 
-  function drawFrozenIceContents(targetCtx, nowMs) {
-    const t = (nowMs || 0) * 0.00045;
+  function drawStaticIceLayer(targetCtx) {
     const rink = getRinkMetrics();
 
     targetCtx.save();
@@ -1754,31 +1885,7 @@
       targetCtx.fillRect(0, 0, viewW, viewH);
     }
 
-    // 3. Sweeping diagonal glossy polished-ice specular reflection bands across full viewport
-    const streakDefs = [
-      { xFrac: 0.08, width: 124, alpha: 0.88 },
-      { xFrac: 0.25, width: 54, alpha: 0.68 },
-      { xFrac: 0.44, width: 156, alpha: 1.0 },
-      { xFrac: 0.62, width: 66, alpha: 0.74 },
-      { xFrac: 0.80, width: 136, alpha: 0.90 },
-      { xFrac: 0.98, width: 88, alpha: 0.72 },
-    ];
-    const slant = viewH * 0.45;
-    for (let i = 0; i < streakDefs.length; i += 1) {
-      const s = streakDefs[i];
-      const shimmer = 0.76 + 0.24 * Math.sin(t * 1.5 + i * 1.3);
-      const baseX = viewW * s.xFrac + Math.sin(t + i) * 14;
-      targetCtx.fillStyle = `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * s.alpha * shimmer).toFixed(3)})`;
-      targetCtx.beginPath();
-      targetCtx.moveTo(baseX, -10);
-      targetCtx.lineTo(baseX + s.width, -10);
-      targetCtx.lineTo(baseX + s.width - slant, viewH + 10);
-      targetCtx.lineTo(baseX - slant, viewH + 10);
-      targetCtx.closePath();
-      targetCtx.fill();
-    }
-
-    // 4. Crystalline glacial ice cracks & fractures with parallel specular highlight
+    // 3. Crystalline glacial ice cracks & fractures with parallel specular highlight
     targetCtx.lineCap = "round";
     targetCtx.lineJoin = "round";
     for (let i = 0; i < iceCracks.length; i += 1) {
@@ -1817,7 +1924,7 @@
       }
     }
 
-    // 5. Ambient curved ice skate-scuff sheen arcs distributed across the full viewport
+    // 4. Ambient curved ice skate-scuff sheen arcs distributed across the full viewport
     targetCtx.strokeStyle = palette.iceScuff;
     targetCtx.lineWidth = 1.15;
     for (let i = 0; i < 8; i += 1) {
@@ -1830,33 +1937,7 @@
       targetCtx.stroke();
     }
 
-    // 6. Twinkling frost crystal star glints across the entire 100% frozen viewport
-    const glintCount = viewW < 640 ? 16 : 28;
-    for (let i = 0; i < glintCount; i += 1) {
-      const pulse = Math.sin(t * 3.4 + i * 2.17);
-      if (pulse <= 0.25) continue;
-      const gx = viewW * ((i * 0.083 + 0.04) % 0.94 + 0.03);
-      const gy = rink.top + rink.height * ((i * 0.173 + 0.05) % 0.90 + 0.04);
-      const gAlpha = (pulse - 0.25) / 0.75;
-      const gSize = 2.6 + gAlpha * 3.2;
-      targetCtx.save();
-      targetCtx.translate(gx, gy);
-      targetCtx.strokeStyle = palette.iceGlint;
-      targetCtx.globalAlpha = gAlpha * 0.86;
-      targetCtx.lineWidth = 1.15;
-      targetCtx.beginPath();
-      targetCtx.moveTo(-gSize, 0);
-      targetCtx.lineTo(gSize, 0);
-      targetCtx.moveTo(0, -gSize);
-      targetCtx.lineTo(0, gSize);
-      targetCtx.stroke();
-      targetCtx.restore();
-    }
-
-    // 7. Luminous dual-blade skate marks etched onto the ice surface
-    drawTrailsOnContext(targetCtx);
-
-    // 8. Subtle glowing icy border frame around the entire 100% viewport perimeter
+    // 5. Subtle glowing icy border frame around the entire 100% viewport perimeter
     targetCtx.strokeStyle = palette.iceRimGlow;
     targetCtx.lineWidth = 10;
     targetCtx.strokeRect(0, 0, viewW, viewH);
@@ -1872,21 +1953,81 @@
     targetCtx.restore();
   }
 
+  function drawDynamicIceDetails(targetCtx, nowMs) {
+    const t = (nowMs || 0) * 0.00045;
+    const rink = getRinkMetrics();
+
+    targetCtx.save();
+
+    // 1. Sweeping diagonal glossy polished-ice specular reflection bands across full viewport
+    const streakDefs = [
+      { xFrac: 0.08, width: 124, alpha: 0.88 },
+      { xFrac: 0.25, width: 54, alpha: 0.68 },
+      { xFrac: 0.44, width: 156, alpha: 1.0 },
+      { xFrac: 0.62, width: 66, alpha: 0.74 },
+      { xFrac: 0.80, width: 136, alpha: 0.90 },
+      { xFrac: 0.98, width: 88, alpha: 0.72 },
+    ];
+    const slant = viewH * 0.45;
+    for (let i = 0; i < streakDefs.length; i += 1) {
+      const s = streakDefs[i];
+      const shimmer = 0.76 + 0.24 * Math.sin(t * 1.5 + i * 1.3);
+      const baseX = viewW * s.xFrac + Math.sin(t + i) * 14;
+      targetCtx.fillStyle = `rgba(${palette.iceSheen}, ${(palette.iceSheenAlpha * s.alpha * shimmer).toFixed(3)})`;
+      targetCtx.beginPath();
+      targetCtx.moveTo(baseX, -10);
+      targetCtx.lineTo(baseX + s.width, -10);
+      targetCtx.lineTo(baseX + s.width - slant, viewH + 10);
+      targetCtx.lineTo(baseX - slant, viewH + 10);
+      targetCtx.closePath();
+      targetCtx.fill();
+    }
+
+    // 2. Twinkling frost crystal star glints across the entire 100% frozen viewport
+    const glintCount = viewW < 640 ? 16 : 28;
+    targetCtx.save();
+    targetCtx.strokeStyle = palette.iceGlint;
+    targetCtx.lineWidth = 1.15;
+    for (let i = 0; i < glintCount; i += 1) {
+      const pulse = Math.sin(t * 3.4 + i * 2.17);
+      if (pulse <= 0.25) continue;
+      const gx = viewW * ((i * 0.083 + 0.04) % 0.94 + 0.03);
+      const gy = rink.top + rink.height * ((i * 0.173 + 0.05) % 0.90 + 0.04);
+      const gAlpha = (pulse - 0.25) / 0.75;
+      const gSize = 2.6 + gAlpha * 3.2;
+      targetCtx.globalAlpha = gAlpha * 0.86;
+      targetCtx.beginPath();
+      targetCtx.moveTo(gx - gSize, gy);
+      targetCtx.lineTo(gx + gSize, gy);
+      targetCtx.moveTo(gx, gy - gSize);
+      targetCtx.lineTo(gx, gy + gSize);
+      targetCtx.stroke();
+    }
+    targetCtx.restore();
+
+    // 3. Luminous dual-blade skate marks etched onto the ice surface
+    drawTrailsOnContext(targetCtx);
+
+    targetCtx.restore();
+  }
+
   function drawFrozenIceOverlay(nowMs) {
-    const canUseOffscreen = Boolean(
-      iceCanvas &&
-      iceCtx &&
-      typeof iceCtx.clearRect === "function" &&
-      typeof iceCtx.fillRect === "function" &&
-      typeof ctx.drawImage === "function",
-    );
+    const canBlit = typeof ctx.drawImage === "function";
+    const hasStaticCache = canBlit && ensureStaticIceLayer();
 
-    if (canUseOffscreen) {
-      iceCtx.clearRect(0, 0, viewW, viewH);
-      drawFrozenIceContents(iceCtx, nowMs);
+    if (meltCards.length > 0) {
+      const canUseOffscreen = canBlit && ensureIceLayer();
 
-      // Punch smooth rounded-rect reveal holes for hovered / focused cards
-      if (meltCards.length > 0) {
+      if (canUseOffscreen) {
+        iceCtx.clearRect(0, 0, viewW, viewH);
+        if (hasStaticCache && typeof iceCtx.drawImage === "function") {
+          iceCtx.drawImage(staticIceCanvas, 0, 0, viewW, viewH);
+        } else {
+          drawStaticIceLayer(iceCtx);
+        }
+        drawDynamicIceDetails(iceCtx, nowMs);
+
+        // Punch smooth rounded-rect reveal holes for hovered / focused cards
         iceCtx.save();
         iceCtx.globalCompositeOperation = "destination-out";
         for (let i = 0; i < meltCards.length; i += 1) {
@@ -1908,14 +2049,30 @@
           iceCtx.fill();
         }
         iceCtx.restore();
-      }
 
-      ctx.drawImage(iceCanvas, 0, 0, viewW, viewH);
+        ctx.drawImage(iceCanvas, 0, 0, viewW, viewH);
+      } else {
+        // Fallback when offscreen compositing canvas is unavailable
+        ctx.save();
+        if (hasStaticCache) {
+          ctx.drawImage(staticIceCanvas, 0, 0, viewW, viewH);
+        } else {
+          drawStaticIceLayer(ctx);
+        }
+        drawDynamicIceDetails(ctx, nowMs);
+        ctx.restore();
+      }
     } else {
-      // Fallback when offscreen canvas is unavailable
-      ctx.save();
-      drawFrozenIceContents(ctx, nowMs);
-      ctx.restore();
+      // Idle path: bypass offscreen iceCanvas compositing completely
+      if (hasStaticCache) {
+        ctx.drawImage(staticIceCanvas, 0, 0, viewW, viewH);
+        drawDynamicIceDetails(ctx, nowMs);
+      } else {
+        ctx.save();
+        drawStaticIceLayer(ctx);
+        drawDynamicIceDetails(ctx, nowMs);
+        ctx.restore();
+      }
     }
 
     // Draw subtle melted-frost rim glow around cleared/melting cards where they intersect the ice surface
@@ -1968,33 +2125,41 @@
   }
 
   function drawSnowflakes(minLayer, maxLayer) {
+    if (snowflakes.length === 0) return;
     const lo = typeof minLayer === "number" ? minLayer : 0;
     const hi = typeof maxLayer === "number" ? maxLayer : 2;
     const hasStamps = Boolean(snowBallStamp && snowCrystalStamp && typeof ctx.drawImage === "function");
 
+    if (hasStamps) {
+      ctx.save();
+      for (let i = 0; i < snowflakes.length; i += 1) {
+        const f = snowflakes[i];
+        if (f.layer < lo || f.layer > hi) continue;
+
+        const alpha = clamp(palette.snowAlpha * f.alphaScale * (0.58 + f.depth * 0.42), 0.1, 1);
+        ctx.globalAlpha = alpha;
+        if (f.layer === 2 && f.isCrystal) {
+          const d = f.radius * 2.4;
+          ctx.save();
+          ctx.translate(f.x, f.y);
+          ctx.rotate(f.rot);
+          ctx.drawImage(snowCrystalStamp, -d * 0.5, -d * 0.5, d, d);
+          ctx.restore();
+        } else {
+          const d = f.radius * (f.layer === 2 ? 2.5 : f.layer === 1 ? 2.6 : 2.3);
+          ctx.drawImage(snowBallStamp, f.x - d * 0.5, f.y - d * 0.5, d, d);
+        }
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Direct Canvas fallback (for mocked contexts without offscreen gradients)
     for (let i = 0; i < snowflakes.length; i += 1) {
       const f = snowflakes[i];
       if (f.layer < lo || f.layer > hi) continue;
 
       const alpha = clamp(palette.snowAlpha * f.alphaScale * (0.58 + f.depth * 0.42), 0.1, 1);
-
-      if (hasStamps) {
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        if (f.layer === 2 && f.isCrystal) {
-          const d = f.radius * 2.4;
-          ctx.translate(f.x, f.y);
-          ctx.rotate(f.rot);
-          ctx.drawImage(snowCrystalStamp, -d * 0.5, -d * 0.5, d, d);
-        } else {
-          const d = f.radius * (f.layer === 2 ? 2.5 : f.layer === 1 ? 2.6 : 2.3);
-          ctx.drawImage(snowBallStamp, f.x - d * 0.5, f.y - d * 0.5, d, d);
-        }
-        ctx.restore();
-        continue;
-      }
-
-      // Direct Canvas fallback (for mocked contexts without offscreen gradients)
       ctx.save();
       ctx.translate(f.x, f.y);
       if (f.layer === 2 && f.isCrystal) {
@@ -2857,8 +3022,8 @@
     canvas.height = Math.round(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    ensureIceLayer();
     buildIceCracks();
+    staticIceDirty = true;
 
     const rink = getRinkMetrics();
     for (let i = 0; i < skaters.length; i += 1) {
@@ -3042,6 +3207,9 @@
   function handleThemeChange(nextTheme) {
     activeTheme = typeof nextTheme === "string" && PALETTES[nextTheme] ? nextTheme : detectActiveTheme();
     palette = getPalette(activeTheme);
+    trailStylePalette = null;
+    trailBucketStyles = null;
+    staticIceDirty = true;
     buildSnowSprites();
   }
 
@@ -3221,6 +3389,14 @@
     ctx = null;
     iceCanvas = null;
     iceCtx = null;
+    staticIceCanvas = null;
+    staticIceCtx = null;
+    staticIceDirty = true;
+    trailStylePalette = null;
+    trailBucketStyles = null;
+    for (let b = 0; b < trailBuckets.length; b += 1) {
+      trailBuckets[b].length = 0;
+    }
     snowBallStamp = null;
     snowCrystalStamp = null;
     hoveredCardEl = null;

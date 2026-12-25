@@ -7,6 +7,7 @@
   const courseRoot = course.page ? "./" : "../";
   const syncEndpoint = course.syncEndpoint || `/${courseId}/api/sync`;
   const STORAGE_KEY = `${courseId}_quiz_memory_v1`;
+  const SESSION_STORAGE_KEY = `${courseId}_quiz_session_v1`;
   const SYNC_CFG_KEY = `${courseId}_quiz_sync_cfg_v1`;
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
   const legacySyncKeys = new Set(["biochem_quiz_sync_cfg_v1", "histology_quiz_sync_cfg_v1", SYNC_CFG_KEY]);
@@ -139,6 +140,9 @@
   let renderedSheetList = null;
   let renderedSheetKey = "";
   let renderedSheetCurrentIdx = -1;
+  let cachedGlobalStats = null;
+  const cachedChapterStats = new Map();
+  let renderedSheetStats = null;
 
   function stripHtml(html) {
     return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -227,32 +231,77 @@
     };
   }
 
-  function loadMemory() {
+  function readSessionStorage() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaultMemory();
+      const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (!raw) return null;
       const parsed = JSON.parse(raw);
-      const base = defaultMemory();
-      return {
-        version: 1,
-        updatedAt: Number(parsed.updatedAt) || 0,
-        prefsUpdatedAt: Number(parsed.prefsUpdatedAt) || 0,
-        sessionUpdatedAt: Number(parsed.sessionUpdatedAt) || 0,
-        records: parsed.records && typeof parsed.records === "object" ? parsed.records : {},
-        prefs: Object.assign(base.prefs, parsed.prefs || {}, {
-          chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
-            ? parsed.prefs.chapterTags
-            : {},
-          keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
-            ? parsed.prefs.keyboardShortcuts
-            : true,
-        }),
-        lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
-        examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory.slice(0, 20) : [],
-      };
+      return parsed && typeof parsed === "object" ? parsed : null;
     } catch (e) {
-      return defaultMemory();
+      return null;
     }
+  }
+
+  function loadMemory() {
+    const base = defaultMemory();
+    let parsed = null;
+    try {
+      const handedOff = loader && typeof loader.consumeInitialMemory === "function"
+        ? loader.consumeInitialMemory()
+        : null;
+      if (handedOff && handedOff.loaded) {
+        parsed = handedOff.data;
+      } else {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) parsed = JSON.parse(raw);
+      }
+    } catch (e) {
+      parsed = null;
+    }
+
+    const mem = parsed && typeof parsed === "object"
+      ? {
+          version: 1,
+          updatedAt: Number(parsed.updatedAt) || 0,
+          prefsUpdatedAt: Number(parsed.prefsUpdatedAt) || 0,
+          sessionUpdatedAt: Number(parsed.sessionUpdatedAt) || 0,
+          records: parsed.records && typeof parsed.records === "object" ? parsed.records : {},
+          prefs: Object.assign(base.prefs, parsed.prefs || {}, {
+            chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
+              ? parsed.prefs.chapterTags
+              : {},
+            keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
+              ? parsed.prefs.keyboardShortcuts
+              : true,
+          }),
+          lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
+          examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory.slice(0, 20) : [],
+        }
+      : base;
+
+    let sessPayload = null;
+    try {
+      const handedOffSess = loader && typeof loader.consumeInitialSession === "function"
+        ? loader.consumeInitialSession()
+        : null;
+      if (handedOffSess && handedOffSess.loaded) {
+        sessPayload = handedOffSess.data;
+      } else {
+        sessPayload = readSessionStorage();
+      }
+    } catch (e) {
+      sessPayload = null;
+    }
+
+    if (sessPayload && sessPayload.lastSession && typeof sessPayload.lastSession === "object") {
+      const sessTs = Number(sessPayload.sessionUpdatedAt) || 0;
+      if (sessTs > mem.sessionUpdatedAt) {
+        mem.lastSession = Object.assign(defaultMemory().lastSession, sessPayload.lastSession);
+        mem.sessionUpdatedAt = sessTs;
+      }
+    }
+
+    return mem;
   }
 
   function readLegacySyncKey(cfgKey) {
@@ -319,6 +368,7 @@
   }
   let syncCfg = loadSyncConfig();
   let saveTimer = null;
+  let sessionSaveTimer = null;
   let syncTimer = null;
   let aiTutor = null;
   let lastCheck = 0;
@@ -336,6 +386,29 @@
 
   function saveSyncConfig() {
     try { localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(syncCfg)); } catch (e) {}
+  }
+
+  function writeSessionStorage() {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+        lastSession: memory.lastSession,
+        sessionUpdatedAt: memory.sessionUpdatedAt,
+      }));
+    } catch (e) {}
+  }
+
+  function saveSession(immediate) {
+    if (immediate) {
+      clearTimeout(sessionSaveTimer);
+      sessionSaveTimer = null;
+      writeSessionStorage();
+    } else {
+      clearTimeout(sessionSaveTimer);
+      sessionSaveTimer = setTimeout(() => {
+        sessionSaveTimer = null;
+        writeSessionStorage();
+      }, 120);
+    }
   }
 
   function saveMemory(immediate, opts) {
@@ -374,31 +447,49 @@
     }
   }
 
+  const DEFAULT_REC = Object.freeze({
+    status: "unseen",
+    userChoice: null,
+    attempts: 0,
+    wrongCount: 0,
+    correctStreak: 0,
+    intervalDays: 0,
+    lastReviewedAt: 0,
+    updatedAt: 0,
+    nextReviewAt: 0,
+    bookmarked: false,
+    note: "",
+    wrongResolved: false,
+    outOfScope: false,
+    poop: false,
+  });
+
+  function createDefaultRec() {
+    return {
+      status: "unseen",
+      userChoice: null,
+      attempts: 0,
+      wrongCount: 0,
+      correctStreak: 0,
+      intervalDays: 0,
+      lastReviewedAt: 0,
+      updatedAt: 0,
+      nextReviewAt: 0,
+      bookmarked: false,
+      note: "",
+      wrongResolved: false,
+      outOfScope: false,
+      poop: false,
+    };
+  }
+
   function getRec(qid) {
-    if (!memory.records[qid]) {
-      return {
-        status: "unseen",
-        userChoice: null,
-        attempts: 0,
-        wrongCount: 0,
-        correctStreak: 0,
-        intervalDays: 0,
-        lastReviewedAt: 0,
-        updatedAt: 0,
-        nextReviewAt: 0,
-        bookmarked: false,
-        note: "",
-        wrongResolved: false,
-        outOfScope: false,
-        poop: false,
-      };
-    }
-    return memory.records[qid];
+    return memory.records[qid] || DEFAULT_REC;
   }
 
   function ensureRec(qid) {
     if (!memory.records[qid]) {
-      memory.records[qid] = getRec(qid);
+      memory.records[qid] = createDefaultRec();
     }
     return memory.records[qid];
   }
@@ -417,9 +508,7 @@
   }
 
   function touchSession() {
-    const now = Date.now();
-    memory.sessionUpdatedAt = now;
-    memory.updatedAt = now;
+    memory.sessionUpdatedAt = Date.now();
   }
 
   // Merge helpers matching functions/api/sync.js
@@ -583,6 +672,7 @@
     }
     memory = mergeMemories(memory, remoteData);
     saveMemory(true);
+    saveSession(true);
     applyPrefs();
 
     // Keep the current question, revealed answer and cursor during background sync.
@@ -700,20 +790,35 @@
     dirtyIds.clear();
   }
 
+  const EMPTY_CHAPTER_TAG = Object.freeze({ outOfScope: false, poop: false });
+  const OOS_CHAPTER_TAG = Object.freeze({ outOfScope: true, poop: false });
+  const POOP_CHAPTER_TAG = Object.freeze({ outOfScope: false, poop: true });
+  const BOTH_CHAPTER_TAG = Object.freeze({ outOfScope: true, poop: true });
+
   function getChapterTag(chNum) {
     const map = memory.prefs && memory.prefs.chapterTags;
     const t = map && typeof map === "object" ? map[String(chNum)] : null;
-    return { outOfScope: !!(t && t.outOfScope), poop: !!(t && t.poop) };
+    if (!t) return EMPTY_CHAPTER_TAG;
+    if (t.outOfScope) return t.poop ? BOTH_CHAPTER_TAG : OOS_CHAPTER_TAG;
+    return t.poop ? POOP_CHAPTER_TAG : EMPTY_CHAPTER_TAG;
   }
   function isChapterExcluded(chNum) {
     const t = getChapterTag(chNum);
     return t.outOfScope || t.poop;
   }
   function hasEffectiveTag(q, tag) {
-    return !!getRec(q.id)[tag] || !!getChapterTag(q.chapter)[tag];
+    const rec = memory.records[q.id];
+    if (rec && rec[tag]) return true;
+    const map = memory.prefs && memory.prefs.chapterTags;
+    const t = map && typeof map === "object" ? map[String(q.chapter)] : null;
+    return !!(t && t[tag]);
   }
   function isExcluded(q) {
-    return hasEffectiveTag(q, "outOfScope") || hasEffectiveTag(q, "poop");
+    const rec = memory.records[q.id];
+    if (rec && (rec.outOfScope || rec.poop)) return true;
+    const map = memory.prefs && memory.prefs.chapterTags;
+    const t = map && typeof map === "object" ? map[String(q.chapter)] : null;
+    return !!(t && (t.outOfScope || t.poop));
   }
   function chapterTagLabel(chNum) {
     const t = getChapterTag(chNum);
@@ -962,14 +1067,18 @@
       if (isDueForReview(r, now)) due++;
       if (r.note && r.note.trim()) notes++;
     });
-    return { total: activeTotal, rawTotal: QUESTIONS.length, done, good, bad, fuzzy, wrongBook, bookmarks, due, notes, excluded, outOfScope, poop };
+    const stats = { total: activeTotal, rawTotal: QUESTIONS.length, done, good, bad, fuzzy, wrongBook, bookmarks, due, notes, excluded, outOfScope, poop };
+    cachedGlobalStats = { ...stats };
+    return stats;
   }
 
   function computeChapterStats(chNum) {
     const list = CHAPTER_QUESTIONS.get(chNum) || [];
     if (!list.length && loader && !loader.isChapterLoaded(chNum)) {
       const metaCh = CHAPTER_MAP.get(chNum);
-      return { total: metaCh && metaCh.counts ? metaCh.counts.total : 0, done: 0, good: 0, bad: 0, excluded: 0 };
+      const stats = { total: metaCh && metaCh.counts ? metaCh.counts.total : 0, done: 0, good: 0, bad: 0, excluded: 0 };
+      cachedChapterStats.set(chNum, { ...stats });
+      return stats;
     }
     let total = 0, done = 0, good = 0, bad = 0, excluded = 0;
     for (let i = 0; i < list.length; i++) {
@@ -984,7 +1093,23 @@
       if (isMastered(r)) good++;
       if (isBad(r)) bad++;
     }
-    return { total, done, good, bad, excluded };
+    const stats = { total, done, good, bad, excluded };
+    cachedChapterStats.set(chNum, { ...stats });
+    return stats;
+  }
+
+  function captureQuestionStatsFlags(q, now = Date.now()) {
+    const excluded = isExcluded(q);
+    const r = getRec(q.id);
+    return {
+      excluded,
+      done: isDone(r),
+      good: isMastered(r),
+      bad: isBad(r),
+      fuzzy: isFuzzy(r),
+      activeWrong: isActiveWrong(r),
+      due: isDueForReview(r, now),
+    };
   }
 
   function computeReviewForecast(days = 7) {
@@ -1093,6 +1218,277 @@
     return ranked.slice(0, maxItems);
   }
 
+  // Single-pass dashboard snapshot aggregator for home overview and sidebar
+  function computeDashboardSnapshot(forecastDays = 7, weakLimit = 5) {
+    const now = Date.now();
+    const forecastCount = Math.max(1, Number(forecastDays) || 7);
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    const startMs = todayStart.getTime();
+    const todayEnd = startMs + DAY_MS;
+
+    const forecastBuckets = Array.from({ length: forecastCount }, (_, i) => ({
+      offset: i,
+      label: i === 0 ? "今天" : i === 1 ? "明天" : `第${i + 1}天`,
+      count: 0,
+    }));
+
+    const rawChapterTags = memory.prefs && memory.prefs.chapterTags && typeof memory.prefs.chapterTags === "object"
+      ? memory.prefs.chapterTags
+      : null;
+    const chapterTags = new Map();
+    const chapters = new Map();
+
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      const chNum = CHAPTERS[i].chapter;
+      const rawTag = rawChapterTags ? rawChapterTags[String(chNum)] : null;
+      chapterTags.set(chNum, {
+        outOfScope: !!(rawTag && rawTag.outOfScope),
+        poop: !!(rawTag && rawTag.poop),
+      });
+      const list = CHAPTER_QUESTIONS.get(chNum);
+      if ((!list || !list.length) && loader && !loader.isChapterLoaded(chNum)) {
+        const metaCh = CHAPTER_MAP.get(chNum);
+        chapters.set(chNum, {
+          total: metaCh && metaCh.counts ? metaCh.counts.total : 0,
+          done: 0,
+          good: 0,
+          bad: 0,
+          excluded: 0,
+        });
+      } else {
+        chapters.set(chNum, { total: 0, done: 0, good: 0, bad: 0, excluded: 0 });
+      }
+    }
+
+    const filterEntries = Object.entries(course.filters || {});
+    const nonMcqStats = [];
+    const nonMcqKeys = new Set();
+    let mcqStat = null;
+    let mcqIndex = -1;
+    for (let i = 0; i < filterEntries.length; i++) {
+      const [key, label] = filterEntries[i];
+      const bucket = {
+        key,
+        label: key === label && /^[AB]\d$/.test(key) ? `${label} 型题` : label,
+        total: 0,
+        done: 0,
+        good: 0,
+        bad: 0,
+        fuzzy: 0,
+        acc: null,
+        _origIdx: i,
+      };
+      if (key === "mcq") {
+        mcqStat = bucket;
+        mcqIndex = i;
+      } else {
+        nonMcqStats.push(bucket);
+        nonMcqKeys.add(key);
+      }
+    }
+
+    let hasGranularMcq = false;
+    let activeTotal = 0, done = 0, good = 0, bad = 0, fuzzy = 0, wrongBook = 0, bookmarks = 0, due = 0, notes = 0;
+    let excluded = 0, outOfScope = 0, poop = 0;
+    const records = memory.records;
+
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      const q = QUESTIONS[i];
+      if (!hasGranularMcq && q.type === "mcq" && nonMcqKeys.has(q.subType)) {
+        hasGranularMcq = true;
+      }
+
+      const chNum = q.chapter;
+      let chTag = chapterTags.get(chNum);
+      if (!chTag) {
+        const rawTag = rawChapterTags ? rawChapterTags[String(chNum)] : null;
+        chTag = {
+          outOfScope: !!(rawTag && rawTag.outOfScope),
+          poop: !!(rawTag && rawTag.poop),
+        };
+        chapterTags.set(chNum, chTag);
+      }
+
+      let chStats = chapters.get(chNum);
+      if (!chStats) {
+        chStats = { total: 0, done: 0, good: 0, bad: 0, excluded: 0 };
+        chapters.set(chNum, chStats);
+      }
+
+      const r = records[q.id];
+      const oos = !!(r && r.outOfScope) || chTag.outOfScope;
+      const pp = !!(r && r.poop) || chTag.poop;
+      if (oos) outOfScope++;
+      if (pp) poop++;
+      if (oos || pp) {
+        excluded++;
+        chStats.excluded++;
+        continue;
+      }
+
+      activeTotal++;
+      chStats.total++;
+
+      let matchedNonMcq = null;
+      let matchedOrigIdx = Infinity;
+      for (let j = 0; j < nonMcqStats.length; j++) {
+        const item = nonMcqStats[j];
+        if (q.type === item.key || q.subType === item.key) {
+          matchedNonMcq = item;
+          matchedOrigIdx = item._origIdx;
+          item.total++;
+          break;
+        }
+      }
+      const matchMcq = mcqStat !== null && (q.type === "mcq" || q.subType === "mcq") && mcqIndex < matchedOrigIdx;
+      if (matchMcq) {
+        mcqStat.total++;
+      }
+
+      if (r) {
+        const recDone = isDone(r);
+        const recMastered = isMastered(r);
+        const recBad = isBad(r);
+        const recFuzzy = isFuzzy(r);
+
+        if (recDone) {
+          done++;
+          chStats.done++;
+          if (matchedNonMcq) matchedNonMcq.done++;
+          if (matchMcq) mcqStat.done++;
+        }
+        if (recMastered) {
+          good++;
+          chStats.good++;
+          if (matchedNonMcq) matchedNonMcq.good++;
+          if (matchMcq) mcqStat.good++;
+        }
+        if (recBad) {
+          bad++;
+          chStats.bad++;
+          if (matchedNonMcq) matchedNonMcq.bad++;
+          if (matchMcq) mcqStat.bad++;
+        }
+        if (recFuzzy) {
+          fuzzy++;
+          if (matchedNonMcq) matchedNonMcq.fuzzy++;
+          if (matchMcq) mcqStat.fuzzy++;
+        }
+        if (isActiveWrong(r)) wrongBook++;
+        if (r.bookmarked) bookmarks++;
+        if (isDueForReview(r, now)) due++;
+        if (r.note && r.note.trim()) notes++;
+
+        if (r.status !== "unseen" && r.nextReviewAt > 0) {
+          if (r.nextReviewAt < todayEnd) {
+            forecastBuckets[0].count++;
+          } else {
+            const offset = Math.floor((r.nextReviewAt - startMs) / DAY_MS);
+            if (offset >= 1 && offset < forecastCount) {
+              forecastBuckets[offset].count++;
+            }
+          }
+        }
+      }
+    }
+
+    let forecastTotal = 0;
+    let forecastMax = 0;
+    for (let i = 0; i < forecastBuckets.length; i++) {
+      forecastTotal += forecastBuckets[i].count;
+      if (forecastBuckets[i].count > forecastMax) forecastMax = forecastBuckets[i].count;
+    }
+
+    const activeTypeBuckets = [];
+    if (hasGranularMcq || !mcqStat) {
+      for (let i = 0; i < nonMcqStats.length; i++) {
+        activeTypeBuckets.push(nonMcqStats[i]);
+      }
+    } else {
+      let insertedMcq = false;
+      for (let i = 0; i < nonMcqStats.length; i++) {
+        if (!insertedMcq && mcqIndex < nonMcqStats[i]._origIdx) {
+          activeTypeBuckets.push(mcqStat);
+          insertedMcq = true;
+        }
+        activeTypeBuckets.push(nonMcqStats[i]);
+      }
+      if (!insertedMcq) activeTypeBuckets.push(mcqStat);
+    }
+
+    const typeAccuracy = [];
+    for (let i = 0; i < activeTypeBuckets.length; i++) {
+      const item = activeTypeBuckets[i];
+      if (item.total <= 0) continue;
+      const attempted = item.good + item.bad + item.fuzzy;
+      typeAccuracy.push({
+        key: item.key,
+        label: item.label,
+        total: item.total,
+        done: item.done,
+        good: item.good,
+        bad: item.bad,
+        fuzzy: item.fuzzy,
+        acc: attempted > 0 ? Math.round((item.good / attempted) * 100) : null,
+      });
+    }
+
+    const maxWeak = Math.max(1, Number(weakLimit) || 5);
+    const shortTitleFn = course.chapterShortTitle || (c => c.title);
+    const ranked = [];
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      const c = CHAPTERS[i];
+      const ct = chapterTags.get(c.chapter);
+      if (ct && (ct.outOfScope || ct.poop)) continue;
+      const cs = chapters.get(c.chapter);
+      if (!cs || cs.total <= 0 || cs.done <= 0) continue;
+      const acc = Math.round((cs.good / cs.done) * 100);
+      ranked.push({
+        chapter: c.chapter,
+        title: c.title,
+        shortTitle: shortTitleFn(c),
+        total: cs.total,
+        done: cs.done,
+        good: cs.good,
+        bad: cs.done - cs.good,
+        acc,
+      });
+    }
+    ranked.sort((a, b) => (a.acc - b.acc) || (b.bad - a.bad) || (a.chapter - b.chapter));
+    const weakChapters = ranked.slice(0, maxWeak);
+
+    const globalStats = {
+      total: activeTotal,
+      rawTotal: QUESTIONS.length,
+      done,
+      good,
+      bad,
+      fuzzy,
+      wrongBook,
+      bookmarks,
+      due,
+      notes,
+      excluded,
+      outOfScope,
+      poop,
+    };
+    cachedGlobalStats = { ...globalStats };
+    cachedChapterStats.clear();
+    chapters.forEach((stats, chNum) => {
+      cachedChapterStats.set(chNum, { ...stats });
+    });
+
+    return {
+      global: globalStats,
+      chapters,
+      chapterTags,
+      forecast: { days: forecastBuckets, total: forecastTotal, max: forecastMax },
+      typeAccuracy,
+      weakChapters,
+    };
+  }
+
   function formatExamDate(ts) {
     const num = Number(ts);
     if (!Number.isFinite(num) || num <= 0) return { short: "—", full: "" };
@@ -1108,14 +1504,53 @@
     };
   }
 
-  function updateSidebarCounters() {
-    const st = computeGlobalStats();
+  function syncSidebarCounterBadges(st) {
     $("dueCountBadge").textContent = st.due;
     $("navDueCount").textContent = st.due;
     $("navWrongCount").textContent = st.wrongBook;
     $("navBookmarkCount").textContent = st.bookmarks;
     if ($("navNotesCount")) $("navNotesCount").textContent = st.notes;
     if ($("navExcludedCount")) $("navExcludedCount").textContent = st.excluded;
+  }
+
+  function applyGlobalStatsDelta(beforeFlags, afterFlags) {
+    if (!cachedGlobalStats) {
+      updateSidebarCounters();
+      return;
+    }
+    if (beforeFlags.excluded || afterFlags.excluded) return;
+    cachedGlobalStats.done += Number(afterFlags.done) - Number(beforeFlags.done);
+    cachedGlobalStats.good += Number(afterFlags.good) - Number(beforeFlags.good);
+    cachedGlobalStats.bad += Number(afterFlags.bad) - Number(beforeFlags.bad);
+    cachedGlobalStats.fuzzy += Number(afterFlags.fuzzy) - Number(beforeFlags.fuzzy);
+    cachedGlobalStats.wrongBook += Number(afterFlags.activeWrong) - Number(beforeFlags.activeWrong);
+    cachedGlobalStats.due += Number(afterFlags.due) - Number(beforeFlags.due);
+    syncSidebarCounterBadges(cachedGlobalStats);
+  }
+
+  function applyChapterStatsDelta(chNum, beforeFlags, afterFlags) {
+    if (beforeFlags.excluded || afterFlags.excluded) return;
+    const cs = cachedChapterStats.get(chNum);
+    const container = $("chapterTree");
+    const btn = container ? container.querySelector(`.ch-item[data-chapter="${chNum}"]`) : null;
+    if (!cs || !btn) {
+      renderChapterTree();
+      return;
+    }
+    cs.done += Number(afterFlags.done) - Number(beforeFlags.done);
+    cs.good += Number(afterFlags.good) - Number(beforeFlags.good);
+    cs.bad += Number(afterFlags.bad) - Number(beforeFlags.bad);
+    const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
+    const ratioEl = btn.querySelector(".ch-ratio");
+    if (ratioEl) ratioEl.textContent = `${cs.done}/${cs.total}`;
+    const fillEl = btn.querySelector(".ch-bar-fill");
+    if (fillEl) fillEl.style.width = `${pct}%`;
+  }
+
+  function updateSidebarCounters(globalStats) {
+    const st = globalStats || computeGlobalStats();
+    if (globalStats) cachedGlobalStats = { ...globalStats };
+    syncSidebarCounterBadges(st);
     const isMaterials = state.view === "materials";
     document.querySelectorAll(".mode-btn").forEach(btn => {
       const active = isMaterials
@@ -1226,8 +1661,15 @@
     });
   }
 
+  function preserveContainerFocus(container, renderFn, options) {
+    if (window.FocusManager && typeof window.FocusManager.preserveFocus === "function") {
+      return window.FocusManager.preserveFocus(container, renderFn, options);
+    }
+    return renderFn();
+  }
+
   // Render chapter tree in left sidebar
-  function renderChapterTree() {
+  function renderChapterTree(chapterStatsMap, chapterTagMap) {
     const container = $("chapterTree");
     const byPart = new Map();
     CHAPTERS.forEach(c => {
@@ -1245,10 +1687,12 @@
       html += `<svg class="part-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
       html += `<span>${escapeHtml(group.title)}</span>`;
       if (containsCurrent) html += '<span class="part-current">当前章节</span>';
-      html += `</button><div class="part-items" id="chapter-part-${partNum}">`;
+      html += `</button><div class="part-items" id="chapter-part-${partNum}"><div class="part-items-inner">`;
       group.items.forEach(c => {
-        const cs = computeChapterStats(c.chapter);
-        const ct = getChapterTag(c.chapter);
+        const precomputed = chapterStatsMap && chapterStatsMap.get(c.chapter);
+        if (precomputed) cachedChapterStats.set(c.chapter, { ...precomputed });
+        const cs = precomputed || computeChapterStats(c.chapter);
+        const ct = (chapterTagMap && chapterTagMap.get(c.chapter)) || getChapterTag(c.chapter);
         const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
         const active = state.view === "quiz" && state.chapter === c.chapter && state.mode !== "exam";
@@ -1263,9 +1707,11 @@
         html += `<div class="ch-bar"><div class="ch-bar-fill" style="width:${pct}%"></div></div>`;
         html += `</button>`;
       });
-      html += `</div></div>`;
+      html += `</div></div></div>`;
     });
-    container.innerHTML = html;
+    preserveContainerFocus(container, () => {
+      container.innerHTML = html;
+    });
   }
 
   // Filtering logic
@@ -1346,7 +1792,7 @@
     if (!changed) return;
     memory.lastSession = next;
     touchSession();
-    saveMemory(false, { sync: "scheduled" });
+    saveSession(false);
   }
 
   function renderNotePreview(text) {
@@ -1377,10 +1823,13 @@
 
   // Main Render Router
   function render(persist = true) {
-    updateSidebarCounters();
-    renderChapterTree();
-
     const isHome = state.view === "home";
+    const snapshot = isHome && typeof computeDashboardSnapshot === "function"
+      ? computeDashboardSnapshot()
+      : null;
+    updateSidebarCounters(snapshot ? snapshot.global : undefined);
+    renderChapterTree(snapshot ? snapshot.chapters : undefined, snapshot ? snapshot.chapterTags : undefined);
+
     const btnGoHome = $("btnGoHome");
     if (btnGoHome) {
       btnGoHome.classList.toggle("active", isHome);
@@ -1395,7 +1844,7 @@
     $("navFooter").classList.toggle("hidden", state.view !== "quiz" || !state.list.length);
 
     if (state.view === "home") {
-      renderHome();
+      renderHome(snapshot);
       renderRightSheet([]);
     } else if (state.view === "examSetup") {
       renderExamSetup();
@@ -1414,8 +1863,9 @@
   }
 
   // Render Home Overview
-  function renderHome() {
-    const st = computeGlobalStats();
+  function renderHome(snapshot) {
+    const snap = snapshot || computeDashboardSnapshot();
+    const st = snap.global;
     const acc = (st.good + st.bad) > 0 ? Math.round((st.good / (st.good + st.bad)) * 100) + "%" : "—";
     const lastQ = memory.lastSession.questionId ? QUESTION_MAP.get(memory.lastSession.questionId) : null;
     const lastCh = lastQ ? CHAPTER_MAP.get(lastQ.chapter) : null;
@@ -1433,8 +1883,8 @@
       partsHtml += `<details class="home-part-panel" data-home-part="${number}"${expanded.has(String(number)) ? " open" : ""}>
         <summary>${escapeHtml(g.title)}</summary><div class="home-ch-table">`;
       g.items.forEach(c => {
-        const cs = computeChapterStats(c.chapter);
-        const ct = getChapterTag(c.chapter);
+        const cs = snap.chapters.get(c.chapter) || computeChapterStats(c.chapter);
+        const ct = (snap.chapterTags && snap.chapterTags.get(c.chapter)) || getChapterTag(c.chapter);
         const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
         const cAcc = (cs.good + cs.bad) > 0 ? Math.round((cs.good / (cs.good + cs.bad)) * 100) + "%" : "—";
@@ -1458,9 +1908,9 @@
     const resumeType = course.resumeTypeLabels?.[lastQ?.subType] || lastQ?.subType;
 
     // Course analytics data (all exclude outOfScope and poop questions)
-    const forecast = computeReviewForecast(7);
-    const typeAccList = computeTypeAccuracy();
-    const weakChapters = computeWeakChapters(5);
+    const forecast = snap.forecast;
+    const typeAccList = snap.typeAccuracy;
+    const weakChapters = snap.weakChapters;
     const examHistory = Array.isArray(memory.examHistory) ? memory.examHistory : [];
     const visibleExams = state.showAllExamHistory ? examHistory : examHistory.slice(0, 5);
 
@@ -1545,7 +1995,9 @@
         </table></div>`
       : `<p class="analytics-empty">暂无模拟自测记录，点击上方「模拟自测」开始第一套试卷。</p>`;
 
-    $("homeView").innerHTML = `
+    const homeEl = $("homeView");
+    preserveContainerFocus(homeEl, () => {
+      homeEl.innerHTML = `
       <nav class="course-switch" aria-label="切换题库">${Object.entries(courses).map(([id, item]) =>
         id === courseId ? `<span aria-current="page">${escapeHtml(item.name)}</span>`
           : `<a href="${escapeHtml(courseHref(id))}">${escapeHtml(item.name)}</a>`).join("")}</nav>
@@ -1611,68 +2063,69 @@
       <div class="home-part-list">${partsHtml}</div>
     `;
 
-    languagePicker($("homeLanguage"));
-    $("homeContinueBtn").addEventListener("click", () => {
-      state.mode = memory.lastSession.mode && memory.lastSession.mode !== "exam" ? memory.lastSession.mode : "practice";
-      state.chapter = memory.lastSession.chapter ?? 1;
-      state.typeFilter = memory.lastSession.typeFilter || "all";
-      state.statusFilter = memory.lastSession.statusFilter || "all";
-      state.view = "quiz";
-      syncFilterUI();
-      rebuildListAndRender(false, memory.lastSession.questionId);
-    });
-    $("homeReviewBtn").addEventListener("click", () => switchMode("review", 0));
-    $("homeWrongBtn").addEventListener("click", () => switchMode("wrong", 0));
-    $("homeNotesBtn").addEventListener("click", () => switchMode("notes", 0));
-    $("homeExamBtn").addEventListener("click", () => openExamSetup());
-    $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
-    $("homeMaterialsBtn")?.addEventListener("click", () => switchMode("materials"));
-    $("btnWeakExam")?.addEventListener("click", () => {
-      state.exam.sourceMode = "preset";
-      state.exam.scope = "weak";
-      state.exam.chapters.clear();
-      openExamSetup();
-    });
-    $("btnToggleExamHistory")?.addEventListener("click", () => {
-      state.showAllExamHistory = !state.showAllExamHistory;
-      renderHome();
-    });
-    $("homeView").querySelectorAll("[data-weak-ch]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.mode = "practice";
-        state.chapter = parseInt(btn.dataset.weakCh, 10);
-        state.typeFilter = "all";
-        state.statusFilter = "all";
+      languagePicker($("homeLanguage"));
+      $("homeContinueBtn").addEventListener("click", () => {
+        state.mode = memory.lastSession.mode && memory.lastSession.mode !== "exam" ? memory.lastSession.mode : "practice";
+        state.chapter = memory.lastSession.chapter ?? 1;
+        state.typeFilter = memory.lastSession.typeFilter || "all";
+        state.statusFilter = memory.lastSession.statusFilter || "all";
         state.view = "quiz";
         syncFilterUI();
-        rebuildListAndRender(true);
+        rebuildListAndRender(false, memory.lastSession.questionId);
       });
-    });
-    $("homeView").querySelectorAll("[data-retake-exam]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const idx = parseInt(btn.dataset.retakeExam, 10);
-        const item = visibleExams[idx];
-        if (item && Array.isArray(item.missedIds)) {
-          startMissedRetake(item.missedIds);
-        }
+      $("homeReviewBtn").addEventListener("click", () => switchMode("review", 0));
+      $("homeWrongBtn").addEventListener("click", () => switchMode("wrong", 0));
+      $("homeNotesBtn").addEventListener("click", () => switchMode("notes", 0));
+      $("homeExamBtn").addEventListener("click", () => openExamSetup());
+      $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
+      $("homeMaterialsBtn")?.addEventListener("click", () => switchMode("materials"));
+      $("btnWeakExam")?.addEventListener("click", () => {
+        state.exam.sourceMode = "preset";
+        state.exam.scope = "weak";
+        state.exam.chapters.clear();
+        openExamSetup();
       });
-    });
-    $("homeView").querySelectorAll("[data-home-ch]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.mode = "practice";
-        state.chapter = parseInt(btn.dataset.homeCh, 10);
-        state.typeFilter = "all";
-        state.statusFilter = "all";
-        state.view = "quiz";
-        syncFilterUI();
-        rebuildListAndRender(true);
+      $("btnToggleExamHistory")?.addEventListener("click", () => {
+        state.showAllExamHistory = !state.showAllExamHistory;
+        renderHome();
       });
-    });
-    $("homeView").querySelectorAll("[data-ch-tag-oos]").forEach(btn => {
-      btn.addEventListener("click", () => toggleChapterTag(parseInt(btn.dataset.chTagOos, 10), "outOfScope"));
-    });
-    $("homeView").querySelectorAll("[data-ch-tag-poop]").forEach(btn => {
-      btn.addEventListener("click", () => toggleChapterTag(parseInt(btn.dataset.chTagPoop, 10), "poop"));
+      homeEl.querySelectorAll("[data-weak-ch]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.mode = "practice";
+          state.chapter = parseInt(btn.dataset.weakCh, 10);
+          state.typeFilter = "all";
+          state.statusFilter = "all";
+          state.view = "quiz";
+          syncFilterUI();
+          rebuildListAndRender(true);
+        });
+      });
+      homeEl.querySelectorAll("[data-retake-exam]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = parseInt(btn.dataset.retakeExam, 10);
+          const item = visibleExams[idx];
+          if (item && Array.isArray(item.missedIds)) {
+            startMissedRetake(item.missedIds);
+          }
+        });
+      });
+      homeEl.querySelectorAll("[data-home-ch]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.mode = "practice";
+          state.chapter = parseInt(btn.dataset.homeCh, 10);
+          state.typeFilter = "all";
+          state.statusFilter = "all";
+          state.view = "quiz";
+          syncFilterUI();
+          rebuildListAndRender(true);
+        });
+      });
+      homeEl.querySelectorAll("[data-ch-tag-oos]").forEach(btn => {
+        btn.addEventListener("click", () => toggleChapterTag(parseInt(btn.dataset.chTagOos, 10), "outOfScope"));
+      });
+      homeEl.querySelectorAll("[data-ch-tag-poop]").forEach(btn => {
+        btn.addEventListener("click", () => toggleChapterTag(parseInt(btn.dataset.chTagPoop, 10), "poop"));
+      });
     });
   }
 
@@ -1932,7 +2385,9 @@
       }),
     ].join("");
 
-    $("examSetupView").innerHTML = `
+    const examSetupEl = $("examSetupView");
+    preserveContainerFocus(examSetupEl, () => {
+      examSetupEl.innerHTML = `
       <div class="panel-card">
         <div class="exam-setup-header">
           <h1>模拟自测</h1>
@@ -2019,87 +2474,88 @@
       </div>
     `;
 
-    const initialPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
-    if (lastExamPoolText !== null && initialPoolText && initialPoolText !== lastExamPoolText) {
-      window.LiveAnnouncer?.announce(initialPoolText, "polite");
-    }
-    lastExamPoolText = initialPoolText;
+      const initialPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
+      if (lastExamPoolText !== null && initialPoolText && initialPoolText !== lastExamPoolText) {
+        window.LiveAnnouncer?.announce(initialPoolText, "polite");
+      }
+      lastExamPoolText = initialPoolText;
 
-    $("examSourceSwitch").addEventListener("click", e => {
-      const btn = e.target.closest("button[data-source-mode]");
-      if (!btn) return;
-      const next = btn.dataset.sourceMode;
-      if (next !== "preset" && next !== "chapters") return;
-      if (state.exam.sourceMode === next) return;
-      state.exam.sourceMode = next;
-      renderExamSetup();
-    });
-    $("examScopeSelect").value = state.exam.scope;
-    $("examScopeSelect").addEventListener("change", e => {
-      state.exam.scope = e.target.value;
-      renderExamSetup();
-    });
-    $("btnExamChAll").addEventListener("click", () => {
-      state.exam.chapters = new Set(CHAPTERS.map(c => c.chapter));
-      renderExamSetup();
-    });
-    $("btnExamChNone").addEventListener("click", () => {
-      state.exam.chapters.clear();
-      renderExamSetup();
-    });
-    $("examChapterPicks").addEventListener("change", e => {
-      const input = e.target.closest("input[data-exam-ch]");
-      if (!input) return;
-      const ch = parseInt(input.dataset.examCh, 10);
-      if (input.checked) state.exam.chapters.add(ch);
-      else state.exam.chapters.delete(ch);
-      renderExamSetup();
-    });
-    $("examTypePills").addEventListener("click", e => {
-      const btn = e.target.closest("button[data-exam-type]");
-      if (!btn) return;
-      const key = btn.dataset.examType;
-      if (key === "all") {
-        state.exam.types = new Set();
-      } else {
-        if (allTypesActive) {
-          state.exam.types = new Set([key]);
-        } else if (state.exam.types.has(key)) {
-          if (state.exam.types.size === 1) {
-            showToast("至少保留一种题型；如需全选请点击「全部题型」");
-            return;
-          }
-          state.exam.types.delete(key);
-        } else {
-          state.exam.types.add(key);
-        }
-        if (state.exam.types.size === typeKeys.length) state.exam.types = new Set();
-      }
-      renderExamSetup();
-    });
-    $("examSizePills").addEventListener("click", e => {
-      const btn = e.target.closest("button[data-size]");
-      if (!btn) return;
-      state.exam.size = parseInt(btn.dataset.size, 10);
-      state.exam.customSize = "";
-      renderExamSetup();
-    });
-    $("examSizeInput").addEventListener("input", e => {
-      const clean = e.target.value.replace(/[^\d]/g, "").slice(0, 4);
-      if (e.target.value !== clean) e.target.value = clean;
-      state.exam.customSize = clean;
-      updateExamPreviewDOM(buildExamPool());
-      const updatedPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
-      if (updatedPoolText && updatedPoolText !== lastExamPoolText) {
-        lastExamPoolText = updatedPoolText;
-        window.LiveAnnouncer?.announce(updatedPoolText, "polite");
-      }
-      const customOn = /^[1-9]\d*$/.test(clean);
-      $("examSizePills").querySelectorAll("[data-size]").forEach(b => {
-        setPressedState(b, !customOn && parseInt(b.dataset.size, 10) === state.exam.size);
+      $("examSourceSwitch").addEventListener("click", e => {
+        const btn = e.target.closest("button[data-source-mode]");
+        if (!btn) return;
+        const next = btn.dataset.sourceMode;
+        if (next !== "preset" && next !== "chapters") return;
+        if (state.exam.sourceMode === next) return;
+        state.exam.sourceMode = next;
+        renderExamSetup();
       });
+      $("examScopeSelect").value = state.exam.scope;
+      $("examScopeSelect").addEventListener("change", e => {
+        state.exam.scope = e.target.value;
+        renderExamSetup();
+      });
+      $("btnExamChAll").addEventListener("click", () => {
+        state.exam.chapters = new Set(CHAPTERS.map(c => c.chapter));
+        renderExamSetup();
+      });
+      $("btnExamChNone").addEventListener("click", () => {
+        state.exam.chapters.clear();
+        renderExamSetup();
+      });
+      $("examChapterPicks").addEventListener("change", e => {
+        const input = e.target.closest("input[data-exam-ch]");
+        if (!input) return;
+        const ch = parseInt(input.dataset.examCh, 10);
+        if (input.checked) state.exam.chapters.add(ch);
+        else state.exam.chapters.delete(ch);
+        renderExamSetup();
+      });
+      $("examTypePills").addEventListener("click", e => {
+        const btn = e.target.closest("button[data-exam-type]");
+        if (!btn) return;
+        const key = btn.dataset.examType;
+        if (key === "all") {
+          state.exam.types = new Set();
+        } else {
+          if (allTypesActive) {
+            state.exam.types = new Set([key]);
+          } else if (state.exam.types.has(key)) {
+            if (state.exam.types.size === 1) {
+              showToast("至少保留一种题型；如需全选请点击「全部题型」");
+              return;
+            }
+            state.exam.types.delete(key);
+          } else {
+            state.exam.types.add(key);
+          }
+          if (state.exam.types.size === typeKeys.length) state.exam.types = new Set();
+        }
+        renderExamSetup();
+      });
+      $("examSizePills").addEventListener("click", e => {
+        const btn = e.target.closest("button[data-size]");
+        if (!btn) return;
+        state.exam.size = parseInt(btn.dataset.size, 10);
+        state.exam.customSize = "";
+        renderExamSetup();
+      });
+      $("examSizeInput").addEventListener("input", e => {
+        const clean = e.target.value.replace(/[^\d]/g, "").slice(0, 4);
+        if (e.target.value !== clean) e.target.value = clean;
+        state.exam.customSize = clean;
+        updateExamPreviewDOM(buildExamPool());
+        const updatedPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
+        if (updatedPoolText && updatedPoolText !== lastExamPoolText) {
+          lastExamPoolText = updatedPoolText;
+          window.LiveAnnouncer?.announce(updatedPoolText, "polite");
+        }
+        const customOn = /^[1-9]\d*$/.test(clean);
+        $("examSizePills").querySelectorAll("[data-size]").forEach(b => {
+          setPressedState(b, !customOn && parseInt(b.dataset.size, 10) === state.exam.size);
+        });
+      });
+      $("btnStartExam").addEventListener("click", startExam);
     });
-    $("btnStartExam").addEventListener("click", startExam);
   }
 
   function startExamWithQuestions(picked, toastMessage) {
@@ -2934,23 +3390,33 @@
       const exam = state.mode === "exam";
       if (exam ? !state.exam.active : state.sessionAnswers[q.id] || state.revealed) return;
       const answers = exam ? state.exam.answers : state.multiDrafts;
+      const hadAnswer = exam ? Boolean(answers[q.id]) : false;
       const selected = answers[q.id] || "";
       const next = selected.includes(optKey) ? selected.replace(optKey, "") : [...selected, optKey].sort().join("");
       if (next) answers[q.id] = next;
       else delete answers[q.id];
+      const hasAnswer = exam ? Boolean(answers[q.id]) : false;
       renderQuizView(false);
-      renderRightSheet(state.list, { updatedIndex: state.index });
+      renderRightSheet(state.list, {
+        updatedIndex: state.index,
+        statsDelta: { done: Number(hasAnswer) - Number(hadAnswer), good: 0, bad: 0 },
+      });
       return;
     }
     if (state.mode === "exam") {
       if (!state.exam.active) return;
+      const hadAnswer = Boolean(state.exam.answers[q.id]);
       state.exam.answers[q.id] = optKey;
       renderQuizView();
-      renderRightSheet(state.list, { updatedIndex: state.index });
+      renderRightSheet(state.list, {
+        updatedIndex: state.index,
+        statsDelta: { done: hadAnswer ? 0 : 1, good: 0, bad: 0 },
+      });
       return;
     }
     if (state.sessionAnswers[q.id]) return;
     state.sessionAnswers[q.id] = optKey;
+    const beforeFlags = captureQuestionStatsFlags(q, Date.now());
     const rec = ensureRec(q.id);
     rec.attempts = (rec.attempts || 0) + 1;
     rec.userChoice = optKey;
@@ -2966,11 +3432,15 @@
       scheduleNextReview(rec, "wrong");
     }
     touchRec(rec, q.id);
+    const afterFlags = captureQuestionStatsFlags(q, Date.now());
     saveMemory(false, { sync: "scheduled" });
-    updateSidebarCounters();
-    renderChapterTree();
+    applyGlobalStatsDelta(beforeFlags, afterFlags);
+    applyChapterStatsDelta(q.chapter, beforeFlags, afterFlags);
     renderQuizView();
-    renderRightSheet(state.list, { updatedIndex: state.index });
+    renderRightSheet(state.list, {
+      updatedIndex: state.index,
+      statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
+    });
     if (optKey === q.answer) {
       scheduleAutoNext(q.id, 650);
     }
@@ -2984,6 +3454,7 @@
     const isExamGrade = inExamReview && state.lastExamSummary && q.type !== "mcq";
     const previousGrade = isExamGrade ? state.exam.selfGrades[q.id] : null;
     if (previousGrade === grade) return;
+    const beforeFlags = captureQuestionStatsFlags(q, Date.now());
     const rec = ensureRec(q.id);
     if (!previousGrade) rec.attempts = (rec.attempts || 0) + 1;
     if (isExamGrade) {
@@ -3003,6 +3474,7 @@
     if (grade === "unmastered") rec.wrongCount = (rec.wrongCount || 0) + 1;
     scheduleNextReview(rec, grade);
     touchRec(rec, q.id);
+    const afterFlags = captureQuestionStatsFlags(q, Date.now());
     if (isExamGrade) {
       state.exam.selfGrades[q.id] = grade;
       const nextSummary = computeExamSummary(
@@ -3021,10 +3493,13 @@
     } else {
       saveMemory(false, { sync: "scheduled" });
     }
-    updateSidebarCounters();
-    renderChapterTree();
+    applyGlobalStatsDelta(beforeFlags, afterFlags);
+    applyChapterStatsDelta(q.chapter, beforeFlags, afterFlags);
     renderQuizView();
-    renderRightSheet(state.list, { updatedIndex: state.index });
+    renderRightSheet(state.list, {
+      updatedIndex: state.index,
+      statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
+    });
     const label = grade === "mastered" ? "已标记为掌握" : grade === "fuzzy" ? "已标记为模糊（1 天后复习）" : "已加入错题本并安排立即复习";
     showToast(label);
     if (grade === "mastered" && !inExamReview) {
@@ -3072,6 +3547,23 @@
     cell.setAttribute("aria-label", getSheetCellAriaLabel(q, idx, examActive));
   }
 
+  function computeSheetStatsDelta(beforeFlags, afterFlags) {
+    const beforeBad = beforeFlags.bad || beforeFlags.fuzzy;
+    const afterBad = afterFlags.bad || afterFlags.fuzzy;
+    return {
+      done: Number(afterFlags.done) - Number(beforeFlags.done),
+      good: Number(afterFlags.good) - Number(beforeFlags.good),
+      bad: Number(afterBad) - Number(beforeBad),
+    };
+  }
+
+  function applyRightSheetStatsDom(done, good, bad, examActive) {
+    $("statDone").textContent = done;
+    $("statGood").textContent = examActive ? "—" : good;
+    $("statBad").textContent = examActive ? "—" : bad;
+    $("statAcc").textContent = (!examActive && (good + bad) > 0) ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+  }
+
   function updateRightSheetStats(list, examActive) {
     let done = 0, good = 0, bad = 0;
     for (let i = 0; i < list.length; i++) {
@@ -3085,10 +3577,8 @@
         if (isBad(r) || isFuzzy(r)) bad++;
       }
     }
-    $("statDone").textContent = done;
-    $("statGood").textContent = examActive ? "—" : good;
-    $("statBad").textContent = examActive ? "—" : bad;
-    $("statAcc").textContent = (!examActive && (good + bad) > 0) ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+    renderedSheetStats = { done, good, bad, examActive };
+    applyRightSheetStatsDom(done, good, bad, examActive);
   }
 
   function flushRightSheetIfDirty() {
@@ -3147,7 +3637,23 @@
       options.updatedIndex >= 0 &&
       options.updatedIndex < total
     ) {
-      updateRightSheetStats(list, examActive);
+      if (
+        options.statsDelta &&
+        renderedSheetStats &&
+        renderedSheetStats.examActive === examActive
+      ) {
+        renderedSheetStats.done += options.statsDelta.done || 0;
+        renderedSheetStats.good += options.statsDelta.good || 0;
+        renderedSheetStats.bad += options.statsDelta.bad || 0;
+        applyRightSheetStatsDom(
+          renderedSheetStats.done,
+          renderedSheetStats.good,
+          renderedSheetStats.bad,
+          examActive
+        );
+      } else {
+        updateRightSheetStats(list, examActive);
+      }
       updateSheetCellState(grid.children[options.updatedIndex], list[options.updatedIndex], options.updatedIndex, examActive);
       renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
       return;
@@ -3828,8 +4334,10 @@
       revealSubjective();
     });
     $("qStem").addEventListener("keydown", e => {
-      if (e.key === "Enter") {
+      if (e.currentTarget.getAttribute("role") !== "button") return;
+      if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
         e.preventDefault();
+        e.stopPropagation();
         revealSubjective();
       }
     });
@@ -3967,7 +4475,7 @@
             ? String.fromCodePoint(code)
             : match;
         }
-        return Object.prototype.hasOwnProperty.call(HTML_NAMED_ENTITIES, ent)
+        return Object.hasOwn(HTML_NAMED_ENTITIES, ent)
           ? HTML_NAMED_ENTITIES[ent]
           : match;
       });
@@ -4239,6 +4747,7 @@
       state.multiDrafts = {};
       state.sessionAnswers = {};
       saveMemory(true, { sync: "force" });
+      saveSession(true);
       applyPrefs();
       rebuildListAndRender(false);
       const st = computeGlobalStats();
@@ -4332,6 +4841,7 @@
       state.multiDrafts = {};
       state.sessionAnswers = {};
       saveMemory(true, { sync: "force" });
+      saveSession(true);
       rebuildListAndRender(true);
       openDataModal();
       showModalFeedback(syncCfg.key ? "已清空本机学习记录，正在同步。" : "已清空全部学习记录。", false);
@@ -4390,7 +4900,7 @@
         const up = e.key.toUpperCase();
         const numMap = { "1": "A", "2": "B", "3": "C", "4": "D", "5": "E", "6": "F", "7": "G", "8": "H" };
         const letter = numMap[up] || up;
-        if (q.options && Object.prototype.hasOwnProperty.call(q.options, letter)) {
+        if (q.options && Object.hasOwn(q.options, letter)) {
           e.preventDefault();
           handleSelectOption(q, letter);
         }
@@ -4666,14 +5176,14 @@
     if (state.mode === "exam") state.mode = "practice";
     const startupParams = (() => {
       try {
-        if (typeof location === "undefined") return new URLSearchParams();
+        if (typeof location === "undefined" || typeof URLSearchParams === "undefined") return null;
         return new URLSearchParams(location.search || "");
       } catch {
-        return new URLSearchParams();
+        return null;
       }
     })();
-    const wantsMaterials = startupParams.get("view") === "materials" || (typeof location !== "undefined" && location.hash === "#materials");
-    const targetQuestionId = (startupParams.get("q") || "").trim();
+    const wantsMaterials = (startupParams && startupParams.get("view") === "materials") || (typeof location !== "undefined" && location.hash === "#materials");
+    const targetQuestionId = ((startupParams && startupParams.get("q")) || "").trim();
 
     function openDefaultStartView() {
       if (Object.keys(memory.records).length > 0 && memory.lastSession.questionId) {
@@ -4722,6 +5232,7 @@
       if (document.hidden) {
         clearTimeout(syncTimer);
         if (saveTimer !== null) saveMemory(true);
+        if (sessionSaveTimer !== null) saveSession(true);
         if (syncCfg.pending && !retryAt) syncCloud({ leaving: true });
         flushReactions({ leaving: true });
       } else {
@@ -4736,6 +5247,8 @@
       }
     });
     window.addEventListener("pagehide", () => {
+      if (saveTimer !== null) saveMemory(true);
+      if (sessionSaveTimer !== null) saveSession(true);
       flushReactions({ leaving: true });
     });
     window.addEventListener("online", () => {
@@ -4775,18 +5288,31 @@
 
   // Hook progressive background shards cleanly without resetting active question
   let chunkRefreshTimer = null;
+  let prefetchInFlight = false;
+  let prefetchAddedCount = 0;
+
+  function applyChunkRefresh() {
+    if (state.view === "home") {
+      const snapshot = computeDashboardSnapshot();
+      updateSidebarCounters(snapshot.global);
+      renderChapterTree(snapshot.chapters, snapshot.chapterTags);
+      renderHome(snapshot);
+    } else {
+      updateSidebarCounters();
+      renderChapterTree();
+    }
+  }
+
   function scheduleChunkRefresh() {
     if (chunkRefreshTimer !== null) return;
     chunkRefreshTimer = setTimeout(() => {
       chunkRefreshTimer = null;
-      updateSidebarCounters();
-      if (state.view === "home") renderHome();
-      else renderChapterTree();
+      applyChunkRefresh();
     }, 120);
   }
 
   if (loader && typeof loader.onChunk === "function") {
-    loader.onChunk((chNum, qs) => {
+    loader.onChunk((chNum, qs, meta) => {
       if (!Array.isArray(qs) || !qs.length) return;
       const bucket = CHAPTER_QUESTIONS.get(chNum) || [];
       let added = 0;
@@ -4802,7 +5328,14 @@
       if (added > 0) {
         CHAPTER_QUESTIONS.set(chNum, bucket);
         searchIndexCache = null;
-        scheduleChunkRefresh();
+        cachedGlobalStats = null;
+        cachedChapterStats.delete(chNum);
+        const isPrefetch = prefetchInFlight && (!meta || meta.source !== "demand");
+        if (isPrefetch) {
+          prefetchAddedCount += added;
+        } else {
+          scheduleChunkRefresh();
+        }
       }
     });
   }
@@ -4819,13 +5352,29 @@
 
   init();
   if (loader && typeof loader.startBackgroundPrefetch === "function") {
-    loader.startBackgroundPrefetch();
+    const alreadyLoaded = typeof loader.isAllLoaded === "function" && loader.isAllLoaded();
+    if (!alreadyLoaded) {
+      prefetchInFlight = true;
+      prefetchAddedCount = 0;
+      Promise.resolve(loader.startBackgroundPrefetch()).finally(() => {
+        prefetchInFlight = false;
+        if (prefetchAddedCount > 0) {
+          prefetchAddedCount = 0;
+          if (chunkRefreshTimer !== null) {
+            clearTimeout(chunkRefreshTimer);
+            chunkRefreshTimer = null;
+          }
+          applyChunkRefresh();
+        }
+      });
+    }
   }
   } // end boot()
 
   if (window.CourseLoader && typeof window.CourseLoader.createLoader === "function") {
     const loader = window.CourseLoader.createLoader({
       storageKey: STORAGE_KEY,
+      sessionKey: SESSION_STORAGE_KEY,
       globalKey: course.globalKey,
       dataVersion: course.dataVersion,
     });

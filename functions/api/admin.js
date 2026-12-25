@@ -7,23 +7,32 @@ import {
   COURSE_SYNC_NAMESPACES,
   DEFAULT_MAX_MEMBER_KEYS,
   LEGACY_KV_NAMESPACE,
-  buildSecurityHeaders,
+  MAX_PASSPHRASE_LEN,
+  MIN_PASSPHRASE_LEN,
+  checkAllowedOrigin,
   consumeRateLimit,
+  createOptionsHandler,
   ensureSyncRecordCountColumn,
   generateReadablePassphrase,
   getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   isAdminAccount,
-  isAllowedOrigin,
   isMissingColumnError,
   isMissingTableError,
   isValidKeyHash,
   jsonWithSecurity,
+  logError,
   maskPassphrase,
+  parseConsumeRateLimitRow,
+  parsePeekRateLimitRow,
   parsePositiveInt,
   peekRateLimit,
+  prepareConsumeRateLimit,
+  prepareGetPassphraseAccount,
+  preparePeekRateLimit,
   readJsonBody,
+  requireSyncDb,
   serializeAccount,
   sha256Hex,
   syncOwnersForHash,
@@ -38,19 +47,57 @@ const AUTH_FAIL_WINDOW_MS = 600_000;
 
 async function authorizeAdmin(context) {
   const { request, env } = context;
-  const origin = request.headers.get("Origin");
-  if (origin && !isAllowedOrigin(origin, request.url)) {
-    return { errorResponse: jsonWithSecurity({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request, METHODS) };
-  }
-  if (!env?.SYNC_DB) {
-    return { errorResponse: jsonWithSecurity({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503, request, METHODS) };
-  }
+  const originError = checkAllowedOrigin(request, METHODS);
+  if (originError) return { errorResponse: originError };
+  const dbError = requireSyncDb(env, request, METHODS);
+  if (dbError) return { errorResponse: dbError };
 
   const db = env.SYNC_DB;
   const nowMs = Date.now();
-  const ipHash = await getClientIpHash(request);
+  const rawKey = request.headers.get("X-Sync-Key");
+  const trimmedKey = typeof rawKey === "string" ? rawKey.trim() : "";
+  const hasValidKeyFormat = trimmedKey.length >= MIN_PASSPHRASE_LEN && trimmedKey.length <= MAX_PASSPHRASE_LEN;
 
-  const ipRate = await consumeRateLimit(db, `admin:ip:${ipHash}`, ADMIN_IP_RPM, nowMs + MINUTE_MS, nowMs);
+  const [ipHash, keyHash] = await Promise.all([
+    getClientIpHash(request),
+    hasValidKeyFormat ? sha256Hex(trimmedKey) : Promise.resolve(""),
+  ]);
+
+  const ipBucket = `admin:ip:${ipHash}`;
+  const ipExpiresAtMs = nowMs + MINUTE_MS;
+  const failBucket = `admin:authfail:${ipHash}`;
+
+  let ipRate;
+  let failLock;
+  let account = null;
+  let hasPrefetchedAccount = false;
+
+  if (typeof db.batch === "function") {
+    try {
+      const preflightQueries = [
+        prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
+        preparePeekRateLimit(db, failBucket),
+      ];
+      if (keyHash) {
+        preflightQueries.push(prepareGetPassphraseAccount(db, keyHash));
+      }
+      const preflightResults = await db.batch(preflightQueries);
+      ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ADMIN_IP_RPM, ipExpiresAtMs, nowMs);
+      failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], ADMIN_AUTH_FAIL_LIMIT, nowMs);
+      if (keyHash) {
+        account = preflightResults[2]?.results?.[0] || null;
+        hasPrefetchedAccount = true;
+      }
+    } catch (err) {
+      if (!isMissingTableError(err)) throw err;
+      ipRate = await consumeRateLimit(db, ipBucket, ADMIN_IP_RPM, ipExpiresAtMs, nowMs);
+      failLock = await peekRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs);
+    }
+  } else {
+    ipRate = await consumeRateLimit(db, ipBucket, ADMIN_IP_RPM, ipExpiresAtMs, nowMs);
+    failLock = await peekRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs);
+  }
+
   if (!ipRate.allowed) {
     return {
       errorResponse: jsonWithSecurity({
@@ -60,7 +107,6 @@ async function authorizeAdmin(context) {
     };
   }
 
-  const failLock = await peekRateLimit(db, `admin:authfail:${ipHash}`, ADMIN_AUTH_FAIL_LIMIT, nowMs);
   if (!failLock.allowed) {
     return {
       errorResponse: jsonWithSecurity({
@@ -70,16 +116,16 @@ async function authorizeAdmin(context) {
     };
   }
 
-  const rawKey = request.headers.get("X-Sync-Key");
-  if (!rawKey || rawKey.trim().length < 6 || rawKey.trim().length > 128) {
-    await consumeRateLimit(db, `admin:authfail:${ipHash}`, ADMIN_AUTH_FAIL_LIMIT, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
+  if (!hasValidKeyFormat) {
+    await consumeRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
     return { errorResponse: jsonWithSecurity({ error: "请先输入管理员口令" }, 401, request, METHODS) };
   }
 
-  const keyHash = await sha256Hex(rawKey.trim());
-  const account = await getPassphraseAccount(db, keyHash);
+  if (!hasPrefetchedAccount) {
+    account = await getPassphraseAccount(db, keyHash);
+  }
   if (!isAdminAccount(env, account, keyHash)) {
-    const failRate = await consumeRateLimit(db, `admin:authfail:${ipHash}`, ADMIN_AUTH_FAIL_LIMIT, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
+    const failRate = await consumeRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
     if (!failRate.allowed) {
       return {
         errorResponse: jsonWithSecurity({
@@ -143,12 +189,7 @@ async function insertMemberAccount(db, { label, passphrase, syncEnabled, aiEnabl
   };
 }
 
-export async function onRequestOptions(context) {
-  return new Response(null, {
-    status: 204,
-    headers: buildSecurityHeaders(context?.request, METHODS),
-  });
-}
+export const onRequestOptions = createOptionsHandler(METHODS);
 
 function buildActivityQuery(db, url) {
   const filterKey = (url.searchParams.get("keyHash") || "").trim();
@@ -259,12 +300,20 @@ export async function onRequestGet(context) {
         owners.push(...syncOwnersForHash(h));
       }
 
-      const buildSyncStmt = () => (owners.length <= 90
-        ? db.prepare(`SELECT owner, record_count FROM sync_users WHERE owner IN (${owners.map(() => "?").join(", ")})`).bind(...owners)
-        : db.prepare("SELECT owner, record_count FROM sync_users"));
+      const CHUNK_SIZE = 90;
+      const buildSyncStmts = () => {
+        const stmts = [];
+        for (let i = 0; i < owners.length; i += CHUNK_SIZE) {
+          const chunk = owners.slice(i, i + CHUNK_SIZE);
+          const placeholders = chunk.map(() => "?").join(", ");
+          stmts.push(
+            db.prepare(`SELECT owner, record_count FROM sync_users WHERE owner IN (${placeholders})`).bind(...chunk)
+          );
+        }
+        return stmts;
+      };
       const rateStmts = [];
       const rateBuckets = keyHashes.map(h => `ai:day:${h}:${todayKey}`);
-      const CHUNK_SIZE = 90;
       for (let i = 0; i < rateBuckets.length; i += CHUNK_SIZE) {
         const chunk = rateBuckets.slice(i, i + CHUNK_SIZE);
         const placeholders = chunk.map(() => "?").join(", ");
@@ -275,54 +324,61 @@ export async function onRequestGet(context) {
         );
       }
 
-      let syncRes;
+      const runSecondBatch = async () => {
+        const syncStmts = buildSyncStmts();
+        const results = await batchRead(db, [...syncStmts, ...rateStmts]);
+        return {
+          syncResults: results.slice(0, syncStmts.length),
+          rateResults: results.slice(syncStmts.length),
+        };
+      };
+
+      let syncResults;
       let rateResults;
       const runSecondFallback = async () => {
-        let sRes;
+        let sResults;
         try {
-          sRes = await buildSyncStmt().all();
+          sResults = await Promise.all(buildSyncStmts().map(s => s.all()));
         } catch (syncErr) {
           if (!isMissingColumnError(syncErr)) throw syncErr;
           if (await ensureSyncRecordCountColumn(db)) {
-            sRes = await buildSyncStmt().all();
+            sResults = await Promise.all(buildSyncStmts().map(s => s.all()));
           } else {
             const cntRes = await db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all();
-            sRes = {
+            sResults = [{
               results: (cntRes?.results || []).map(r => ({ owner: r.owner, record_count: Number(r.cnt || 0) })),
-            };
+            }];
           }
         }
         const rRes = await Promise.all(rateStmts.map(s => s.all().catch(() => ({ results: [] }))));
-        return { sRes, rRes };
+        return { sResults, rRes };
       };
       try {
-        const secondResults = await batchRead(db, [buildSyncStmt(), ...rateStmts]);
-        syncRes = secondResults[0];
-        rateResults = secondResults.slice(1);
+        ({ syncResults, rateResults } = await runSecondBatch());
       } catch (err) {
         if (isMissingColumnError(err)) {
           const migrated = await ensureSyncRecordCountColumn(db);
           if (migrated) {
             try {
-              const retryResults = await batchRead(db, [buildSyncStmt(), ...rateStmts]);
-              syncRes = retryResults[0];
-              rateResults = retryResults.slice(1);
+              ({ syncResults, rateResults } = await runSecondBatch());
             } catch (retryErr) {
               if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
-              ({ sRes: syncRes, rRes: rateResults } = await runSecondFallback());
+              ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
             }
           } else {
-            ({ sRes: syncRes, rRes: rateResults } = await runSecondFallback());
+            ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
           }
         } else if (isMissingTableError(err)) {
-          ({ sRes: syncRes, rRes: rateResults } = await runSecondFallback());
+          ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
         } else {
           throw err;
         }
       }
 
-      for (const r of (syncRes?.results || [])) {
-        recordCounts.set(r.owner, Number(r.record_count || 0));
+      for (const res of syncResults) {
+        for (const r of (res?.results || [])) {
+          recordCounts.set(r.owner, Number(r.record_count || 0));
+        }
       }
 
       const prefix = "ai:day:";
@@ -389,12 +445,7 @@ export async function onRequestGet(context) {
 
     return jsonWithSecurity({ ok: true, summary, accounts, activities }, 200, request, METHODS);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "admin_get_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("admin_get_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonWithSecurity({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "加载管理数据失败，请稍后重试",
@@ -437,19 +488,95 @@ export async function onRequestPost(context) {
         }, 403, request, METHODS);
       }
       const prefix = (typeof body?.prefix === "string" && body.prefix.trim() ? body.prefix.trim() : "成员").slice(0, 20);
-      const created = [];
+      const dailyVal = (Number.isFinite(Number(aiDailyLimit)) && Number(aiDailyLimit) > 0)
+        ? Math.floor(Number(aiDailyLimit))
+        : null;
+      const seenPassphrases = new Set();
+      const candidates = [];
       for (let i = 1; i <= count; i++) {
-        const passphrase = generateReadablePassphrase();
-        const label = `${prefix} ${currentCount + i}`;
-        created.push(await insertMemberAccount(db, {
-          label,
+        let passphrase = generateReadablePassphrase();
+        while (seenPassphrases.has(passphrase)) {
+          passphrase = generateReadablePassphrase();
+        }
+        seenPassphrases.add(passphrase);
+        candidates.push({
+          label: `${prefix} ${currentCount + i}`,
           passphrase,
-          syncEnabled,
-          aiEnabled,
-          aiDailyLimit,
-          nowMs,
-        }));
+        });
       }
+      const keyHashes = await Promise.all(candidates.map(c => sha256Hex(c.passphrase)));
+
+      const CHUNK_SIZE = 90;
+      const lookupStmts = [];
+      for (let i = 0; i < keyHashes.length; i += CHUNK_SIZE) {
+        const chunk = keyHashes.slice(i, i + CHUNK_SIZE);
+        const placeholders = chunk.map(() => "?").join(", ");
+        lookupStmts.push(
+          db.prepare(
+            `SELECT key_hash, status, is_admin FROM passphrase_accounts WHERE key_hash IN (${placeholders})`
+          ).bind(...chunk)
+        );
+      }
+      const lookupResults = await batchRead(db, lookupStmts);
+      const existingByHash = new Map();
+      for (const res of lookupResults) {
+        for (const row of (res?.results || [])) {
+          existingByHash.set(row.key_hash, row);
+        }
+      }
+
+      const syncFlag = syncEnabled ? 1 : 0;
+      const aiFlag = aiEnabled ? 1 : 0;
+      const writeStmts = [];
+      const created = [];
+      for (let i = 0; i < candidates.length; i++) {
+        const { label, passphrase } = candidates[i];
+        const keyHash = keyHashes[i];
+        const exists = existingByHash.get(keyHash);
+        if (exists && (exists.status !== "deleted" || Number(exists.is_admin) === 1)) {
+          throw Object.assign(new Error("该口令已存在，请更换"), { status: 409 });
+        }
+        const keyHint = maskPassphrase(passphrase);
+        if (exists) {
+          writeStmts.push(
+            db.prepare(
+              `UPDATE passphrase_accounts
+               SET label = ?, key_hint = ?, status = 'active', sync_enabled = ?, ai_enabled = ?,
+                   ai_daily_limit = ?, updated_at = ?
+               WHERE key_hash = ? AND status = 'deleted'`
+            ).bind(label, keyHint, syncFlag, aiFlag, dailyVal, nowMs, keyHash)
+          );
+        } else {
+          writeStmts.push(
+            db.prepare(
+              `INSERT INTO passphrase_accounts (
+                key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+                ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+                last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+              ) VALUES (?, ?, ?, 'active', 0, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?, ?)`
+            ).bind(keyHash, label, keyHint, syncFlag, aiFlag, dailyVal, nowMs, nowMs)
+          );
+        }
+        created.push({
+          keyHash,
+          label,
+          keyHint,
+          passphrase,
+          status: "active",
+          syncEnabled: !!syncEnabled,
+          aiEnabled: !!aiEnabled,
+          aiDailyLimit: dailyVal,
+        });
+      }
+
+      if (typeof db.batch === "function") {
+        await db.batch(writeStmts);
+      } else {
+        for (const stmt of writeStmts) {
+          await stmt.run();
+        }
+      }
+
       return jsonWithSecurity({
         ok: true,
         created,
@@ -468,8 +595,8 @@ export async function onRequestPost(context) {
       ? body.label.trim().slice(0, 30)
       : `成员 ${currentCount + 1}`;
     const customPass = typeof body?.passphrase === "string" ? body.passphrase.trim() : "";
-    if (customPass && (customPass.length < 6 || customPass.length > 128)) {
-      return jsonWithSecurity({ error: "自定义口令长度需在 6～128 个字符之间" }, 400, request, METHODS);
+    if (customPass && (customPass.length < MIN_PASSPHRASE_LEN || customPass.length > MAX_PASSPHRASE_LEN)) {
+      return jsonWithSecurity({ error: `自定义口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间` }, 400, request, METHODS);
     }
     const passphrase = customPass || generateReadablePassphrase();
     const item = await insertMemberAccount(db, {
@@ -576,19 +703,16 @@ export async function onRequestPatch(context) {
     }
 
     binds.push(keyHash);
-    await db.prepare(
-      `UPDATE passphrase_accounts SET ${updates.join(", ")} WHERE key_hash = ?`
-    ).bind(...binds).run();
+    const updated = await db.prepare(
+      `UPDATE passphrase_accounts SET ${updates.join(", ")} WHERE key_hash = ?
+       RETURNING key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+                 ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+                 last_seen_at, last_ai_at, last_sync_at, created_at, updated_at`
+    ).bind(...binds).first();
 
-    const updated = await getPassphraseAccount(db, keyHash);
     return jsonWithSecurity({ ok: true, account: serializeAccount(updated) }, 200, request, METHODS);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "admin_patch_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("admin_patch_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonWithSecurity({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "更新口令权限失败",
@@ -662,12 +786,7 @@ export async function onRequestDelete(context) {
 
     return jsonWithSecurity({ ok: true }, 200, request, METHODS);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "admin_delete_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("admin_delete_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonWithSecurity({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "删除口令失败",

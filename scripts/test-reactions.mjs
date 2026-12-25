@@ -6,6 +6,7 @@ import {
   onRequestPost,
 } from "../functions/api/reactions.js";
 import * as adminFn from "../functions/api/admin.js";
+import { COURSE_IDS } from "../functions/_lib/accounts.js";
 
 async function callGet(env, url = "/api/reactions", headers = {}) {
   const request = new Request(new URL(url, "https://quiz.test"), {
@@ -105,6 +106,7 @@ kv.set(`sync:v1:${sha256(legacyKvUser)}`, JSON.stringify({ records: {} }));
   assert.equal(res.headers.get("Referrer-Policy"), "no-referrer");
   assert.equal(res.headers.get("Cache-Control"), "no-store");
   assert.equal(res.headers.get("Vary"), "Origin");
+  assert.deepEqual(Object.keys(res.body.courses), [...COURSE_IDS]);
   assert.deepEqual(Object.keys(res.body.courses).sort(), [
     "anatomy", "biochem", "histology", "immunology", "mayuan"
   ]);
@@ -137,8 +139,12 @@ const dis = await callPost(env, { course: "biochem", thumbsDown: 1 }, disabledUs
 assert.equal(dis.status, 403);
 assert.equal(dis.body.code, "account_disabled");
 
-// Validation: invalid course, zero delta, negative delta, >50 delta
-assert.equal((await callPost(env, { course: "unknown", thumbsDown: 1 }, userA)).status, 400);
+// Validation: invalid course (including Object.prototype keys), zero delta, negative delta, >50 delta
+for (const badCourse of ["unknown", "toString", "__proto__"]) {
+  const badPostCourse = await callPost(env, { course: badCourse, thumbsDown: 1 }, userA);
+  assert.equal(badPostCourse.status, 400);
+  assert.equal(badPostCourse.body.code, "invalid_course");
+}
 assert.equal((await callPost(env, { course: "biochem", thumbsDown: 0, poop: 0 }, userA)).status, 400);
 assert.equal((await callPost(env, { course: "biochem", thumbsDown: -1 }, userA)).status, 400);
 assert.equal((await callPost(env, { course: "biochem", poop: 51 }, userA)).status, 400);
@@ -213,9 +219,12 @@ assert.equal(oneRes.body.thumbsDown, 12);
 assert.equal(oneRes.body.poop, 12);
 assert.equal(oneRes.body.courses.anatomy.thumbsDown, 9);
 
-// Invalid course query on GET -> 400
-const badCourseGet = await callGet(env, "/api/reactions?course=bogus");
-assert.equal(badCourseGet.status, 400);
+// Invalid course query on GET (including Object.prototype keys) -> 400 invalid_course
+for (const badCourse of ["bogus", "toString", "__proto__"]) {
+  const badCourseGet = await callGet(env, `/api/reactions?course=${encodeURIComponent(badCourse)}`);
+  assert.equal(badCourseGet.status, 400);
+  assert.equal(badCourseGet.body.code, "invalid_course");
+}
 
 // Admin dashboard API returns per-user reaction counts and course breakdowns
 {
@@ -323,6 +332,132 @@ assert.equal(badCourseGet.status, 400);
     assert.equal(parseCalls, 0);
   } finally {
     JSON.parse = origJsonParse;
+  }
+}
+
+// 3. Round-trip budget tests (steady-state GET = 1, steady-state POST = 2)
+{
+  const roundTrips = [];
+  const { sql: rtSql, db: rtDb } = createMockD1({
+    onRoundTrip: (kind, detail) => roundTrips.push({ kind, detail }),
+  });
+  try {
+    const rtNow = Date.now();
+    const memberKey = "roundtrip-member-01";
+    rtSql.prepare(
+      `INSERT INTO passphrase_accounts
+       (key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+       VALUES (?, ?, 'ro****01', 'active', 0, 1, 0, ?, ?)`
+    ).run(sha256(memberKey), "RoundTripUser", rtNow, rtNow);
+
+    const rtEnv = { SYNC_DB: rtDb, SYNC_AUTH_FAIL_LIMIT: "40" };
+
+    // Steady-state GET (all courses): 1 batched D1 round trip
+    roundTrips.length = 0;
+    const getAll = await callGet(rtEnv);
+    assert.equal(getAll.status, 200);
+    assert.equal(roundTrips.length, 1, `expected 1 D1 round trip on GET, got ${roundTrips.length}`);
+    assert.deepEqual(roundTrips[0], { kind: "batch", detail: 2 });
+
+    // Steady-state GET (single course): 1 batched D1 round trip
+    roundTrips.length = 0;
+    const getOne = await callGet(rtEnv, "/api/reactions?course=biochem");
+    assert.equal(getOne.status, 200);
+    assert.equal(roundTrips.length, 1, `expected 1 D1 round trip on course GET, got ${roundTrips.length}`);
+    assert.deepEqual(roundTrips[0], { kind: "batch", detail: 2 });
+
+    // Steady-state POST: 2 batched D1 round trips (3-statement preflight + 2-statement atomic writes)
+    roundTrips.length = 0;
+    const postRes = await callPost(rtEnv, { course: "biochem", thumbsDown: 2, poop: 1 }, memberKey);
+    assert.equal(postRes.status, 200);
+    assert.equal(postRes.body.thumbsDown, 2);
+    assert.equal(postRes.body.poop, 1);
+    assert.equal(roundTrips.length, 2, `expected 2 D1 round trips on POST, got ${roundTrips.length}`);
+    assert.deepEqual(roundTrips[0], { kind: "batch", detail: 3 });
+    assert.deepEqual(roundTrips[1], { kind: "batch", detail: 2 });
+
+    // Verify user_reactions was also written atomically
+    const userRow = rtSql.prepare(
+      "SELECT thumbs_down, poop FROM user_reactions WHERE key_hash = ? AND course = ?"
+    ).get(sha256(memberKey), "biochem");
+    assert.equal(userRow.thumbs_down, 2);
+    assert.equal(userRow.poop, 1);
+
+    // Invalid X-Sync-Key skips passphrase_accounts lookup in preflight batch and records auth failure
+    roundTrips.length = 0;
+    const badKeyRes = await callPost(rtEnv, { course: "biochem", thumbsDown: 1 }, "123");
+    assert.equal(badKeyRes.status, 400);
+    assert.equal(badKeyRes.body.code, "invalid_passphrase");
+    assert.equal(roundTrips.length, 2);
+    assert.deepEqual(roundTrips[0], { kind: "batch", detail: 2 });
+    assert.equal(roundTrips[1].kind, "first");
+
+    // Non-batch D1 mock fallback works for both GET and POST
+    const nonBatchDb = { prepare: rtDb.prepare.bind(rtDb) };
+    const nonBatchEnv = { SYNC_DB: nonBatchDb, SYNC_AUTH_FAIL_LIMIT: "40" };
+    const nbGet = await callGet(nonBatchEnv, "/api/reactions?course=biochem");
+    assert.equal(nbGet.status, 200);
+    assert.equal(nbGet.body.thumbsDown, 2);
+    const nbPost = await callPost(nonBatchEnv, { course: "biochem", thumbsDown: 1, poop: 2 }, memberKey);
+    assert.equal(nbPost.status, 200);
+    assert.equal(nbPost.body.thumbsDown, 3);
+    assert.equal(nbPost.body.poop, 3);
+  } finally {
+    rtSql.close();
+  }
+}
+
+// 4. Missing-table fallback on GET & POST without double-counting rate limits
+{
+  // Legacy DB missing rate_limits, course_reactions, and user_reactions
+  const { sql: missingSql, db: missingDb } = createMockD1({
+    transformSchema: schema =>
+      schema
+        .replace(/CREATE TABLE IF NOT EXISTS rate_limits[\s\S]*?;/, "")
+        .replace(/CREATE INDEX IF NOT EXISTS rate_limits_expires[\s\S]*?;/, "")
+        .replace(/CREATE TABLE IF NOT EXISTS course_reactions[\s\S]*?;/, "")
+        .replace(/CREATE TABLE IF NOT EXISTS user_reactions[\s\S]*?;/, ""),
+  });
+  try {
+    const nowTs = Date.now();
+    const memberKey = "legacy-fallback-01";
+    missingSql.prepare(
+      `INSERT INTO passphrase_accounts
+       (key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+       VALUES (?, ?, 'le****01', 'active', 0, 1, 0, ?, ?)`
+    ).run(sha256(memberKey), "LegacyUser", nowTs, nowTs);
+
+    const missingEnv = { SYNC_DB: missingDb, SYNC_AUTH_FAIL_LIMIT: "40" };
+
+    // GET self-heals rate_limits + course_reactions and only counts 1 hit
+    const getRes = await callGet(missingEnv);
+    assert.equal(getRes.status, 200);
+    assert.equal(getRes.body.courses.biochem.thumbsDown, 0);
+    const getRateRow = missingSql.prepare(
+      "SELECT count FROM rate_limits WHERE bucket LIKE 'reactions:get:ip:%'"
+    ).get();
+    assert.equal(getRateRow.count, 1, "GET fallback should not double-count rate limit");
+
+    // Drop rate_limits, course_reactions, and user_reactions again to test POST fallback from scratch
+    missingSql.exec("DROP TABLE rate_limits");
+    missingSql.exec("DROP TABLE course_reactions");
+    missingSql.exec("DROP TABLE user_reactions");
+
+    const postRes = await callPost(missingEnv, { course: "histology", thumbsDown: 2, poop: 3 }, memberKey);
+    assert.equal(postRes.status, 200);
+    assert.equal(postRes.body.thumbsDown, 2);
+    assert.equal(postRes.body.poop, 3);
+    const postRateRow = missingSql.prepare(
+      "SELECT count FROM rate_limits WHERE bucket LIKE 'reactions:post:ip:%'"
+    ).get();
+    assert.equal(postRateRow.count, 1, "POST fallback should not double-count rate limit");
+    const legacyUserRow = missingSql.prepare(
+      "SELECT thumbs_down, poop FROM user_reactions WHERE key_hash = ? AND course = ?"
+    ).get(sha256(memberKey), "histology");
+    assert.equal(legacyUserRow.thumbs_down, 2);
+    assert.equal(legacyUserRow.poop, 3);
+  } finally {
+    missingSql.close();
   }
 }
 

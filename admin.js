@@ -2,6 +2,10 @@
   "use strict";
 
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
+  const COURSE_ENTRIES = Object.entries(window.QuizCourses || {});
+  const COURSE_SHORT_NAMES = new Map(
+    COURSE_ENTRIES.map(([id, cfg]) => [id, cfg.shortName || cfg.name || id])
+  );
   let adminKey = "";
   let latestAccounts = [];
   let toastTimer = null;
@@ -141,14 +145,40 @@
     $("btnAdminRefresh").classList.remove("hidden");
   }
 
+  function isControlBusy(control) {
+    return Boolean(control && (control.disabled || control.getAttribute("aria-disabled") === "true" || control.getAttribute("aria-busy") === "true"));
+  }
+
   function setControlBusy(control, busy) {
     if (!control) return;
-    control.disabled = !!busy;
     if (busy) {
+      control.setAttribute("aria-disabled", "true");
       control.setAttribute("aria-busy", "true");
     } else {
+      control.removeAttribute("aria-disabled");
       control.removeAttribute("aria-busy");
     }
+  }
+
+  function getAdminFallbackTarget(preferredKeyHash) {
+    const tbody = $("accountsTbody");
+    if (preferredKeyHash && tbody) {
+      const renamed = Array.from(tbody.querySelectorAll("[data-rename]"))
+        .find(el => el.dataset.rename === preferredKeyHash);
+      if (renamed) return renamed;
+    }
+    const accountsHeading = tbody?.closest("section")?.querySelector("h2");
+    if (accountsHeading) return accountsHeading;
+    return $("main-content");
+  }
+
+  function resolveAdminFocusContainer(control) {
+    if (!control) return null;
+    const pendingList = $("pendingList");
+    if (pendingList && pendingList.contains(control)) return pendingList;
+    const accountsTbody = $("accountsTbody");
+    if (accountsTbody && accountsTbody.contains(control)) return accountsTbody;
+    return null;
   }
 
   function resetCopyButtonState() {
@@ -169,7 +199,7 @@
 
   function openRenameModal(keyHash, acct, trigger) {
     if (pendingKeyHashes.has(keyHash) || isRenaming) return;
-    renameTarget = { keyHash, currentLabel: acct ? acct.label : "" };
+    renameTarget = { keyHash, currentLabel: acct ? acct.label : "", trigger: trigger || null };
     const input = $("renameLabelInput");
     const errEl = $("renameError");
     input.value = renameTarget.currentLabel;
@@ -230,11 +260,13 @@
       const ventDown = Number(a.ventThumbsDown || 0);
       const ventPoop = Number(a.ventPoop || 0);
       const ventTotal = ventDown + ventPoop;
-      const ventCourseLabels = { biochem: "生化", histology: "组胚", immunology: "免疫", mayuan: "马原", anatomy: "解剖" };
       const ventBreakdown = Object.entries(a.ventByCourse || {})
         .filter(([, c]) => (Number(c?.thumbsDown) || 0) + (Number(c?.poop) || 0) > 0)
-        .map(([id, c]) => `${ventCourseLabels[id] || id} 👎${Number(c.thumbsDown) || 0} 💩${Number(c.poop) || 0}`)
+        .map(([id, c]) => `${COURSE_SHORT_NAMES.get(id) || id} 👎${Number(c.thumbsDown) || 0} 💩${Number(c.poop) || 0}`)
         .join(" · ");
+      const progressSpans = COURSE_ENTRIES
+        .map(([id, cfg]) => `<span>${escapeHtml(cfg.shortName || cfg.name || id)} <b>${a[`${id}Done`] || 0}</b></span>`)
+        .join(`\n              <span class="admin-sep">·</span>\n              `);
 
       return `
         <tr data-key-hash="${escapeHtml(a.keyHash)}">
@@ -261,15 +293,7 @@
           </td>
           <td class="admin-num-cell col-progress" data-label="刷题进度">
             <div class="admin-metric-val">
-              <span>生化 <b>${a.biochemDone}</b></span>
-              <span class="admin-sep">·</span>
-              <span>组胚 <b>${a.histologyDone}</b></span>
-              <span class="admin-sep">·</span>
-              <span>免疫 <b>${a.immunologyDone || 0}</b></span>
-              <span class="admin-sep">·</span>
-              <span>马原 <b>${a.mayuanDone || 0}</b></span>
-              <span class="admin-sep">·</span>
-              <span>解剖 <b>${a.anatomyDone || 0}</b></span>
+              ${progressSpans}
             </div>
           </td>
           <td class="admin-num-cell col-vent" data-label="发泄计数" title="${escapeHtml(ventBreakdown || "暂无发泄记录")}">
@@ -323,7 +347,7 @@
     };
     wrap.innerHTML = activities.map(act => {
       const meta = labels[act.action] || { text: act.action, cls: "" };
-      const courseName = act.course === "histology" ? "组胚" : (act.course === "immunology" ? "免疫" : (act.course === "mayuan" ? "马原" : (act.course === "anatomy" ? "解剖" : (act.course === "biochem" ? "生化" : ""))));
+      const courseName = COURSE_SHORT_NAMES.get(act.course) || "";
       const d = act.detail || {};
       let desc = "";
       if (act.action === "ai_ask") {
@@ -385,7 +409,7 @@
     }
   }
 
-  async function loadDashboard() {
+  async function loadDashboard(opts = {}) {
     if (!adminKey) {
       showAuthGate("");
       return false;
@@ -394,6 +418,17 @@
     if (!alreadyVisible) {
       showLoadingState();
     }
+    const shouldPreserve = opts.preserveFocus !== false && alreadyVisible && window.FocusManager && typeof window.FocusManager.captureFocus === "function";
+    const restorePending = shouldPreserve
+      ? window.FocusManager.captureFocus($("pendingList"), {
+          fallback: [() => getAdminFallbackTarget()],
+        })
+      : null;
+    const restoreAccounts = shouldPreserve
+      ? window.FocusManager.captureFocus($("accountsTbody"), {
+          fallback: [() => getAdminFallbackTarget()],
+        })
+      : null;
     const qs = new URLSearchParams();
     const mk = $("filterMemberSelect").value;
     const ma = $("filterActionSelect").value;
@@ -419,8 +454,12 @@
       renderPending(data.accounts || []);
       renderAccounts(data.accounts || []);
       renderActivities(data.activities || []);
+      restorePending?.();
+      restoreAccounts?.();
       return true;
     } catch (err) {
+      restorePending?.cancel?.();
+      restoreAccounts?.cancel?.();
       if (err.status === 401 || err.status === 403) {
         showAuthGate(err.message);
       } else if (!alreadyVisible) {
@@ -434,6 +473,12 @@
 
   async function patchAccount(keyHash, patch, successMsg, control) {
     if (!keyHash || pendingKeyHashes.has(keyHash)) return false;
+    const focusContainer = resolveAdminFocusContainer(control);
+    const restoreFocus = focusContainer && window.FocusManager && typeof window.FocusManager.captureFocus === "function"
+      ? window.FocusManager.captureFocus(focusContainer, {
+          fallback: [() => getAdminFallbackTarget(keyHash)],
+        })
+      : null;
     pendingKeyHashes.add(keyHash);
     setControlBusy(control, true);
     try {
@@ -445,25 +490,39 @@
       return false;
     } finally {
       try {
-        await loadDashboard();
+        await loadDashboard({ preserveFocus: false });
       } finally {
         pendingKeyHashes.delete(keyHash);
         setControlBusy(control, false);
+        restoreFocus?.();
       }
     }
   }
 
   async function deleteAccount(keyHash, label, control) {
     if (!keyHash || pendingKeyHashes.has(keyHash)) return false;
+    const wasControlFocused = Boolean(control && document.activeElement === control);
     if (!window.confirm(`确定删除成员「${label}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，对方将立即无法同步、提交发泄计数或使用 Gemini（名额会立即释放）。`)) return false;
+    const focusContainer = resolveAdminFocusContainer(control);
+    const activeAfterConfirm = document.activeElement;
+    const confirmDroppedFocus = wasControlFocused
+      && (!activeAfterConfirm || activeAfterConfirm === document.body || activeAfterConfirm === document.documentElement);
+    const restoreFocus = focusContainer && window.FocusManager && typeof window.FocusManager.captureFocus === "function"
+      ? window.FocusManager.captureFocus(focusContainer, {
+          activeElement: confirmDroppedFocus ? control : undefined,
+          fallback: [() => getAdminFallbackTarget()],
+        })
+      : null;
     pendingKeyHashes.add(keyHash);
     setControlBusy(control, true);
     try {
       await apiFetch("DELETE", "/api/admin", { keyHash });
       showToast("已删除口令、清除云端进度并释放名额");
-      await loadDashboard();
+      await loadDashboard({ preserveFocus: false });
+      restoreFocus?.();
       return true;
     } catch (err) {
+      restoreFocus?.cancel?.();
       showToast(err.message || "删除失败", true);
       return false;
     } finally {
@@ -476,9 +535,9 @@
     $("btnAdminRefresh").addEventListener("click", async () => {
       const btn = $("btnAdminRefresh");
       const labelEl = btn.querySelector("span");
-      if (btn.disabled) return;
+      if (isControlBusy(btn)) return;
       clearTimeout(refreshResetTimer);
-      btn.disabled = true;
+      setControlBusy(btn, true);
       btn.classList.remove("is-refreshed");
       btn.classList.add("is-loading");
       if (labelEl) labelEl.textContent = "刷新中…";
@@ -488,7 +547,7 @@
         const [result] = await Promise.all([loadDashboard(), minDelay]);
         ok = !!result;
       } finally {
-        btn.disabled = false;
+        setControlBusy(btn, false);
         btn.classList.remove("is-loading");
       }
       if (ok) {
@@ -508,7 +567,7 @@
 
     $("btnAdminRetry").addEventListener("click", async () => {
       const btn = $("btnAdminRetry");
-      if (btn.disabled) return;
+      if (isControlBusy(btn)) return;
       setControlBusy(btn, true);
       try {
         await loadDashboard();
@@ -559,7 +618,7 @@
 
     $("btnCreateOne").addEventListener("click", async () => {
       const btn = $("btnCreateOne");
-      if (btn.disabled) return;
+      if (isControlBusy(btn)) return;
       setControlBusy(btn, true);
       try {
         const res = await apiFetch("POST", "/api/admin", {
@@ -582,7 +641,7 @@
 
     $("btnBatchCreate").addEventListener("click", async () => {
       const btn = $("btnBatchCreate");
-      if (btn.disabled) return;
+      if (isControlBusy(btn)) return;
       setControlBusy(btn, true);
       try {
         const res = await apiFetch("POST", "/api/admin", {
@@ -604,16 +663,19 @@
     $("pendingList").addEventListener("click", e => {
       const approveSync = e.target.closest("[data-approve-sync]");
       if (approveSync) {
+        if (isControlBusy(approveSync)) return;
         patchAccount(approveSync.dataset.approveSync, { status: "active", syncEnabled: true, aiEnabled: false }, "已批准（仅开启云同步）", approveSync);
         return;
       }
       const approveAll = e.target.closest("[data-approve-all]");
       if (approveAll) {
+        if (isControlBusy(approveAll)) return;
         patchAccount(approveAll.dataset.approveAll, { status: "active", syncEnabled: true, aiEnabled: true }, "已批准并开启 Gemini 权限", approveAll);
         return;
       }
       const rejectBtn = e.target.closest("[data-reject]");
       if (rejectBtn) {
+        if (isControlBusy(rejectBtn)) return;
         const kh = rejectBtn.dataset.reject;
         const acct = latestAccounts.find(a => a.keyHash === kh);
         deleteAccount(kh, acct ? acct.label : "该申请", rejectBtn);
@@ -623,16 +685,25 @@
     $("accountsTbody").addEventListener("change", e => {
       const syncChk = e.target.closest("[data-toggle-sync]");
       if (syncChk) {
+        if (isControlBusy(syncChk) || pendingKeyHashes.has(syncChk.dataset.toggleSync)) {
+          syncChk.checked = !syncChk.checked;
+          return;
+        }
         patchAccount(syncChk.dataset.toggleSync, { syncEnabled: syncChk.checked }, syncChk.checked ? "已开启云同步" : "已关闭云同步", syncChk);
         return;
       }
       const aiChk = e.target.closest("[data-toggle-ai]");
       if (aiChk) {
+        if (isControlBusy(aiChk) || pendingKeyHashes.has(aiChk.dataset.toggleAi)) {
+          aiChk.checked = !aiChk.checked;
+          return;
+        }
         patchAccount(aiChk.dataset.toggleAi, { aiEnabled: aiChk.checked }, aiChk.checked ? "已授权使用 Gemini AI" : "已关闭 Gemini AI 权限", aiChk);
         return;
       }
       const limInput = e.target.closest("[data-limit-input]");
       if (limInput) {
+        if (isControlBusy(limInput) || pendingKeyHashes.has(limInput.dataset.limitInput)) return;
         const val = limInput.value.trim();
         patchAccount(limInput.dataset.limitInput, { aiDailyLimit: val === "" ? null : Number(val) }, val === "" ? "已恢复默认每日上限" : `已设每日上限 ${val} 次`, limInput);
       }
@@ -641,6 +712,7 @@
     $("accountsTbody").addEventListener("click", e => {
       const renameBtn = e.target.closest("[data-rename]");
       if (renameBtn) {
+        if (isControlBusy(renameBtn)) return;
         const kh = renameBtn.dataset.rename;
         const acct = latestAccounts.find(a => a.keyHash === kh);
         openRenameModal(kh, acct, renameBtn);
@@ -648,12 +720,14 @@
       }
       const statusBtn = e.target.closest("[data-toggle-status]");
       if (statusBtn) {
+        if (isControlBusy(statusBtn)) return;
         const nextStatus = statusBtn.dataset.nextStatus;
         patchAccount(statusBtn.dataset.toggleStatus, { status: nextStatus }, nextStatus === "active" ? "已重新启用口令" : "已停用该口令", statusBtn);
         return;
       }
       const delBtn = e.target.closest("[data-delete]");
       if (delBtn) {
+        if (isControlBusy(delBtn)) return;
         const kh = delBtn.dataset.delete;
         const acct = latestAccounts.find(a => a.keyHash === kh);
         deleteAccount(kh, acct ? acct.label : "该成员", delBtn);
@@ -710,6 +784,13 @@
         return;
       }
       const savedKeyHash = renameTarget.keyHash;
+      const restoreRenameFocus = window.FocusManager && typeof window.FocusManager.captureFocus === "function"
+        ? window.FocusManager.captureFocus($("accountsTbody"), {
+            activeElement: renameTarget.trigger,
+            trackFocusOut: false,
+            fallback: [() => getAdminFallbackTarget(savedKeyHash)],
+          })
+        : null;
       isRenaming = true;
       errEl.textContent = "";
       errEl.classList.add("hidden");
@@ -731,9 +812,9 @@
       }
       if (ok) {
         window.FocusManager.closeModalDialog(renameDialog);
-        const updatedBtn = Array.from(document.querySelectorAll("[data-rename]")).find(el => el.dataset.rename === savedKeyHash);
-        if (updatedBtn) updatedBtn.focus();
+        restoreRenameFocus?.({ force: true });
       } else {
+        restoreRenameFocus?.cancel?.();
         errEl.textContent = "保存失败，请重试";
         errEl.classList.remove("hidden");
         input.focus();
