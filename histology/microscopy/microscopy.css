@@ -131,10 +131,10 @@
   min-height: 235px;
   margin: 0;
   padding: 12px;
-  background: #141a26;
-  color: #fff;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  background: var(--surface-media);
+  color: var(--ink);
+  border: 1px solid var(--surface-media-border);
+  border-radius: min(var(--radius-sm), 14px);
 }
 
 .microscopy-workspace button.expand {
@@ -145,19 +145,20 @@
   min-height: 28px;
   padding: 4px 10px;
   line-height: 1.2;
-  color: #fff;
-  background: #141a26;
-  border: 1px solid #9ca3af;
-  border-radius: 6px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border-control-strong);
+  border-radius: var(--control-radius);
 }
 
 .microscopy-workspace button.expand:disabled { visibility: hidden; }
 .microscopy-workspace button.expand:not(:disabled):hover {
-  border-color: #fff;
-  background: #1e293b;
+  border-color: var(--accent-border);
+  background: var(--surface-2);
+  color: var(--accent-ink);
 }
 .microscopy-workspace button.expand:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -183,7 +184,7 @@
 
 .frame .conceal {
   position: absolute;
-  background: #17181a;
+  background: var(--media-conceal);
 }
 
 #image-status { margin: 6px 0; font-size: 0.88rem; color: var(--muted); }
@@ -196,7 +197,7 @@
   width: 100%;
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--on-accent, #fff);
+  color: var(--on-accent);
   font-weight: 650;
 }
 

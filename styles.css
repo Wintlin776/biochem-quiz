@@ -944,10 +944,10 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 12px;
-  background: #FFFFFF;
-  border: 1px solid var(--border);
+  background: var(--surface-media);
+  border: 1px solid var(--surface-media-border);
   border-radius: 12px;
   max-width: 100%;
 }
@@ -959,7 +959,7 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   margin: 0;
   border: 0;
   background: transparent;
-  border-radius: 8px;
+  border-radius: min(var(--control-radius), 12px);
   cursor: zoom-in;
   max-width: 100%;
   appearance: none;
@@ -974,11 +974,17 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   max-height: 360px;
   height: auto;
   display: block;
-  border-radius: 6px;
+  padding: 6px;
+  background: var(--surface-media-mat);
+  border: 1px solid var(--border);
+  border-radius: min(var(--control-radius), 12px);
+}
+:root:not([data-theme="light"]):not([data-theme="paper"]):not([data-theme="mint"]) .q-img-fig img {
+  filter: brightness(0.94) contrast(1.02);
 }
 .q-img-fig figcaption {
   font-size: 0.78rem;
-  color: var(--image-caption-color, #5B6472);
+  color: var(--image-caption-color);
 }
 
 /* Tables inside stems / answers */
@@ -1452,7 +1458,7 @@ kbd {
   justify-content: center;
   height: 35px;
   border: 1px solid var(--border-control);
-  border-radius: var(--control-radius, 8px);
+  border-radius: var(--control-radius);
   background: var(--bg);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
@@ -2166,7 +2172,7 @@ dialog.lightbox[open]::backdrop {
 .lightbox img {
   max-width: 94vw;
   max-height: 90vh;
-  background: #FFFFFF;
+  background: var(--surface-media-mat);
   padding: 12px;
   border-radius: 12px;
   box-shadow: var(--shadow-lg);
