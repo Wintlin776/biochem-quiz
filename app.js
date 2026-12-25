@@ -2430,7 +2430,34 @@
     if (startBtn) startBtn.disabled = p.avail === 0;
   }
 
+  function syncExamPreview() {
+    updateExamPreviewDOM(buildExamPool());
+    const text = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
+    if (lastExamPoolText !== null && text && text !== lastExamPoolText) {
+      window.LiveAnnouncer?.announce(text, "polite");
+    }
+    lastExamPoolText = text;
+  }
+
+  function updateExamChapterSelectionDOM() {
+    const picks = $("examChapterPicks");
+    if (picks) {
+      picks.querySelectorAll("input[data-exam-ch]").forEach(input => {
+        const checked = state.exam.chapters.has(parseInt(input.dataset.examCh, 10));
+        input.checked = checked;
+        const label = input.closest(".exam-pick");
+        if (label) label.classList.toggle("checked", checked);
+      });
+    }
+    const count = $("examChaptersCount");
+    if (count) count.textContent = state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "请勾选至少 1 个章节";
+    syncExamPreview();
+  }
+
   function renderExamSetup() {
+    const stage = $("mainStage");
+    const prevStageScroll = stage ? stage.scrollTop : 0;
+    const prevPicksScroll = $("examChapterPicks") ? $("examChapterPicks").scrollTop : 0;
     initExamTypes();
     const types = state.exam.types;
     const typeMatched = QUESTIONS.filter(q => examMatchesTypes(q, types));
@@ -2547,7 +2574,7 @@
             <fieldset id="examChaptersRow" class="form-row${isChaptersMode ? "" : " hidden"}">
               <legend>自选章节</legend>
               <div class="exam-picks-head">
-                <span class="exam-picks-count">${state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "请勾选至少 1 个章节"}</span>
+                <span id="examChaptersCount" class="exam-picks-count">${state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "请勾选至少 1 个章节"}</span>
                 <div class="exam-picks-actions">
                   <button type="button" class="chip" id="btnExamChAll">全选</button>
                   <button type="button" class="chip" id="btnExamChNone">清空</button>
@@ -2608,11 +2635,7 @@
       </div>
     `;
 
-      const initialPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
-      if (lastExamPoolText !== null && initialPoolText && initialPoolText !== lastExamPoolText) {
-        window.LiveAnnouncer?.announce(initialPoolText, "polite");
-      }
-      lastExamPoolText = initialPoolText;
+      syncExamPreview();
 
       $("examSourceSwitch").addEventListener("click", e => {
         const btn = e.target.closest("button[data-source-mode]");
@@ -2630,11 +2653,11 @@
       });
       $("btnExamChAll").addEventListener("click", () => {
         state.exam.chapters = new Set(CHAPTERS.map(c => c.chapter));
-        renderExamSetup();
+        updateExamChapterSelectionDOM();
       });
       $("btnExamChNone").addEventListener("click", () => {
         state.exam.chapters.clear();
-        renderExamSetup();
+        updateExamChapterSelectionDOM();
       });
       $("examChapterPicks").addEventListener("change", e => {
         const input = e.target.closest("input[data-exam-ch]");
@@ -2642,7 +2665,7 @@
         const ch = parseInt(input.dataset.examCh, 10);
         if (input.checked) state.exam.chapters.add(ch);
         else state.exam.chapters.delete(ch);
-        renderExamSetup();
+        updateExamChapterSelectionDOM();
       });
       $("examTypePills").addEventListener("click", e => {
         const btn = e.target.closest("button[data-exam-type]");
@@ -2677,12 +2700,7 @@
         const clean = e.target.value.replace(/[^\d]/g, "").slice(0, 4);
         if (e.target.value !== clean) e.target.value = clean;
         state.exam.customSize = clean;
-        updateExamPreviewDOM(buildExamPool());
-        const updatedPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
-        if (updatedPoolText && updatedPoolText !== lastExamPoolText) {
-          lastExamPoolText = updatedPoolText;
-          window.LiveAnnouncer?.announce(updatedPoolText, "polite");
-        }
+        syncExamPreview();
         const customOn = /^[1-9]\d*$/.test(clean);
         $("examSizePills").querySelectorAll("[data-size]").forEach(b => {
           setPressedState(b, !customOn && parseInt(b.dataset.size, 10) === state.exam.size);
@@ -2690,6 +2708,10 @@
       });
       $("btnStartExam").addEventListener("click", startExam);
     });
+
+    if (stage) stage.scrollTop = prevStageScroll;
+    const picks = $("examChapterPicks");
+    if (picks) picks.scrollTop = prevPicksScroll;
   }
 
   function startExamWithQuestions(picked, toastMessage) {
