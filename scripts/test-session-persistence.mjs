@@ -11,6 +11,7 @@ const repoRoot = path.resolve(__dirname, "..");
 const courseConfigSource = readFileSync(path.join(repoRoot, "course-config.js"), "utf8");
 const courseLoaderSource = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
+const portalSource = readFileSync(path.join(repoRoot, "portal.js"), "utf8");
 
 function buildLargeRecords(count = 2174) {
   const records = {};
@@ -921,6 +922,252 @@ for (const courseId of ["biochem", "histology", "immunology", "mayuan", "anatomy
   );
 }
 
+// ============================================================================
+// Test 8: Portal resume button reads ${courseId}_quiz_session_v1 for latestTs
+// ============================================================================
+{
+  function runPortalWithStore(store, { throwOnSessionRead = false } = {}) {
+    const elements = new Map();
+    function getEl(id) {
+      if (!elements.has(id)) {
+        const el = createElement("div", id);
+        el.href = "";
+        el.title = "";
+        el.type = "";
+        el.select = () => {};
+        elements.set(id, el);
+      }
+      return elements.get(id);
+    }
+
+    const head = createElement("head", "head");
+    const documentObj = {
+      head,
+      activeElement: null,
+      getElementById: id => getEl(id),
+      querySelector: () => null,
+      createElement: tag => createElement(tag),
+      addEventListener() {},
+    };
+    const locationObj = {
+      protocol: "https:",
+      href: "https://quiz.test/",
+      pathname: "/",
+      search: "",
+      hash: "",
+    };
+    const windowObj = {
+      FocusManager: {
+        initHeaderOverflowMenus() {},
+        openModalDialog() {},
+        closeModalDialog() {},
+        setOverlayDrawerState() {},
+      },
+      LiveAnnouncer: { announce() {} },
+      innerWidth: 1440,
+      scrollTo() {},
+      confirm: () => false,
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      addEventListener() {},
+    };
+    class MockHTMLElement {}
+
+    const context = vm.createContext({
+      window: windowObj,
+      document: documentObj,
+      location: locationObj,
+      localStorage: {
+        getItem(k) {
+          if (throwOnSessionRead && String(k).endsWith("_quiz_session_v1")) {
+            throw new Error("storage blocked");
+          }
+          return store.has(k) ? store.get(k) : null;
+        },
+        setItem(k, v) {
+          store.set(k, String(v));
+        },
+      },
+      history: { replaceState() {}, pushState() {} },
+      URL,
+      URLSearchParams,
+      HTMLElement: MockHTMLElement,
+      crypto: globalThis.crypto,
+      fetch: async () => ({ ok: false, status: 404, async json() { return {}; } }),
+      console,
+    });
+
+    vm.runInContext(courseConfigSource, context, { filename: "course-config.js" });
+    vm.runInContext(portalSource, context, { filename: "portal.js" });
+    return { getEl };
+  }
+
+  // 8A. Newer session key from browse-only navigation updates resumePrimaryBtn
+  {
+    const store = new Map([
+      [
+        "biochem_quiz_memory_v1",
+        JSON.stringify({
+          version: 1,
+          updatedAt: 1700000100000,
+          sessionUpdatedAt: 1700000100000,
+          records: { "ch01-001": { status: "mastered", updatedAt: 1700000100000 } },
+        }),
+      ],
+      [
+        "biochem_quiz_session_v1",
+        JSON.stringify({
+          lastSession: { mode: "practice", chapter: 3, questionId: "ch03-002" },
+          sessionUpdatedAt: 1700000500000,
+        }),
+      ],
+      [
+        "anatomy_quiz_memory_v1",
+        JSON.stringify({
+          version: 1,
+          updatedAt: 1700000300000,
+          sessionUpdatedAt: 1700000300000,
+          records: { "ch01-001": { status: "correct", updatedAt: 1700000300000 } },
+        }),
+      ],
+    ]);
+    const portal = runPortalWithStore(store);
+    assert.equal(
+      portal.getEl("resumePrimaryBtn").href,
+      "biochem.html",
+      "portal.js must pick course with newest ${courseId}_quiz_session_v1 sessionUpdatedAt"
+    );
+    assert.ok(
+      portal.getEl("resumePrimaryLabel").textContent.includes("生物化学与分子生物学"),
+      "resumePrimaryLabel must show the course with newest sessionUpdatedAt"
+    );
+  }
+
+  // 8B. Legacy storage without any *_quiz_session_v1 keys continues to work
+  {
+    const store = new Map([
+      [
+        "biochem_quiz_memory_v1",
+        JSON.stringify({
+          version: 1,
+          updatedAt: 1700000100000,
+          records: { "ch01-001": { status: "mastered", updatedAt: 1700000100000 } },
+        }),
+      ],
+      [
+        "histology_quiz_memory_v1",
+        JSON.stringify({
+          version: 1,
+          updatedAt: 1700000200000,
+          sessionUpdatedAt: 1700000400000,
+          records: { "ch01-001": { status: "correct", updatedAt: 1700000200000 } },
+        }),
+      ],
+    ]);
+    const portal = runPortalWithStore(store);
+    assert.equal(
+      portal.getEl("resumePrimaryBtn").href,
+      "histology/subject.html",
+      "portal.js must stay compatible with legacy *_quiz_memory_v1 storage"
+    );
+  }
+
+  // 8C. Corrupt JSON or invalid/non-finite sessionUpdatedAt is ignored safely
+  {
+    const store = new Map([
+      [
+        "biochem_quiz_memory_v1",
+        JSON.stringify({
+          version: 1,
+          updatedAt: 1700000100000,
+          records: { "ch01-001": { status: "mastered", updatedAt: 1700000100000 } },
+        }),
+      ],
+      ["biochem_quiz_session_v1", "{corrupt-json"],
+      [
+        "immunology_quiz_memory_v1",
+        JSON.stringify({
+          version: 1,
+          updatedAt: 1700000200000,
+          records: { "ch01-001": { status: "correct", updatedAt: 1700000200000 } },
+        }),
+      ],
+      [
+        "immunology_quiz_session_v1",
+        JSON.stringify({ sessionUpdatedAt: "Infinity" }),
+      ],
+      [
+        "mayuan_quiz_memory_v1",
+        JSON.stringify({
+          version: 1,
+          updatedAt: 1700000250000,
+          records: { "ch01-001": { status: "correct", updatedAt: 1700000250000 } },
+        }),
+      ],
+    ]);
+    const portal = runPortalWithStore(store);
+    assert.equal(
+      portal.getEl("resumePrimaryBtn").href,
+      "mayuan/",
+      "portal.js must ignore corrupt JSON and non-finite sessionUpdatedAt values"
+    );
+  }
+
+  // 8D. Throwing localStorage on session key falls back to memory timestamps cleanly
+  {
+    const store = new Map([
+      [
+        "biochem_quiz_memory_v1",
+        JSON.stringify({
+          version: 1,
+          updatedAt: 1700000100000,
+          records: { "ch01-001": { status: "mastered", updatedAt: 1700000100000 } },
+        }),
+      ],
+      [
+        "anatomy_quiz_memory_v1",
+        JSON.stringify({
+          version: 1,
+          updatedAt: 1700000350000,
+          records: { "ch01-001": { status: "correct", updatedAt: 1700000350000 } },
+        }),
+      ],
+    ]);
+    const portal = runPortalWithStore(store, { throwOnSessionRead: true });
+    assert.equal(
+      portal.getEl("resumePrimaryBtn").href,
+      "anatomy/",
+      "portal.js must handle localStorage errors when reading session key"
+    );
+  }
+
+  // 8E. Course with zero completed questions does not hijack resumePrimaryBtn via session key
+  {
+    const store = new Map([
+      [
+        "biochem_quiz_memory_v1",
+        JSON.stringify({
+          version: 1,
+          updatedAt: 1700000100000,
+          records: { "ch01-001": { status: "mastered", updatedAt: 1700000100000 } },
+        }),
+      ],
+      [
+        "anatomy_quiz_session_v1",
+        JSON.stringify({
+          lastSession: { mode: "practice", chapter: 1, questionId: "ch01-001" },
+          sessionUpdatedAt: 1700000999000,
+        }),
+      ],
+    ]);
+    const portal = runPortalWithStore(store);
+    assert.equal(
+      portal.getEl("resumePrimaryBtn").href,
+      "biochem.html",
+      "portal.js must keep done > 0 guard for resumePrimaryBtn"
+    );
+  }
+}
+
 console.log(
-  "OK: startup single-parse (session + legacy), tiny session-key navigation writes (<200 B, zero full stringify, zero PUT /api/sync), visibilitychange/pagehide flush, 5-course reload resume, cloud/import/reset sync, and file:// fallback verified"
+  "OK: startup single-parse (session + legacy), tiny session-key navigation writes (<200 B, zero full stringify, zero PUT /api/sync), visibilitychange/pagehide flush, 5-course reload resume, cloud/import/reset sync, file:// fallback, and portal.js session key resume verified"
 );
