@@ -392,6 +392,7 @@ function assertSnapshotMatchesLegacy(harness, label) {
     openChapterParts: new Set(),
     aiTutor: { syncContext() {} },
     escapeHtml: s => String(s ?? ""),
+    preserveContainerFocus: (_container, renderFn) => renderFn(),
     setCurrentState() {},
     languagePicker() {},
     formatExamDate: () => ({ short: "—", full: "" }),
