@@ -1,12 +1,5 @@
 /* Unified Portal Homepage & Admin Console (base tokens & primitives live in shared.css). */
 :root {
-  --navy: var(--accent);
-  --navy-hover: var(--accent-hover);
-  --navy-soft: var(--accent-soft);
-  --navy-border: var(--accent-border);
-  --navy-ink: var(--accent-ink);
-  --on-navy: var(--on-accent);
-
   --portal-header-height: 61px;
   --portal-scroll-offset: var(--portal-header-height);
 }
@@ -73,9 +66,9 @@ button, a { font: inherit; }
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: var(--navy-soft);
-  border: 1px solid var(--navy-border);
-  color: var(--navy);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -126,15 +119,15 @@ button, a { font: inherit; }
   height: 44px;
   padding: 0 20px;
   border-radius: 12px;
-  background: var(--navy);
-  color: var(--on-navy);
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 0.92rem;
   font-weight: 660;
   text-decoration: none;
   white-space: nowrap;
   transition: background 140ms var(--ease), transform 140ms var(--ease);
 }
-.resume-btn:hover { background: var(--navy-hover); transform: translateY(-1px); }
+.resume-btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
 .resume-btn svg { width: 17px; height: 17px; flex-shrink: 0; }
 .resume-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -207,7 +200,7 @@ button, a { font: inherit; }
   font-size: 0.82rem;
   color: var(--muted);
 }
-.stat-card.accent strong { color: var(--navy-ink); }
+.stat-card.accent strong { color: var(--accent-ink); }
 .stat-card.warn strong { color: var(--mid); }
 .stat-card.danger strong { color: var(--bad); }
 
@@ -290,7 +283,7 @@ button, a { font: inherit; }
   box-shadow: var(--shadow-md);
   transform: translateY(-2px);
 }
-.course-card:hover { border-color: var(--navy-border); }
+.course-card:hover { border-color: var(--accent-border); }
 
 .course-top {
   display: flex;
@@ -431,7 +424,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
   border-radius: 99px;
   transition: width 300ms var(--ease);
 }
-.course-card .progress-fill { background: var(--navy); }
+.course-card .progress-fill { background: var(--accent); }
 
 .course-mini-stats {
   display: grid;
@@ -520,10 +513,10 @@ button.sync-pill:hover { filter: brightness(0.95); }
   transition: background 140ms var(--ease);
 }
 .course-card .btn-enter {
-  background: var(--navy);
-  color: var(--on-navy);
+  background: var(--accent);
+  color: var(--on-accent);
 }
-.course-card .btn-enter:hover { background: var(--navy-hover); }
+.course-card .btn-enter:hover { background: var(--accent-hover); }
 
 
 
@@ -912,8 +905,8 @@ dialog.modal-dialog:has(.admin-modal-wide) {
   color: var(--ink);
 }
 .sync-mode-tab[aria-selected="true"] {
-  background: var(--navy);
-  color: var(--on-navy);
+  background: var(--accent);
+  color: var(--on-accent);
   box-shadow: var(--shadow-sm);
 }
 .sync-tab-panel {
@@ -1075,7 +1068,7 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  color: var(--navy);
+  color: var(--accent);
   animation: adminSpin 0.8s linear infinite;
 }
 .admin-error-callout {
@@ -1112,13 +1105,13 @@ html[data-theme="midnight"] .admin-error-callout {
   padding: 0 20px;
   border: 0;
   border-radius: var(--radius-sm);
-  background: var(--navy);
-  color: var(--on-navy);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 650;
   white-space: nowrap;
   cursor: pointer;
 }
-.admin-btn-primary:hover:not(:disabled) { background: var(--navy-hover); }
+.admin-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .admin-stats { margin-bottom: 0; }
 .admin-panel-head {
   display: flex;
@@ -1182,11 +1175,11 @@ html[data-theme="midnight"] .admin-error-callout {
   cursor: pointer;
 }
 .admin-action-btn {
-  background: var(--navy);
-  border-color: var(--navy);
-  color: var(--on-navy);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
-.admin-action-btn:hover { background: var(--navy-hover); color: var(--on-navy); }
+.admin-action-btn:hover { background: var(--accent-hover); color: var(--on-accent); }
 .admin-btn-sm { height: 34px; padding: 0 11px; font-size: 0.8rem; }
 .admin-table-wrap {
   overflow-x: auto;
@@ -1236,7 +1229,7 @@ html[data-theme="midnight"] .admin-error-callout {
   line-height: 1.3;
   cursor: pointer;
 }
-.admin-rename-btn:hover { color: var(--navy-ink); text-decoration: underline; }
+.admin-rename-btn:hover { color: var(--accent-ink); text-decoration: underline; }
 .admin-code {
   display: inline-block;
   font-family: var(--font-mono);
@@ -1256,7 +1249,7 @@ html[data-theme="midnight"] .admin-error-callout {
   color: var(--ink-2);
   white-space: nowrap;
 }
-.admin-badge.accent { background: var(--navy-soft); color: var(--navy-ink); }
+.admin-badge.accent { background: var(--accent-soft); color: var(--accent-ink); }
 .admin-badge.good { background: var(--good-soft); color: var(--good); }
 .admin-badge.warn { background: var(--warn-badge-bg); color: var(--warn-badge-ink); }
 .admin-badge.bad { background: var(--bad-soft); color: var(--bad); }
@@ -1293,10 +1286,10 @@ html[data-theme="midnight"] .admin-error-callout {
   background: #FFFFFF;
   transition: transform 140ms var(--ease);
 }
-.admin-switch input:checked + .admin-slider { background: var(--navy); }
+.admin-switch input:checked + .admin-slider { background: var(--accent); }
 .admin-switch input:checked + .admin-slider::before { transform: translateX(16px); }
 .admin-switch input:focus-visible + .admin-slider {
-  outline: 2px solid var(--navy);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .admin-switch input:disabled + .admin-slider { opacity: 0.45; cursor: not-allowed; }
@@ -1788,9 +1781,9 @@ html[data-theme="midnight"] .admin-error-callout {
   box-shadow: none;
 }
 .portal-header .theme-trigger[aria-expanded="true"] {
-  background: var(--navy-soft);
-  border-color: var(--navy-border);
-  color: var(--navy-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 @media (hover: hover) {
   .portal-header :is(.icon-btn, .sync-pill-btn):hover,
