@@ -558,7 +558,83 @@ async function runTutorTests() {
   assert(h2.container.querySelector("#aiMessages").innerHTML.includes("katex-block"));
   assert(!h2.container.querySelector("#aiMessages").innerHTML.includes("math-fallback-block"));
 
-  console.log("OK: tutor syncContext deduplication, empty-list sync, metadata decoupling, renderMessages gating, completed HTML caching, Clear reset, and onKatexReady cache invalidation");
+  // 6. Markdown link URLs must stay isolated from LaTeX, inline code, and emphasis in fallback and KaTeX modes
+  function assertLinkUrlIsolation(renderMarkdown, modeLabel) {
+    const rawTagInHrefRe = /<a\s+href="[^"]*<[a-zA-Z]/;
+    const anchorTagRe = /<a\b[^>]*>/g;
+    const hostileInputs = [
+      ["inline $x$ math in URL", "[docs](https://example.com/$x$)"],
+      ["inline \\(x\\) math in URL", "[docs](https://example.com/\\(x\\))"],
+      ["inline code in URL", "[docs](https://example.com/`x`)"],
+      ["bold **x** in URL", "[docs](https://example.com/**x**)"],
+      ["italic *x* in URL", "[docs](https://example.com/*x*)"],
+      ["strikethrough ~~x~~ in URL", "[docs](https://example.com/~~x~~)"],
+    ];
+
+    for (const [label, md] of hostileInputs) {
+      const html = renderMarkdown(md);
+      assert.equal(
+        rawTagInHrefRe.test(html),
+        false,
+        `[${modeLabel}] ${label} must not inject raw HTML tags inside href: ${html}`
+      );
+      const anchors = html.match(anchorTagRe) || [];
+      for (const tag of anchors) {
+        assert(
+          tag.includes('target="_blank" rel="noopener noreferrer"'),
+          `[${modeLabel}] ${label} anchor must preserve target/rel attributes: ${tag}`
+        );
+      }
+    }
+
+    // Emphasis markers in URL still produce a valid, intact anchor without <strong>/<del>/<em> inside href
+    const boldUrlHtml = renderMarkdown("[docs](https://example.com/**x**)");
+    assert(
+      boldUrlHtml.includes('<a href="https://example.com/**x**" target="_blank" rel="noopener noreferrer">docs</a>'),
+      `[${modeLabel}] URL with **x** must render intact anchor without <strong> in href: ${boldUrlHtml}`
+    );
+
+    // Link labels with inline LaTeX and bold text must still render inside the anchor text
+    const richLabelHtml = renderMarkdown("[公式 $x^2$ 与 **加粗**](https://example.com/docs?a=1&b=$5)");
+    assert.equal(
+      rawTagInHrefRe.test(richLabelHtml),
+      false,
+      `[${modeLabel}] Rich label link must not inject raw tags into href: ${richLabelHtml}`
+    );
+    assert(
+      richLabelHtml.includes('<a href="https://example.com/docs?a=1&amp;b=$5" target="_blank" rel="noopener noreferrer">'),
+      `[${modeLabel}] Query params with & and $ must stay valid and single-escaped: ${richLabelHtml}`
+    );
+    assert(
+      richLabelHtml.includes("<strong>加粗</strong>"),
+      `[${modeLabel}] Bold formatting inside link label must still render: ${richLabelHtml}`
+    );
+    if (modeLabel === "fallback") {
+      assert(
+        richLabelHtml.includes("math-fallback"),
+        `[${modeLabel}] Inline LaTeX inside link label must render in fallback mode: ${richLabelHtml}`
+      );
+    } else {
+      assert(
+        richLabelHtml.includes("katex"),
+        `[${modeLabel}] Inline LaTeX inside link label must render in KaTeX mode: ${richLabelHtml}`
+      );
+    }
+
+    // Bold-wrapped standard link continues to work
+    const wrappedHtml = renderMarkdown("**[docs](https://example.com)**");
+    assert(
+      wrappedHtml.includes('<strong><a href="https://example.com/" target="_blank" rel="noopener noreferrer">docs</a></strong>'),
+      `[${modeLabel}] Bold-wrapped link must render properly: ${wrappedHtml}`
+    );
+  }
+
+  const h3 = createTutorHarness();
+  assertLinkUrlIsolation(h3.ctx.window.QuizAiTutor.renderMarkdown, "fallback");
+  await h3.triggerKatexLoaded();
+  assertLinkUrlIsolation(h3.ctx.window.QuizAiTutor.renderMarkdown, "katex");
+
+  console.log("OK: tutor syncContext deduplication, empty-list sync, metadata decoupling, renderMessages gating, completed HTML caching, Clear reset, onKatexReady cache invalidation, and Markdown link URL isolation");
 }
 
 await runTutorTests();
