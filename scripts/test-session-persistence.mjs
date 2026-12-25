@@ -1066,7 +1066,7 @@ for (const courseId of ["biochem", "histology", "immunology", "mayuan", "anatomy
     const portal = runPortalWithStore(store);
     assert.equal(
       portal.getEl("resumePrimaryBtn").href,
-      "histology/subject.html",
+      "histology/",
       "portal.js must stay compatible with legacy *_quiz_memory_v1 storage"
     );
   }
