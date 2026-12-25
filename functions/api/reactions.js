@@ -16,8 +16,13 @@ import {
   isTruthyFlag,
   jsonWithSecurity,
   logError,
+  parseConsumeRateLimitRow,
+  parsePeekRateLimitRow,
   parsePositiveInt,
   peekRateLimit,
+  prepareConsumeRateLimit,
+  prepareGetPassphraseAccount,
+  preparePeekRateLimit,
   readJsonBody,
   requireSyncDb,
   sha256Hex,
@@ -94,13 +99,28 @@ export async function onRequestGet(context) {
     const db = env.SYNC_DB;
     const nowMs = Date.now();
     const ipHash = await getClientIpHash(request);
-    const rate = await consumeRateLimit(
-      db,
-      `reactions:get:ip:${ipHash}`,
-      parsePositiveInt(env?.REACTIONS_GET_IP_RPM, DEFAULT_GET_IP_RPM),
-      nowMs + MINUTE_WINDOW_MS,
-      nowMs
-    );
+    const ipBucket = `reactions:get:ip:${ipHash}`;
+    const ipRpmLimit = parsePositiveInt(env?.REACTIONS_GET_IP_RPM, DEFAULT_GET_IP_RPM);
+    const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
+
+    let rate;
+    let rows = null;
+    if (typeof db.batch === "function") {
+      try {
+        const batchResults = await db.batch([
+          prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
+          db.prepare("SELECT course, thumbs_down, poop, updated_at FROM course_reactions"),
+        ]);
+        rate = parseConsumeRateLimitRow(batchResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
+        rows = batchResults[1]?.results || [];
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        rate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+      }
+    } else {
+      rate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+    }
+
     if (!rate.allowed) {
       return jsonResponse({
         error: `请求过于频繁，请 ${rate.retryAfterSec} 秒后再试`,
@@ -114,12 +134,14 @@ export async function onRequestGet(context) {
       return jsonResponse({ error: "无效的学科标识", code: "invalid_course" }, 400, request);
     }
 
-    const rows = await runWithTable(db, async () => {
-      const res = await db.prepare(
-        "SELECT course, thumbs_down, poop, updated_at FROM course_reactions"
-      ).all();
-      return res?.results || [];
-    });
+    if (rows === null) {
+      rows = await runWithTable(db, async () => {
+        const res = await db.prepare(
+          "SELECT course, thumbs_down, poop, updated_at FROM course_reactions"
+        ).all();
+        return res?.results || [];
+      });
+    }
 
     const courses = emptyCoursesMap();
     for (const row of rows) {
@@ -160,15 +182,51 @@ export async function onRequestPost(context) {
 
     const db = env.SYNC_DB;
     const nowMs = Date.now();
-    const ipHash = await getClientIpHash(request);
+    const rawKey = request.headers.get("X-Sync-Key");
+    const trimmedKey = typeof rawKey === "string" ? rawKey.trim() : "";
+    const hasValidKeyFormat = trimmedKey.length >= MIN_PASSPHRASE_LEN && trimmedKey.length <= MAX_PASSPHRASE_LEN;
+    const [ipHash, keyHash] = await Promise.all([
+      getClientIpHash(request),
+      hasValidKeyFormat ? sha256Hex(trimmedKey) : Promise.resolve(""),
+    ]);
 
-    const ipRate = await consumeRateLimit(
-      db,
-      `reactions:post:ip:${ipHash}`,
-      parsePositiveInt(env?.REACTIONS_POST_IP_RPM, DEFAULT_POST_IP_RPM),
-      nowMs + MINUTE_WINDOW_MS,
-      nowMs
-    );
+    const ipRpmLimit = parsePositiveInt(env?.REACTIONS_POST_IP_RPM, DEFAULT_POST_IP_RPM);
+    const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
+    const ipBucket = `reactions:post:ip:${ipHash}`;
+    const authFailLimit = parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
+    const failBucket = `reactions:authfail:${ipHash}`;
+
+    let ipRate;
+    let failLock;
+    let account = null;
+    let hasPrefetchedAccount = false;
+
+    if (typeof db.batch === "function") {
+      try {
+        const preflightQueries = [
+          prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
+          preparePeekRateLimit(db, failBucket),
+        ];
+        if (keyHash) {
+          preflightQueries.push(prepareGetPassphraseAccount(db, keyHash));
+        }
+        const preflightResults = await db.batch(preflightQueries);
+        ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
+        failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
+        if (keyHash) {
+          account = preflightResults[2]?.results?.[0] || null;
+          hasPrefetchedAccount = true;
+        }
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+        failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
+      }
+    } else {
+      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+      failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
+    }
+
     if (!ipRate.allowed) {
       return jsonResponse({
         error: `发泄太快啦，请 ${ipRate.retryAfterSec} 秒后再试`,
@@ -176,9 +234,6 @@ export async function onRequestPost(context) {
       }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
     }
 
-    const authFailLimit = parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
-    const failBucket = `reactions:authfail:${ipHash}`;
-    const failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
     if (!failLock.allowed) {
       return jsonResponse({
         error: `口令校验失败次数过多，请 ${failLock.retryAfterSec} 秒后再试`,
@@ -187,15 +242,13 @@ export async function onRequestPost(context) {
     }
     const noteAuthFailure = () => consumeRateLimit(db, failBucket, authFailLimit, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
 
-    const rawKey = request.headers.get("X-Sync-Key");
     if (!rawKey) {
       return jsonResponse({
         error: "需要已注册的同步口令才能计入全站累计",
         code: "missing_passphrase",
       }, 401, request);
     }
-    const trimmedKey = rawKey.trim();
-    if (trimmedKey.length < MIN_PASSPHRASE_LEN || trimmedKey.length > MAX_PASSPHRASE_LEN) {
+    if (!hasValidKeyFormat) {
       await noteAuthFailure();
       return jsonResponse({
         error: `口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间`,
@@ -203,8 +256,9 @@ export async function onRequestPost(context) {
       }, 400, request);
     }
 
-    const keyHash = await sha256Hex(trimmedKey);
-    const account = await getPassphraseAccount(db, keyHash);
+    if (!hasPrefetchedAccount) {
+      account = await getPassphraseAccount(db, keyHash);
+    }
     if (account) {
       if (account.status === "pending") {
         await noteAuthFailure();
@@ -260,7 +314,7 @@ export async function onRequestPost(context) {
     }
 
     const updated = await runWithTable(db, async () => {
-      const courseRow = await db.prepare(
+      const courseStmt = db.prepare(
         `INSERT INTO course_reactions (course, thumbs_down, poop, updated_at)
          VALUES (?, ?, ?, ?)
          ON CONFLICT(course) DO UPDATE SET
@@ -268,17 +322,24 @@ export async function onRequestPost(context) {
            poop = course_reactions.poop + excluded.poop,
            updated_at = excluded.updated_at
          RETURNING course, thumbs_down, poop, updated_at`
-      ).bind(course, thumbsDown, poop, nowMs).first();
+      ).bind(course, thumbsDown, poop, nowMs);
 
-      await db.prepare(
+      const userStmt = db.prepare(
         `INSERT INTO user_reactions (key_hash, course, thumbs_down, poop, updated_at)
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(key_hash, course) DO UPDATE SET
            thumbs_down = user_reactions.thumbs_down + excluded.thumbs_down,
            poop = user_reactions.poop + excluded.poop,
            updated_at = excluded.updated_at`
-      ).bind(keyHash, course, thumbsDown, poop, nowMs).run();
+      ).bind(keyHash, course, thumbsDown, poop, nowMs);
 
+      if (typeof db.batch === "function") {
+        const batchResults = await db.batch([courseStmt, userStmt]);
+        return batchResults[0]?.results?.[0] || null;
+      }
+
+      const courseRow = await courseStmt.first();
+      await userStmt.run();
       return courseRow;
     });
 
