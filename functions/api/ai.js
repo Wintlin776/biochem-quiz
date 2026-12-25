@@ -4,17 +4,24 @@
 // Protected by the existing Cloudflare D1 passphrase (X-Sync-Key) and per-account ai_enabled flag.
 
 import {
+  COURSE_ID_SET,
+  COURSE_SYNC_NAMESPACES,
+  LEGACY_KV_NAMESPACE,
+  MAX_PASSPHRASE_LEN,
+  MIN_PASSPHRASE_LEN,
   buildSecurityHeaders,
+  checkAllowedOrigin,
   consumeRateLimit,
+  createOptionsHandler,
   getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   hasLegacySyncProfile,
   isAdminAccount,
-  isAllowedOrigin,
   isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
+  logError as sharedLogError,
   parseConsumeRateLimitRow,
   parsePeekRateLimitRow,
   parsePositiveInt,
@@ -24,6 +31,7 @@ import {
   preparePeekRateLimit,
   readJsonBody,
   recordActivity,
+  requireSyncDb,
   sha256Hex,
 } from "../_lib/accounts.js";
 
@@ -47,7 +55,22 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
   "image/gif",
 ]);
-const SAFE_ASSET_PATH_RE = /^(?:(?:histology|immunology|mayuan|anatomy)\/)?assets\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
+const NON_ROOT_ASSET_COURSES = Object.entries(COURSE_SYNC_NAMESPACES)
+  .filter(([, namespace]) => namespace !== LEGACY_KV_NAMESPACE)
+  .map(([course]) => course.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+const SAFE_ASSET_PATH_RE = NON_ROOT_ASSET_COURSES.length
+  ? new RegExp(
+      `^(?:(?:${NON_ROOT_ASSET_COURSES.join("|")})\\/)?assets\\/[a-zA-Z0-9._-]+\\.(?:png|jpe?g|webp|gif)$`,
+      "i"
+    )
+  : /^assets\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
+const COURSE_TEXTBOOK_LABELS = Object.freeze({
+  biochem: "《生物化学与分子生物学》（人民卫生出版社教材口径）",
+  histology: "《组织学与胚胎学》（人民卫生出版社教材口径）",
+  immunology: "《医学免疫学》（人民卫生出版社教材口径）",
+  mayuan: "《马克思主义基本原理》（高等教育出版社统编教材口径）",
+  anatomy: "《人体解剖学（全英）》（Human Anatomy，英文授课口径）",
+});
 const SAFE_ID_RE = /^[a-zA-Z0-9._:-]{1,256}$/;
 
 const DEFAULT_IP_RPM_LIMIT = 30;
@@ -92,13 +115,7 @@ function jsonResponse(payload, status = 200, request = null, extraHeaders = {}) 
 
 function logError(event, err, extra, apiKey = "") {
   const rawMsg = err && err.message ? String(err.message) : String(err);
-  console.error(JSON.stringify({
-    level: "error",
-    event,
-    message: scrubSecret(rawMsg, apiKey),
-    ...(extra || {}),
-    ts: new Date().toISOString(),
-  }));
+  sharedLogError(event, scrubSecret(rawMsg, apiKey), extra);
 }
 
 function maybeCleanupRateLimits(db, context, nowMs) {
@@ -115,12 +132,93 @@ function isMissingInteractionTableError(err) {
   return /no such table.*ai_interactions/i.test(String(err?.message || err || ""));
 }
 
+function prepareVerifyInteractionOwner(db, interactionId) {
+  return db.prepare(
+    "SELECT key_hash FROM ai_interactions WHERE interaction_id = ? LIMIT 1"
+  ).bind(interactionId);
+}
+
+function prepareConsumeRateLimitIfOwned(db, bucket, expiresAtMs, nowMs, interactionId, keyHash) {
+  return db.prepare(
+    `INSERT INTO rate_limits(bucket, count, expires_at)
+     SELECT ?, 1, ?
+     WHERE EXISTS (
+       SELECT 1 FROM ai_interactions
+       WHERE interaction_id = ? AND key_hash = ?
+     )
+     ON CONFLICT(bucket) DO UPDATE SET
+       count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+       expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
+     RETURNING count, expires_at`
+  ).bind(bucket, expiresAtMs, interactionId, keyHash, nowMs, nowMs, expiresAtMs);
+}
+
+function prepareConsumeDayRateLimitGated(
+  db,
+  dayBucket,
+  dayExpiresAtMs,
+  nowMs,
+  rpmBucket,
+  userRpmLimit,
+  interactionId = "",
+  keyHash = ""
+) {
+  if (interactionId) {
+    return db.prepare(
+      `INSERT INTO rate_limits(bucket, count, expires_at)
+       SELECT ?, 1, ?
+       WHERE EXISTS (
+         SELECT 1 FROM ai_interactions
+         WHERE interaction_id = ? AND key_hash = ?
+       )
+       AND EXISTS (
+         SELECT 1 FROM rate_limits
+         WHERE bucket = ? AND count <= ? AND expires_at > ?
+       )
+       ON CONFLICT(bucket) DO UPDATE SET
+         count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+         expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
+       RETURNING count, expires_at`
+    ).bind(
+      dayBucket,
+      dayExpiresAtMs,
+      interactionId,
+      keyHash,
+      rpmBucket,
+      userRpmLimit,
+      nowMs,
+      nowMs,
+      nowMs,
+      dayExpiresAtMs
+    );
+  }
+  return db.prepare(
+    `INSERT INTO rate_limits(bucket, count, expires_at)
+     SELECT ?, 1, ?
+     WHERE EXISTS (
+       SELECT 1 FROM rate_limits
+       WHERE bucket = ? AND count <= ? AND expires_at > ?
+     )
+     ON CONFLICT(bucket) DO UPDATE SET
+       count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+       expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
+     RETURNING count, expires_at`
+  ).bind(
+    dayBucket,
+    dayExpiresAtMs,
+    rpmBucket,
+    userRpmLimit,
+    nowMs,
+    nowMs,
+    nowMs,
+    dayExpiresAtMs
+  );
+}
+
 async function verifyInteractionOwner(db, interactionId, keyHash) {
   if (!db || !interactionId || !keyHash) return false;
   try {
-    const row = await db.prepare(
-      "SELECT key_hash FROM ai_interactions WHERE interaction_id = ? LIMIT 1"
-    ).bind(interactionId).first();
+    const row = await prepareVerifyInteractionOwner(db, interactionId).first();
     return !!(row && row.key_hash === keyHash);
   } catch (err) {
     if (isMissingInteractionTableError(err)) {
@@ -163,11 +261,12 @@ async function authorizeRequest(request, env, prefetched = null) {
     return { status: 401, error: "请先在首页设置云同步口令后再使用 AI 助教" };
   }
   const key = raw.trim();
-  if (key.length < 6 || key.length > 128) {
+  if (key.length < MIN_PASSPHRASE_LEN || key.length > MAX_PASSPHRASE_LEN) {
     return { status: 401, error: "同步口令格式无效，请返回首页检查" };
   }
-  if (!env?.SYNC_DB) {
-    return { status: 503, error: "尚未绑定 D1 数据库 SYNC_DB" };
+  const dbError = requireSyncDb(env, request, METHODS, { "Access-Control-Expose-Headers": EXPOSE_HEADERS });
+  if (dbError) {
+    return { errorResponse: dbError };
   }
   const hex = (prefetched && typeof prefetched.hex === "string" && prefetched.hex)
     ? prefetched.hex
@@ -293,15 +392,9 @@ function clipText(val, max = 8000) {
 }
 
 function buildSystemInstruction({ course, language, spoilerFree }) {
-  const courseName = course === "histology"
-    ? "《组织学与胚胎学》（人民卫生出版社教材口径）"
-    : course === "immunology"
-      ? "《医学免疫学》（人民卫生出版社教材口径）"
-      : course === "mayuan"
-        ? "《马克思主义基本原理》（高等教育出版社统编教材口径）"
-        : course === "anatomy"
-          ? "《人体解剖学（全英）》（Human Anatomy，英文授课口径）"
-          : "《生物化学与分子生物学》（人民卫生出版社教材口径）";
+  const courseName = Object.hasOwn(COURSE_TEXTBOOK_LABELS, course)
+    ? COURSE_TEXTBOOK_LABELS[course]
+    : COURSE_TEXTBOOK_LABELS.biochem;
   const langRule = language === "en"
     ? "优先使用准确、自然的英文（English）作答；必要时在括号内补充关键中文术语。"
     : language === "both"
@@ -390,23 +483,18 @@ function formatSseEvent(event, data) {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-export async function onRequestOptions(context) {
-  return new Response(null, {
-    status: 204,
-    headers: buildResponseHeaders(context?.request, {
-      "Cache-Control": "no-store",
-    }),
-  });
-}
+export const onRequestOptions = createOptionsHandler(METHODS, {
+  "Access-Control-Expose-Headers": EXPOSE_HEADERS,
+});
 
 export async function onRequestPost(context) {
   const { request, env } = context;
   let apiKey = "";
   try {
-    const origin = request.headers.get("Origin");
-    if (origin && !isAllowedOrigin(origin, request.url)) {
-      return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
-    }
+    const originError = checkAllowedOrigin(request, METHODS, {
+      "Access-Control-Expose-Headers": EXPOSE_HEADERS,
+    });
+    if (originError) return originError;
 
     const nowMs = Date.now();
     const db = env?.SYNC_DB || null;
@@ -416,7 +504,7 @@ export async function onRequestPost(context) {
     const defaultUserDailyLimit = parsePositiveInt(env?.AI_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT);
     const rawSyncKey = request.headers.get("X-Sync-Key");
     const trimmedSyncKey = typeof rawSyncKey === "string" ? rawSyncKey.trim() : "";
-    const hasValidKeyFormat = trimmedSyncKey.length >= 6 && trimmedSyncKey.length <= 128;
+    const hasValidKeyFormat = trimmedSyncKey.length >= MIN_PASSPHRASE_LEN && trimmedSyncKey.length <= MAX_PASSPHRASE_LEN;
     const [ipHash, keyHash] = await Promise.all([
       getClientIpHash(request),
       hasValidKeyFormat ? sha256Hex(trimmedSyncKey) : Promise.resolve(""),
@@ -482,14 +570,18 @@ export async function onRequestPost(context) {
       account: prefetchedAccount,
     });
     if (!auth.ok) {
+      if (auth.errorResponse) return auth.errorResponse;
       if (auth.deniedAi && auth.code === "ai_disabled") {
-        await recordActivity(db, context, {
+        const activityTask = recordActivity(db, context, {
           keyHash: auth.hex,
           action: "ai_denied",
           course: "",
           detail: { code: auth.code },
           ipHash,
         });
+        if (!(context && typeof context.waitUntil === "function")) {
+          await activityTask;
+        }
       } else if (auth.status === 401 || auth.status === 403) {
         const failRate = await consumeRateLimit(
           db,
@@ -547,48 +639,98 @@ export async function onRequestPost(context) {
     }
 
     const prevIdRaw = typeof body?.previousInteractionId === "string" ? body.previousInteractionId.trim() : "";
-    let previousInteractionId = "";
-    if (prevIdRaw) {
-      if (!SAFE_ID_RE.test(prevIdRaw)) {
-        return jsonResponse({
-          error: "无效或无权续接该对话，请清空对话后重新提问",
-          code: "invalid_interaction",
-        }, 403, request);
-      }
-      const owned = await verifyInteractionOwner(db, prevIdRaw, auth.hex);
-      if (!owned) {
-        return jsonResponse({
-          error: "无效或无权续接该对话，请清空对话后重新提问",
-          code: "invalid_interaction",
-        }, 403, request);
-      }
-      previousInteractionId = prevIdRaw;
+    if (prevIdRaw && !SAFE_ID_RE.test(prevIdRaw)) {
+      return jsonResponse({
+        error: "无效或无权续接该对话，请清空对话后重新提问",
+        code: "invalid_interaction",
+      }, 403, request);
     }
 
-    const course = body?.course === "histology"
-      ? "histology"
-      : body?.course === "immunology"
-        ? "immunology"
-        : body?.course === "mayuan"
-          ? "mayuan"
-          : body?.course === "anatomy"
-            ? "anatomy"
-            : "biochem";
+    const course = COURSE_ID_SET.has(body?.course) ? body.course : "biochem";
     const language = body?.language === "en" || body?.language === "both" ? body.language : "zh";
     const spoilerFree = body?.spoilerFree === true;
     const question = body?.question && typeof body.question === "object" ? body.question : null;
 
-    if (!previousInteractionId && !question) {
+    if (!prevIdRaw && !question) {
       return jsonResponse({ error: "缺少当前题目上下文信息" }, 400, request);
     }
 
-    const userRpm = await consumeRateLimit(
-      db,
-      `ai:rpm:${auth.hex}`,
-      userRpmLimit,
-      nowMs + MINUTE_WINDOW_MS,
-      nowMs
-    );
+    const rpmBucket = `ai:rpm:${auth.hex}`;
+    const rpmExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
+    const dayBucket = `ai:day:${auth.hex}:${getUtcDateKey(nowMs)}`;
+    const dayExpiresAtMs = getNextUtcMidnightMs(nowMs);
+
+    const runSequentialPostAuthChecks = async () => {
+      const owned = prevIdRaw ? await verifyInteractionOwner(db, prevIdRaw, auth.hex) : true;
+      if (!owned) {
+        return { owned: false, userRpm: null, userDay: null };
+      }
+      const userRpm = await consumeRateLimit(db, rpmBucket, userRpmLimit, rpmExpiresAtMs, nowMs);
+      if (!userRpm.allowed) {
+        return { owned: true, userRpm, userDay: null };
+      }
+      const userDay = await consumeRateLimit(db, dayBucket, userDailyLimit, dayExpiresAtMs, nowMs);
+      return { owned: true, userRpm, userDay };
+    };
+
+    const runPostAuthChecks = async () => {
+      if (db && typeof db.batch === "function") {
+        try {
+          if (prevIdRaw) {
+            const batchResults = await db.batch([
+              prepareVerifyInteractionOwner(db, prevIdRaw),
+              prepareConsumeRateLimitIfOwned(db, rpmBucket, rpmExpiresAtMs, nowMs, prevIdRaw, auth.hex),
+              prepareConsumeDayRateLimitGated(
+                db,
+                dayBucket,
+                dayExpiresAtMs,
+                nowMs,
+                rpmBucket,
+                userRpmLimit,
+                prevIdRaw,
+                auth.hex
+              ),
+            ]);
+            const ownerRow = batchResults[0]?.results?.[0];
+            if (!ownerRow || ownerRow.key_hash !== auth.hex) {
+              return { owned: false, userRpm: null, userDay: null };
+            }
+            const userRpm = parseConsumeRateLimitRow(batchResults[1]?.results?.[0], userRpmLimit, rpmExpiresAtMs, nowMs);
+            if (!userRpm.allowed) {
+              return { owned: true, userRpm, userDay: null };
+            }
+            const userDay = parseConsumeRateLimitRow(batchResults[2]?.results?.[0], userDailyLimit, dayExpiresAtMs, nowMs);
+            return { owned: true, userRpm, userDay };
+          }
+          const batchResults = await db.batch([
+            prepareConsumeRateLimit(db, rpmBucket, rpmExpiresAtMs, nowMs),
+            prepareConsumeDayRateLimitGated(db, dayBucket, dayExpiresAtMs, nowMs, rpmBucket, userRpmLimit),
+          ]);
+          const userRpm = parseConsumeRateLimitRow(batchResults[0]?.results?.[0], userRpmLimit, rpmExpiresAtMs, nowMs);
+          if (!userRpm.allowed) {
+            return { owned: true, userRpm, userDay: null };
+          }
+          const userDay = parseConsumeRateLimitRow(batchResults[1]?.results?.[0], userDailyLimit, dayExpiresAtMs, nowMs);
+          return { owned: true, userRpm, userDay };
+        } catch (err) {
+          if (!isMissingTableError(err)) throw err;
+          return runSequentialPostAuthChecks();
+        }
+      }
+      return runSequentialPostAuthChecks();
+    };
+
+    const postAuth = await runPostAuthChecks();
+
+    if (!postAuth.owned) {
+      return jsonResponse({
+        error: "无效或无权续接该对话，请清空对话后重新提问",
+        code: "invalid_interaction",
+      }, 403, request);
+    }
+    const previousInteractionId = prevIdRaw;
+    const { userRpm, userDay } = postAuth;
+
     if (!userRpm.allowed) {
       return jsonResponse({
         error: `提问过于频繁（每分钟最多 ${userRpmLimit} 次），请 ${userRpm.retryAfterSec} 秒后再试`,
@@ -601,13 +743,6 @@ export async function onRequestPost(context) {
       });
     }
 
-    const userDay = await consumeRateLimit(
-      db,
-      `ai:day:${auth.hex}:${getUtcDateKey(nowMs)}`,
-      userDailyLimit,
-      getNextUtcMidnightMs(nowMs),
-      nowMs
-    );
     if (!userDay.allowed) {
       return jsonResponse({
         error: `今日 AI 助教提问次数已达上限（${userDailyLimit} 次/天），请明天再试`,
@@ -622,11 +757,11 @@ export async function onRequestPost(context) {
       });
     }
 
-    const shouldLoadAssets = (!previousInteractionId || body?.includePageImages === true) && question;
-    const [assetImages, userAttachments] = await Promise.all([
-      shouldLoadAssets ? resolveAssetImages(question.assetImages, request, env) : Promise.resolve([]),
-      Promise.resolve(validateAttachments(body?.attachments)),
-    ]);
+    const shouldLoadAssets = Boolean((!previousInteractionId || body?.includePageImages === true) && question);
+    const assetImages = shouldLoadAssets
+      ? await resolveAssetImages(question.assetImages, request, env)
+      : [];
+    const userAttachments = validateAttachments(body?.attachments);
     const allImages = [...assetImages, ...userAttachments];
 
     let textInput = "";
@@ -711,11 +846,16 @@ export async function onRequestPost(context) {
       let sentMeta = false;
       let streamClosed = false;
       const recordedInteractionIds = new Set();
+      const pendingInteractionWrites = [];
 
-      const ensureInteractionRecorded = async id => {
+      const ensureInteractionRecorded = id => {
         if (!id || !SAFE_ID_RE.test(id) || recordedInteractionIds.has(id)) return;
         recordedInteractionIds.add(id);
-        await recordInteractionOwner(db, id, auth.hex, Date.now());
+        const writePromise = recordInteractionOwner(db, id, auth.hex, Date.now());
+        pendingInteractionWrites.push(writePromise);
+        if (context && typeof context.waitUntil === "function") {
+          context.waitUntil(writePromise);
+        }
       };
 
       const emit = async (event, data) => {
@@ -755,7 +895,7 @@ export async function onRequestPost(context) {
         const eventType = parsed.event_type || evName || currentEvent;
         if (eventType === "interaction.created") {
           interactionId = parsed.interaction?.id || parsed.id || interactionId;
-          await ensureInteractionRecorded(interactionId);
+          ensureInteractionRecorded(interactionId);
           if (!sentMeta) {
             sentMeta = true;
             await emit("meta", {
@@ -785,7 +925,7 @@ export async function onRequestPost(context) {
           if (parsed.status) finalStatus = String(parsed.status);
         } else if (eventType === "interaction.completed" || eventType === "interaction.incomplete") {
           interactionId = parsed.interaction?.id || parsed.id || interactionId;
-          await ensureInteractionRecorded(interactionId);
+          ensureInteractionRecorded(interactionId);
           finalUsage = parsed.interaction?.usage || parsed.usage || finalUsage;
           finalStatus = parsed.interaction?.status || parsed.status || (eventType === "interaction.incomplete" ? "incomplete" : "completed");
         } else if (eventType === "error" || eventType === "interaction.error" || eventType === "interaction.failed") {
@@ -810,7 +950,10 @@ export async function onRequestPost(context) {
         buffer += decoder.decode();
         if (buffer.trim()) await processBlock(buffer);
         const resolvedStatus = finalStatus || "completed";
-        await ensureInteractionRecorded(interactionId);
+        ensureInteractionRecorded(interactionId);
+        if (pendingInteractionWrites.length) {
+          await Promise.allSettled(pendingInteractionWrites);
+        }
         await emit("done", {
           interactionId,
           usage: finalUsage,

@@ -1,12 +1,5 @@
 /* Unified Portal Homepage & Admin Console (base tokens & primitives live in shared.css). */
 :root {
-  --navy: var(--accent);
-  --navy-hover: var(--accent-hover);
-  --navy-soft: var(--accent-soft);
-  --navy-border: var(--accent-border);
-  --navy-ink: var(--accent-ink);
-  --on-navy: var(--on-accent);
-
   --portal-header-height: 61px;
   --portal-scroll-offset: var(--portal-header-height);
 }
@@ -74,9 +67,9 @@ button, a { font: inherit; }
   width: 32px;
   height: 32px;
   border-radius: min(var(--control-radius), 12px);
-  background: var(--navy-soft);
-  border: var(--border-width) solid var(--navy-border);
-  color: var(--navy);
+  background: var(--accent-soft);
+  border: var(--border-width) solid var(--accent-border);
+  color: var(--accent);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -87,14 +80,6 @@ button, a { font: inherit; }
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
-}
-.header-overflow-wrap,
-.header-overflow-menu {
-  display: contents;
-}
-.header-overflow-wrap .header-overflow-btn,
-.overflow-item-label {
-  display: none;
 }
 
 /* Main Container */
@@ -128,15 +113,15 @@ button, a { font: inherit; }
   height: 44px;
   padding: 0 20px;
   border-radius: var(--control-radius);
-  background: var(--navy);
-  color: var(--on-navy);
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 0.92rem;
   font-weight: 660;
   text-decoration: none;
   white-space: nowrap;
   transition: background 140ms var(--ease), transform 140ms var(--ease);
 }
-.resume-btn:hover { background: var(--navy-hover); transform: translateY(-1px); }
+.resume-btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
 .resume-btn svg { width: 17px; height: 17px; flex-shrink: 0; }
 .resume-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -210,7 +195,7 @@ button, a { font: inherit; }
   font-size: 0.82rem;
   color: var(--muted);
 }
-.stat-card.accent strong { color: var(--navy-ink); }
+.stat-card.accent strong { color: var(--accent-ink); }
 .stat-card.warn strong { color: var(--mid); }
 .stat-card.danger strong { color: var(--bad); }
 
@@ -294,7 +279,7 @@ button, a { font: inherit; }
   box-shadow: var(--card-shadow-hover, var(--shadow-md));
   transform: var(--card-hover-transform, translateY(-2px));
 }
-.course-card:hover { border-color: var(--navy-border); }
+.course-card:hover { border-color: var(--accent-border); }
 
 .course-top {
   display: flex;
@@ -437,7 +422,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
   border-radius: 99px;
   transition: width 300ms var(--ease);
 }
-.course-card .progress-fill { background: var(--navy); }
+.course-card .progress-fill { background: var(--accent); }
 
 .course-mini-stats {
   display: grid;
@@ -527,10 +512,10 @@ button.sync-pill:hover { filter: brightness(0.95); }
   transition: background 140ms var(--ease);
 }
 .course-card .btn-enter {
-  background: var(--navy);
-  color: var(--on-navy);
+  background: var(--accent);
+  color: var(--on-accent);
 }
-.course-card .btn-enter:hover { background: var(--navy-hover); }
+.course-card .btn-enter:hover { background: var(--accent-hover); }
 
 
 
@@ -539,13 +524,15 @@ button.sync-pill:hover { filter: brightness(0.95); }
 
 /* Course List View */
 .course-grid[data-view="list"] {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   background: var(--surface);
   border: var(--border-width) solid var(--border);
   border-radius: var(--card-radius);
   box-shadow: var(--card-shadow, var(--shadow-sm));
   overflow: hidden;
+  container-type: inline-size;
+  container-name: course-list;
 }
 .course-grid[data-view="list"] .course-card {
   display: grid;
@@ -556,6 +543,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
   align-items: center;
   column-gap: 18px;
   row-gap: 0;
+  min-width: 0;
   padding: 14px 18px;
   border: 0;
   border-bottom: 1px solid var(--border);
@@ -577,6 +565,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
   grid-area: top;
   justify-content: flex-start;
   gap: 6px;
+  min-width: 0;
 }
 .course-grid[data-view="list"] .course-title h2,
 .course-grid[data-view="list"] .course-title h3 {
@@ -586,6 +575,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
 }
 .course-grid[data-view="list"] .course-progress {
   grid-area: progress;
+  min-width: 0;
   margin-top: 0;
   gap: 5px;
 }
@@ -600,6 +590,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: 0;
   padding-block: 0;
 }
 .course-grid[data-view="list"] .mini-stat {
@@ -617,6 +608,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
   grid-area: vent;
   justify-content: flex-start;
   gap: 8px;
+  min-width: 0;
   margin-top: 3px;
   padding-top: 0;
   border-top: 0;
@@ -627,6 +619,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
 .course-grid[data-view="list"] .course-actions {
   grid-area: actions;
   justify-content: flex-end;
+  min-width: 0;
 }
 .course-grid[data-view="list"] .btn-enter {
   flex: 0 0 auto;
@@ -637,20 +630,24 @@ button.sync-pill:hover { filter: brightness(0.95); }
   white-space: nowrap;
 }
 
-@media (max-width: 980px) {
+@container course-list (max-width: 800px) {
   .course-grid[data-view="list"] .course-card {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "top actions"
-      "progress progress"
-      "stats stats"
-      "vent vent";
-    row-gap: 8px;
-    column-gap: 12px;
+      "progress stats";
+    align-items: center;
+    row-gap: 10px;
+    column-gap: 16px;
     padding: 14px 16px;
   }
+  .course-grid[data-view="list"] .course-progress {
+    width: 100%;
+    max-width: 448px;
+  }
   .course-grid[data-view="list"] .course-mini-stats {
-    gap: 16px;
+    justify-content: flex-end;
+    gap: 14px;
     flex-wrap: wrap;
   }
   .course-grid[data-view="list"] .mini-stat {
@@ -659,27 +656,50 @@ button.sync-pill:hover { filter: brightness(0.95); }
     gap: 4px;
   }
   .course-grid[data-view="list"] .course-vent-bar {
+    grid-area: auto;
+    grid-column: 1 / -1;
     margin-top: 0;
   }
 }
-@media (max-width: 600px) {
+@container course-list (max-width: 560px) {
   .course-grid[data-view="list"] .course-card {
-    padding: 13px 14px;
-    row-gap: 8px;
-    column-gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "top"
+      "progress"
+      "stats"
+      "actions";
+    row-gap: 10px;
+    column-gap: 0;
+    padding: 14px;
+  }
+  .course-grid[data-view="list"] .course-top {
+    justify-content: space-between;
   }
   .course-grid[data-view="list"] .course-title h2,
   .course-grid[data-view="list"] .course-title h3 {
     font-size: 0.96rem;
   }
+  .course-grid[data-view="list"] .course-progress {
+    max-width: none;
+  }
+  .course-grid[data-view="list"] .course-mini-stats {
+    justify-content: flex-start;
+    gap: 14px;
+  }
+  .course-grid[data-view="list"] .course-actions {
+    justify-content: stretch;
+  }
   .course-grid[data-view="list"] .btn-enter {
-    height: 34px;
-    padding: 0 11px;
-    font-size: 0.8rem;
+    flex: 1 1 100%;
+    width: 100%;
+    height: 38px;
+    padding: 0 14px;
+    font-size: 0.84rem;
   }
   .course-grid[data-view="list"] .btn-enter svg {
-    width: 14px;
-    height: 14px;
+    width: 15px;
+    height: 15px;
   }
 }
 
@@ -919,8 +939,8 @@ dialog.modal-dialog:has(.admin-modal-wide) {
   color: var(--ink);
 }
 .sync-mode-tab[aria-selected="true"] {
-  background: var(--navy);
-  color: var(--on-navy);
+  background: var(--accent);
+  color: var(--on-accent);
   box-shadow: var(--shadow-sm);
 }
 .sync-tab-panel {
@@ -1006,12 +1026,19 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   color: var(--good);
 }
 .sync-pill-btn:disabled,
+.sync-pill-btn[aria-disabled="true"],
 .btn-danger-outline:disabled,
+.btn-danger-outline[aria-disabled="true"],
 .admin-btn-primary:disabled,
+.admin-btn-primary[aria-disabled="true"],
 .admin-mini-btn:disabled,
+.admin-mini-btn[aria-disabled="true"],
 .admin-rename-btn:disabled,
+.admin-rename-btn[aria-disabled="true"],
 .admin-limit-input:disabled,
-.sync-input:disabled {
+.admin-limit-input[aria-disabled="true"],
+.sync-input:disabled,
+.sync-input[aria-disabled="true"] {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -1082,7 +1109,7 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  color: var(--navy);
+  color: var(--accent);
   animation: adminSpin 0.8s linear infinite;
 }
 .admin-error-callout {
@@ -1115,13 +1142,13 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   padding: 0 20px;
   border: 0;
   border-radius: var(--radius-sm);
-  background: var(--navy);
-  color: var(--on-navy);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 650;
   white-space: nowrap;
   cursor: pointer;
 }
-.admin-btn-primary:hover:not(:disabled) { background: var(--navy-hover); }
+.admin-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .admin-stats { margin-bottom: 0; }
 .admin-panel-head {
   display: flex;
@@ -1185,11 +1212,11 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   cursor: pointer;
 }
 .admin-action-btn {
-  background: var(--navy);
-  border-color: var(--navy);
-  color: var(--on-navy);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
-.admin-action-btn:hover { background: var(--navy-hover); color: var(--on-navy); }
+.admin-action-btn:hover { background: var(--accent-hover); color: var(--on-accent); }
 .admin-btn-sm { height: 34px; padding: 0 11px; font-size: 0.8rem; }
 .admin-table-wrap {
   overflow-x: auto;
@@ -1239,7 +1266,7 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   line-height: 1.3;
   cursor: pointer;
 }
-.admin-rename-btn:hover { color: var(--navy-ink); text-decoration: underline; }
+.admin-rename-btn:hover { color: var(--accent-ink); text-decoration: underline; }
 .admin-code {
   display: inline-block;
   font-family: var(--font-mono);
@@ -1259,7 +1286,7 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   color: var(--ink-2);
   white-space: nowrap;
 }
-.admin-badge.accent { background: var(--navy-soft); color: var(--navy-ink); }
+.admin-badge.accent { background: var(--accent-soft); color: var(--accent-ink); }
 .admin-badge.good { background: var(--good-soft); color: var(--good); }
 .admin-badge.warn { background: var(--warn-badge-bg); color: var(--warn-badge-ink); }
 .admin-badge.bad { background: var(--bad-soft); color: var(--bad); }
@@ -1296,13 +1323,14 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   background: #FFFFFF;
   transition: transform 140ms var(--ease);
 }
-.admin-switch input:checked + .admin-slider { background: var(--navy); }
+.admin-switch input:checked + .admin-slider { background: var(--accent); }
 .admin-switch input:checked + .admin-slider::before { transform: translateX(16px); }
 .admin-switch input:focus-visible + .admin-slider {
-  outline: 2px solid var(--navy);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.admin-switch input:disabled + .admin-slider { opacity: 0.45; cursor: not-allowed; }
+.admin-switch input:disabled + .admin-slider,
+.admin-switch input[aria-disabled="true"] + .admin-slider { opacity: 0.45; cursor: not-allowed; }
 .admin-num-cell b { font-variant-numeric: tabular-nums; }
 .admin-sep { color: var(--muted); margin: 0 3px; }
 .admin-sub-num { font-size: 0.72rem; color: var(--muted); }
@@ -1791,9 +1819,9 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   box-shadow: none;
 }
 .portal-header .theme-trigger[aria-expanded="true"] {
-  background: var(--navy-soft);
-  border-color: var(--navy-border);
-  color: var(--navy-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 @media (hover: hover) {
   .portal-header :is(.icon-btn, .sync-pill-btn):hover,
@@ -1845,39 +1873,6 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   }
   .portal-admin-link span {
     display: none;
-  }
-  .header-overflow-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-  }
-  .header-overflow-wrap .header-overflow-btn {
-    display: inline-flex;
-  }
-  .portal-header .header-overflow-btn[aria-expanded="true"] {
-    background: var(--surface-2);
-    border-color: var(--border-strong);
-    color: var(--ink);
-  }
-  .header-overflow-menu {
-    display: none;
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    min-width: 196px;
-    max-width: calc(100vw - 56px);
-    padding: 6px;
-    border: 1px solid var(--border-strong);
-    border-radius: 12px;
-    background: var(--surface);
-    box-shadow: var(--shadow-md);
-    z-index: 60;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .header-overflow-menu.is-open {
-    display: flex;
   }
   .portal-header .header-overflow-menu .sync-pill-btn {
     width: 100%;

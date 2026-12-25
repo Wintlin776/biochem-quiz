@@ -7,19 +7,22 @@ import {
   COURSE_SYNC_NAMESPACES,
   DEFAULT_MAX_MEMBER_KEYS,
   LEGACY_KV_NAMESPACE,
-  buildSecurityHeaders,
+  MAX_PASSPHRASE_LEN,
+  MIN_PASSPHRASE_LEN,
+  checkAllowedOrigin,
   consumeRateLimit,
+  createOptionsHandler,
   ensureSyncRecordCountColumn,
   generateReadablePassphrase,
   getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   isAdminAccount,
-  isAllowedOrigin,
   isMissingColumnError,
   isMissingTableError,
   isValidKeyHash,
   jsonWithSecurity,
+  logError,
   maskPassphrase,
   parseConsumeRateLimitRow,
   parsePeekRateLimitRow,
@@ -29,6 +32,7 @@ import {
   prepareGetPassphraseAccount,
   preparePeekRateLimit,
   readJsonBody,
+  requireSyncDb,
   serializeAccount,
   sha256Hex,
   syncOwnersForHash,
@@ -43,19 +47,16 @@ const AUTH_FAIL_WINDOW_MS = 600_000;
 
 async function authorizeAdmin(context) {
   const { request, env } = context;
-  const origin = request.headers.get("Origin");
-  if (origin && !isAllowedOrigin(origin, request.url)) {
-    return { errorResponse: jsonWithSecurity({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request, METHODS) };
-  }
-  if (!env?.SYNC_DB) {
-    return { errorResponse: jsonWithSecurity({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503, request, METHODS) };
-  }
+  const originError = checkAllowedOrigin(request, METHODS);
+  if (originError) return { errorResponse: originError };
+  const dbError = requireSyncDb(env, request, METHODS);
+  if (dbError) return { errorResponse: dbError };
 
   const db = env.SYNC_DB;
   const nowMs = Date.now();
   const rawKey = request.headers.get("X-Sync-Key");
   const trimmedKey = typeof rawKey === "string" ? rawKey.trim() : "";
-  const hasValidKeyFormat = trimmedKey.length >= 6 && trimmedKey.length <= 128;
+  const hasValidKeyFormat = trimmedKey.length >= MIN_PASSPHRASE_LEN && trimmedKey.length <= MAX_PASSPHRASE_LEN;
 
   const [ipHash, keyHash] = await Promise.all([
     getClientIpHash(request),
@@ -188,12 +189,7 @@ async function insertMemberAccount(db, { label, passphrase, syncEnabled, aiEnabl
   };
 }
 
-export async function onRequestOptions(context) {
-  return new Response(null, {
-    status: 204,
-    headers: buildSecurityHeaders(context?.request, METHODS),
-  });
-}
+export const onRequestOptions = createOptionsHandler(METHODS);
 
 function buildActivityQuery(db, url) {
   const filterKey = (url.searchParams.get("keyHash") || "").trim();
@@ -449,12 +445,7 @@ export async function onRequestGet(context) {
 
     return jsonWithSecurity({ ok: true, summary, accounts, activities }, 200, request, METHODS);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "admin_get_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("admin_get_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonWithSecurity({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "加载管理数据失败，请稍后重试",
@@ -604,8 +595,8 @@ export async function onRequestPost(context) {
       ? body.label.trim().slice(0, 30)
       : `成员 ${currentCount + 1}`;
     const customPass = typeof body?.passphrase === "string" ? body.passphrase.trim() : "";
-    if (customPass && (customPass.length < 6 || customPass.length > 128)) {
-      return jsonWithSecurity({ error: "自定义口令长度需在 6～128 个字符之间" }, 400, request, METHODS);
+    if (customPass && (customPass.length < MIN_PASSPHRASE_LEN || customPass.length > MAX_PASSPHRASE_LEN)) {
+      return jsonWithSecurity({ error: `自定义口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间` }, 400, request, METHODS);
     }
     const passphrase = customPass || generateReadablePassphrase();
     const item = await insertMemberAccount(db, {
@@ -721,12 +712,7 @@ export async function onRequestPatch(context) {
 
     return jsonWithSecurity({ ok: true, account: serializeAccount(updated) }, 200, request, METHODS);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "admin_patch_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("admin_patch_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonWithSecurity({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "更新口令权限失败",
@@ -800,12 +786,7 @@ export async function onRequestDelete(context) {
 
     return jsonWithSecurity({ ok: true }, 200, request, METHODS);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "admin_delete_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("admin_delete_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonWithSecurity({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "删除口令失败",
