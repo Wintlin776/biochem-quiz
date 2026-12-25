@@ -90,6 +90,10 @@ const StudyExport = require(path.join(ROOT, "study-export.js"));
   assert.ok(md.includes("| --- | --- |"), "Markdown emits pipe table separator");
   assert.ok(md.includes("| 一级结构 | 肽键（H<sub>2</sub>O 参与水解） |"), "Markdown preserves sub inside pipe table cell");
   assert.ok(md.includes("<10kD") && md.includes("< 4.7") && md.includes(">10%"), "Markdown preserves raw inequalities");
+
+  const escTableHtml = "<table><tr><th>Expr</th></tr><tr><td>a\\b | c\\|d</td></tr></table>";
+  const escTableMd = StudyExport.htmlToMarkdown(escTableHtml, { scientificMode: "html" });
+  assert.ok(escTableMd.includes("| a\\\\b \\| c\\\\\\|d |"), "Markdown table escapes backslashes before pipes");
 }
 
 // 3. Unit test for live filtering of cleared notes / resolved wrongs / unbookmarked items

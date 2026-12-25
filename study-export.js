@@ -329,6 +329,7 @@
           const formatCell = cell => serializeNodesToMarkdown(Array.from(cell.childNodes || []), options)
             .replace(/\r\n?/g, "\n")
             .replace(/\n+/g, "<br>")
+            .replace(/\\/g, "\\\\")
             .replace(/\|/g, "\\|")
             .replace(/[ \t]{2,}/g, " ")
             .trim();
