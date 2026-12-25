@@ -242,7 +242,9 @@ function createMockElement(tagName, stats, id = "") {
 // 2-5. Verify ai-tutor.js metadata extraction, renderMessages gating, caching,
 //      Clear button reset, and onKatexReady() cache invalidation
 // ---------------------------------------------------------------------------
-function createTutorHarness() {
+function createTutorHarness(opts = {}) {
+  const protocol = opts.protocol || "https:";
+  const syncKey = opts.syncKey !== undefined ? opts.syncKey : "test-sync-key-12345";
   const stats = {
     templateParses: 0,
     messagesInnerHtmlWrites: 0,
@@ -262,7 +264,7 @@ function createTutorHarness() {
   byId.set("btnToggleAi", toggleBtn);
 
   const shellIds = [
-    "aiClearBtn", "aiCloseBtn", "aiContextChip", "aiModelSelect",
+    "aiClearBtn", "aiExpandBtn", "aiCloseBtn", "aiContextChip", "aiModelSelect",
     "aiNoticeBanner", "aiQuickPrompts", "aiMessages", "aiAttachmentPreview",
     "aiFileInput", "aiAttachBtn", "aiPromptInput", "aiSendBtn",
   ];
@@ -298,10 +300,10 @@ function createTutorHarness() {
     clearTimeout,
     __stats: stats,
     localStorage: {
-      getItem: k => (k === "medical_quiz_shared_sync_key_v1" ? "test-sync-key-12345" : null),
+      getItem: k => (k === "medical_quiz_shared_sync_key_v1" ? syncKey : null),
       setItem() {},
     },
-    location: { protocol: "https:" },
+    location: { protocol },
     window: {
       innerWidth: 1440,
       innerHeight: 900,
@@ -325,8 +327,14 @@ function createTutorHarness() {
   vm.runInContext(instrumentedSrc, ctx, { filename: "ai-tutor.js" });
 
   let nextReply = "默认回复";
-  ctx.fetch = async (_url, init) => {
+  let nextFetchHandler = null;
+  ctx.fetch = async (url, init) => {
     stats.fetchPayloads.push(JSON.parse(init.body));
+    if (typeof nextFetchHandler === "function") {
+      const handler = nextFetchHandler;
+      nextFetchHandler = null;
+      return handler(url, init);
+    }
     const reply = nextReply;
     const sse = `event: meta\ndata: ${JSON.stringify({ interactionId: `int-${stats.fetchPayloads.length}`, model: "gemini-helium" })}\n\nevent: delta\ndata: ${JSON.stringify({ text: reply })}\n\nevent: done\ndata: ${JSON.stringify({ interactionId: `int-${stats.fetchPayloads.length}` })}\n\n`;
     const encoded = new TextEncoder().encode(sse);
@@ -354,6 +362,7 @@ function createTutorHarness() {
     stats,
     container,
     setNextReply(r) { nextReply = r; },
+    setNextFetchHandler(fn) { nextFetchHandler = fn; },
     advanceClock(ms) { nowOffset += ms; },
     async triggerKatexLoaded() {
       vm.runInContext(katexSrc, ctx, { filename: "katex.min.js" });
@@ -634,7 +643,162 @@ async function runTutorTests() {
   await h3.triggerKatexLoaded();
   assertLinkUrlIsolation(h3.ctx.window.QuizAiTutor.renderMarkdown, "katex");
 
-  console.log("OK: tutor syncContext deduplication, empty-list sync, metadata decoupling, renderMessages gating, completed HTML caching, Clear reset, onKatexReady cache invalidation, and Markdown link URL isolation");
+  // 7. Consolidated unavailable notices & hidden quick prompts (no_key and offline)
+  {
+    const hNoKey = createTutorHarness({ syncKey: "" });
+    const tutorNoKey = hNoKey.ctx.window.QuizAiTutor.mount({
+      course: "biochem",
+      getContext: () => ({
+        q: Q1,
+        chapterTitle: "第 3 章 酶",
+        language: "zh",
+        localChoice: "",
+        note: "",
+        showAnsPanel: false,
+        isExamActive: false,
+      }),
+    });
+    tutorNoKey.toggle();
+    tutorNoKey.syncContext();
+    const noticeNoKey = hNoKey.container.querySelector("#aiNoticeBanner");
+    const qpNoKey = hNoKey.container.querySelector("#aiQuickPrompts");
+    const msgNoKey = hNoKey.container.querySelector("#aiMessages").innerHTML;
+    assert.equal(noticeNoKey.classList.contains("hidden"), true, "Empty no_key state must keep #aiNoticeBanner hidden");
+    assert.equal(noticeNoKey.innerHTML, "", "Hidden #aiNoticeBanner must have empty content");
+    assert.equal(qpNoKey.classList.contains("hidden"), true, "no_key state must hide #aiQuickPrompts");
+    assert.equal(qpNoKey.innerHTML, "", "no_key state must not render disabled quick prompt chips");
+    assert.equal((msgNoKey.match(/ai-empty-hint is-unavailable/g) || []).length, 1, "no_key state must render exactly one unavailable card");
+    assert.equal((msgNoKey.match(/index\.html\?sync=1/g) || []).length, 1, "no_key state must render exactly one setup link");
+
+    const hOffline = createTutorHarness({ protocol: "file:", syncKey: "" });
+    const tutorOffline = hOffline.ctx.window.QuizAiTutor.mount({
+      course: "biochem",
+      getContext: () => ({
+        q: Q1,
+        chapterTitle: "第 3 章 酶",
+        language: "zh",
+        localChoice: "",
+        note: "",
+        showAnsPanel: false,
+        isExamActive: false,
+      }),
+    });
+    tutorOffline.toggle();
+    tutorOffline.syncContext();
+    const noticeOffline = hOffline.container.querySelector("#aiNoticeBanner");
+    const qpOffline = hOffline.container.querySelector("#aiQuickPrompts");
+    const msgOffline = hOffline.container.querySelector("#aiMessages").innerHTML;
+    assert.equal(noticeOffline.classList.contains("hidden"), true, "Empty offline state must keep #aiNoticeBanner hidden");
+    assert.equal(qpOffline.classList.contains("hidden"), true, "offline state must hide #aiQuickPrompts");
+    assert(msgOffline.includes("ai-empty-hint is-unavailable"), "offline state must render unavailable card");
+    assert(!/file:\/\/|cloudflare/i.test(msgOffline), `offline copy must not expose file:// or Cloudflare jargon: ${msgOffline}`);
+  }
+
+  // 8. Non-retryable 401/403 vs retryable 429/500/network error classification
+  {
+    const hErr = createTutorHarness();
+    const tutorErr = hErr.ctx.window.QuizAiTutor.mount({
+      course: "biochem",
+      getContext: () => ({
+        q: Q1,
+        chapterTitle: "第 3 章 酶",
+        language: "zh",
+        localChoice: "",
+        note: "",
+        showAnsPanel: false,
+        isExamActive: false,
+      }),
+    });
+    tutorErr.toggle();
+    tutorErr.syncContext();
+
+    async function sendAndGetMessagesHtml(fetchHandler) {
+      hErr.advanceClock(20_000);
+      hErr.setNextFetchHandler(fetchHandler);
+      hErr.container.querySelector("#aiPromptInput").value = "请解释一下这道题";
+      hErr.container.querySelector("#aiSendBtn").click();
+      await new Promise(r => setTimeout(r, 20));
+      return hErr.container.querySelector("#aiMessages").innerHTML;
+    }
+
+    // 401 invalid key -> setup link + restore, NO retry button
+    const html401 = await sendAndGetMessagesHtml(async () => ({
+      ok: false,
+      status: 401,
+      headers: { get: () => null },
+      json: async () => ({ error: "同步口令格式无效，请返回首页检查" }),
+    }));
+    assert(!html401.includes("data-retry-idx"), "401 response must not render a retry button");
+    assert(html401.includes('href="index.html?sync=1"'), "401 response must render passphrase setup link");
+    assert(html401.includes("data-restore-idx"), "401 response must keep restore-to-input button");
+
+    // 403 structured codes -> admin guidance + restore, NO retry button
+    for (const [code, serverMsg] of [
+      ["passphrase_pending", "该口令正在等待管理员审核批准"],
+      ["passphrase_disabled", "该口令已被管理员停用"],
+      ["ai_disabled", "当前口令暂未开启 Gemini AI 助教权限，请联系管理员授权"],
+      ["ai_not_authorized", "当前口令尚未加入成员名单，请联系管理员在后台添加并开启 AI 权限"],
+    ]) {
+      const h403 = createTutorHarness();
+      const t403 = h403.ctx.window.QuizAiTutor.mount({
+        course: "biochem",
+        getContext: () => ({
+          q: Q1,
+          chapterTitle: "第 3 章 酶",
+          language: "zh",
+          localChoice: "",
+          note: "",
+          showAnsPanel: false,
+          isExamActive: false,
+        }),
+      });
+      t403.toggle();
+      t403.syncContext();
+      h403.setNextFetchHandler(async () => ({
+        ok: false,
+        status: 403,
+        headers: { get: () => null },
+        json: async () => ({ code, error: serverMsg }),
+      }));
+      h403.container.querySelector("#aiPromptInput").value = "测试 403";
+      h403.container.querySelector("#aiSendBtn").click();
+      await new Promise(r => setTimeout(r, 20));
+      const html403 = h403.container.querySelector("#aiMessages").innerHTML;
+      assert(!html403.includes("data-retry-idx"), `403 (${code}) must not render a retry button`);
+      assert(html403.includes("ai-recovery-hint"), `403 (${code}) must render administrator guidance`);
+      assert(html403.includes("管理员"), `403 (${code}) guidance must mention administrator approval/help`);
+      assert(html403.includes("data-restore-idx"), `403 (${code}) must keep restore-to-input button`);
+    }
+
+    // 429 rate limit -> retry button + restore button
+    const html429 = await sendAndGetMessagesHtml(async () => ({
+      ok: false,
+      status: 429,
+      headers: { get: name => (name === "Retry-After" ? "5" : null) },
+      json: async () => ({ code: "rate_limited", error: "请求过于频繁", retryAfter: 5 }),
+    }));
+    assert(html429.includes("data-retry-idx"), "429 response must retain retry button");
+    assert(html429.includes("data-restore-idx"), "429 response must retain restore-to-input button");
+
+    // 500 server error -> retry button + restore button
+    const html500 = await sendAndGetMessagesHtml(async () => ({
+      ok: false,
+      status: 500,
+      headers: { get: () => null },
+      json: async () => ({ error: "服务器内部错误" }),
+    }));
+    assert(html500.includes("data-retry-idx"), "500 response must retain retry button");
+    assert(html500.includes("data-restore-idx"), "500 response must retain restore-to-input button");
+
+    // Network error -> retry button + restore button
+    const htmlNet = await sendAndGetMessagesHtml(async () => {
+      throw new Error("Failed to fetch");
+    });
+    assert(htmlNet.includes("data-retry-idx"), "Network error must retain retry button");
+    assert(htmlNet.includes("data-restore-idx"), "Network error must retain restore-to-input button");
+  }
+
+  console.log("OK: tutor syncContext deduplication, empty-list sync, metadata decoupling, renderMessages gating, completed HTML caching, Clear reset, onKatexReady cache invalidation, Markdown link URL isolation, consolidated unavailable notices, and auth error classification");
 }
 
 await runTutorTests();

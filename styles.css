@@ -2961,6 +2961,11 @@ dialog.lightbox[open]::backdrop {
   margin: 0;
   font-weight: 560;
 }
+.ai-recovery-hint {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-2);
+}
 .ai-recovery-actions {
   display: flex;
   align-items: center;
@@ -2969,6 +2974,8 @@ dialog.lightbox[open]::backdrop {
   margin-top: 8px;
 }
 .ai-recovery-btn {
+  display: inline-flex;
+  align-items: center;
   padding: 4px 11px;
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -2977,6 +2984,7 @@ dialog.lightbox[open]::backdrop {
   font-size: 0.76rem;
   font-weight: 580;
   line-height: 1.4;
+  text-decoration: none;
 }
 .ai-recovery-btn:hover:not(:disabled) {
   background: var(--surface-2);
@@ -3103,7 +3111,7 @@ dialog.lightbox[open]::backdrop {
   cursor: not-allowed;
 }
 .ai-send-btn.is-stop { background: var(--bad); color: var(--on-bad); }
-.mobile-ai-launcher, .ai-close-icon { display: none; }
+.mobile-ai-launcher, .ai-close-icon, .ai-expand-btn { display: none; }
 @media (max-width: 1120px) {
   .workspace.ai-open,
   .workspace.right-collapsed.ai-open {
