@@ -400,18 +400,26 @@
     let isOpen = false;
 
     function clampMenuPosition() {
-      menu.style.transform = "";
+      const setShiftX = val => {
+        if (typeof menu.style.setProperty === "function") {
+          menu.style.setProperty("--theme-menu-shift-x", val);
+        }
+      };
+      setShiftX("0px");
       if (window.getComputedStyle(menu).position === "static") return;
       const rect = menu.getBoundingClientRect();
+      const width = menu.offsetWidth || rect.width;
+      const right = rect.right;
+      const left = right - width;
       const pad = 8;
       let shiftX = 0;
-      if (rect.left < pad) {
-        shiftX = pad - rect.left;
-      } else if (rect.right > window.innerWidth - pad) {
-        shiftX = (window.innerWidth - pad) - rect.right;
+      if (left < pad) {
+        shiftX = pad - left;
+      } else if (right > window.innerWidth - pad) {
+        shiftX = (window.innerWidth - pad) - right;
       }
       if (shiftX !== 0) {
-        menu.style.transform = `translateX(${Math.round(shiftX)}px)`;
+        setShiftX(`${Math.round(shiftX)}px`);
       }
     }
 
@@ -439,7 +447,6 @@
       if (!isOpen) return;
       isOpen = false;
       menu.classList.add("hidden");
-      menu.style.transform = "";
       triggerEl.setAttribute("aria-expanded", "false");
       if (activeMenuCloser === closeMenu) {
         activeMenuCloser = null;
