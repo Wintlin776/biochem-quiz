@@ -999,7 +999,7 @@
       if (r.note && r.note.trim()) notes++;
     });
     const stats = { total: activeTotal, rawTotal: QUESTIONS.length, done, good, bad, fuzzy, wrongBook, bookmarks, due, notes, excluded, outOfScope, poop };
-    cachedGlobalStats = stats;
+    cachedGlobalStats = { ...stats };
     return stats;
   }
 
@@ -1008,7 +1008,7 @@
     if (!list.length && loader && !loader.isChapterLoaded(chNum)) {
       const metaCh = CHAPTER_MAP.get(chNum);
       const stats = { total: metaCh && metaCh.counts ? metaCh.counts.total : 0, done: 0, good: 0, bad: 0, excluded: 0 };
-      cachedChapterStats.set(chNum, stats);
+      cachedChapterStats.set(chNum, { ...stats });
       return stats;
     }
     let total = 0, done = 0, good = 0, bad = 0, excluded = 0;
@@ -1025,7 +1025,7 @@
       if (isBad(r)) bad++;
     }
     const stats = { total, done, good, bad, excluded };
-    cachedChapterStats.set(chNum, stats);
+    cachedChapterStats.set(chNum, { ...stats });
     return stats;
   }
 
@@ -1389,22 +1389,29 @@
     ranked.sort((a, b) => (a.acc - b.acc) || (b.bad - a.bad) || (a.chapter - b.chapter));
     const weakChapters = ranked.slice(0, maxWeak);
 
+    const globalStats = {
+      total: activeTotal,
+      rawTotal: QUESTIONS.length,
+      done,
+      good,
+      bad,
+      fuzzy,
+      wrongBook,
+      bookmarks,
+      due,
+      notes,
+      excluded,
+      outOfScope,
+      poop,
+    };
+    cachedGlobalStats = { ...globalStats };
+    cachedChapterStats.clear();
+    chapters.forEach((stats, chNum) => {
+      cachedChapterStats.set(chNum, { ...stats });
+    });
+
     return {
-      global: {
-        total: activeTotal,
-        rawTotal: QUESTIONS.length,
-        done,
-        good,
-        bad,
-        fuzzy,
-        wrongBook,
-        bookmarks,
-        due,
-        notes,
-        excluded,
-        outOfScope,
-        poop,
-      },
+      global: globalStats,
       chapters,
       chapterTags,
       forecast: { days: forecastBuckets, total: forecastTotal, max: forecastMax },
@@ -1473,7 +1480,7 @@
 
   function updateSidebarCounters(globalStats) {
     const st = globalStats || computeGlobalStats();
-    if (globalStats) cachedGlobalStats = globalStats;
+    if (globalStats) cachedGlobalStats = { ...globalStats };
     syncSidebarCounterBadges(st);
     const isMaterials = state.view === "materials";
     document.querySelectorAll(".mode-btn").forEach(btn => {
@@ -1613,7 +1620,9 @@
       if (containsCurrent) html += '<span class="part-current">当前章节</span>';
       html += `</button><div class="part-items" id="chapter-part-${partNum}">`;
       group.items.forEach(c => {
-        const cs = (chapterStatsMap && chapterStatsMap.get(c.chapter)) || computeChapterStats(c.chapter);
+        const precomputed = chapterStatsMap && chapterStatsMap.get(c.chapter);
+        if (precomputed) cachedChapterStats.set(c.chapter, { ...precomputed });
+        const cs = precomputed || computeChapterStats(c.chapter);
         const ct = (chapterTagMap && chapterTagMap.get(c.chapter)) || getChapterTag(c.chapter);
         const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;

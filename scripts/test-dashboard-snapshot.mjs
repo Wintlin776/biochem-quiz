@@ -168,6 +168,9 @@ function createStatsHarness({ data, course, loadedChapters = null, fixedNow = 17
     const BOTH_CHAPTER_TAG = Object.freeze({ outOfScope: true, poop: true });
     let cachedGlobalStats = null;
     const cachedChapterStats = new Map();
+    function __getCachedStats() {
+      return { cachedGlobalStats, cachedChapterStats };
+    }
   `;
   const ctx = {
     Date: FakeDate,
@@ -226,6 +229,16 @@ function assertSnapshotMatchesLegacy(harness, label) {
   assert.equal(snapCounters.questionsSomeCalls, 0, `${label}: zero QUESTIONS.some() calls`);
   assert.equal(snapCounters.getRecAllocations, 0, `${label}: zero getRec() unseen allocations`);
   assert.equal(snapCounters.getChapterTagCalls, 0, `${label}: zero getChapterTag() calls`);
+
+  const cachedAfterSnap = ctx.__getCachedStats();
+  assert.deepEqual(cachedAfterSnap.cachedGlobalStats, snap.global, `${label}: cachedGlobalStats must sync with snapshot.global`);
+  assert.notStrictEqual(cachedAfterSnap.cachedGlobalStats, snap.global, `${label}: cachedGlobalStats must not alias snapshot.global`);
+  for (const c of CHAPTERS) {
+    const cachedCh = cachedAfterSnap.cachedChapterStats.get(c.chapter);
+    const snapCh = snap.chapters.get(c.chapter);
+    assert.deepEqual(cachedCh, snapCh, `${label}: cachedChapterStats[${c.chapter}] must sync with snapshot.chapters`);
+    assert.notStrictEqual(cachedCh, snapCh, `${label}: cachedChapterStats[${c.chapter}] must not alias snapshot.chapters`);
+  }
 
   const legacyGlobal = ctx.computeGlobalStats();
   const legacyForecast = ctx.computeReviewForecast(7);
@@ -437,6 +450,7 @@ function assertSnapshotMatchesLegacy(harness, label) {
     computeWeakChapters() { legacyCalls++; return sampleSnapshot.weakChapters; },
     getChapterTag() { legacyCalls++; return { outOfScope: false, poop: false }; },
     cachedGlobalStats: null,
+    cachedChapterStats: new Map(),
     Map,
     Set,
     Object,
@@ -455,6 +469,18 @@ function assertSnapshotMatchesLegacy(harness, label) {
   ctx.render(false);
   assert.equal(snapshotCalls, 1, "render() on home view must invoke computeDashboardSnapshot() exactly once");
   assert.equal(legacyCalls, 0, "render() on home view must not call legacy full-scan stats helpers");
+  assert.deepEqual({ ...ctx.cachedGlobalStats }, sampleSnapshot.global, "updateSidebarCounters(snapshot.global) must sync cachedGlobalStats");
+  assert.notStrictEqual(ctx.cachedGlobalStats, sampleSnapshot.global, "cachedGlobalStats must not alias snapshot.global");
+  assert.deepEqual(
+    { ...ctx.cachedChapterStats.get(sampleChapter.chapter) },
+    sampleSnapshot.chapters.get(sampleChapter.chapter),
+    "renderChapterTree(snapshot.chapters, snapshot.chapterTags) must sync cachedChapterStats"
+  );
+  assert.notStrictEqual(
+    ctx.cachedChapterStats.get(sampleChapter.chapter),
+    sampleSnapshot.chapters.get(sampleChapter.chapter),
+    "cachedChapterStats entry must not alias snapshot.chapters entry"
+  );
 }
 
 // ---------------------------------------------------------------------------

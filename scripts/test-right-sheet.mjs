@@ -509,6 +509,7 @@ function createHarness(opts = {}) {
       },
     },
     TEST_DATA: data,
+    CourseLoader: opts.courseLoader || undefined,
     FocusManager: {
       setOverlayDrawerState() {},
       openModalDialog() {},
@@ -572,12 +573,14 @@ function createHarness(opts = {}) {
       .replace("function computeGlobalStats() {", "function computeGlobalStats() { globalThis.__perfCounts.computeGlobalStats++;")
       .replace("function computeChapterStats(chNum) {", "function computeChapterStats(chNum) { globalThis.__perfCounts.computeChapterStats++;")
       .replace("function updateRightSheetStats(list, examActive) {", "function updateRightSheetStats(list, examActive) { globalThis.__perfCounts.updateRightSheetStats++;")
-      .replace("init();", "globalThis.__testHooks = { getRec, ensureRec, getChapterTag, computeGlobalStats, computeChapterStats, updateRightSheetStats, render, renderChapterTree, updateSidebarCounters, state, memory }; init();");
+      .replace("init();", "globalThis.__testHooks = { getRec, ensureRec, getChapterTag, computeGlobalStats, computeChapterStats, computeDashboardSnapshot, updateRightSheetStats, render, renderChapterTree, updateSidebarCounters, applyChunkRefresh, getCacheState: () => ({ global: cachedGlobalStats, chapters: cachedChapterStats }), state, memory }; init();");
     context.__perfCounts = perfCounts;
   }
 
   vm.runInContext(sourceToRun, context, { filename: "app.js" });
-  document.getElementById("btnAllChapters").click();
+  if (!opts.skipInitialAllChapters) {
+    document.getElementById("btnAllChapters").click();
+  }
 
   return {
     window: windowObj,
@@ -586,7 +589,7 @@ function createHarness(opts = {}) {
     modeBtns,
     activeTimers,
     perfCounts,
-    hooks: context.__testHooks || null,
+    get hooks() { return context.__testHooks || null; },
     $: id => document.getElementById(id),
   };
 }
@@ -1022,4 +1025,159 @@ const multiChapterFixture = {
   assert.equal(Object.isFrozen(t1), true, "Shared empty chapter tag must be frozen");
 }
 
-console.log("OK: incremental right-sheet and hot-path counter/chapter DOM updates verified across practice, self-grade, exam review, excluded items, and zero-allocation lookups");
+// ---------------------------------------------------------------------------
+// Test 9: cachedGlobalStats & cachedChapterStats invalidate on loader.onChunk
+//         and resync across applyChunkRefresh() / computeDashboardSnapshot()
+// ---------------------------------------------------------------------------
+{
+  const initialChapters = [
+    { chapter: 1, part: 1, partTitle: "Part 1", title: "Chapter 1", counts: { total: 2 } },
+    { chapter: 2, part: 1, partTitle: "Part 1", title: "Chapter 2", counts: { total: 2 } },
+  ];
+  const ch1Questions = [
+    {
+      id: "chunk-ch1-1",
+      chapter: 1,
+      type: "mcq",
+      subType: "A1",
+      num: 1,
+      stem: "Ch1 Q1",
+      options: { A: "A", B: "B", C: "C", D: "D" },
+      answer: "A",
+      explanation: "Exp",
+    },
+    {
+      id: "chunk-ch1-2",
+      chapter: 1,
+      type: "mcq",
+      subType: "A1",
+      num: 2,
+      stem: "Ch1 Q2",
+      options: { A: "A", B: "B", C: "C", D: "D" },
+      answer: "B",
+      explanation: "Exp",
+    },
+  ];
+  const ch2Questions = [
+    {
+      id: "chunk-ch2-1",
+      chapter: 2,
+      type: "mcq",
+      subType: "A1",
+      num: 1,
+      stem: "Ch2 Q1",
+      options: { A: "A", B: "B", C: "C", D: "D" },
+      answer: "C",
+      explanation: "Exp",
+    },
+    {
+      id: "chunk-ch2-2",
+      chapter: 2,
+      type: "mcq",
+      subType: "A1",
+      num: 2,
+      stem: "Ch2 Q2",
+      options: { A: "A", B: "B", C: "C", D: "D" },
+      answer: "D",
+      explanation: "Exp",
+    },
+  ];
+
+  const loadedChapters = new Set([1]);
+  const chunkListeners = [];
+  let resolvePrefetch = null;
+  const prefetchPromise = new Promise(resolve => {
+    resolvePrefetch = resolve;
+  });
+
+  const mockLoader = {
+    loadInitial: () => Promise.resolve({
+      meta: { title: "Chunk Test", totalChapters: 2, totalQuestions: 4 },
+      chapters: initialChapters,
+      questions: ch1Questions.slice(),
+    }),
+    onChunk: cb => chunkListeners.push(cb),
+    isChapterLoaded: chNum => loadedChapters.has(chNum),
+    isAllLoaded: () => loadedChapters.size === 2,
+    startBackgroundPrefetch: () => prefetchPromise,
+    ensureChapter: () => Promise.resolve(),
+    ensureAll: () => Promise.resolve(),
+  };
+
+  const h = createHarness({
+    chapters: initialChapters,
+    questions: ch1Questions,
+    instrument: true,
+    skipInitialAllChapters: true,
+    courseLoader: { createLoader: () => mockLoader },
+  });
+
+  // Wait for loadInitial().then(...) microtask to boot app.js
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.ok(h.hooks, "app.js should boot via CourseLoader.loadInitial()");
+  const initialCache = h.hooks.getCacheState();
+  assert.equal(initialCache.global.total, 2, "Initial cachedGlobalStats should reflect loaded ch1 questions");
+  assert.deepEqual(
+    { ...initialCache.chapters.get(2) },
+    { total: 2, done: 0, good: 0, bad: 0, excluded: 0 },
+    "Initial cachedChapterStats should contain unloaded ch2 metadata count"
+  );
+
+  // Enter quiz view on chapter 1
+  h.$("btnAllChapters").click();
+
+  // Simulate background prefetch delivering chapter 2 while prefetchInFlight is true
+  loadedChapters.add(2);
+  chunkListeners.forEach(cb => cb(2, ch2Questions, { source: "prefetch" }));
+
+  const invalidated = h.hooks.getCacheState();
+  assert.strictEqual(invalidated.global, null, "loader.onChunk must invalidate cachedGlobalStats immediately");
+  assert.equal(invalidated.chapters.has(2), false, "loader.onChunk must delete ch2 from cachedChapterStats immediately");
+
+  // Answer ch1-1 wrongly while cachedGlobalStats is invalidated -> must fall back without stale counts
+  h.$("mcqOptions").children[1].click();
+  const afterFallbackCache = h.hooks.getCacheState();
+  assert.equal(afterFallbackCache.global.total, 4, "Fallback recompute after chunk invalidation must include newly added ch2 questions");
+  assert.equal(afterFallbackCache.global.done, 1, "Fallback recompute must include the just-answered ch1 question");
+  assert.equal(afterFallbackCache.global.wrongBook, 1, "Fallback recompute must count wrong answer");
+
+  // Switch to home view and resolve background prefetch -> triggers applyChunkRefresh() -> computeDashboardSnapshot()
+  h.hooks.state.view = "home";
+  resolvePrefetch();
+  await prefetchPromise;
+  await Promise.resolve();
+  await Promise.resolve();
+
+  const refreshed = h.hooks.getCacheState();
+  assert.equal(refreshed.global.total, 4, "applyChunkRefresh() on home view must sync cachedGlobalStats");
+  assert.equal(refreshed.global.done, 1, "applyChunkRefresh() must preserve answered count in cachedGlobalStats");
+  assert.deepEqual(
+    { ...refreshed.chapters.get(1) },
+    { total: 2, done: 1, good: 0, bad: 1, excluded: 0 },
+    "applyChunkRefresh() on home view must sync cachedChapterStats for ch1"
+  );
+  assert.deepEqual(
+    { ...refreshed.chapters.get(2) },
+    { total: 2, done: 0, good: 0, bad: 0, excluded: 0 },
+    "applyChunkRefresh() on home view must sync cachedChapterStats for ch2"
+  );
+
+  // Re-enter quiz view with all 4 questions and answer ch2-1 (index 2) -> must use O(1) delta with 0 full scans
+  h.$("btnAllChapters").click();
+  h.$("questionGrid").children[2].click();
+  const tree = h.$("chapterTree");
+  const grid = h.$("questionGrid");
+  const treeWritesBefore = tree._innerHTMLWrites;
+  const gridWritesBefore = grid._innerHTMLWrites;
+  resetPerfCounts(h);
+
+  h.$("mcqOptions").children[2].click(); // option C (correct)
+  assert.equal(tree._innerHTMLWrites, treeWritesBefore, "Post-prefetch answer must NOT rebuild #chapterTree");
+  assert.equal(grid._innerHTMLWrites, gridWritesBefore, "Post-prefetch answer must NOT rebuild #questionGrid");
+  assert.deepEqual(h.perfCounts, { computeGlobalStats: 0, computeChapterStats: 0, updateRightSheetStats: 0 });
+  assertMatchesFullRecompute(h, [1, 2], "post-prefetch ch2 answer");
+}
+
+console.log("OK: incremental right-sheet and hot-path counter/chapter DOM updates verified across practice, self-grade, exam review, excluded items, zero-allocation lookups, and chunk refresh cache sync");
