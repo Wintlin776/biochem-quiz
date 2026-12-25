@@ -75,61 +75,74 @@
             </button>
           </div>
         </div>
-        <button id="btnToggleSheet" class="icon-btn" title="展开/收起答题卡" aria-label="答题卡">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <button id="btnToggleSheet" class="sheet-pill-btn" type="button" title="展开/收起答题卡" aria-label="答题卡" aria-expanded="false" aria-controls="rightSidebar">
+          <span class="sheet-pill-dot" aria-hidden="true"></span>
+          <svg class="sheet-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span class="sheet-pill-label">答题卡</span>
+          <span id="sheetProgressText" class="sheet-pill-count">0 / 0</span>
         </button>
       </div>
     </header>
 
-    <!-- Main 3-Column Workspace -->
-    <div class="workspace">
-      <!-- Backdrop for mobile drawers -->
+    <!-- Main Workspace -->
+    <div class="workspace right-collapsed">
+      <!-- Backdrop for slide-over drawers -->
       <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
 
       <!-- Left Sidebar: Modes + Chapters -->
       <aside id="leftSidebar" class="sidebar-left" aria-label="章节目录">
         <nav class="mode-nav" aria-label="学习模式">
-          <button class="mode-btn active" data-mode="practice" aria-current="page">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-            <span>刷题模式</span>
-          </button>
-          <button class="mode-btn" data-mode="study">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></svg>
-            <span>背题模式</span>
-          </button>
-          <button class="mode-btn" data-mode="review">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-            <span>记忆复习</span>
-            <span id="navDueCount" class="nav-count">0</span>
-          </button>
-          <button class="mode-btn" data-mode="wrong">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
-            <span>错题本</span>
-            <span id="navWrongCount" class="nav-count danger">0</span>
-          </button>
-          <button class="mode-btn" data-mode="bookmark">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-            <span>收藏夹</span>
-            <span id="navBookmarkCount" class="nav-count">0</span>
-          </button>
-          <button class="mode-btn" data-mode="exam">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/></svg>
-            <span>模拟自测</span>
-          </button>
-          <button class="mode-btn" data-mode="notes">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
-            <span>我的笔记</span>
-            <span id="navNotesCount" class="nav-count">0</span>
-          </button>
-          <button class="mode-btn" data-mode="excluded">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-            <span>超纲 / 💩</span>
-            <span id="navExcludedCount" class="nav-count">0</span>
-          </button>
-          <button class="mode-btn mode-btn-full" data-mode="materials">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>资料下载</span>
-          </button>
+          <div class="mode-group" role="group" aria-labelledby="modeGroupStudy">
+            <div id="modeGroupStudy" class="mode-group-label">学习</div>
+            <div class="mode-group-list">
+              <button class="mode-btn active" data-mode="practice" aria-current="page">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                <span>刷题模式</span>
+              </button>
+              <button class="mode-btn" data-mode="study">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></svg>
+                <span>背题模式</span>
+              </button>
+              <button class="mode-btn" data-mode="exam">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/></svg>
+                <span>模拟自测</span>
+              </button>
+              <button class="mode-btn" data-mode="materials">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>资料下载</span>
+              </button>
+            </div>
+          </div>
+          <div class="mode-group" role="group" aria-labelledby="modeGroupReview">
+            <div id="modeGroupReview" class="mode-group-label">复习</div>
+            <div class="mode-group-list">
+              <button class="mode-btn" data-mode="review">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                <span>记忆复习</span>
+                <span id="navDueCount" class="nav-count">0</span>
+              </button>
+              <button class="mode-btn" data-mode="wrong">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+                <span>错题本</span>
+                <span id="navWrongCount" class="nav-count danger">0</span>
+              </button>
+              <button class="mode-btn" data-mode="bookmark">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                <span>收藏夹</span>
+                <span id="navBookmarkCount" class="nav-count">0</span>
+              </button>
+              <button class="mode-btn" data-mode="notes">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                <span>我的笔记</span>
+                <span id="navNotesCount" class="nav-count">0</span>
+              </button>
+              <button class="mode-btn" data-mode="excluded">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+                <span>超纲 / 💩</span>
+                <span id="navExcludedCount" class="nav-count">0</span>
+              </button>
+            </div>
+          </div>
         </nav>
 
         <div class="sidebar-divider"></div>
@@ -386,7 +399,12 @@
 
         <div class="sheet-title-row">
           <span class="sidebar-label">答题卡</span>
-          <span id="sheetCount" class="muted-small">0 题</span>
+          <div class="sheet-title-actions">
+            <span id="sheetCount" class="muted-small">0 题</span>
+            <button id="btnCloseSheet" class="icon-btn sheet-close-btn" type="button" title="收起答题卡（Esc）" aria-label="关闭答题卡">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
         </div>
         <div id="questionGrid" class="question-grid"></div>
       </aside>

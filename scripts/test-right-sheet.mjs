@@ -299,6 +299,7 @@ function createHarness() {
     "drawerBackdrop", "mcqOptions", "subjectiveArea", "answerPanel", "selfGradeBar",
     "noteEditorWrap", "noteInput", "notePreview", "noteSavedTag", "noteToggleLabel",
     "btnPrev", "btnNext", "btnSubmitMulti", "btnSubmitExam", "btnToggleNav", "btnToggleSheet",
+    "btnCloseSheet", "sheetProgressText",
     "statDone", "statGood", "statBad", "statAcc", "sheetCount", "btnStartExam",
     "examTimer", "examBanner", "btnAutoNext", "navProgress", "qStem", "qHeaderMeta",
     "qNumBadge", "qTypeBadge", "qChapterBadge", "qSourcePage", "qLangBar", "qStemImg",
@@ -520,22 +521,34 @@ function createHarness() {
 }
 
 // ---------------------------------------------------------------------------
-// Test 1: #questionGrid click in quiz view preserves button nodes, updates
-//         .current, cancels auto-next, and resets mainStage.scrollTop
+// Test 1: Desktop starts with #rightSidebar collapsed and live topbar pill,
+//         then opening #btnToggleSheet renders 4 cells and #questionGrid click
+//         preserves button nodes, updates .current, cancels auto-next, and
+//         resets mainStage.scrollTop
 // ---------------------------------------------------------------------------
 {
   const h = createHarness();
-  const grid = h.$("questionGrid");
-  assert.equal(grid.children.length, 4, "Initial grid should render 4 cells");
+  assert.equal(h.workspace.classList.contains("right-collapsed"), true, "Desktop must start with right-collapsed");
+  assert.equal(h.workspace.classList.contains("right-open"), false, "Desktop must start with right-open unset");
+  assert.equal(h.$("sheetProgressText").textContent, "0 / 4", "Topbar progress pill should show 0 / 4 initially");
 
-  const originalButtons = [...grid.children];
-  const writesBefore = grid._innerHTMLWrites;
-
-  // Answer Q1 correctly to schedule an auto-next timer (650ms)
+  // Answer Q1 correctly while collapsed -> topbar progress pill updates live
   const optA = h.$("mcqOptions").children[0];
   assert.ok(optA, "Option A should exist on Q1");
   optA.click();
   assert.ok(h.activeTimers.size > 0, "Correct answer should schedule auto-next timer");
+  assert.equal(h.$("sheetProgressText").textContent, "1 / 4", "Topbar progress pill should update to 1 / 4 while collapsed");
+
+  // Open slide-over answer sheet rail via #btnToggleSheet
+  h.$("btnToggleSheet").click();
+  assert.equal(h.workspace.classList.contains("right-open"), true, "#btnToggleSheet must open right-open slide-over");
+  assert.equal(h.workspace.classList.contains("right-collapsed"), false, "#btnToggleSheet must clear right-collapsed");
+
+  const grid = h.$("questionGrid");
+  assert.equal(grid.children.length, 4, "Opened grid should render 4 cells");
+
+  const originalButtons = [...grid.children];
+  const writesBefore = grid._innerHTMLWrites;
 
   h.$("mainStage").scrollTop = 240;
 
@@ -558,6 +571,7 @@ function createHarness() {
   assert.equal(grid.children[0].classList.contains("current"), false, "Previous cell should lose .current");
   assert.equal(grid.children[2].classList.contains("current"), true, "Clicked cell should gain .current");
   assert.equal(h.$("mainStage").scrollTop, 0, "mainStage.scrollTop must reset to 0");
+  assert.equal(h.workspace.classList.contains("right-open"), false, "Slide-over answer sheet must close after cell click");
   // Auto-next timer (650ms) should have been cancelled by cancelAutoNext()
   const hasAutoNext = [...h.activeTimers.values()].some(t => t.delay === 650);
   assert.equal(hasAutoNext, false, "#questionGrid click must cancel pending auto-next timer");
@@ -570,7 +584,7 @@ function createHarness() {
 {
   const h = createHarness();
   h.window.innerWidth = 390;
-  h.workspace.classList.add("right-open");
+  h.$("btnToggleSheet").click();
 
   const grid = h.$("questionGrid");
   const originalButtons = [...grid.children];
@@ -596,9 +610,12 @@ function createHarness() {
 // ---------------------------------------------------------------------------
 {
   const h = createHarness();
+  h.$("btnToggleSheet").click();
   const grid = h.$("questionGrid");
   // Navigate to Q2 (index 1, subType X)
   grid.children[1].click();
+  // Re-open slide-over sheet so incremental updates run live while sheet is visible
+  h.$("btnToggleSheet").click();
 
   const originalButtons = [...grid.children];
   const writesBefore = grid._innerHTMLWrites;
@@ -633,6 +650,7 @@ function createHarness() {
   examModeBtn.click();
   h.$("btnStartExam").click();
 
+  h.$("btnToggleSheet").click();
   const grid = h.$("questionGrid");
   assert.equal(grid.children.length, 4, "Exam should render 4 cells");
 
@@ -658,10 +676,13 @@ function createHarness() {
   }
   assert.equal(grid.children[0].classList.contains("selected"), true, "Answered exam cell should have .selected");
   assert.equal(String(h.$("statDone").textContent), "1", "#statDone should reflect 1 answered exam question");
+  assert.equal(h.$("sheetProgressText").textContent, "1 / 4", "Topbar progress pill should reflect 1 / 4 in active exam");
 
   // Also test navigating to every other cell in exam and clicking an option (covers both A1 and X)
   for (let idx = 1; idx < 4; idx++) {
+    if (!h.workspace.classList.contains("right-open")) h.$("btnToggleSheet").click();
     grid.children[idx].click();
+    h.$("btnToggleSheet").click();
     h.$("mcqOptions").children[0].click();
   }
   assert.equal(
@@ -670,6 +691,7 @@ function createHarness() {
     "Subsequent exam grid clicks and option clicks (A1 & X) must NOT replace grid.innerHTML"
   );
   assert.equal(String(h.$("statDone").textContent), "4", "#statDone should reflect all 4 answered exam questions");
+  assert.equal(h.$("sheetProgressText").textContent, "4 / 4", "Topbar progress pill should reflect 4 / 4 in active exam");
 
   // Submit exam -> enters examResult view
   h.$("btnSubmitExam").click();
@@ -677,6 +699,7 @@ function createHarness() {
   assert.equal(h.$("quizView").classList.contains("hidden"), true, "quizView should be hidden in examResult view");
 
   // Clicking a cell in #questionGrid from examResult must switch back to quiz view
+  if (!h.workspace.classList.contains("right-open")) h.$("btnToggleSheet").click();
   grid.children[2].click();
   assert.equal(h.$("examResultView").classList.contains("hidden"), true, "examResultView should hide after grid click");
   assert.equal(h.$("quizView").classList.contains("hidden"), false, "quizView should appear after grid click from examResult");

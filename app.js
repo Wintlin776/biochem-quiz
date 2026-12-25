@@ -214,7 +214,7 @@
         autoNext: false,
         keyboardShortcuts: true,
         leftCollapsed: false,
-        rightCollapsed: false,
+        rightCollapsed: true,
       },
       lastSession: {
         mode: "practice",
@@ -932,8 +932,9 @@
     const ws = document.querySelector(".workspace");
     if (window.innerWidth > 820) {
       ws.classList.toggle("left-collapsed", !!memory.prefs.leftCollapsed);
-      ws.classList.toggle("right-collapsed", !!memory.prefs.rightCollapsed);
     }
+    ws.classList.remove("right-open");
+    ws.classList.add("right-collapsed");
     syncSidebarInertState();
   }
 
@@ -3035,8 +3036,34 @@
   function isRightSheetVisible() {
     const ws = document.querySelector(".workspace");
     if (!ws || ws.classList.contains("ai-open")) return false;
-    if (window.innerWidth <= 1120) return ws.classList.contains("right-open");
-    return !ws.classList.contains("right-collapsed");
+    return ws.classList.contains("right-open");
+  }
+
+  function updateTopbarSheetPill(list) {
+    const textEl = $("sheetProgressText");
+    const btnEl = $("btnToggleSheet");
+    if (!textEl && !btnEl) return;
+    const examActive = state.mode === "exam" && state.exam.active;
+    const items = Array.isArray(list) ? list : [];
+    let done = 0;
+    let total = items.length;
+    if (total > 0) {
+      for (let i = 0; i < total; i++) {
+        const q = items[i];
+        if (examActive) {
+          if (state.exam.answers[q.id]) done++;
+        } else if (isDone(getRec(q.id))) {
+          done++;
+        }
+      }
+    } else if (state.view === "home") {
+      const g = computeGlobalStats();
+      done = g.done;
+      total = g.total;
+    }
+    const label = `${done} / ${total}`;
+    if (textEl) textEl.textContent = label;
+    if (btnEl) btnEl.setAttribute("aria-label", `答题卡，已答 ${done} / ${total} 题`);
   }
 
   function getSheetCellStatus(q, examActive) {
@@ -3109,11 +3136,14 @@
 
   // Render Right Answer Sheet (lazy when hidden, O(1) incremental updates)
   function renderRightSheet(list, opts) {
+    const options = opts || {};
+    if (options.onlyCurrent !== true) {
+      updateTopbarSheetPill(list);
+    }
     if (!isRightSheetVisible()) {
       rightSheetDirty = true;
       return;
     }
-    const options = opts || {};
     const total = list.length;
     const examActive = state.mode === "exam" && state.exam.active;
     const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${state.mode}:${state.view}`;
@@ -3325,21 +3355,20 @@
       $("btnToggleNav")?.setAttribute("aria-expanded", String(!leftHidden));
     }
     if (right) {
-      const rightHidden = isTabletOrSmaller
-        ? !ws.classList.contains("right-open")
-        : (ws.classList.contains("right-collapsed") || ws.classList.contains("ai-open"));
+      const rightHidden = !ws.classList.contains("right-open") || ws.classList.contains("ai-open");
       right.inert = rightHidden || aiOverlayActive || ws.classList.contains("left-open");
       $("btnToggleSheet")?.setAttribute("aria-expanded", String(!rightHidden));
     }
   }
 
-  // Mobile drawers
+  // Slide-over drawers
   function closeMobileDrawers(opts) {
     const restoreFocus = !(opts && opts.restoreFocus === false);
     const ws = document.querySelector(".workspace");
     const wasLeftOpen = ws.classList.contains("left-open");
     const wasRightOpen = ws.classList.contains("right-open");
     ws.classList.remove("left-open", "right-open");
+    ws.classList.add("right-collapsed");
     if (wasLeftOpen) {
       window.FocusManager.setOverlayDrawerState($("leftSidebar"), false, { restoreFocus });
     }
@@ -3380,37 +3409,22 @@
   function toggleRightSheet(e) {
     const ws = document.querySelector(".workspace");
     const trigger = e?.currentTarget instanceof HTMLElement ? e.currentTarget : $("btnToggleSheet");
+    const opening = !ws.classList.contains("right-open");
     if (aiTutor && aiTutor.isOpen()) {
       aiTutor.close();
-      if (window.innerWidth > 1120) {
-        memory.prefs.rightCollapsed = false;
-        ws.classList.remove("right-collapsed");
-        flushRightSheetIfDirty();
-        syncSidebarInertState();
-        saveMemory();
-        return;
-      }
     }
-    if (window.innerWidth <= 1120) {
-      const opening = !ws.classList.contains("right-open");
-      closeMobileDrawers({ restoreFocus: !opening });
-      if (opening) {
-        ws.classList.add("right-open");
-        $("drawerBackdrop").classList.remove("hidden");
-        flushRightSheetIfDirty();
-        syncSidebarInertState();
-        window.FocusManager.setOverlayDrawerState($("rightSidebar"), true, {
-          trigger,
-          onClose: () => closeMobileDrawers(),
-          label: "答题卡",
-        });
-      }
-    } else {
-      memory.prefs.rightCollapsed = !memory.prefs.rightCollapsed;
-      ws.classList.toggle("right-collapsed", memory.prefs.rightCollapsed);
-      if (!memory.prefs.rightCollapsed) flushRightSheetIfDirty();
+    closeMobileDrawers({ restoreFocus: !opening });
+    if (opening) {
+      ws.classList.remove("right-collapsed");
+      ws.classList.add("right-open");
+      $("drawerBackdrop").classList.remove("hidden");
+      flushRightSheetIfDirty();
       syncSidebarInertState();
-      saveMemory();
+      window.FocusManager.setOverlayDrawerState($("rightSidebar"), true, {
+        trigger,
+        onClose: () => closeMobileDrawers(),
+        label: "答题卡",
+      });
     }
   }
 
@@ -3441,6 +3455,7 @@
     }
     $("btnToggleNav").addEventListener("click", toggleLeftNav);
     $("btnToggleSheet").addEventListener("click", toggleRightSheet);
+    $("btnCloseSheet")?.addEventListener("click", closeMobileDrawers);
     $("navProgress").addEventListener("click", toggleRightSheet);
     $("drawerBackdrop").addEventListener("click", closeMobileDrawers);
 
@@ -3580,17 +3595,13 @@
         ws.classList.remove("left-open");
         window.FocusManager.setOverlayDrawerState($("leftSidebar"), false, { restoreFocus: false });
       }
-      if (window.innerWidth > 1120 && ws.classList.contains("right-open")) {
-        ws.classList.remove("right-open");
-        window.FocusManager.setOverlayDrawerState($("rightSidebar"), false, { restoreFocus: false });
-      }
       if (!ws.classList.contains("left-open") && !ws.classList.contains("right-open") && !(aiTutor && aiTutor.isOpen() && window.innerWidth <= 1120)) {
         $("drawerBackdrop").classList.add("hidden");
       }
       if (window.innerWidth > 820) {
         ws.classList.toggle("left-collapsed", !!memory.prefs.leftCollapsed);
-        ws.classList.toggle("right-collapsed", !!memory.prefs.rightCollapsed);
       }
+      ws.classList.toggle("right-collapsed", !ws.classList.contains("right-open"));
       syncSidebarInertState();
     });
 
@@ -4410,7 +4421,19 @@
         portalSyncHref: courseRoot + "index.html?sync=1",
         showToast,
         onVisibilityChange: showPanel => {
-          if (!showPanel) flushRightSheetIfDirty();
+          if (showPanel) {
+            const ws = document.querySelector(".workspace");
+            if (ws && ws.classList.contains("right-open")) {
+              ws.classList.remove("right-open");
+              ws.classList.add("right-collapsed");
+              window.FocusManager?.setOverlayDrawerState($("rightSidebar"), false, { restoreFocus: false });
+              if (window.innerWidth > 1120 && !ws.classList.contains("left-open")) {
+                $("drawerBackdrop")?.classList.add("hidden");
+              }
+            }
+          } else {
+            flushRightSheetIfDirty();
+          }
           syncSidebarInertState();
         },
         getContext: () => {
