@@ -4664,23 +4664,55 @@
     updateSyncUI();
     // Restore previous session automatically (resume where user left off!)
     if (state.mode === "exam") state.mode = "practice";
-    const wantsMaterials = (() => {
+    const startupParams = (() => {
       try {
-        if (typeof location === "undefined") return false;
-        return new URLSearchParams(location.search || "").get("view") === "materials" || location.hash === "#materials";
+        if (typeof location === "undefined") return new URLSearchParams();
+        return new URLSearchParams(location.search || "");
       } catch {
-        return false;
+        return new URLSearchParams();
       }
     })();
+    const wantsMaterials = startupParams.get("view") === "materials" || (typeof location !== "undefined" && location.hash === "#materials");
+    const targetQuestionId = (startupParams.get("q") || "").trim();
+
+    function openDefaultStartView() {
+      if (Object.keys(memory.records).length > 0 && memory.lastSession.questionId) {
+        state.view = "quiz";
+        rebuildListAndRender(false, memory.lastSession.questionId);
+      } else {
+        state.view = "home";
+        render();
+      }
+    }
+
+    function openDeepLinkQuestion(q) {
+      state.view = "quiz";
+      state.mode = isExcluded(q) ? "excluded" : "practice";
+      state.chapter = q.chapter;
+      state.typeFilter = "all";
+      state.statusFilter = "all";
+      state.searchQuery = "";
+      rebuildListAndRender(false, q.id);
+    }
+
     if (wantsMaterials) {
       state.view = "materials";
       render();
-    } else if (Object.keys(memory.records).length > 0 && memory.lastSession.questionId) {
-      state.view = "quiz";
-      rebuildListAndRender(false, memory.lastSession.questionId);
+    } else if (targetQuestionId) {
+      const targetQ = QUESTION_MAP.get(targetQuestionId);
+      if (targetQ) {
+        openDeepLinkQuestion(targetQ);
+      } else if (loader && typeof loader.ensureAll === "function" && !loader.isAllLoaded()) {
+        loader.ensureAll().then(() => {
+          const resolvedQ = QUESTION_MAP.get(targetQuestionId);
+          if (resolvedQ) openDeepLinkQuestion(resolvedQ);
+          else openDefaultStartView();
+        });
+      } else {
+        openDefaultStartView();
+      }
     } else {
-      state.view = "home";
-      render();
+      openDefaultStartView();
     }
     if (!document.hidden) {
       syncCloud();

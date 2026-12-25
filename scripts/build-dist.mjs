@@ -41,6 +41,7 @@ export const ALLOWLISTED_ROOT_FILES = [
 export const ALLOWLISTED_DATA_FILES = [
   "data/manifest.json",
   "data/questions.js",
+  "data/search-index.json",
 ];
 
 export const ALLOWLISTED_PUBLIC_DIRS = [

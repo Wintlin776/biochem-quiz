@@ -6,6 +6,7 @@
   const COURSES = Object.entries(window.QuizCourses || {}).map(([key, cfg]) => {
     const entry = cfg.portalEntry || cfg.page || `${key}/`;
     const href = isFileProto && entry.endsWith("/") ? `${entry}index.html` : entry;
+    const quizHref = cfg.page || `${key}/index.html`;
     return {
       key,
       pfx: cfg.portalPrefix || key,
@@ -15,9 +16,11 @@
       label: cfg.portalTitle || cfg.name || key,
       shortLabel: cfg.name || cfg.portalTitle || key,
       href,
+      quizHref,
       api: cfg.syncEndpoint || `/${key}/api/sync`,
     };
   });
+  const COURSE_BY_KEY = new Map(COURSES.map(c => [c.key, c]));
 
   function readJson(k) {
     try {
@@ -492,25 +495,642 @@
     });
   }
 
-  // Portal Sidebar & Download Center
+  // Portal Sidebar, Cross-Subject Search & Download Center
   const portalShell = document.getElementById("portalShell");
   const portalSidebar = document.getElementById("portalSidebar");
   const portalBackdrop = document.getElementById("portalDrawerBackdrop");
   const btnPortalNav = document.getElementById("btnPortalNav");
+  const btnPortalSearchTrigger = document.getElementById("btnPortalSearchTrigger");
+  const portalSearchShortcutHint = document.getElementById("portalSearchShortcutHint");
   const navPortalCourses = document.getElementById("navPortalCourses");
+  const navPortalSearch = document.getElementById("navPortalSearch");
   const navPortalDownloads = document.getElementById("navPortalDownloads");
   const portalSideMaterials = document.getElementById("portalSideMaterials");
   const portalCoursesView = document.getElementById("portalCoursesView");
+  const portalSearchView = document.getElementById("portalSearchView");
   const portalDownloadsView = document.getElementById("portalDownloadsView");
   const portalHeader = document.querySelector(".portal-header");
   const portalMain = document.getElementById("main-content");
   const mobileMq = window.matchMedia ? window.matchMedia("(max-width: 980px)") : null;
+
+  const portalSearchInput = document.getElementById("portalSearchInput");
+  const btnPortalSearchClear = document.getElementById("btnPortalSearchClear");
+  const portalSearchSubtitle = document.getElementById("portalSearchSubtitle");
+  const portalSearchScopeTabs = document.getElementById("portalSearchScopeTabs");
+  const portalSearchCourseFilters = document.getElementById("portalSearchCourseFilters");
+  const portalSearchBanner = document.getElementById("portalSearchBanner");
+  const portalSearchResults = document.getElementById("portalSearchResults");
+  const portalSearchMoreWrap = document.getElementById("portalSearchMoreWrap");
+  const btnPortalSearchMore = document.getElementById("btnPortalSearchMore");
+
+  if (portalSearchShortcutHint) {
+    const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
+    portalSearchShortcutHint.textContent = isMac ? "⌘K" : "Ctrl K";
+  }
 
   let activePortalView = "courses";
   let activeMaterialsCourse = COURSES[0] ? COURSES[0].key : "";
   let materialsBrowser = null;
   let mobileSidebarOpen = false;
   let desktopSidebarCollapsed = false;
+
+  // Cross-subject search state (index is strictly lazy-loaded on first search interaction)
+  const SEARCH_PAGE_SIZE = 50;
+  let searchIndexItems = null;
+  let searchIndexCounts = null;
+  let searchIndexPromise = null;
+  let searchIndexError = "";
+  let searchScope = "all";
+  let searchCourseFilter = "all";
+  let searchQuery = "";
+  let searchVisibleLimit = SEARCH_PAGE_SIZE;
+  let searchDebounceTimer = null;
+  let localRecordMap = new Map();
+
+  function refreshLocalRecordMap() {
+    const next = new Map();
+    COURSES.forEach(c => {
+      const mem = readJson(c.memKey);
+      const recs = mem && mem.records && typeof mem.records === "object" ? mem.records : null;
+      if (!recs) return;
+      Object.entries(recs).forEach(([qid, r]) => {
+        if (!r || typeof r !== "object") return;
+        const note = typeof r.note === "string" ? r.note.trim() : "";
+        const bookmarked = Boolean(r.bookmarked);
+        if (!note && !bookmarked) return;
+        next.set(`${c.key}:${qid}`, {
+          id: qid,
+          course: c.key,
+          note,
+          noteLower: note.toLowerCase(),
+          bookmarked,
+          updatedAt: Number(r.updatedAt || r.lastReviewedAt || 0) || 0,
+        });
+      });
+    });
+    localRecordMap = next;
+  }
+  refreshLocalRecordMap();
+
+  function buildQuestionDeepLink(courseKey, qid) {
+    const c = COURSE_BY_KEY.get(courseKey);
+    const base = c ? c.quizHref : `${courseKey}/index.html`;
+    return `${base}?q=${encodeURIComponent(qid)}`;
+  }
+
+  function buildMicroscopyDeepLink(mt, slideId) {
+    const type = mt === "electron" ? "electron" : "light";
+    return `histology/microscopy/index.html?type=${type}&slide=${encodeURIComponent(slideId)}`;
+  }
+
+  function prepareIndexItems(rawItems) {
+    if (!Array.isArray(rawItems)) return [];
+    return rawItems.map(raw => {
+      const t = typeof raw.t === "string" ? raw.t : "";
+      const e = typeof raw.e === "string" ? raw.e : "";
+      const x = typeof raw.x === "string" ? raw.x : "";
+      const ch = typeof raw.ch === "string" ? raw.ch : "";
+      const st = typeof raw.st === "string" ? raw.st : "";
+      const id = String(raw.id || "");
+      const hay = `${t} ${e} ${x} ${ch} ${id}`.toLowerCase();
+      return {
+        id,
+        c: String(raw.c || ""),
+        k: raw.k === "m" ? "m" : "q",
+        mt: raw.mt === "electron" ? "electron" : (raw.mt === "light" ? "light" : ""),
+        ch,
+        st,
+        t,
+        e,
+        x,
+        hay,
+      };
+    });
+  }
+
+  function ensureSearchIndex({ forceRetry = false } = {}) {
+    if (searchIndexItems) return Promise.resolve(searchIndexItems);
+    if (searchIndexPromise && !forceRetry) return searchIndexPromise;
+    searchIndexError = "";
+    renderSearchView();
+    searchIndexPromise = fetch("data/search-index.json")
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        if (!data || !Array.isArray(data.items)) {
+          throw new Error("索引格式无效");
+        }
+        searchIndexItems = prepareIndexItems(data.items);
+        searchIndexCounts = data.counts || null;
+        if (portalSearchSubtitle && searchIndexCounts) {
+          const totalStr = Number(searchIndexCounts.total || searchIndexItems.length).toLocaleString();
+          const microStr = Number(searchIndexCounts.microscopy || 0).toLocaleString();
+          portalSearchSubtitle.textContent = `共 ${totalStr} 条可检索内容 · ${COURSES.length} 门课程与 ${microStr} 张标本图谱`;
+        }
+        searchIndexError = "";
+        return searchIndexItems;
+      })
+      .catch(err => {
+        searchIndexPromise = null;
+        searchIndexError = err && err.message ? err.message : "网络异常";
+        return null;
+      })
+      .finally(() => {
+        if (activePortalView === "search") {
+          renderSearchView({ announce: true });
+        }
+      });
+    return searchIndexPromise;
+  }
+
+  function tokenizeQuery(q) {
+    return String(q || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  }
+
+  function matchesAllTokens(haystack, tokens) {
+    for (let i = 0; i < tokens.length; i++) {
+      if (!haystack.includes(tokens[i])) return false;
+    }
+    return true;
+  }
+
+  function extractSnippet(text, tokens, maxLen = 190) {
+    const clean = String(text || "").trim();
+    if (!clean) return "";
+    if (clean.length <= maxLen) return clean;
+    if (!tokens.length) return clean.slice(0, maxLen).trimEnd() + "…";
+    const lower = clean.toLowerCase();
+    let firstIdx = -1;
+    for (let i = 0; i < tokens.length; i++) {
+      const idx = lower.indexOf(tokens[i]);
+      if (idx >= 0 && (firstIdx === -1 || idx < firstIdx)) firstIdx = idx;
+    }
+    if (firstIdx === -1 || firstIdx < maxLen * 0.6) {
+      return clean.slice(0, maxLen).trimEnd() + "…";
+    }
+    const start = Math.max(0, firstIdx - 48);
+    const end = Math.min(clean.length, start + maxLen);
+    return (start > 0 ? "…" : "") + clean.slice(start, end).trim() + (end < clean.length ? "…" : "");
+  }
+
+  function appendHighlightedText(container, text, tokens) {
+    const str = String(text || "");
+    if (!str) return;
+    if (!tokens.length) {
+      container.appendChild(document.createTextNode(str));
+      return;
+    }
+    const escaped = tokens
+      .slice()
+      .sort((a, b) => b.length - a.length)
+      .map(tok => tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const re = new RegExp(`(${escaped.join("|")})`, "gi");
+    let lastIndex = 0;
+    let match;
+    while ((match = re.exec(str)) !== null) {
+      if (match.index > lastIndex) {
+        container.appendChild(document.createTextNode(str.slice(lastIndex, match.index)));
+      }
+      const mark = document.createElement("mark");
+      mark.className = "portal-search-mark";
+      mark.textContent = match[0];
+      container.appendChild(mark);
+      lastIndex = re.lastIndex;
+      if (match[0].length === 0) break;
+    }
+    if (lastIndex < str.length) {
+      container.appendChild(document.createTextNode(str.slice(lastIndex)));
+    }
+  }
+
+  function getSearchCandidates(tokens) {
+    const hasQuery = tokens.length > 0;
+    const matched = [];
+    const seenLocalKeys = new Set();
+
+    if (searchIndexItems) {
+      for (let i = 0; i < searchIndexItems.length; i++) {
+        const item = searchIndexItems[i];
+        const localKey = item.k === "q" ? `${item.c}:${item.id}` : "";
+        const localRec = localKey ? localRecordMap.get(localKey) : null;
+        if (localRec) seenLocalKeys.add(localKey);
+
+        if (!hasQuery) {
+          if (localRec && (localRec.note || localRec.bookmarked)) {
+            matched.push({ item, localRec, score: localRec.updatedAt || 1 });
+          }
+          continue;
+        }
+
+        const combinedHay = localRec && localRec.noteLower ? `${item.hay} ${localRec.noteLower}` : item.hay;
+        if (!matchesAllTokens(combinedHay, tokens)) continue;
+
+        let score = 10;
+        const primaryLower = `${item.t} ${item.e}`.toLowerCase();
+        if (matchesAllTokens(primaryLower, tokens)) score += 20;
+        if (localRec && localRec.noteLower && matchesAllTokens(localRec.noteLower, tokens)) score += 15;
+        if (localRec && localRec.bookmarked) score += 5;
+        matched.push({ item, localRec, score });
+      }
+    }
+
+    // Include local notes/bookmarks even before the static index loads (or if it failed to load)
+    localRecordMap.forEach((localRec, localKey) => {
+      if (seenLocalKeys.has(localKey)) return;
+      if (hasQuery) {
+        const fallbackHay = `${localRec.noteLower} ${localRec.id.toLowerCase()} ${localRec.course}`;
+        if (!matchesAllTokens(fallbackHay, tokens)) return;
+      }
+      matched.push({
+        item: {
+          id: localRec.id,
+          c: localRec.course,
+          k: "q",
+          mt: "",
+          ch: "",
+          st: "题目",
+          t: "",
+          e: "",
+          x: "",
+          hay: "",
+        },
+        localRec,
+        score: localRec.updatedAt || 12,
+      });
+    });
+
+    if (hasQuery) {
+      matched.sort((a, b) => b.score - a.score);
+    } else {
+      matched.sort((a, b) => (b.localRec?.updatedAt || 0) - (a.localRec?.updatedAt || 0));
+    }
+    return matched;
+  }
+
+  function itemMatchesScope(entry, scope) {
+    if (scope === "question") return entry.item.k === "q";
+    if (scope === "microscopy") return entry.item.k === "m";
+    if (scope === "notes") return Boolean(entry.localRec && entry.localRec.note);
+    if (scope === "bookmarks") return Boolean(entry.localRec && entry.localRec.bookmarked);
+    return true;
+  }
+
+  function renderSearchBanner() {
+    if (!portalSearchBanner) return;
+    portalSearchBanner.innerHTML = "";
+    portalSearchBanner.classList.remove("is-error");
+
+    if (searchIndexPromise && !searchIndexItems) {
+      portalSearchBanner.textContent = "正在加载全站检索索引（首次打开加载一次，后续离线秒查）…";
+      portalSearchBanner.classList.remove("hidden");
+      return;
+    }
+    if (searchIndexError && !searchIndexItems) {
+      portalSearchBanner.classList.add("is-error");
+      const msg = document.createElement("span");
+      msg.textContent = `全站题库索引加载失败（${searchIndexError}），当前仍可检索本机已保存的笔记与收藏。`;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "portal-search-retry-btn";
+      retryBtn.textContent = "重试加载";
+      retryBtn.addEventListener("click", () => ensureSearchIndex({ forceRetry: true }));
+      portalSearchBanner.appendChild(msg);
+      portalSearchBanner.appendChild(retryBtn);
+      portalSearchBanner.classList.remove("hidden");
+      return;
+    }
+    portalSearchBanner.classList.add("hidden");
+  }
+
+  function renderSearchResultRow(entry, tokens) {
+    const { item, localRec } = entry;
+    const courseObj = COURSE_BY_KEY.get(item.c);
+    const courseName = courseObj ? courseObj.shortLabel : item.c;
+    const isMicroscopy = item.k === "m";
+    const isNoteFocused = searchScope === "notes" || (localRec && localRec.note && tokens.length > 0 && matchesAllTokens(localRec.noteLower, tokens));
+
+    const article = document.createElement("article");
+    article.className = "portal-search-row";
+
+    const body = document.createElement("div");
+    body.className = "portal-search-row-body";
+
+    const meta = document.createElement("div");
+    meta.className = "portal-search-meta";
+    const metaParts = [courseName];
+    if (isMicroscopy) {
+      metaParts.push("标本识图", item.mt === "electron" ? "电镜" : "光镜");
+      if (item.ch) metaParts.push(item.ch);
+    } else {
+      if (isNoteFocused) metaParts.push("我的笔记");
+      else if (item.st) metaParts.push(item.st);
+      if (item.ch) metaParts.push(item.ch);
+      else if (!item.t) metaParts.push(`题目 ${item.id}`);
+    }
+    meta.appendChild(document.createTextNode(metaParts.join(" · ")));
+    if (localRec && localRec.bookmarked) {
+      const sep = document.createTextNode(" · ");
+      const badge = document.createElement("span");
+      badge.className = "portal-search-badge";
+      badge.textContent = "已收藏";
+      meta.appendChild(sep);
+      meta.appendChild(badge);
+    }
+    body.appendChild(meta);
+
+    // Choose the most informative primary snippet to display
+    const primaryP = document.createElement("p");
+    primaryP.className = "portal-search-snippet";
+
+    if (isNoteFocused && localRec && localRec.note) {
+      appendHighlightedText(primaryP, extractSnippet(localRec.note, tokens, 220), tokens);
+      body.appendChild(primaryP);
+      const stemText = item.t || item.e;
+      if (stemText) {
+        const subP = document.createElement("p");
+        subP.className = "portal-search-sub-snippet";
+        subP.appendChild(document.createTextNode("原题："));
+        appendHighlightedText(subP, extractSnippet(stemText, tokens, 140), tokens);
+        body.appendChild(subP);
+      }
+    } else if (isMicroscopy) {
+      const labelCombined = item.t && item.e ? `${item.t}（${item.e}）` : (item.t || item.e);
+      const showDescPrimary = item.x && tokens.length > 0 && matchesAllTokens(item.x.toLowerCase(), tokens) && !matchesAllTokens(labelCombined.toLowerCase(), tokens);
+      if (showDescPrimary) {
+        appendHighlightedText(primaryP, extractSnippet(item.x, tokens, 200), tokens);
+        body.appendChild(primaryP);
+        if (labelCombined) {
+          const subP = document.createElement("p");
+          subP.className = "portal-search-sub-snippet";
+          appendHighlightedText(subP, extractSnippet(labelCombined, tokens, 150), tokens);
+          body.appendChild(subP);
+        }
+      } else {
+        appendHighlightedText(primaryP, extractSnippet(labelCombined || item.x, tokens, 200), tokens);
+        body.appendChild(primaryP);
+        if (item.x) {
+          const subP = document.createElement("p");
+          subP.className = "portal-search-sub-snippet";
+          appendHighlightedText(subP, extractSnippet(item.x, tokens, 150), tokens);
+          body.appendChild(subP);
+        }
+      }
+    } else {
+      const primaryCombined = item.e && item.t ? `${item.e} ${item.t}` : (item.t || item.e || `题目 ${item.id}`);
+      const preferZhFirst = item.t && (!tokens.length || matchesAllTokens(item.t.toLowerCase(), tokens) || !item.e);
+      const displayStem = preferZhFirst
+        ? (item.e ? `${item.t} ${item.e}` : item.t)
+        : primaryCombined;
+      appendHighlightedText(primaryP, extractSnippet(displayStem || `题目 ${item.id}`, tokens, 210), tokens);
+      body.appendChild(primaryP);
+
+      if (item.x && tokens.length > 0 && matchesAllTokens(item.x.toLowerCase(), tokens) && !matchesAllTokens(displayStem.toLowerCase(), tokens)) {
+        const subP = document.createElement("p");
+        subP.className = "portal-search-sub-snippet";
+        subP.appendChild(document.createTextNode("匹配内容："));
+        appendHighlightedText(subP, extractSnippet(item.x, tokens, 150), tokens);
+        body.appendChild(subP);
+      } else if (localRec && localRec.note) {
+        const subP = document.createElement("p");
+        subP.className = "portal-search-sub-snippet";
+        subP.appendChild(document.createTextNode("笔记："));
+        appendHighlightedText(subP, extractSnippet(localRec.note, tokens, 140), tokens);
+        body.appendChild(subP);
+      }
+    }
+
+    const link = document.createElement("a");
+    link.className = "portal-search-jump";
+    link.href = isMicroscopy ? buildMicroscopyDeepLink(item.mt, item.id) : buildQuestionDeepLink(item.c, item.id);
+    link.textContent = isMicroscopy ? "查看切片 →" : "跳转到本题 →";
+
+    article.appendChild(body);
+    article.appendChild(link);
+    return article;
+  }
+
+  function renderSearchView({ announce = false } = {}) {
+    if (!portalSearchView || !portalSearchResults) return;
+    renderSearchBanner();
+
+    if (btnPortalSearchClear) {
+      btnPortalSearchClear.classList.toggle("hidden", !searchQuery.trim());
+    }
+
+    const tokens = tokenizeQuery(searchQuery);
+    const hasQuery = tokens.length > 0;
+    const isPersonalScope = searchScope === "notes" || searchScope === "bookmarks";
+    const candidates = getSearchCandidates(tokens);
+
+    // Compute scope counts (ignoring current course filter for tabs so user sees total per scope)
+    const scopeCounts = { all: 0, question: 0, microscopy: 0, notes: 0, bookmarks: 0 };
+    if (hasQuery) {
+      for (let i = 0; i < candidates.length; i++) {
+        const entry = candidates[i];
+        scopeCounts.all++;
+        if (entry.item.k === "q") scopeCounts.question++;
+        if (entry.item.k === "m") scopeCounts.microscopy++;
+        if (entry.localRec && entry.localRec.note) scopeCounts.notes++;
+        if (entry.localRec && entry.localRec.bookmarked) scopeCounts.bookmarks++;
+      }
+    } else {
+      localRecordMap.forEach(r => {
+        if (r.note) scopeCounts.notes++;
+        if (r.bookmarked) scopeCounts.bookmarks++;
+      });
+    }
+
+    if (portalSearchScopeTabs) {
+      portalSearchScopeTabs.querySelectorAll(".portal-search-tab").forEach(btn => {
+        const sc = btn.dataset.scope;
+        const active = sc === searchScope;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", String(active));
+        const countEl = btn.querySelector(".tab-count");
+        if (countEl) {
+          const showCount = hasQuery || sc === "notes" || sc === "bookmarks";
+          countEl.textContent = showCount ? `(${scopeCounts[sc] || 0})` : "";
+        }
+      });
+    }
+
+    // Filter by active scope first to compute per-course counts
+    const scopedEntries = (hasQuery || isPersonalScope)
+      ? candidates.filter(entry => itemMatchesScope(entry, searchScope))
+      : [];
+
+    const courseCounts = new Map(COURSES.map(c => [c.key, 0]));
+    for (let i = 0; i < scopedEntries.length; i++) {
+      const ck = scopedEntries[i].item.c;
+      if (courseCounts.has(ck)) courseCounts.set(ck, courseCounts.get(ck) + 1);
+    }
+
+    if (portalSearchCourseFilters) {
+      portalSearchCourseFilters.innerHTML = "";
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className = "portal-search-course-chip" + (searchCourseFilter === "all" ? " active" : "");
+      allBtn.setAttribute("aria-pressed", String(searchCourseFilter === "all"));
+      allBtn.textContent = "全部学科";
+      allBtn.addEventListener("click", () => {
+        searchCourseFilter = "all";
+        searchVisibleLimit = SEARCH_PAGE_SIZE;
+        renderSearchView({ announce: true });
+      });
+      portalSearchCourseFilters.appendChild(allBtn);
+
+      COURSES.forEach(c => {
+        const cnt = courseCounts.get(c.key) || 0;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "portal-search-course-chip" + (searchCourseFilter === c.key ? " active" : "");
+        btn.setAttribute("aria-pressed", String(searchCourseFilter === c.key));
+        btn.textContent = (hasQuery || isPersonalScope) ? `${c.shortLabel} (${cnt})` : c.shortLabel;
+        btn.addEventListener("click", () => {
+          searchCourseFilter = c.key;
+          searchVisibleLimit = SEARCH_PAGE_SIZE;
+          renderSearchView({ announce: true });
+        });
+        portalSearchCourseFilters.appendChild(btn);
+      });
+    }
+
+    const finalEntries = searchCourseFilter === "all"
+      ? scopedEntries
+      : scopedEntries.filter(entry => entry.item.c === searchCourseFilter);
+
+    portalSearchResults.innerHTML = "";
+
+    if (!hasQuery && !isPersonalScope) {
+      const empty = document.createElement("div");
+      empty.className = "portal-search-empty";
+      const heading = document.createElement("strong");
+      heading.textContent = "输入中英文关键词，一次检索 5 门课程、452 张标本图谱与个人笔记";
+      const desc = document.createElement("div");
+      desc.textContent = "支持多关键词空格组合查询，或直接切换到「我的笔记」「我的收藏」浏览各科已记录内容。";
+      empty.appendChild(heading);
+      empty.appendChild(desc);
+
+      const examples = document.createElement("div");
+      examples.className = "portal-search-examples";
+      ["macrophage", "mitochondria", "巨噬细胞", "线粒体", "MHC", "collagen"].forEach(term => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "portal-search-example-btn";
+        btn.textContent = term;
+        btn.addEventListener("click", () => {
+          searchQuery = term;
+          searchVisibleLimit = SEARCH_PAGE_SIZE;
+          if (portalSearchInput) portalSearchInput.value = term;
+          renderSearchView({ announce: true });
+          portalSearchInput?.focus();
+        });
+        examples.appendChild(btn);
+      });
+      empty.appendChild(examples);
+      portalSearchResults.appendChild(empty);
+      if (portalSearchMoreWrap) portalSearchMoreWrap.classList.add("hidden");
+      return;
+    }
+
+    if (finalEntries.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "portal-search-empty";
+      const heading = document.createElement("strong");
+      if (isPersonalScope && !hasQuery) {
+        heading.textContent = searchScope === "notes" ? "暂未找到已保存的个人笔记" : "暂未找到已收藏的题目";
+      } else {
+        heading.textContent = "未找到匹配的内容";
+      }
+      const desc = document.createElement("div");
+      desc.textContent = isPersonalScope && !hasQuery
+        ? "在任意课程刷题时添加笔记或点击收藏后，会在这里自动汇总显示。"
+        : "可以尝试更短的关键词、切换中英文术语，或取消学科/范围筛选。";
+      empty.appendChild(heading);
+      empty.appendChild(desc);
+      portalSearchResults.appendChild(empty);
+      if (portalSearchMoreWrap) portalSearchMoreWrap.classList.add("hidden");
+      if (announce) {
+        window.LiveAnnouncer?.announce("未找到匹配结果", "polite");
+      }
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    const visibleCount = Math.min(finalEntries.length, searchVisibleLimit);
+    for (let i = 0; i < visibleCount; i++) {
+      frag.appendChild(renderSearchResultRow(finalEntries[i], tokens));
+    }
+    portalSearchResults.appendChild(frag);
+
+    if (portalSearchMoreWrap && btnPortalSearchMore) {
+      const remaining = finalEntries.length - visibleCount;
+      portalSearchMoreWrap.classList.toggle("hidden", remaining <= 0);
+      if (remaining > 0) {
+        btnPortalSearchMore.textContent = `加载更多结果（剩余 ${remaining.toLocaleString()} 条）`;
+      }
+    }
+
+    if (announce) {
+      window.LiveAnnouncer?.announce(`找到 ${finalEntries.length} 条匹配结果`, "polite");
+    }
+  }
+
+  if (portalSearchScopeTabs) {
+    portalSearchScopeTabs.addEventListener("click", e => {
+      const btn = e.target.closest(".portal-search-tab");
+      if (!btn || !btn.dataset.scope) return;
+      searchScope = btn.dataset.scope;
+      searchVisibleLimit = SEARCH_PAGE_SIZE;
+      renderSearchView({ announce: true });
+    });
+  }
+
+  if (portalSearchInput) {
+    portalSearchInput.addEventListener("input", e => {
+      searchQuery = e.target.value || "";
+      searchVisibleLimit = SEARCH_PAGE_SIZE;
+      if (searchDebounceTimer !== null) clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = setTimeout(() => {
+        searchDebounceTimer = null;
+        renderSearchView({ announce: true });
+      }, 80);
+    });
+    portalSearchInput.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        if (portalSearchInput.value) {
+          e.preventDefault();
+          searchQuery = "";
+          portalSearchInput.value = "";
+          searchVisibleLimit = SEARCH_PAGE_SIZE;
+          renderSearchView({ announce: true });
+        } else {
+          portalSearchInput.blur();
+        }
+      }
+    });
+  }
+
+  if (btnPortalSearchClear) {
+    btnPortalSearchClear.addEventListener("click", () => {
+      searchQuery = "";
+      searchVisibleLimit = SEARCH_PAGE_SIZE;
+      if (portalSearchInput) {
+        portalSearchInput.value = "";
+        portalSearchInput.focus();
+      }
+      renderSearchView({ announce: true });
+    });
+  }
+
+  if (btnPortalSearchMore) {
+    btnPortalSearchMore.addEventListener("click", () => {
+      searchVisibleLimit += SEARCH_PAGE_SIZE;
+      renderSearchView();
+    });
+  }
 
   if (portalSideMaterials) {
     portalSideMaterials.innerHTML = "";
@@ -531,11 +1151,18 @@
   }
 
   function syncSidebarNavUI() {
+    const isCourses = activePortalView === "courses";
+    const isSearch = activePortalView === "search";
     const isDownloads = activePortalView === "downloads";
     if (navPortalCourses) {
-      navPortalCourses.classList.toggle("active", !isDownloads);
-      if (!isDownloads) navPortalCourses.setAttribute("aria-current", "page");
+      navPortalCourses.classList.toggle("active", isCourses);
+      if (isCourses) navPortalCourses.setAttribute("aria-current", "page");
       else navPortalCourses.removeAttribute("aria-current");
+    }
+    if (navPortalSearch) {
+      navPortalSearch.classList.toggle("active", isSearch);
+      if (isSearch) navPortalSearch.setAttribute("aria-current", "page");
+      else navPortalSearch.removeAttribute("aria-current");
     }
     if (navPortalDownloads) {
       navPortalDownloads.classList.toggle("active", isDownloads);
@@ -600,6 +1227,9 @@
         url.searchParams.set("view", "downloads");
         if (courseId) url.searchParams.set("course", courseId);
         else url.searchParams.delete("course");
+      } else if (view === "search") {
+        url.searchParams.set("view", "search");
+        url.searchParams.delete("course");
       } else {
         url.searchParams.delete("view");
         url.searchParams.delete("course");
@@ -628,19 +1258,30 @@
     return materialsBrowser;
   }
 
-  function setPortalView(view, courseId, { pushHistory = true } = {}) {
+  function setPortalView(view, courseId, { pushHistory = true, focusSearch = false } = {}) {
     const isDownloads = view === "downloads";
+    const isSearch = view === "search";
     const validCourse = courseId && COURSES.some(c => c.key === courseId)
       ? courseId
       : (activeMaterialsCourse || (COURSES[0] ? COURSES[0].key : ""));
-    activePortalView = isDownloads ? "downloads" : "courses";
+    activePortalView = isDownloads ? "downloads" : (isSearch ? "search" : "courses");
     if (isDownloads) activeMaterialsCourse = validCourse;
 
-    if (portalCoursesView) portalCoursesView.classList.toggle("hidden", isDownloads);
+    if (portalCoursesView) portalCoursesView.classList.toggle("hidden", isDownloads || isSearch);
+    if (portalSearchView) portalSearchView.classList.toggle("hidden", !isSearch);
     if (portalDownloadsView) portalDownloadsView.classList.toggle("hidden", !isDownloads);
     syncSidebarNavUI();
 
-    if (isDownloads) {
+    if (isSearch) {
+      refreshLocalRecordMap();
+      renderSearchView();
+      ensureSearchIndex();
+      if (focusSearch && portalSearchInput) {
+        portalSearchInput.focus();
+        portalSearchInput.select();
+      }
+      if (portalMain) window.scrollTo({ top: 0, behavior: "auto" });
+    } else if (isDownloads) {
       const browser = ensureMaterialsBrowser(validCourse);
       if (browser) browser.load(validCourse, "", { resetQuery: true });
       if (portalMain) window.scrollTo({ top: 0, behavior: "auto" });
@@ -671,6 +1312,18 @@
       closeMobileSidebar({ restoreFocus: false });
     });
   }
+  if (navPortalSearch) {
+    navPortalSearch.addEventListener("click", () => {
+      setPortalView("search", "", { focusSearch: true });
+      closeMobileSidebar({ restoreFocus: false });
+    });
+  }
+  if (btnPortalSearchTrigger) {
+    btnPortalSearchTrigger.addEventListener("click", () => {
+      setPortalView("search", "", { focusSearch: true });
+      closeMobileSidebar({ restoreFocus: false });
+    });
+  }
   if (navPortalDownloads) {
     navPortalDownloads.addEventListener("click", () => {
       setPortalView("downloads", activeMaterialsCourse);
@@ -680,12 +1333,36 @@
   const portalBrandLink = document.querySelector(".portal-brand");
   if (portalBrandLink) {
     portalBrandLink.addEventListener("click", e => {
-      if (activePortalView === "downloads") {
+      if (activePortalView !== "courses") {
         e.preventDefault();
         setPortalView("courses");
       }
     });
   }
+
+  document.addEventListener("keydown", e => {
+    if (e.defaultPrevented) return;
+    const modalOpen = modal && modal.open;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+      if (modalOpen) return;
+      e.preventDefault();
+      setPortalView("search", "", { focusSearch: true });
+      closeMobileSidebar({ restoreFocus: false });
+      return;
+    }
+    if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (modalOpen) return;
+      const target = e.target;
+      const inEditable = target instanceof HTMLElement && (
+        target.isContentEditable ||
+        target.closest("input, textarea, select")
+      );
+      if (inEditable) return;
+      e.preventDefault();
+      setPortalView("search", "", { focusSearch: true });
+      closeMobileSidebar({ restoreFocus: false });
+    }
+  });
 
   function handlePortalResize() {
     if (!isMobilePortal() && mobileSidebarOpen) {
@@ -702,8 +1379,16 @@
 
   function applyUrlPortalView({ pushHistory = false } = {}) {
     const params = new URLSearchParams(location.search);
-    if (params.get("view") === "downloads") {
+    const v = params.get("view");
+    if (v === "downloads") {
       setPortalView("downloads", params.get("course") || activeMaterialsCourse, { pushHistory });
+    } else if (v === "search") {
+      const initialQ = (params.get("q") || "").trim();
+      if (initialQ) {
+        searchQuery = initialQ;
+        if (portalSearchInput) portalSearchInput.value = initialQ;
+      }
+      setPortalView("search", "", { pushHistory });
     } else {
       setPortalView("courses", "", { pushHistory });
     }

@@ -2,10 +2,12 @@
   const IMAGE_ROOT =
     "https://raw.githubusercontent.com/Wintlin776/biochem-quiz/99b2d1fa9e7704e3338b58a78db89fe6c4ef704b";
   const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
   const type =
-    new URLSearchParams(location.search).get("type") === "electron"
+    params.get("type") === "electron"
       ? "electron"
       : "light";
+  const initialSlideId = (params.get("slide") || "").trim();
   const title = type === "electron" ? "电镜" : "光镜";
   document.title = "标本识图 · " + title;
   $(type + "-tab").setAttribute("aria-current", "page");
@@ -306,7 +308,7 @@
       draw($("photo"), current);
       updateAnswer();
     }
-    function reset() {
+    function reset(targetSlideId) {
       pool = bank.cards.filter(
         (q) =>
           (chapter === "all" || q.c === Number(chapter)) &&
@@ -326,7 +328,10 @@
       $("chapter").value = chapter;
       $("mode").value = mode;
       views.clear();
-      position = 0;
+      const targetIdx = targetSlideId
+        ? pool.findIndex((q) => q.id === targetSlideId)
+        : -1;
+      position = targetIdx >= 0 ? targetIdx : 0;
       show();
     }
     function toggle() {
@@ -431,6 +436,6 @@
         else move(e.key === "ArrowLeft" ? -1 : 1);
       }
     });
-    reset();
+    reset(initialSlideId);
   }
 })();

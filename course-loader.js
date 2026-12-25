@@ -50,7 +50,33 @@
     let allDone = false;
     let usedFallback = false;
 
+    function chapterFromQuestionId(qid) {
+      if (typeof qid !== "string" || !qid) return 0;
+      const m = qid.match(/^ch(\d+)-/);
+      if (m) {
+        const qCh = Number(m[1]);
+        if (Number.isInteger(qCh) && qCh > 0) return qCh;
+      }
+      const mockM = qid.match(/^mock(\d+)-/);
+      if (mockM) {
+        const mCh = 20 + Number(mockM[1]);
+        if (Number.isInteger(mCh) && mCh > 0) return mCh;
+      }
+      return 0;
+    }
+
+    function readUrlQuestionId() {
+      try {
+        if (typeof location === "undefined") return "";
+        return (new URLSearchParams(location.search || "").get("q") || "").trim();
+      } catch {
+        return "";
+      }
+    }
+
     function predictInitialChapter() {
+      const urlCh = chapterFromQuestionId(readUrlQuestionId());
+      if (urlCh > 0) return urlCh;
       try {
         const raw = localStorage.getItem(storageKey);
         if (raw) {
@@ -58,23 +84,16 @@
           const sess = parsed && parsed.lastSession;
           const ch = Number(sess && sess.chapter);
           if (Number.isInteger(ch) && ch > 0) return ch;
-          const qid = sess && typeof sess.questionId === "string" ? sess.questionId : "";
-          const m = qid.match(/^ch(\d+)-/);
-          if (m) {
-            const qCh = Number(m[1]);
-            if (Number.isInteger(qCh) && qCh > 0) return qCh;
-          }
-          const mockM = qid.match(/^mock(\d+)-/);
-          if (mockM) {
-            const mCh = 20 + Number(mockM[1]);
-            if (Number.isInteger(mCh) && mCh > 0) return mCh;
-          }
+          const qCh = chapterFromQuestionId(sess && sess.questionId);
+          if (qCh > 0) return qCh;
         }
       } catch {}
       return 1;
     }
 
     function readLastChapter(chapters) {
+      const urlCh = chapterFromQuestionId(readUrlQuestionId());
+      if (urlCh > 0 && chapters.some(c => c.chapter === urlCh)) return urlCh;
       try {
         const raw = localStorage.getItem(storageKey);
         if (raw) {
@@ -82,17 +101,8 @@
           const sess = parsed && parsed.lastSession;
           const ch = Number(sess && sess.chapter);
           if (ch > 0 && chapters.some(c => c.chapter === ch)) return ch;
-          const qid = sess && typeof sess.questionId === "string" ? sess.questionId : "";
-          const m = qid.match(/^ch(\d+)-/);
-          if (m) {
-            const qCh = Number(m[1]);
-            if (qCh > 0 && chapters.some(c => c.chapter === qCh)) return qCh;
-          }
-          const mockM = qid.match(/^mock(\d+)-/);
-          if (mockM) {
-            const mCh = 20 + Number(mockM[1]);
-            if (chapters.some(c => c.chapter === mCh)) return mCh;
-          }
+          const qCh = chapterFromQuestionId(sess && sess.questionId);
+          if (qCh > 0 && chapters.some(c => c.chapter === qCh)) return qCh;
         }
       } catch {}
       return chapters.length ? chapters[0].chapter : 1;
