@@ -643,15 +643,10 @@
   }
 
   function mount(config) {
-    const course = config.course === "histology"
-      ? "histology"
-      : config.course === "immunology"
-        ? "immunology"
-        : config.course === "mayuan"
-          ? "mayuan"
-          : config.course === "anatomy"
-            ? "anatomy"
-            : "biochem";
+    const courses = window.QuizCourses || {};
+    const course = config && typeof config.course === "string" && Object.prototype.hasOwnProperty.call(courses, config.course)
+      ? config.course
+      : "biochem";
     const toggleBtn = document.getElementById(config.toggleBtnId || "btnToggleAi");
     const container = document.getElementById(config.containerId || "aiTutorSection");
     if (!toggleBtn || !container) return null;
@@ -835,20 +830,15 @@
           if (q.optionsEn && q.optionsEn[k]) optionsEn[k] = htmlToReadableText(q.optionsEn[k]);
         });
       }
+      const courseCfg = window.QuizCourses && Object.prototype.hasOwnProperty.call(window.QuizCourses, course)
+        ? window.QuizCourses[course]
+        : null;
       return {
         spoilerFree,
         hasTable,
         assetImages,
         payload: {
-          courseLabel: course === "histology"
-            ? "组织学与胚胎学"
-            : course === "immunology"
-              ? "医学免疫学"
-              : course === "mayuan"
-                ? "马克思主义基本原理"
-                : course === "anatomy"
-                  ? "人体解剖学（全英）"
-                  : "生物化学与分子生物学",
+          courseLabel: (courseCfg && (courseCfg.aiLabel || courseCfg.name)) || "生物化学与分子生物学",
           chapter: q.chapter,
           chapterTitle: ctx.chapterTitle || "",
           type: q.type,

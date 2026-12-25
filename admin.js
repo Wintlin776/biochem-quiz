@@ -2,6 +2,10 @@
   "use strict";
 
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
+  const COURSE_ENTRIES = Object.entries(window.QuizCourses || {});
+  const COURSE_SHORT_NAMES = new Map(
+    COURSE_ENTRIES.map(([id, cfg]) => [id, cfg.shortName || cfg.name || id])
+  );
   let adminKey = "";
   let latestAccounts = [];
   let toastTimer = null;
@@ -230,11 +234,13 @@
       const ventDown = Number(a.ventThumbsDown || 0);
       const ventPoop = Number(a.ventPoop || 0);
       const ventTotal = ventDown + ventPoop;
-      const ventCourseLabels = { biochem: "生化", histology: "组胚", immunology: "免疫", mayuan: "马原", anatomy: "解剖" };
       const ventBreakdown = Object.entries(a.ventByCourse || {})
         .filter(([, c]) => (Number(c?.thumbsDown) || 0) + (Number(c?.poop) || 0) > 0)
-        .map(([id, c]) => `${ventCourseLabels[id] || id} 👎${Number(c.thumbsDown) || 0} 💩${Number(c.poop) || 0}`)
+        .map(([id, c]) => `${COURSE_SHORT_NAMES.get(id) || id} 👎${Number(c.thumbsDown) || 0} 💩${Number(c.poop) || 0}`)
         .join(" · ");
+      const progressSpans = COURSE_ENTRIES
+        .map(([id, cfg]) => `<span>${escapeHtml(cfg.shortName || cfg.name || id)} <b>${a[`${id}Done`] || 0}</b></span>`)
+        .join(`\n              <span class="admin-sep">·</span>\n              `);
 
       return `
         <tr data-key-hash="${escapeHtml(a.keyHash)}">
@@ -261,15 +267,7 @@
           </td>
           <td class="admin-num-cell col-progress" data-label="刷题进度">
             <div class="admin-metric-val">
-              <span>生化 <b>${a.biochemDone}</b></span>
-              <span class="admin-sep">·</span>
-              <span>组胚 <b>${a.histologyDone}</b></span>
-              <span class="admin-sep">·</span>
-              <span>免疫 <b>${a.immunologyDone || 0}</b></span>
-              <span class="admin-sep">·</span>
-              <span>马原 <b>${a.mayuanDone || 0}</b></span>
-              <span class="admin-sep">·</span>
-              <span>解剖 <b>${a.anatomyDone || 0}</b></span>
+              ${progressSpans}
             </div>
           </td>
           <td class="admin-num-cell col-vent" data-label="发泄计数" title="${escapeHtml(ventBreakdown || "暂无发泄记录")}">
@@ -323,7 +321,7 @@
     };
     wrap.innerHTML = activities.map(act => {
       const meta = labels[act.action] || { text: act.action, cls: "" };
-      const courseName = act.course === "histology" ? "组胚" : (act.course === "immunology" ? "免疫" : (act.course === "mayuan" ? "马原" : (act.course === "anatomy" ? "解剖" : (act.course === "biochem" ? "生化" : ""))));
+      const courseName = COURSE_SHORT_NAMES.get(act.course) || "";
       const d = act.detail || {};
       let desc = "";
       if (act.action === "ai_ask") {
