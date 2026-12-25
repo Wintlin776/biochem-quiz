@@ -729,6 +729,64 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
 }
 .exam-timer svg { width: 15px; height: 15px; color: var(--accent); }
 
+/* Inline Search Scope Bar */
+.search-scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.search-scope-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.search-scope-pill {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 580;
+  line-height: 1;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 140ms var(--ease);
+}
+.search-scope-pill:hover {
+  border-color: var(--border-control-strong);
+  color: var(--ink);
+}
+.search-scope-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+.search-scope-exit {
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 580;
+  white-space: nowrap;
+  transition: color 140ms var(--ease), background 140ms var(--ease);
+}
+.search-scope-exit:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
 /* Filter Bar */
 .filter-bar {
   display: flex;
@@ -1878,6 +1936,13 @@ fieldset.form-row {
 .empty-state svg { width: 40px; height: 40px; margin-bottom: 10px; opacity: 0.6; }
 .empty-state h2 { margin: 0 0 6px; font-size: 1.05rem; color: var(--ink); }
 .empty-state p { margin: 0 0 16px; font-size: 0.9rem; }
+.empty-state #btnEmptyReset,
+.empty-state #btnEmptySearchAll {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px 6px;
+}
 
 /* Modals & Lightbox (base styles in shared.css) */
 .modal-card { box-shadow: var(--shadow-lg); }

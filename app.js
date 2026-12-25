@@ -814,6 +814,7 @@
     statusFilter: memory.lastSession.statusFilter || "all", // all | unseen | wrong | fuzzy | mastered | due
     excludedFilter: "all", // all | outOfScope | poop
     searchQuery: "",
+    searchScope: "current", // "current" | "all"
     list: [],
     index: 0,
     revealed: false,
@@ -1128,8 +1129,28 @@
 
   const openChapterParts = new Set();
 
+  const PRESERVED_SEARCH_MODES = new Set([
+    "practice",
+    "study",
+    "wrong",
+    "bookmark",
+    "review",
+    "notes",
+    "excluded",
+  ]);
+  const SEARCH_MODE_LABELS = {
+    practice: "刷题模式",
+    study: "背题模式",
+    review: "记忆复习",
+    wrong: "错题本",
+    bookmark: "收藏夹",
+    notes: "我的笔记",
+    excluded: "超纲 / 💩",
+  };
+
   let preSearchContext = null;
   let pendingExamLeaveAction = null;
+  let searchTimer = null;
 
   function capturePreSearchContext() {
     const cur = state.list[state.index];
@@ -1168,12 +1189,208 @@
   function syncResumeHintUI() {
     const btn = $("btnResumeHint");
     if (!btn) return;
-    const show = Boolean(state.searchQuery.trim() && preSearchContext);
+    const show = Boolean((state.searchQuery || "").trim() && preSearchContext);
     btn.classList.toggle("hidden", !show);
     if (show) {
       btn.textContent = getResumeHintLabel(preSearchContext);
       btn.title = "退出搜索并恢复搜索前的学习进度";
     }
+  }
+
+  function syncSearchIndicator() {
+    const btn = $("btnToggleSearch");
+    if (!btn) return;
+    const input = $("globalSearch");
+    btn.classList.toggle("has-query", Boolean(input && input.value.trim()));
+  }
+
+  function setSearchOpen(open, { focus = false } = {}) {
+    const topbarEl = typeof document !== "undefined" ? document.querySelector(".topbar") : null;
+    if (!topbarEl) return;
+    topbarEl.classList.toggle("search-open", open);
+    const searchToggleBtn = $("btnToggleSearch");
+    if (searchToggleBtn) searchToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && focus) {
+      const input = $("globalSearch");
+      if (input) {
+        input.focus();
+        if (input.value) input.select();
+      }
+    }
+  }
+
+  function canToggleFullBookSearch() {
+    return !(state.mode === "practice" && state.chapter === 0);
+  }
+
+  function getCurrentSearchScopeLabel() {
+    const chLabel = state.chapter > 0
+      ? (course.chapterBadge?.(state.chapter) || `第 ${state.chapter} 章`)
+      : "";
+    if (state.mode === "practice") {
+      return chLabel || "全书";
+    }
+    const modeName = SEARCH_MODE_LABELS[state.mode] || "刷题模式";
+    return chLabel ? `${modeName} · ${chLabel}` : modeName;
+  }
+
+  function expandSearchToFullBook() {
+    if (!(state.searchQuery || "").trim()) return;
+    if (loader && !loader.isAllLoaded()) {
+      showToast("正在载入完整题库以进行全书搜索…");
+      loader.ensureAll().then(() => {
+        if ((state.searchQuery || "").trim()) {
+          state.searchScope = "all";
+          rebuildListAndRender(true);
+        }
+      });
+      return;
+    }
+    state.searchScope = "all";
+    rebuildListAndRender(true);
+  }
+
+  function ensureSearchScopeBar() {
+    if (typeof document === "undefined") return null;
+    let bar = $("searchScopeBar");
+    if (bar) return bar;
+    const filterBar = $("filterBar");
+    const quizView = $("quizView");
+    if (!filterBar && !quizView) return null;
+
+    bar = document.createElement("div");
+    bar.id = "searchScopeBar";
+    bar.className = "search-scope-bar hidden";
+    bar.setAttribute("role", "region");
+    bar.setAttribute("aria-label", "搜索范围");
+
+    const pills = document.createElement("div");
+    pills.className = "search-scope-pills";
+    pills.setAttribute("role", "group");
+    pills.setAttribute("aria-label", "切换搜索范围");
+
+    const currentBtn = document.createElement("button");
+    currentBtn.id = "btnSearchScopeCurrent";
+    currentBtn.type = "button";
+    currentBtn.className = "search-scope-pill active";
+    currentBtn.setAttribute("aria-pressed", "true");
+    currentBtn.addEventListener("click", () => {
+      if (state.searchScope === "current") return;
+      state.searchScope = "current";
+      rebuildListAndRender(true);
+    });
+
+    const allBtn = document.createElement("button");
+    allBtn.id = "btnSearchScopeAll";
+    allBtn.type = "button";
+    allBtn.className = "search-scope-pill";
+    allBtn.textContent = "全书搜索";
+    allBtn.setAttribute("aria-pressed", "false");
+    allBtn.addEventListener("click", () => {
+      if (state.searchScope === "all") return;
+      expandSearchToFullBook();
+    });
+
+    pills.appendChild(currentBtn);
+    pills.appendChild(allBtn);
+
+    const exitBtn = document.createElement("button");
+    exitBtn.id = "btnExitSearch";
+    exitBtn.type = "button";
+    exitBtn.className = "search-scope-exit";
+    exitBtn.textContent = "退出搜索";
+    exitBtn.addEventListener("click", () => {
+      restorePreSearchContext({ closeSearch: true });
+    });
+
+    bar.appendChild(pills);
+    bar.appendChild(exitBtn);
+
+    if (filterBar && typeof filterBar.before === "function") {
+      filterBar.before(bar);
+    } else if (filterBar && filterBar.parentNode && typeof filterBar.parentNode.insertBefore === "function") {
+      filterBar.parentNode.insertBefore(bar, filterBar);
+    } else if (quizView) {
+      quizView.appendChild(bar);
+    }
+    return bar;
+  }
+
+  function syncSearchScopeBarUI() {
+    const hasQuery = Boolean((state.searchQuery || "").trim());
+    const show = hasQuery && state.mode !== "exam";
+    const bar = show ? ensureSearchScopeBar() : $("searchScopeBar");
+    if (!bar) return;
+    bar.classList.toggle("hidden", !show);
+    if (!show) return;
+
+    const currentBtn = $("btnSearchScopeCurrent");
+    const allBtn = $("btnSearchScopeAll");
+    const hasNarrowerScope = canToggleFullBookSearch();
+    const isAllScope = !hasNarrowerScope || state.searchScope === "all";
+
+    if (currentBtn) {
+      currentBtn.textContent = `当前范围：${getCurrentSearchScopeLabel()}`;
+      setPressedState(currentBtn, !hasNarrowerScope || !isAllScope);
+    }
+    if (allBtn) {
+      allBtn.classList.toggle("hidden", !hasNarrowerScope);
+      setPressedState(allBtn, hasNarrowerScope && isAllScope);
+    }
+  }
+
+  function clearSearchState({
+    restoreContext = false,
+    closeSearch = true,
+    focusSearch = false,
+    rerender = false,
+  } = {}) {
+    if (searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+    const hadSearchQuery = Boolean((state.searchQuery || "").trim());
+    const input = $("globalSearch");
+    if (input) input.value = "";
+    $("btnClearSearch")?.classList.add("hidden");
+    syncSearchIndicator();
+    state.searchQuery = "";
+    state.searchScope = "current";
+    if (closeSearch) setSearchOpen(false);
+
+    if (restoreContext && preSearchContext) {
+      const snap = preSearchContext;
+      preSearchContext = null;
+      state.mode = snap.mode;
+      state.chapter = snap.chapter;
+      state.typeFilter = snap.typeFilter;
+      state.statusFilter = snap.statusFilter;
+      state.excludedFilter = snap.excludedFilter;
+      state.view = snap.view;
+      if (snap.view === "quiz") {
+        rebuildListAndRender(true, snap.questionId);
+      } else {
+        render();
+      }
+    } else {
+      preSearchContext = null;
+      if (rerender && hadSearchQuery) {
+        rebuildListAndRender(true);
+      } else {
+        syncResumeHintUI();
+        syncSearchScopeBarUI();
+      }
+    }
+    if (focusSearch && input) input.focus();
+  }
+
+  function restorePreSearchContext({ closeSearch = false, focusSearch = false } = {}) {
+    clearSearchState({
+      restoreContext: true,
+      closeSearch,
+      focusSearch,
+      rerender: true,
+    });
   }
 
   function abandonActiveExam() {
@@ -1218,6 +1435,7 @@
 
   function selectChapter(chapter) {
     guardExamLeave(() => {
+      clearSearchState({ restoreContext: false });
       state.chapter = chapter;
       if (state.mode === "exam") state.mode = "practice";
       state.view = "quiz";
@@ -1274,10 +1492,11 @@
       return state.exam.questions.slice();
     }
     const now = Date.now();
-    const qLower = state.searchQuery.trim().toLowerCase();
+    const qLower = (state.searchQuery || "").trim().toLowerCase();
+    const isFullBookSearch = Boolean(qLower && state.searchScope === "all");
 
     return QUESTIONS.filter(q => {
-      if (state.chapter > 0 && q.chapter !== state.chapter) return false;
+      if (!isFullBookSearch && state.chapter > 0 && q.chapter !== state.chapter) return false;
 
       const r = getRec(q.id);
       if (qLower) {
@@ -1286,7 +1505,9 @@
         if (!hay.includes(qLower) && !noteHay.includes(qLower)) return false;
       }
 
-      if (state.mode === "excluded") {
+      if (isFullBookSearch) {
+        if (isExcluded(q)) return false;
+      } else if (state.mode === "excluded") {
         if (!isExcluded(q)) return false;
         if (state.excludedFilter === "outOfScope" && !hasEffectiveTag(q, "outOfScope")) return false;
         if (state.excludedFilter === "poop" && !hasEffectiveTag(q, "poop")) return false;
@@ -1613,6 +1834,7 @@
 
     languagePicker($("homeLanguage"));
     $("homeContinueBtn").addEventListener("click", () => {
+      clearSearchState({ restoreContext: false });
       state.mode = memory.lastSession.mode && memory.lastSession.mode !== "exam" ? memory.lastSession.mode : "practice";
       state.chapter = memory.lastSession.chapter ?? 1;
       state.typeFilter = memory.lastSession.typeFilter || "all";
@@ -1628,6 +1850,7 @@
     $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
     $("homeMaterialsBtn")?.addEventListener("click", () => switchMode("materials"));
     $("btnWeakExam")?.addEventListener("click", () => {
+      clearSearchState({ restoreContext: false });
       state.exam.sourceMode = "preset";
       state.exam.scope = "weak";
       state.exam.chapters.clear();
@@ -1639,6 +1862,7 @@
     });
     $("homeView").querySelectorAll("[data-weak-ch]").forEach(btn => {
       btn.addEventListener("click", () => {
+        clearSearchState({ restoreContext: false });
         state.mode = "practice";
         state.chapter = parseInt(btn.dataset.weakCh, 10);
         state.typeFilter = "all";
@@ -1659,6 +1883,7 @@
     });
     $("homeView").querySelectorAll("[data-home-ch]").forEach(btn => {
       btn.addEventListener("click", () => {
+        clearSearchState({ restoreContext: false });
         state.mode = "practice";
         state.chapter = parseInt(btn.dataset.homeCh, 10);
         state.typeFilter = "all";
@@ -1680,6 +1905,7 @@
   function openExamSetup() {
     guardExamLeave(() => {
       cancelAutoNext();
+      clearSearchState({ restoreContext: false });
       if (loader && !loader.isAllLoaded()) {
         showToast("正在载入完整题库…");
         loader.ensureAll().then(() => openExamSetup());
@@ -2147,6 +2373,7 @@
       showToast("该试卷的错题均已排除或不在当前题库中");
       return;
     }
+    clearSearchState({ restoreContext: false });
     startExamWithQuestions(picked, `已载入本卷 ${picked.length} 道错题，开始重测`);
   }
 
@@ -2446,8 +2673,12 @@
       notes: "我的笔记 · ",
       excluded: "超纲 / 💩 · ",
     }[state.mode] || "";
-    if (state.searchQuery.trim()) {
-      return `${modeLabel}搜索：“${state.searchQuery.trim()}”`;
+    if ((state.searchQuery || "").trim()) {
+      const trimmed = state.searchQuery.trim();
+      if (state.searchScope === "all") {
+        return state.mode === "study" ? `背题模式 · 全书搜索：“${trimmed}”` : `全书搜索：“${trimmed}”`;
+      }
+      return `${modeLabel}搜索：“${trimmed}”`;
     }
     if (state.chapter === 0) {
       return modeLabel ? modeLabel.replace(/ · $/, "") + "（全书）" : "全书习题总览";
@@ -2470,6 +2701,7 @@
     $("typeSelect").value = state.typeFilter;
     $("chapterSelect").value = String(state.chapter);
     $("statusSelect").value = state.statusFilter;
+    syncSearchScopeBarUI();
     syncResumeHintUI();
   }
 
@@ -2545,33 +2777,82 @@
       const resetBtn = $("btnEmptyReset");
       resetBtn.classList.remove("hidden");
       resetBtn.textContent = "重置筛选条件";
+      const hasSearch = Boolean((state.searchQuery || "").trim());
+      const hasFilters = Boolean(
+        hasSearch ||
+        state.typeFilter !== "all" ||
+        state.statusFilter !== "all" ||
+        state.chapter > 0
+      );
+      const canExpandSearchAll = Boolean(
+        hasSearch &&
+        state.searchScope !== "all" &&
+        !(state.mode === "practice" && state.chapter === 0)
+      );
+      let searchAllBtn = $("btnEmptySearchAll");
+      if (canExpandSearchAll && !searchAllBtn && typeof document !== "undefined") {
+        searchAllBtn = document.createElement("button");
+        searchAllBtn.id = "btnEmptySearchAll";
+        searchAllBtn.type = "button";
+        searchAllBtn.className = "btn-secondary";
+        searchAllBtn.textContent = "在全书中搜索";
+        searchAllBtn.addEventListener("click", () => {
+          expandSearchToFullBook();
+        });
+        $("emptyState")?.appendChild(searchAllBtn);
+      }
+      if (searchAllBtn) searchAllBtn.classList.toggle("hidden", !canExpandSearchAll);
+
       if (state.mode === "excluded") {
-        $("emptyTitle").textContent = "暂无「超纲 / 💩」题目";
-        $("emptyDesc").textContent = "刷题时点击题目右上角「超纲」或「💩」，或在章节栏标记整章，被排除的题目都会集中收录在这里。";
-        resetBtn.classList.add("hidden");
-      } else if (state.chapter > 0 && isChapterExcluded(state.chapter)) {
+        const hasExcludedFilters = hasFilters || state.excludedFilter !== "all";
+        $("emptyTitle").textContent = hasExcludedFilters ? "当前筛选下暂无匹配的「超纲 / 💩」题目" : "暂无「超纲 / 💩」题目";
+        $("emptyDesc").textContent = hasExcludedFilters
+          ? (canExpandSearchAll
+            ? "当前搜索或筛选条件在「超纲 / 💩」中没有匹配结果，可重置筛选条件或在全书中搜索。"
+            : "试试切换筛选条件或清空搜索关键词。")
+          : "刷题时点击题目右上角「超纲」或「💩」，或在章节栏标记整章，被排除的题目都会集中收录在这里。";
+        if (!hasExcludedFilters) resetBtn.classList.add("hidden");
+      } else if (state.chapter > 0 && isChapterExcluded(state.chapter) && !hasSearch) {
         $("emptyTitle").textContent = `本章已标为「${chapterTagLabel(state.chapter)}」并隐藏`;
         $("emptyDesc").textContent = "刷题与模拟自测时将自动跳过本章，点击下方按钮可单独查看，或在上方取消整章标记。";
         resetBtn.textContent = "在「超纲 / 💩」中单独查看本章";
       } else if (state.mode === "wrong") {
-        $("emptyTitle").textContent = "错题本当前为空";
-        $("emptyDesc").textContent = "继续保持！答错或标为“模糊/不会”的题目会自动收录到这里。";
+        $("emptyTitle").textContent = hasFilters ? "错题本中暂无匹配题目" : "错题本当前为空";
+        $("emptyDesc").textContent = hasFilters
+          ? (canExpandSearchAll
+            ? "当前搜索或筛选条件在错题本中没有匹配结果，可重置筛选条件或在全书中搜索。"
+            : "试试切换筛选条件、清空搜索关键词或查看全部错题。")
+          : "继续保持！答错或标为“模糊/不会”的题目会自动收录到这里。";
+        if (!hasFilters) resetBtn.classList.add("hidden");
       } else if (state.mode === "review") {
-        $("emptyTitle").textContent = "太棒了，当前没有待复习题目";
-        $("emptyDesc").textContent = "系统会根据你的答题熟练度自动安排后续间隔复习。";
+        $("emptyTitle").textContent = hasFilters ? "待复习队列中暂无匹配题目" : "太棒了，当前没有待复习题目";
+        $("emptyDesc").textContent = hasFilters
+          ? (canExpandSearchAll
+            ? "当前搜索或筛选条件在待复习队列中没有匹配结果，可重置筛选条件或在全书中搜索。"
+            : "试试切换筛选条件、清空搜索关键词或查看全部待复习题目。")
+          : "系统会根据你的答题熟练度自动安排后续间隔复习。";
+        if (!hasFilters) resetBtn.classList.add("hidden");
       } else if (state.mode === "bookmark") {
-        $("emptyTitle").textContent = "收藏夹暂无题目";
-        $("emptyDesc").textContent = "刷题时点击“收藏”或按 F 键，即可收藏高频难点题。";
+        $("emptyTitle").textContent = hasFilters ? "收藏夹中暂无匹配题目" : "收藏夹暂无题目";
+        $("emptyDesc").textContent = hasFilters
+          ? (canExpandSearchAll
+            ? "当前搜索或筛选条件在收藏夹中没有匹配结果，可重置筛选条件或在全书中搜索。"
+            : "试试切换筛选条件、清空搜索关键词或查看全部收藏。")
+          : "刷题时点击“收藏”或按 F 键，即可收藏高频难点题。";
+        if (!hasFilters) resetBtn.classList.add("hidden");
       } else if (state.mode === "notes") {
-        const hasFilters = !!(state.searchQuery.trim() || state.typeFilter !== "all" || state.statusFilter !== "all" || state.chapter > 0);
         $("emptyTitle").textContent = hasFilters ? "当前筛选下暂无匹配的笔记题目" : "暂无个人笔记";
         $("emptyDesc").textContent = hasFilters
-          ? "试试切换筛选条件、清空搜索关键词或查看全书笔记。"
+          ? (canExpandSearchAll
+            ? "当前搜索或筛选条件在个人笔记中没有匹配结果，可重置筛选条件或在全书中搜索。"
+            : "试试切换筛选条件、清空搜索关键词或查看全书笔记。")
           : "刷题时点击题目下方的「添加个人笔记」，或在 AI 助教回复中一键写入笔记，所有笔记题目都会集中收录在这里。";
         if (!hasFilters) resetBtn.classList.add("hidden");
       } else {
         $("emptyTitle").textContent = "当前筛选下暂无题目";
-        $("emptyDesc").textContent = "试试切换筛选条件、清空搜索关键词或选择其他章节。";
+        $("emptyDesc").textContent = canExpandSearchAll
+          ? "当前章节或筛选条件下没有匹配结果，可重置筛选条件或在全书中搜索。"
+          : "试试切换筛选条件、清空搜索关键词或选择其他章节。";
       }
       const emptyMsg = ($("emptyTitle").textContent || "").trim();
       if (emptyMsg && emptyMsg !== renderQuizView._lastEmptyAnnouncement) {
@@ -3199,6 +3480,7 @@
   function openMaterialsView() {
     guardExamLeave(() => {
       cancelAutoNext();
+      clearSearchState({ restoreContext: false });
       if (state.exam.active) {
         stopExamTimer();
         state.exam.active = false;
@@ -3213,6 +3495,7 @@
   function switchMode(mode, chapterOverride) {
     guardExamLeave(() => {
       cancelAutoNext();
+      clearSearchState({ restoreContext: false });
       if (mode === "exam") {
         openExamSetup();
         closeMobileDrawers();
@@ -3482,6 +3765,7 @@
     $("btnGoHome").addEventListener("click", e => {
       guardExamLeave(() => {
         cancelAutoNext();
+        clearSearchState({ restoreContext: false });
         closeMobileDrawers();
         state.view = "home";
         render();
@@ -3598,23 +3882,8 @@
     if (window.FocusManager && typeof window.FocusManager.initHeaderOverflowMenus === "function") {
       window.FocusManager.initHeaderOverflowMenus();
     }
-    let searchTimer = null;
     const topbarEl = document.querySelector(".topbar");
     const searchToggleBtn = $("btnToggleSearch");
-    function syncSearchIndicator() {
-      if (!searchToggleBtn) return;
-      searchToggleBtn.classList.toggle("has-query", Boolean($("globalSearch").value.trim()));
-    }
-    function setSearchOpen(open, { focus = false } = {}) {
-      if (!topbarEl) return;
-      topbarEl.classList.toggle("search-open", open);
-      if (searchToggleBtn) searchToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      if (open && focus) {
-        const input = $("globalSearch");
-        input.focus();
-        if (input.value) input.select();
-      }
-    }
     if (searchToggleBtn) {
       searchToggleBtn.addEventListener("click", () => {
         const nextOpen = !topbarEl.classList.contains("search-open");
@@ -3626,49 +3895,26 @@
       if (topbarEl.contains(e.target)) return;
       if (!$("globalSearch").value.trim()) setSearchOpen(false);
     });
-    function restorePreSearchContext({ closeSearch = false, focusSearch = false } = {}) {
-      clearTimeout(searchTimer);
-      const hadSearchQuery = Boolean(state.searchQuery.trim());
-      $("globalSearch").value = "";
-      $("btnClearSearch").classList.add("hidden");
-      syncSearchIndicator();
-      state.searchQuery = "";
-      if (closeSearch) setSearchOpen(false);
-
-      if (preSearchContext) {
-        const snap = preSearchContext;
-        preSearchContext = null;
-        state.mode = snap.mode;
-        state.chapter = snap.chapter;
-        state.typeFilter = snap.typeFilter;
-        state.statusFilter = snap.statusFilter;
-        state.excludedFilter = snap.excludedFilter;
-        state.view = snap.view;
-        if (snap.view === "quiz") {
-          rebuildListAndRender(true, snap.questionId);
-        } else {
-          render();
-        }
-      } else if (hadSearchQuery) {
-        rebuildListAndRender(true);
-      } else {
-        syncResumeHintUI();
-      }
-      if (focusSearch) $("globalSearch").focus();
-    }
 
     function applySearchQuery(v) {
       if (!v.trim()) {
         restorePreSearchContext();
         return;
       }
-      if (!preSearchContext) {
+      const startingNewSearch = !preSearchContext;
+      const fromNonQuizView = state.view !== "quiz";
+      if (startingNewSearch) {
         capturePreSearchContext();
       }
       state.searchQuery = v;
+      if (fromNonQuizView || !PRESERVED_SEARCH_MODES.has(state.mode)) {
+        state.mode = "practice";
+        state.chapter = 0;
+        state.searchScope = "all";
+      } else if (startingNewSearch) {
+        state.searchScope = "current";
+      }
       state.view = "quiz";
-      if (state.mode !== "excluded" && state.mode !== "notes") state.mode = "practice";
-      state.chapter = 0;
       state.typeFilter = "all";
       state.statusFilter = "all";
       rebuildListAndRender(true);
@@ -3751,24 +3997,21 @@
       if (state.chapter > 0) toggleChapterTag(state.chapter, "poop");
     });
     $("btnEmptyReset").addEventListener("click", () => {
-      if (state.mode !== "excluded" && state.chapter > 0 && isChapterExcluded(state.chapter)) {
+      if (state.mode !== "excluded" && state.chapter > 0 && isChapterExcluded(state.chapter) && !(state.searchQuery || "").trim()) {
         switchMode("excluded", state.chapter);
         return;
       }
-      if (state.searchQuery.trim() && preSearchContext) {
+      if ((state.searchQuery || "").trim() && preSearchContext) {
         restorePreSearchContext({ closeSearch: true });
         return;
       }
       state.typeFilter = "all";
       state.statusFilter = "all";
-      state.searchQuery = "";
+      if (state.mode === "excluded") state.excludedFilter = "all";
+      clearSearchState({ restoreContext: false });
       if (state.mode === "wrong" || state.mode === "bookmark" || state.mode === "review" || state.mode === "excluded" || state.mode === "notes") {
         state.chapter = 0;
       }
-      $("globalSearch").value = "";
-      $("btnClearSearch").classList.add("hidden");
-      syncSearchIndicator();
-      setSearchOpen(false);
       rebuildListAndRender(true);
     });
 
