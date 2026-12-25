@@ -195,6 +195,7 @@ sub { bottom: -0.22em; }
 }
 .topbar.search-open .topbar-center {
   display: block;
+  animation: fadeSlide var(--motion-fast) var(--ease-out);
 }
 
 .search-toggle-btn {
@@ -431,6 +432,7 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   grid-template-columns: var(--left-w) minmax(0, 1fr) var(--right-w);
   min-height: 0;
   overflow: hidden;
+  transition: grid-template-columns var(--motion-slow) var(--ease-out);
 }
 
 .workspace.left-collapsed { grid-template-columns: 0 minmax(0, 1fr) var(--right-w); }
@@ -447,6 +449,17 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   inset: 0;
   background: rgba(12, 16, 24, 0.44);
   z-index: 35;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--motion-base) var(--ease-out), visibility 0s linear 0s;
+}
+.drawer-backdrop.hidden {
+  display: block !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
 }
 
 /* Left Sidebar — Clean Light Academic Rail */
@@ -458,8 +471,15 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   min-height: 0;
   overflow: hidden;
   contain: layout style;
+  opacity: 1;
+  transition: opacity var(--motion-base) var(--ease-out), visibility 0s linear 0s;
 }
-.workspace.left-collapsed .sidebar-left { border-right: 0; visibility: hidden; }
+.workspace.left-collapsed .sidebar-left {
+  border-right: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
+}
 
 .mode-nav {
   padding: 12px 10px 9px;
@@ -574,11 +594,33 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   width: 14px;
   height: 14px;
   color: var(--muted);
-  transition: transform 180ms var(--ease);
+  transition: transform var(--motion-base) var(--ease-out);
   flex-shrink: 0;
 }
 .part-group.collapsed .part-chevron { transform: rotate(-90deg); }
-.part-group.collapsed .part-items { display: none; }
+.part-items {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--motion-base) var(--ease-out),
+    opacity var(--motion-base) var(--ease-out),
+    visibility 0s linear 0s;
+}
+.part-items-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.part-group.collapsed .part-items {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--motion-fast) var(--ease-in),
+    opacity var(--motion-fast) var(--ease-in),
+    visibility 0s linear var(--motion-fast);
+}
 
 .ch-item {
   width: 100%;
@@ -652,6 +694,13 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
 .quiz-view, .home-view, .exam-setup-view, .exam-result-view {
   max-width: 820px;
   margin: 0 auto;
+}
+.quiz-view:not(.hidden),
+.home-view:not(.hidden),
+.exam-setup-view:not(.hidden),
+.exam-result-view:not(.hidden),
+.materials-view:not(.hidden) {
+  animation: fadeSlide var(--motion-base) var(--ease-out);
 }
 .exam-setup-view {
   max-width: 960px;
@@ -729,8 +778,9 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   color: var(--ink-2);
   font-size: 0.8rem;
   font-weight: 560;
-  transition: all 140ms var(--ease);
+  transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), transform var(--motion-instant) var(--ease-out);
 }
+.chip:active:not(:disabled) { transform: scale(0.97); }
 .chip:hover {
   border-color: var(--border-control-strong);
   color: var(--ink);
@@ -1220,6 +1270,7 @@ html[data-theme="midnight"] .sync-btn[data-state="syncing"] .sync-dot { color: #
   margin-left: 4px;
 }
 .note-editor-wrap { margin-top: 8px; }
+.note-editor-wrap:not(.hidden) { animation: fadeSlide var(--motion-fast) var(--ease-out); }
 .note-preview {
   margin-top: 8px;
   font-size: 0.88rem;
@@ -1296,8 +1347,16 @@ kbd {
   min-height: 0;
   overflow: hidden;
   contain: layout style;
+  opacity: 1;
+  transition: opacity var(--motion-base) var(--ease-out), visibility 0s linear 0s;
 }
-.workspace.right-collapsed .sidebar-right { border-left: 0; padding: 0; visibility: hidden; }
+.workspace.right-collapsed .sidebar-right {
+  border-left: 0;
+  padding: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
+}
 
 .sheet-stats {
   display: grid;
@@ -1529,6 +1588,37 @@ kbd {
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--ink-2);
+  transition: color var(--motion-fast) var(--ease-standard);
+}
+.home-part-panel summary:hover {
+  color: var(--ink);
+}
+@supports (interpolate-size: allow-keywords) {
+  .home-part-panel {
+    interpolate-size: allow-keywords;
+  }
+  .home-part-panel::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition:
+      block-size var(--motion-base) var(--ease-in),
+      opacity var(--motion-fast) var(--ease-in),
+      content-visibility var(--motion-base) allow-discrete;
+  }
+  .home-part-panel[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+    transition:
+      block-size var(--motion-base) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out),
+      content-visibility var(--motion-base) allow-discrete;
+  }
+}
+@supports not (interpolate-size: allow-keywords) {
+  .home-part-panel[open] .home-ch-table {
+    animation: fadeSlide var(--motion-base) var(--ease-out);
+  }
 }
 .home-ch-table {
   display: flex;
@@ -2030,14 +2120,48 @@ dialog.lightbox {
   max-height: none;
   background: transparent;
   cursor: zoom-out;
+  opacity: 0;
+  transform: scale(0.96);
+  transition:
+    opacity var(--motion-fast) var(--ease-in),
+    transform var(--motion-fast) var(--ease-in),
+    overlay var(--motion-fast) allow-discrete,
+    display var(--motion-fast) allow-discrete;
 }
 dialog.lightbox[open] {
   display: flex;
   align-items: center;
   justify-content: center;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out),
+    overlay var(--motion-base) allow-discrete,
+    display var(--motion-base) allow-discrete;
 }
 dialog.lightbox::backdrop {
+  background: rgba(10, 14, 22, 0);
+  transition:
+    background var(--motion-fast) var(--ease-in),
+    overlay var(--motion-fast) allow-discrete,
+    display var(--motion-fast) allow-discrete;
+}
+dialog.lightbox[open]::backdrop {
   background: rgba(10, 14, 22, 0.86);
+  transition:
+    background var(--motion-base) var(--ease-out),
+    overlay var(--motion-base) allow-discrete,
+    display var(--motion-base) allow-discrete;
+}
+@starting-style {
+  dialog.lightbox[open] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  dialog.lightbox[open]::backdrop {
+    background: rgba(10, 14, 22, 0);
+  }
 }
 .lightbox img {
   max-width: 94vw;
@@ -2060,14 +2184,19 @@ dialog.lightbox::backdrop {
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: background var(--motion-fast) var(--ease-standard), transform var(--motion-instant) var(--ease-out);
 }
+.lightbox-close:hover { background: rgba(30, 38, 52, 0.94); }
+.lightbox-close:active { transform: scale(0.94); }
 .lightbox-close svg { width: 20px; height: 20px; }
 
 .toast {
   position: fixed;
   top: calc(var(--topbar-h) + 14px);
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+  visibility: visible;
   padding: 9px 18px;
   border-radius: 99px;
   background: var(--ink);
@@ -2077,6 +2206,20 @@ dialog.lightbox::backdrop {
   box-shadow: var(--shadow-md);
   z-index: 100;
   pointer-events: none;
+  transition:
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out),
+    visibility 0s linear 0s;
+}
+.toast.hidden {
+  display: block !important;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -8px) scale(0.96);
+  transition:
+    opacity var(--motion-fast) var(--ease-in),
+    transform var(--motion-fast) var(--ease-in),
+    visibility 0s linear var(--motion-fast);
 }
 
 /* Responsive Breakpoints */
@@ -2121,11 +2264,24 @@ dialog.lightbox::backdrop {
     width: 280px;
     z-index: 40;
     transform: translateX(100%);
+    opacity: 0;
     visibility: hidden;
-    transition: transform 220ms var(--ease), visibility 0s 220ms;
+    will-change: transform;
+    transition:
+      transform var(--motion-base) var(--ease-in),
+      opacity var(--motion-fast) var(--ease-in),
+      visibility 0s linear var(--motion-base);
     box-shadow: var(--shadow-lg);
   }
-  .workspace.right-open .sidebar-right { transform: translateX(0); visibility: visible; transition-delay: 0s; }
+  .workspace.right-open .sidebar-right {
+    transform: translateX(0);
+    opacity: 1;
+    visibility: visible;
+    transition:
+      transform var(--motion-slow) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out),
+      visibility 0s linear 0s;
+  }
 }
 
 @media (max-width: 960px) {
@@ -2159,11 +2315,24 @@ dialog.lightbox::backdrop {
     max-width: 86vw;
     z-index: 40;
     transform: translateX(-100%);
+    opacity: 0;
     visibility: hidden;
-    transition: transform 220ms var(--ease), visibility 0s 220ms;
+    will-change: transform;
+    transition:
+      transform var(--motion-base) var(--ease-in),
+      opacity var(--motion-fast) var(--ease-in),
+      visibility 0s linear var(--motion-base);
     box-shadow: var(--shadow-lg);
   }
-  .workspace.left-open .sidebar-left { transform: translateX(0); visibility: visible; transition-delay: 0s; }
+  .workspace.left-open .sidebar-left {
+    transform: translateX(0);
+    opacity: 1;
+    visibility: visible;
+    transition:
+      transform var(--motion-slow) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out),
+      visibility 0s linear 0s;
+  }
   .brand-text { display: none; }
   .brand-overview-icon {
     display: block;
@@ -2460,6 +2629,10 @@ dialog.lightbox::backdrop {
   font-weight: 650;
 }
 .tool-btn.ai-btn.active svg { fill: none; }
+@keyframes aiPanelReveal {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
 .sidebar-ai {
   display: flex;
   flex-direction: column;
@@ -2469,6 +2642,7 @@ dialog.lightbox::backdrop {
   border-left: 1px solid var(--border);
   overflow: hidden;
   contain: layout style;
+  animation: aiPanelReveal var(--motion-base) var(--ease-out);
 }
 .sidebar-ai.hidden { display: none; }
 .ai-header {
@@ -2941,14 +3115,37 @@ dialog.lightbox::backdrop {
     width: min(420px, 92vw);
     z-index: 42;
     box-shadow: var(--shadow-lg);
+    animation: none;
+    transform: translateX(0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    will-change: transform;
+    transition:
+      transform var(--motion-slow) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out),
+      visibility 0s linear 0s;
+  }
+  .sidebar-ai.hidden {
+    display: flex !important;
+    transform: translateX(100%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      transform var(--motion-base) var(--ease-in),
+      opacity var(--motion-fast) var(--ease-in),
+      visibility 0s linear var(--motion-base);
   }
 }
 @media (max-width: 820px) {
+  .workspace,
   .workspace.ai-open,
   .workspace.left-collapsed.ai-open,
   .workspace.right-collapsed.ai-open,
   .workspace.left-collapsed.right-collapsed.ai-open {
     grid-template-columns: minmax(0, 1fr);
+    transition: none;
   }
   .q-actions #btnToggleAi { display: none; }
   .mobile-ai-launcher {
@@ -2981,8 +3178,29 @@ dialog.lightbox::backdrop {
     height: min(max(56dvh, 300px), calc(var(--ai-visible-height, 100dvh) - 16px));
     border: 1px solid var(--border);
     border-radius: 24px;
-    animation: ai-sheet-enter 220ms var(--ease);
-    transition: height 200ms var(--ease);
+    animation: none;
+    transform: translateY(0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    will-change: transform;
+    transition:
+      transform var(--motion-slow) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out),
+      height var(--motion-base) var(--ease-out),
+      visibility 0s linear 0s;
+  }
+  .sidebar-ai.hidden {
+    display: flex !important;
+    transform: translateY(calc(100% + 16px));
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      transform var(--motion-base) var(--ease-in),
+      opacity var(--motion-fast) var(--ease-in),
+      height var(--motion-base) var(--ease-out),
+      visibility 0s linear var(--motion-base);
   }
   .sidebar-ai.is-expanded {
     height: 88vh;
@@ -3821,8 +4039,35 @@ dialog.lightbox::backdrop {
 }
 @media (prefers-reduced-motion: reduce) {
   .forecast-bar,
-  .type-acc-fill {
-    transition: none;
+  .type-acc-fill,
+  .workspace,
+  .drawer-backdrop,
+  .sidebar-left,
+  .sidebar-right,
+  .sidebar-ai,
+  .part-items,
+  .part-chevron,
+  .home-part-panel::details-content,
+  dialog.lightbox,
+  dialog.lightbox::backdrop,
+  .toast,
+  .chip {
+    transition: none !important;
+  }
+  .topbar.search-open .topbar-center,
+  .quiz-view:not(.hidden),
+  .home-view:not(.hidden),
+  .exam-setup-view:not(.hidden),
+  .exam-result-view:not(.hidden),
+  .materials-view:not(.hidden),
+  .note-editor-wrap:not(.hidden),
+  .answer-panel,
+  .home-part-panel[open] .home-ch-table,
+  .sidebar-ai {
+    animation: none !important;
+  }
+  .chip:active:not(:disabled) {
+    transform: none;
   }
 }
 

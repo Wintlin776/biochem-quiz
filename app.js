@@ -1516,7 +1516,7 @@
       html += `<svg class="part-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
       html += `<span>${escapeHtml(group.title)}</span>`;
       if (containsCurrent) html += '<span class="part-current">当前章节</span>';
-      html += `</button><div class="part-items" id="chapter-part-${partNum}">`;
+      html += `</button><div class="part-items" id="chapter-part-${partNum}"><div class="part-items-inner">`;
       group.items.forEach(c => {
         const cs = (chapterStatsMap && chapterStatsMap.get(c.chapter)) || computeChapterStats(c.chapter);
         const ct = (chapterTagMap && chapterTagMap.get(c.chapter)) || getChapterTag(c.chapter);
@@ -1534,7 +1534,7 @@
         html += `<div class="ch-bar"><div class="ch-bar-fill" style="width:${pct}%"></div></div>`;
         html += `</button>`;
       });
-      html += `</div></div>`;
+      html += `</div></div></div>`;
     });
     preserveContainerFocus(container, () => {
       container.innerHTML = html;

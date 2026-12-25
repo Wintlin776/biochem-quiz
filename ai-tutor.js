@@ -1684,6 +1684,7 @@
         reconcileOverlayModal(false);
       }
       container.classList.toggle("hidden", !showPanel);
+      container.inert = !showPanel;
       toggleBtn.classList.toggle("active", showPanel);
       toggleBtn.setAttribute("aria-expanded", showPanel ? "true" : "false");
       if (ws) ws.classList.toggle("ai-open", showPanel);

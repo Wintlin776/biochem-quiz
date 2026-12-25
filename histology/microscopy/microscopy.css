@@ -19,11 +19,13 @@
   color: var(--muted);
   text-decoration: none;
   font-weight: 650;
+  transition: background var(--motion-fast, 150ms) var(--ease-standard, ease), color var(--motion-fast, 150ms) var(--ease-standard, ease);
 }
 
 .microscopy-tabs a[aria-current] {
   color: var(--accent-ink);
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .microscopy-layout,
@@ -55,6 +57,12 @@
   background: var(--surface);
   border: 1px solid var(--border-control-strong);
   border-radius: var(--radius-sm);
+  transition: background var(--motion-fast, 150ms) var(--ease-standard, ease), border-color var(--motion-fast, 150ms) var(--ease-standard, ease), color var(--motion-fast, 150ms) var(--ease-standard, ease), transform var(--motion-instant, 90ms) var(--ease-out, ease);
+}
+.microscopy-workspace button:active:not(:disabled),
+.microscopy-chapters button:active:not(:disabled),
+#zoom button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .microscopy-layout button,
@@ -193,7 +201,15 @@
 }
 
 .microscopy-workspace button.microscopy-primary:hover { background: var(--accent-hover); }
+@keyframes microscopyReveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .microscopy-answer { margin-top: 12px; border-top: 1px solid var(--border); }
+.microscopy-answer:not([hidden]) {
+  animation: microscopyReveal var(--motion-base, 220ms) var(--ease-out, ease);
+}
 .microscopy-answer ol { padding: 0; margin: 0; list-style: none; }
 .microscopy-answer li { padding: 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .microscopy-answer li span { margin-right: 6px; color: var(--accent-ink); font-weight: 650; }
@@ -222,9 +238,71 @@
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
+  opacity: 0;
+  transform: scale(0.95);
+  transition:
+    opacity var(--motion-fast, 150ms) var(--ease-in, ease),
+    transform var(--motion-fast, 150ms) var(--ease-in, ease),
+    overlay var(--motion-fast, 150ms) allow-discrete,
+    display var(--motion-fast, 150ms) allow-discrete;
 }
 
-#zoom::backdrop { background: rgb(12 16 24 / 80%); }
+#zoom[open] {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--motion-base, 220ms) var(--ease-out, ease),
+    transform var(--motion-base, 220ms) var(--ease-out, ease),
+    overlay var(--motion-base, 220ms) allow-discrete,
+    display var(--motion-base, 220ms) allow-discrete;
+}
+
+#zoom::backdrop {
+  background: rgb(12 16 24 / 0%);
+  transition:
+    background var(--motion-fast, 150ms) var(--ease-in, ease),
+    overlay var(--motion-fast, 150ms) allow-discrete,
+    display var(--motion-fast, 150ms) allow-discrete;
+}
+
+#zoom[open]::backdrop {
+  background: rgb(12 16 24 / 80%);
+  transition:
+    background var(--motion-base, 220ms) var(--ease-out, ease),
+    overlay var(--motion-base, 220ms) allow-discrete,
+    display var(--motion-base, 220ms) allow-discrete;
+}
+
+@starting-style {
+  #zoom[open] {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  #zoom[open]::backdrop {
+    background: rgb(12 16 24 / 0%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .microscopy-tabs a,
+  .microscopy-workspace button,
+  .microscopy-filters select,
+  .microscopy-panel input,
+  .microscopy-chapters button,
+  #zoom button,
+  #zoom,
+  #zoom::backdrop {
+    transition: none !important;
+  }
+  .microscopy-answer:not([hidden]) {
+    animation: none !important;
+  }
+  .microscopy-workspace button:active:not(:disabled),
+  .microscopy-chapters button:active:not(:disabled),
+  #zoom button:active:not(:disabled) {
+    transform: none;
+  }
+}
 #zoom .frame { width: 100%; }
 .microscopy-dialog-toolbar { justify-content: flex-end; margin-bottom: 8px; padding: 8px 0; }
 
