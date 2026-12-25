@@ -102,6 +102,83 @@ function normalizeMemory(raw) {
   };
 }
 
+const MAX_TAGS_PER_QUESTION = 10;
+const MAX_TAG_LENGTH = 24;
+
+function normalizeTagName(raw) {
+  if (typeof raw !== "string") return "";
+  const cleaned = raw.trim().replace(/\s+/g, " ").slice(0, MAX_TAG_LENGTH);
+  if (!cleaned || Object.hasOwn(Object.prototype, cleaned)) return "";
+  return cleaned;
+}
+
+function extractTagMeta(rec) {
+  const out = Object.create(null);
+  if (!rec || typeof rec !== "object") return out;
+  const fallbackTs = tsOf(rec);
+  if (rec.tagMeta && typeof rec.tagMeta === "object" && !Array.isArray(rec.tagMeta)) {
+    for (const [rawKey, val] of Object.entries(rec.tagMeta)) {
+      const tag = normalizeTagName(rawKey);
+      if (!tag || !val || typeof val !== "object") continue;
+      const ts = Number(val.ts) || 0;
+      const active = Boolean(val.active);
+      const prev = out[tag];
+      if (!prev || ts > prev.ts || (ts === prev.ts && active && !prev.active)) {
+        out[tag] = { active, ts };
+      }
+    }
+  }
+  if (Array.isArray(rec.tags)) {
+    for (const rawTag of rec.tags) {
+      const tag = normalizeTagName(rawTag);
+      if (!tag) continue;
+      if (!out[tag]) {
+        out[tag] = { active: true, ts: fallbackTs };
+      }
+    }
+  }
+  return out;
+}
+
+function mergeTagMeta(a, b) {
+  const ma = extractTagMeta(a);
+  const mb = extractTagMeta(b);
+  const keys = new Set([...Object.keys(ma), ...Object.keys(mb)]);
+  if (!keys.size) return { tags: null, tagMeta: null, maxTs: 0 };
+
+  const mergedMeta = Object.create(null);
+  let maxTs = 0;
+  for (const tag of [...keys].sort()) {
+    const ea = ma[tag];
+    const eb = mb[tag];
+    let chosen;
+    if (!ea) chosen = eb;
+    else if (!eb) chosen = ea;
+    else if (eb.ts > ea.ts) chosen = eb;
+    else if (ea.ts > eb.ts) chosen = ea;
+    else chosen = { active: Boolean(ea.active || eb.active), ts: ea.ts };
+    mergedMeta[tag] = { active: Boolean(chosen.active), ts: Number(chosen.ts) || 0 };
+    if (mergedMeta[tag].ts > maxTs) maxTs = mergedMeta[tag].ts;
+  }
+
+  let activeEntries = Object.entries(mergedMeta).filter(([, v]) => v.active);
+  if (activeEntries.length > MAX_TAGS_PER_QUESTION) {
+    activeEntries.sort((x, y) => (y[1].ts - x[1].ts) || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+    const keep = new Set(activeEntries.slice(0, MAX_TAGS_PER_QUESTION).map(([k]) => k));
+    for (const [k, v] of activeEntries) {
+      if (!keep.has(k)) mergedMeta[k] = { active: false, ts: v.ts };
+    }
+    activeEntries = activeEntries.filter(([k]) => keep.has(k));
+  }
+
+  const tags = activeEntries.map(([k]) => k).sort();
+  const plainMeta = {};
+  for (const k of Object.keys(mergedMeta).sort()) {
+    plainMeta[k] = mergedMeta[k];
+  }
+  return { tags, tagMeta: plainMeta, maxTs };
+}
+
 function mergeRecord(a, b) {
   if (!a) return b;
   if (!b) return a;
@@ -118,10 +195,17 @@ function mergeRecord(a, b) {
     merged.note = olderNote;
   }
 
+  // Deterministic per-tag LWW set merging (preserves tombstones to prevent tag resurrection)
+  const tagMerged = mergeTagMeta(a, b);
+  if (tagMerged.tagMeta) {
+    merged.tags = tagMerged.tags;
+    merged.tagMeta = tagMerged.tagMeta;
+  }
+
   // Keep highest attempts / wrongCount defensively when merging concurrent offline edits
   merged.attempts = Math.max(Number(a.attempts) || 0, Number(b.attempts) || 0);
   merged.wrongCount = Math.max(Number(a.wrongCount) || 0, Number(b.wrongCount) || 0);
-  merged.updatedAt = Math.max(ta, tb);
+  merged.updatedAt = Math.max(ta, tb, tagMerged.maxTs);
   return merged;
 }
 

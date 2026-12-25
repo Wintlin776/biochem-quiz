@@ -50,7 +50,43 @@
     let allDone = false;
     let usedFallback = false;
 
+    function parseChapterFromQuestionId(qid) {
+      if (typeof qid !== "string" || !qid) return null;
+      const m = qid.match(/^ch(\d+)-/);
+      if (m) {
+        const qCh = Number(m[1]);
+        if (Number.isInteger(qCh) && qCh > 0) return qCh;
+      }
+      const mockM = qid.match(/^mock(\d+)-/);
+      if (mockM) {
+        const mCh = 20 + Number(mockM[1]);
+        if (Number.isInteger(mCh) && mCh > 0) return mCh;
+      }
+      return null;
+    }
+
+    function parseQueryChapterHint() {
+      try {
+        if (typeof location === "undefined" || !location.search || typeof URLSearchParams !== "function") {
+          return null;
+        }
+        const params = new URLSearchParams(location.search);
+        const chRaw = params.get("ch");
+        if (chRaw !== null && /^\d+$/.test(chRaw.trim())) {
+          const chNum = Number(chRaw.trim());
+          if (Number.isInteger(chNum) && chNum > 0) return chNum;
+        }
+        const qid = params.get("q");
+        if (qid) {
+          return parseChapterFromQuestionId(qid.trim());
+        }
+      } catch {}
+      return null;
+    }
+
     function predictInitialChapter() {
+      const queryCh = parseQueryChapterHint();
+      if (Number.isInteger(queryCh) && queryCh > 0) return queryCh;
       try {
         const raw = localStorage.getItem(storageKey);
         if (raw) {
@@ -58,23 +94,18 @@
           const sess = parsed && parsed.lastSession;
           const ch = Number(sess && sess.chapter);
           if (Number.isInteger(ch) && ch > 0) return ch;
-          const qid = sess && typeof sess.questionId === "string" ? sess.questionId : "";
-          const m = qid.match(/^ch(\d+)-/);
-          if (m) {
-            const qCh = Number(m[1]);
-            if (Number.isInteger(qCh) && qCh > 0) return qCh;
-          }
-          const mockM = qid.match(/^mock(\d+)-/);
-          if (mockM) {
-            const mCh = 20 + Number(mockM[1]);
-            if (Number.isInteger(mCh) && mCh > 0) return mCh;
-          }
+          const qCh = parseChapterFromQuestionId(sess && sess.questionId);
+          if (Number.isInteger(qCh) && qCh > 0) return qCh;
         }
       } catch {}
       return 1;
     }
 
     function readLastChapter(chapters) {
+      const queryCh = parseQueryChapterHint();
+      if (Number.isInteger(queryCh) && queryCh > 0 && chapters.some(c => c.chapter === queryCh)) {
+        return queryCh;
+      }
       try {
         const raw = localStorage.getItem(storageKey);
         if (raw) {
@@ -82,17 +113,8 @@
           const sess = parsed && parsed.lastSession;
           const ch = Number(sess && sess.chapter);
           if (ch > 0 && chapters.some(c => c.chapter === ch)) return ch;
-          const qid = sess && typeof sess.questionId === "string" ? sess.questionId : "";
-          const m = qid.match(/^ch(\d+)-/);
-          if (m) {
-            const qCh = Number(m[1]);
-            if (qCh > 0 && chapters.some(c => c.chapter === qCh)) return qCh;
-          }
-          const mockM = qid.match(/^mock(\d+)-/);
-          if (mockM) {
-            const mCh = 20 + Number(mockM[1]);
-            if (chapters.some(c => c.chapter === mCh)) return mCh;
-          }
+          const qCh = parseChapterFromQuestionId(sess && sess.questionId);
+          if (qCh > 0 && chapters.some(c => c.chapter === qCh)) return qCh;
         }
       } catch {}
       return chapters.length ? chapters[0].chapter : 1;
