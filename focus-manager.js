@@ -17,6 +17,7 @@
   const dialogStates = new WeakMap();
   const drawerStates = new WeakMap();
   const inertOwners = new WeakMap();
+  const tablistStates = new WeakMap();
 
   function isActiveBackdrop(node, explicitBackdrop) {
     if (!node) return false;
@@ -40,6 +41,12 @@
     if (!container) return [];
     return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(el => {
       if (el.disabled) return false;
+      if (typeof el.tabIndex === "number" && el.tabIndex < 0) return false;
+      const tabindexAttr = el.getAttribute("tabindex");
+      if (tabindexAttr !== null) {
+        const parsed = Number.parseInt(tabindexAttr, 10);
+        if (!Number.isNaN(parsed) && parsed < 0) return false;
+      }
       const closedDetails = el.closest("details:not([open])");
       if (closedDetails && el.tagName !== "SUMMARY") return false;
       return isElementVisible(el);
@@ -671,6 +678,156 @@
     });
   }
 
+  function initTablist(tablistEl, options) {
+    if (!(tablistEl instanceof HTMLElement)) return null;
+    if (tablistStates.has(tablistEl)) return tablistStates.get(tablistEl);
+
+    const opts = options || {};
+
+    function getTabs() {
+      return Array.from(tablistEl.querySelectorAll('[role="tab"]')).filter(tab => {
+        if (!(tab instanceof HTMLElement)) return false;
+        if (tab.disabled || tab.hidden || tab.getAttribute("aria-disabled") === "true") return false;
+        return true;
+      });
+    }
+
+    function resolveActiveTab(tabs, preferredTab) {
+      if (preferredTab && tabs.includes(preferredTab)) return preferredTab;
+      const selected = tabs.find(tab => tab.getAttribute("aria-selected") === "true");
+      if (selected) return selected;
+      const focusable = tabs.find(tab => tab.getAttribute("tabindex") === "0");
+      if (focusable) return focusable;
+      return tabs[0] || null;
+    }
+
+    function sync(preferredTab) {
+      const tabs = getTabs();
+      if (!tabs.length) return null;
+      const activeTab = resolveActiveTab(tabs, preferredTab);
+      const sharedPanel = resolveElement(opts.panel);
+
+      tabs.forEach(tab => {
+        const isSelected = tab === activeTab;
+        tab.setAttribute("aria-selected", String(isSelected));
+        tab.setAttribute("tabindex", isSelected ? "0" : "-1");
+        if (opts.activeClass) {
+          tab.classList.toggle(opts.activeClass, isSelected);
+        }
+        if (!sharedPanel && opts.managePanels !== false) {
+          const panelId = tab.getAttribute("aria-controls");
+          if (panelId) {
+            const controlled = document.getElementById(panelId);
+            if (controlled && controlled.getAttribute("role") === "tabpanel") {
+              controlled.classList.toggle("hidden", !isSelected);
+            }
+          }
+        }
+      });
+
+      if (sharedPanel && activeTab && activeTab.id) {
+        sharedPanel.setAttribute("aria-labelledby", activeTab.id);
+      }
+
+      return activeTab;
+    }
+
+    function activateTab(targetTab, activateOpts) {
+      const aOpts = activateOpts || {};
+      const tabs = getTabs();
+      if (!tabs.length) return null;
+      const previousTab = tabs.find(tab => tab.getAttribute("aria-selected") === "true") || null;
+      const nextTab = resolveActiveTab(tabs, targetTab);
+      if (!nextTab) return null;
+
+      sync(nextTab);
+
+      if (aOpts.focus) {
+        focusSafely(nextTab);
+      }
+
+      const shouldNotify = aOpts.notify !== false
+        && typeof opts.onSelect === "function"
+        && (aOpts.source === "click" || aOpts.forceNotify || nextTab !== previousTab);
+
+      if (shouldNotify) {
+        opts.onSelect(nextTab, {
+          index: tabs.indexOf(nextTab),
+          previousTab,
+          source: aOpts.source || "api",
+        });
+      }
+
+      return nextTab;
+    }
+
+    tablistEl.addEventListener("keydown", event => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+      }
+      const key = event.key;
+      if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") {
+        return;
+      }
+
+      const tabs = getTabs();
+      if (!tabs.length) return;
+
+      const currentTab = event.target instanceof Element
+        ? event.target.closest('[role="tab"]')
+        : null;
+      if (!currentTab || !tablistEl.contains(currentTab)) return;
+
+      const currentIndex = tabs.indexOf(currentTab);
+      if (currentIndex === -1) return;
+
+      let nextIndex = currentIndex;
+      if (key === "ArrowRight") {
+        nextIndex = (currentIndex + 1) % tabs.length;
+      } else if (key === "ArrowLeft") {
+        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+      } else if (key === "Home") {
+        nextIndex = 0;
+      } else if (key === "End") {
+        nextIndex = tabs.length - 1;
+      }
+
+      event.preventDefault();
+      const nextTab = tabs[nextIndex];
+      if (!nextTab) return;
+
+      activateTab(nextTab, { focus: true, source: "keyboard", notify: true });
+    });
+
+    tablistEl.addEventListener("click", event => {
+      const clickedTab = event.target instanceof Element
+        ? event.target.closest('[role="tab"]')
+        : null;
+      if (!clickedTab || !tablistEl.contains(clickedTab)) return;
+      const tabs = getTabs();
+      if (!tabs.includes(clickedTab)) return;
+
+      activateTab(clickedTab, { focus: false, source: "click", notify: true });
+    });
+
+    sync();
+
+    const controller = {
+      sync: () => sync(),
+      setActiveTab: (tab, setOpts) => {
+        const active = sync(tab);
+        if (active && setOpts && setOpts.focus) {
+          focusSafely(active);
+        }
+        return active;
+      },
+      getActiveTab: () => resolveActiveTab(getTabs()),
+    };
+
+    tablistStates.set(tablistEl, controller);
+    return controller;
+  }
+
   window.FocusManager = {
     getFocusableElements,
     focusSafely,
@@ -681,5 +838,6 @@
     setOverlayDrawerState,
     initHeaderOverflowMenu,
     initHeaderOverflowMenus,
+    initTablist,
   };
 })();
