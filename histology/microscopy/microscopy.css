@@ -126,7 +126,7 @@
   background: var(--surface-media);
   color: var(--ink);
   border: 1px solid var(--surface-media-border);
-  border-radius: var(--radius-sm);
+  border-radius: min(var(--radius-sm), 14px);
 }
 
 .microscopy-workspace button.expand {
