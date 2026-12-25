@@ -1715,20 +1715,129 @@
     state.exam.active = false;
   }
 
+  function getExamProgressCounts() {
+    const questions = state.exam.questions || [];
+    let objective = 0;
+    let answered = 0;
+    let subjective = 0;
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i];
+      if (q.type === "mcq") {
+        objective++;
+        if (state.exam.answers[q.id]) answered++;
+      } else {
+        subjective++;
+      }
+    }
+    return {
+      total: questions.length,
+      objective,
+      answered,
+      unansweredObjective: Math.max(0, objective - answered),
+      subjective,
+    };
+  }
+
   function updateExamLeaveModalMeta() {
+    const { objective, answered, subjective } = getExamProgressCounts();
+    const dialog = $("examLeaveModal");
     const ansEl = $("examLeaveAnswered");
     const elapsedEl = $("examLeaveElapsed");
+    const summaryEl = dialog?.querySelector?.(".exam-leave-summary");
     if (ansEl) {
-      ansEl.textContent = `${Object.keys(state.exam.answers).length} / ${state.exam.questions.length}`;
+      ansEl.textContent = `${answered} / ${objective}`;
+      const ansWrap = ansEl.parentNode;
+      if (ansWrap && ansWrap !== summaryEl) {
+        ansWrap.classList?.toggle("hidden", objective === 0 && subjective > 0);
+        if (ansWrap.firstChild && ansWrap.firstChild.nodeType === 3) {
+          ansWrap.firstChild.textContent = subjective > 0 ? "客观题已答 " : "已作答 ";
+        }
+      }
     }
     if (elapsedEl) {
       elapsedEl.textContent = formatDuration(state.exam.elapsedSec);
+    }
+    let subjEl = $("examLeaveSubjective");
+    if (!subjEl && summaryEl && typeof document.createElement === "function") {
+      subjEl = document.createElement("span");
+      subjEl.id = "examLeaveSubjective";
+      subjEl.className = "exam-leave-subjective hidden";
+      summaryEl.appendChild(subjEl);
+    }
+    if (subjEl) {
+      if (subjective > 0) {
+        subjEl.classList.remove("hidden");
+        subjEl.classList.toggle("is-full-row", objective > 0);
+        subjEl.innerHTML = `主观题 <strong>${subjective}</strong> 题（交卷后自评）`;
+      } else {
+        subjEl.classList.add("hidden");
+        subjEl.classList.remove("is-full-row");
+        subjEl.textContent = "";
+      }
+    }
+  }
+
+  function configureExamConfirmModal(mode) {
+    const dialog = $("examLeaveModal");
+    const titleEl = $("examLeaveModalTitle");
+    const descEl = dialog?.querySelector?.(".exam-leave-desc");
+    const abandonBtn = $("btnExamLeaveAbandon");
+    const submitBtn = $("btnExamLeaveSubmit");
+    const continueBtn = $("btnExamLeaveContinue");
+    if (mode === "submit") {
+      const { objective, unansweredObjective, subjective } = getExamProgressCounts();
+      if (titleEl) titleEl.textContent = "确认现在交卷评分？";
+      if (descEl) {
+        if (objective === 0 && subjective > 0) {
+          descEl.textContent = `本卷包含 ${subjective} 道主观题，交卷后将在「逐题查看解析」中对照参考答案自评。确定现在交卷吗？`;
+        } else if (unansweredObjective > 0 && subjective > 0) {
+          descEl.textContent = `还有 ${unansweredObjective} 道客观题未作答（另有 ${subjective} 道主观题待交卷后自评），确定现在交卷评分吗？`;
+        } else if (unansweredObjective > 0) {
+          descEl.textContent = `还有 ${unansweredObjective} 道客观题未作答，未作答题目将计为未答并收入错题本，确定现在交卷评分吗？`;
+        } else {
+          descEl.textContent = "确定现在交卷评分吗？";
+        }
+      }
+      if (abandonBtn) abandonBtn.classList.add("hidden");
+      if (submitBtn) {
+        submitBtn.textContent = "确认交卷";
+        submitBtn.className = "btn-primary";
+      }
+      if (continueBtn) {
+        continueBtn.textContent = "继续作答";
+        continueBtn.className = "btn-secondary";
+      }
+    } else {
+      if (titleEl) titleEl.textContent = "离开当前模拟自测？";
+      if (descEl) {
+        descEl.textContent = "直接离开将清空本次未交卷的作答记录，你可以继续作答或立即交卷评分。";
+      }
+      if (abandonBtn) abandonBtn.classList.remove("hidden");
+      if (submitBtn) {
+        submitBtn.textContent = "交卷评分";
+        submitBtn.className = "btn-secondary";
+      }
+      if (continueBtn) {
+        continueBtn.textContent = "继续作答";
+        continueBtn.className = "btn-primary";
+      }
     }
   }
 
   function openExamLeaveModal(trigger) {
     const dialog = $("examLeaveModal");
     if (!dialog) return;
+    configureExamConfirmModal("leave");
+    updateExamLeaveModalMeta();
+    const opener = trigger instanceof HTMLElement ? trigger : undefined;
+    window.FocusManager.openModalDialog(dialog, opener, $("btnExamLeaveContinue"));
+  }
+
+  function openExamSubmitModal(trigger) {
+    const dialog = $("examLeaveModal");
+    if (!dialog) return;
+    pendingExamLeaveAction = null;
+    configureExamConfirmModal("submit");
     updateExamLeaveModalMeta();
     const opener = trigger instanceof HTMLElement ? trigger : undefined;
     window.FocusManager.openModalDialog(dialog, opener, $("btnExamLeaveContinue"));
@@ -4070,9 +4179,17 @@
     applyGlobalStatsDelta(beforeFlags, afterFlags);
     applyChapterStatsDelta(q.chapter, beforeFlags, afterFlags);
     renderQuizView();
+    const sheetStatsDelta = isExamGrade
+      ? {
+          done: previousGrade ? 0 : 1,
+          good: Number(grade === "mastered") - Number(previousGrade === "mastered"),
+          bad: Number(grade === "unmastered" || grade === "fuzzy") - Number(previousGrade === "unmastered" || previousGrade === "fuzzy"),
+          graded: previousGrade ? 0 : 1,
+        }
+      : computeSheetStatsDelta(beforeFlags, afterFlags);
     renderRightSheet(state.list, {
       updatedIndex: state.index,
-      statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
+      statsDelta: sheetStatsDelta,
     });
     const label = grade === "mastered" ? "已标记为掌握" : grade === "fuzzy" ? "已标记为模糊（1 天后复习）" : "已加入错题本并安排立即复习";
     showToast(label);
@@ -4088,10 +4205,27 @@
     return !ws.classList.contains("right-collapsed");
   }
 
+  function isExamReviewMode() {
+    return state.mode === "exam" && state.exam.submitted;
+  }
+
   function getSheetCellStatus(q, examActive) {
     if (examActive) {
       if (state.exam.answers[q.id]) return { statusClass: "selected", statusLabel: "已作答" };
       return { statusClass: "", statusLabel: "未作答" };
+    }
+    if (isExamReviewMode()) {
+      if (q.type === "mcq") {
+        const choice = state.exam.answers[q.id];
+        if (!choice) return { statusClass: "", statusLabel: "未作答" };
+        if (choice === q.answer) return { statusClass: "good", statusLabel: "回答正确" };
+        return { statusClass: "bad", statusLabel: "错题" };
+      }
+      const grade = state.exam.selfGrades[q.id];
+      if (grade === "mastered") return { statusClass: "good", statusLabel: "已掌握" };
+      if (grade === "unmastered") return { statusClass: "bad", statusLabel: "错题" };
+      if (grade === "fuzzy") return { statusClass: "mid", statusLabel: "有点模糊" };
+      return { statusClass: "pending", statusLabel: "待自评" };
     }
     const r = getRec(q.id);
     if (isMastered(r)) return { statusClass: "good", statusLabel: "已掌握" };
@@ -4131,28 +4265,43 @@
     };
   }
 
-  function applyRightSheetStatsDom(done, good, bad, examActive) {
+  function applyRightSheetStatsDom(done, good, bad, examActive, examReview = false, graded = 0) {
     $("statDone").textContent = done;
     $("statGood").textContent = examActive ? "—" : good;
     $("statBad").textContent = examActive ? "—" : bad;
-    $("statAcc").textContent = (!examActive && (good + bad) > 0) ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+    if (examActive) {
+      $("statAcc").textContent = "—";
+    } else if (examReview) {
+      $("statAcc").textContent = graded > 0 ? Math.round((good / graded) * 100) + "%" : "—";
+    } else {
+      $("statAcc").textContent = (good + bad) > 0 ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+    }
   }
 
   function updateRightSheetStats(list, examActive) {
-    let done = 0, good = 0, bad = 0;
-    for (let i = 0; i < list.length; i++) {
-      const q = list[i];
-      if (examActive) {
-        if (state.exam.answers[q.id]) done++;
-      } else {
-        const r = getRec(q.id);
-        if (isDone(r)) done++;
-        if (isMastered(r)) good++;
-        if (isBad(r) || isFuzzy(r)) bad++;
+    const examReview = !examActive && isExamReviewMode();
+    let done = 0, good = 0, bad = 0, graded = 0;
+    if (examReview) {
+      const summary = computeExamSummary(list, state.exam.answers, state.exam.selfGrades);
+      done = summary.correct + summary.wrong + summary.fuzzy;
+      good = summary.correct;
+      bad = summary.wrong + summary.fuzzy;
+      graded = summary.total - summary.pendingSelfGrade;
+    } else {
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i];
+        if (examActive) {
+          if (state.exam.answers[q.id]) done++;
+        } else {
+          const r = getRec(q.id);
+          if (isDone(r)) done++;
+          if (isMastered(r)) good++;
+          if (isBad(r) || isFuzzy(r)) bad++;
+        }
       }
     }
-    renderedSheetStats = { done, good, bad, examActive };
-    applyRightSheetStatsDom(done, good, bad, examActive);
+    renderedSheetStats = { done, good, bad, graded, examActive, examReview };
+    applyRightSheetStatsDom(done, good, bad, examActive, examReview, graded);
   }
 
   function flushRightSheetIfDirty() {
@@ -4180,7 +4329,8 @@
     const options = opts || {};
     const total = list.length;
     const examActive = state.mode === "exam" && state.exam.active;
-    const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${state.mode}:${state.view}`;
+    const examReview = !examActive && isExamReviewMode();
+    const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${state.exam.submitted ? 1 : 0}:${state.mode}:${state.view}`;
     const grid = $("questionGrid");
 
     if (
@@ -4214,16 +4364,22 @@
       if (
         options.statsDelta &&
         renderedSheetStats &&
-        renderedSheetStats.examActive === examActive
+        renderedSheetStats.examActive === examActive &&
+        renderedSheetStats.examReview === examReview
       ) {
         renderedSheetStats.done += options.statsDelta.done || 0;
         renderedSheetStats.good += options.statsDelta.good || 0;
         renderedSheetStats.bad += options.statsDelta.bad || 0;
+        if (examReview) {
+          renderedSheetStats.graded += options.statsDelta.graded || 0;
+        }
         applyRightSheetStatsDom(
           renderedSheetStats.done,
           renderedSheetStats.good,
           renderedSheetStats.bad,
-          examActive
+          examActive,
+          examReview,
+          renderedSheetStats.graded
         );
       } else {
         updateRightSheetStats(list, examActive);
@@ -4232,6 +4388,9 @@
       renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
       return;
     }
+
+    const hasSubjective = examReview && list.some(q => q.type !== "mcq");
+    $("sheetLegendPending")?.classList.toggle("hidden", !hasSubjective);
 
     $("sheetCount").textContent = `${total} 题`;
     updateRightSheetStats(list, examActive);
@@ -5093,15 +5252,14 @@
       }
     });
 
-    $("btnSubmitExam").addEventListener("click", () => {
-      const total = state.exam.questions.length;
-      const subjective = state.exam.questions.filter(q => q.type !== "mcq").length;
-      const objective = total - subjective;
-      const answered = Object.keys(state.exam.answers).length;
-      const ok = answered === objective || window.confirm(
-        `还有 ${objective - answered} 道客观题未作答${subjective ? `（另有 ${subjective} 道主观题待交卷后自评）` : ""}，确定现在交卷评分吗？`
-      );
-      if (ok) submitExam();
+    $("btnSubmitExam").addEventListener("click", e => {
+      if (!state.exam.active || state.exam.submitted) return;
+      const { objective, unansweredObjective } = getExamProgressCounts();
+      if (objective > 0 && unansweredObjective === 0) {
+        submitExam();
+        return;
+      }
+      openExamSubmitModal(e?.currentTarget || $("btnSubmitExam"));
     });
 
     // Backup & Study Export helpers
