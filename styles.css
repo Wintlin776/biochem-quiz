@@ -1,18 +1,5 @@
 /* Shared quiz layout and default course theme (base tokens & primitives live in shared.css). */
 :root {
-  --surface-3: #E1E4ED;
-  --rail-bg: #F9FAFC;
-
-  /* Exclusion & Vent Semantic Tokens */
-  --oos-bg: #F3EEFF;
-  --oos-border: #C4B5FD;
-  --oos-ink: #5B21B6;
-  --poop-bg: #FEF3C7;
-  --poop-border: #F59E0B;
-  --poop-ink: #92400E;
-  --vent-down-hover-bg: rgba(185, 28, 28, 0.12);
-  --vent-poop-hover-bg: rgba(180, 83, 9, 0.14);
-
   --q-font-size: 1.0625rem;
   --body-font-size: 0.95rem;
   --topbar-h: 58px;
@@ -21,9 +8,35 @@
   --ai-w: clamp(350px, 31vw, 430px);
 }
 
+:root,
+html[data-theme="dark"] {
+  --surface-3: #263147;
+
+  /* Exclusion & Vent Semantic Tokens */
+  --oos-bg: rgba(196, 181, 253, 0.16);
+  --oos-border: rgba(196, 181, 253, 0.45);
+  --oos-ink: #DDD6FE;
+  --poop-bg: rgba(251, 191, 36, 0.16);
+  --poop-border: rgba(251, 191, 36, 0.45);
+  --poop-ink: #FDE68A;
+  --vent-down-hover-bg: rgba(248, 113, 113, 0.2);
+  --vent-poop-hover-bg: rgba(251, 191, 36, 0.2);
+}
+
+html[data-theme="light"] {
+  --surface-3: #E1E4ED;
+  --oos-bg: #F3EEFF;
+  --oos-border: #C4B5FD;
+  --oos-ink: #5B21B6;
+  --poop-bg: #FEF3C7;
+  --poop-border: #F59E0B;
+  --poop-ink: #92400E;
+  --vent-down-hover-bg: rgba(185, 28, 28, 0.12);
+  --vent-poop-hover-bg: rgba(180, 83, 9, 0.14);
+}
+
 html[data-theme="paper"] {
   --surface-3: #DDD2C0;
-  --rail-bg: #F6F1E7;
   --oos-bg: #EFE9FA;
   --oos-border: #C3B2EA;
   --oos-ink: #53259B;
@@ -36,7 +49,6 @@ html[data-theme="paper"] {
 
 html[data-theme="mint"] {
   --surface-3: #CFE2D9;
-  --rail-bg: #F2F8F5;
   --oos-bg: #EFEAFA;
   --oos-border: #C1B0EE;
   --oos-ink: #5423A6;
@@ -47,23 +59,8 @@ html[data-theme="mint"] {
   --vent-poop-hover-bg: rgba(164, 78, 10, 0.14);
 }
 
-html[data-theme="dark"] {
-  --surface-3: #263147;
-  --rail-bg: #101520;
-
-  --oos-bg: rgba(196, 181, 253, 0.16);
-  --oos-border: rgba(196, 181, 253, 0.45);
-  --oos-ink: #DDD6FE;
-  --poop-bg: rgba(251, 191, 36, 0.16);
-  --poop-border: rgba(251, 191, 36, 0.45);
-  --poop-ink: #FDE68A;
-  --vent-down-hover-bg: rgba(248, 113, 113, 0.2);
-  --vent-poop-hover-bg: rgba(251, 191, 36, 0.2);
-}
-
 html[data-theme="midnight"] {
   --surface-3: #223857;
-  --rail-bg: #0D192B;
   --oos-bg: rgba(196, 181, 253, 0.17);
   --oos-border: rgba(196, 181, 253, 0.45);
   --oos-ink: #E0D7FE;
