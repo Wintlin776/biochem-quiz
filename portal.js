@@ -10,6 +10,7 @@
       key,
       pfx: cfg.portalPrefix || key,
       memKey: `${key}_quiz_memory_v1`,
+      sessionKey: `${key}_quiz_session_v1`,
       syncKey: `${key}_quiz_sync_cfg_v1`,
       total: Number(cfg.totalQuestions) || 0,
       label: cfg.portalTitle || cfg.name || key,
@@ -28,13 +29,18 @@
     }
   }
 
-  function computeStats(mem) {
+  function toValidTimestamp(value) {
+    const ts = Number(value);
+    return Number.isFinite(ts) && ts > 0 ? ts : 0;
+  }
+
+  function computeStats(mem, session) {
     const recs = mem && mem.records && typeof mem.records === "object" ? mem.records : {};
     const now = Date.now();
     let done = 0, good = 0, bad = 0, due = 0, wrongBook = 0, latestTs = 0;
     Object.values(recs).forEach(r => {
       if (!r || typeof r !== "object") return;
-      const ts = Number(r.updatedAt || r.lastReviewedAt || 0) || 0;
+      const ts = toValidTimestamp(r.updatedAt || r.lastReviewedAt);
       if (ts > latestTs) latestTs = ts;
       if (r.outOfScope || r.poop) return;
       if (r.status && r.status !== "unseen") {
@@ -45,7 +51,15 @@
       if (r.status === "wrong" || r.status === "unmastered") bad++;
       if ((r.status === "wrong" || r.status === "unmastered" || r.status === "fuzzy") && !r.wrongResolved) wrongBook++;
     });
-    const memTs = Math.max(latestTs, Number(mem && mem.sessionUpdatedAt) || 0, Number(mem && mem.updatedAt) || 0);
+    const sessionTs = session && typeof session === "object" && !Array.isArray(session)
+      ? toValidTimestamp(session.sessionUpdatedAt)
+      : 0;
+    const memTs = Math.max(
+      latestTs,
+      sessionTs,
+      toValidTimestamp(mem && mem.sessionUpdatedAt),
+      toValidTimestamp(mem && mem.updatedAt)
+    );
     return { done, good, bad, due, wrongBook, latestTs: memTs };
   }
 
@@ -99,6 +113,7 @@
   }
 
   const courseMems = COURSES.map(c => readJson(c.memKey));
+  const courseSessions = COURSES.map(c => readJson(c.sessionKey));
 
   // Populate live stats, titles, and entry links from course-config.js
   let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0;
@@ -106,7 +121,7 @@
 
   COURSES.forEach((c, idx) => {
     const mem = courseMems[idx];
-    const st = computeStats(mem);
+    const st = computeStats(mem, courseSessions[idx]);
     const pct = c.total ? Math.round((st.done / c.total) * 100) : 0;
     const acc = (st.good + st.bad) > 0 ? Math.round((st.good / (st.good + st.bad)) * 100) + "%" : "—";
     const pfx = c.pfx;
