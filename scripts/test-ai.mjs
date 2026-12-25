@@ -855,7 +855,72 @@ try {
   assert(recreatedTable, "expected rate_limits table to be auto-created");
   assert(recreatedIndex, "expected rate_limits_expires index to be auto-created");
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging & missing rate_limits table auto-creation");
+  // 20. Bounded streaming body parsing for chunked oversized POST /api/ai (CWE-400 regression)
+  sql.exec("DELETE FROM rate_limits");
+  capturedUpstream = [];
+  {
+    const CHUNK_SIZE = 64 * 1024;
+    const chunk = new Uint8Array(CHUNK_SIZE).fill(97); // 'a'
+    const totalBytes = 5 * 1024 * 1024;
+    let pulledBytes = 0;
+    let cancelled = false;
+    const stream = new ReadableStream({
+      pull(controller) {
+        const remaining = totalBytes - pulledBytes;
+        if (remaining <= 0) {
+          controller.close();
+          return;
+        }
+        const slice = remaining >= CHUNK_SIZE ? chunk : chunk.subarray(0, remaining);
+        pulledBytes += slice.byteLength;
+        controller.enqueue(slice);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    }, { highWaterMark: 0 });
+    const oversizedRes = await onRequestPost({
+      request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Sync-Key": managedKey,
+          "CF-Connecting-IP": "198.51.100.90",
+        },
+        body: stream,
+        duplex: "half",
+      }),
+      env: strictEnv,
+      waitUntil: p => p,
+    });
+    assert.equal(oversizedRes.status, 413);
+    assert.equal((await oversizedRes.json()).error, "请求内容超出 4 MB 上限，请减少或压缩图片后重试");
+    assert.equal(cancelled, true, "expected oversized AI stream to be cancelled");
+    assert(
+      pulledBytes <= 4 * 1024 * 1024 + CHUNK_SIZE,
+      `expected pulledBytes <= 4 MiB + 64 KiB, got ${pulledBytes}`
+    );
+    assert.equal(capturedUpstream.length, 0);
+
+    const invalidJsonRes = await onRequestPost({
+      request: new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Sync-Key": managedKey,
+          "CF-Connecting-IP": "198.51.100.90",
+        },
+        body: "{not-valid-json",
+      }),
+      env: strictEnv,
+      waitUntil: p => p,
+    });
+    assert.equal(invalidJsonRes.status, 400);
+    assert.equal((await invalidJsonRes.json()).error, "JSON 请求格式无效");
+    assert.equal(capturedUpstream.length, 0);
+  }
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging, missing rate_limits table auto-creation & bounded streaming body parsing");
 } finally {
   await Promise.allSettled(pendingWaitUntil);
   globalThis.fetch = origFetch;
