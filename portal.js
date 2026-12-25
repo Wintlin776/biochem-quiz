@@ -10,6 +10,7 @@
       key,
       pfx: cfg.portalPrefix || key,
       memKey: `${key}_quiz_memory_v1`,
+      sessionKey: `${key}_quiz_session_v1`,
       syncKey: `${key}_quiz_sync_cfg_v1`,
       total: Number(cfg.totalQuestions) || 0,
       label: cfg.portalTitle || cfg.name || key,
@@ -28,13 +29,18 @@
     }
   }
 
-  function computeStats(mem) {
+  function toValidTimestamp(value) {
+    const ts = Number(value);
+    return Number.isFinite(ts) && ts > 0 ? ts : 0;
+  }
+
+  function computeStats(mem, session) {
     const recs = mem && mem.records && typeof mem.records === "object" ? mem.records : {};
     const now = Date.now();
     let done = 0, good = 0, bad = 0, due = 0, wrongBook = 0, latestTs = 0;
     Object.values(recs).forEach(r => {
       if (!r || typeof r !== "object") return;
-      const ts = Number(r.updatedAt || r.lastReviewedAt || 0) || 0;
+      const ts = toValidTimestamp(r.updatedAt || r.lastReviewedAt);
       if (ts > latestTs) latestTs = ts;
       if (r.outOfScope || r.poop) return;
       if (r.status && r.status !== "unseen") {
@@ -45,7 +51,15 @@
       if (r.status === "wrong" || r.status === "unmastered") bad++;
       if ((r.status === "wrong" || r.status === "unmastered" || r.status === "fuzzy") && !r.wrongResolved) wrongBook++;
     });
-    const memTs = Math.max(latestTs, Number(mem && mem.sessionUpdatedAt) || 0, Number(mem && mem.updatedAt) || 0);
+    const sessionTs = session && typeof session === "object" && !Array.isArray(session)
+      ? toValidTimestamp(session.sessionUpdatedAt)
+      : 0;
+    const memTs = Math.max(
+      latestTs,
+      sessionTs,
+      toValidTimestamp(mem && mem.sessionUpdatedAt),
+      toValidTimestamp(mem && mem.updatedAt)
+    );
     return { done, good, bad, due, wrongBook, latestTs: memTs };
   }
 
@@ -99,6 +113,7 @@
   }
 
   const courseMems = COURSES.map(c => readJson(c.memKey));
+  const courseSessions = COURSES.map(c => readJson(c.sessionKey));
 
   // Populate live stats, titles, and entry links from course-config.js
   let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0;
@@ -106,7 +121,7 @@
 
   COURSES.forEach((c, idx) => {
     const mem = courseMems[idx];
-    const st = computeStats(mem);
+    const st = computeStats(mem, courseSessions[idx]);
     const pct = c.total ? Math.round((st.done / c.total) * 100) : 0;
     const acc = (st.good + st.bad) > 0 ? Math.round((st.good / (st.good + st.bad)) * 100) + "%" : "—";
     const pfx = c.pfx;
@@ -447,27 +462,39 @@
     resumeLabel.textContent = `开始刷题 · ${COURSES[0].label}`;
   }
 
-  async function loadCourseReactions() {
-    if (!CLOUD_SUPPORTED) return;
-    try {
-      const res = await fetch("/api/reactions", { method: "GET", cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!data || !data.courses || typeof data.courses !== "object" || Array.isArray(data.courses)) return;
-      const map = data.courses;
-      COURSES.forEach(c => {
-        const entry = map[c.key] || {};
-        const downEl = document.getElementById(c.pfx + "VentDown");
-        const poopEl = document.getElementById(c.pfx + "VentPoop");
-        if (downEl) downEl.textContent = Math.max(0, Number(entry.thumbsDown) || 0).toLocaleString();
-        if (poopEl) poopEl.textContent = Math.max(0, Number(entry.poop) || 0).toLocaleString();
-        const bar = (downEl || poopEl)?.closest(".course-vent-bar");
-        if (bar) bar.classList.remove("hidden");
-      });
-    } catch {}
+  let inFlightReactionsPromise = null;
+  function loadCourseReactions() {
+    if (!CLOUD_SUPPORTED) return Promise.resolve();
+    if (inFlightReactionsPromise) return inFlightReactionsPromise;
+    const requestPromise = (async () => {
+      try {
+        const res = await fetch("/api/reactions", { method: "GET", cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.courses || typeof data.courses !== "object" || Array.isArray(data.courses)) return;
+        const map = data.courses;
+        COURSES.forEach(c => {
+          const entry = map[c.key] || {};
+          const downEl = document.getElementById(c.pfx + "VentDown");
+          const poopEl = document.getElementById(c.pfx + "VentPoop");
+          if (downEl) downEl.textContent = Math.max(0, Number(entry.thumbsDown) || 0).toLocaleString();
+          if (poopEl) poopEl.textContent = Math.max(0, Number(entry.poop) || 0).toLocaleString();
+          const bar = (downEl || poopEl)?.closest(".course-vent-bar");
+          if (bar) bar.classList.remove("hidden");
+        });
+      } catch {}
+    })().finally(() => {
+      if (inFlightReactionsPromise === requestPromise) {
+        inFlightReactionsPromise = null;
+      }
+    });
+    inFlightReactionsPromise = requestPromise;
+    return requestPromise;
   }
   loadCourseReactions();
-  window.addEventListener("pageshow", () => { loadCourseReactions(); });
+  window.addEventListener("pageshow", event => {
+    if (event && event.persisted) return loadCourseReactions();
+  });
 
   // Intent prefetch: warm tiny manifest.json (~1.5 KB br) when hovering/touching a course entry
   if (CLOUD_SUPPORTED) {
@@ -483,7 +510,7 @@
       link.href = url;
       document.head.appendChild(link);
     };
-    ["bioEnterLink", "immunoEnterLink", "mayuanEnterLink", "anaEnterLink", "resumePrimaryBtn"].forEach(id => {
+    [...COURSES.map(c => `${c.pfx}EnterLink`), "resumePrimaryBtn"].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
       const go = () => prefetchManifest(el.getAttribute("href") || "");
@@ -502,7 +529,6 @@
   const portalSideMaterials = document.getElementById("portalSideMaterials");
   const portalCoursesView = document.getElementById("portalCoursesView");
   const portalDownloadsView = document.getElementById("portalDownloadsView");
-  const portalHeader = document.querySelector(".portal-header");
   const portalMain = document.getElementById("main-content");
   const mobileMq = window.matchMedia ? window.matchMedia("(max-width: 980px)") : null;
 
@@ -524,7 +550,7 @@
       btn.appendChild(label);
       btn.addEventListener("click", () => {
         setPortalView("downloads", c.key);
-        closeMobileSidebar({ restoreFocus: false });
+        closeMobileSidebar({ restoreFocus: false, focusTarget: portalMain });
       });
       portalSideMaterials.appendChild(btn);
     });
@@ -556,11 +582,6 @@
     return mobileMq ? mobileMq.matches : window.innerWidth <= 980;
   }
 
-  function setPortalBackgroundInert(inertVal) {
-    if (portalMain) portalMain.inert = inertVal;
-    if (portalHeader) portalHeader.inert = inertVal;
-  }
-
   function syncNavToggleAria() {
     if (!btnPortalNav) return;
     const expanded = isMobilePortal() ? mobileSidebarOpen : !desktopSidebarCollapsed;
@@ -572,24 +593,32 @@
     mobileSidebarOpen = true;
     portalShell.classList.add("sidebar-open");
     if (portalBackdrop) portalBackdrop.classList.remove("hidden");
-    setPortalBackgroundInert(true);
     syncNavToggleAria();
     window.FocusManager?.setOverlayDrawerState(portalSidebar, true, {
       trigger: trigger || btnPortalNav,
+      backdrop: portalBackdrop,
       label: "站点导航",
       onClose: () => closeMobileSidebar({ restoreFocus: true }),
     });
   }
 
-  function closeMobileSidebar({ restoreFocus = true } = {}) {
+  function closeMobileSidebar({ restoreFocus = true, focusTarget = null } = {}) {
     if (!portalShell || !portalSidebar) return;
     if (!mobileSidebarOpen) return;
     mobileSidebarOpen = false;
     portalShell.classList.remove("sidebar-open");
     if (portalBackdrop) portalBackdrop.classList.add("hidden");
-    setPortalBackgroundInert(false);
     syncNavToggleAria();
     window.FocusManager?.setOverlayDrawerState(portalSidebar, false, { restoreFocus });
+    if (!restoreFocus && focusTarget) {
+      const target = typeof focusTarget === "function" ? focusTarget() : focusTarget;
+      if (target instanceof HTMLElement && target.isConnected) {
+        if (!target.hasAttribute("tabindex")) {
+          target.setAttribute("tabindex", "-1");
+        }
+        target.focus({ preventScroll: true });
+      }
+    }
   }
 
   function updatePortalHistory(view, courseId) {
@@ -668,13 +697,13 @@
   if (navPortalCourses) {
     navPortalCourses.addEventListener("click", () => {
       setPortalView("courses");
-      closeMobileSidebar({ restoreFocus: false });
+      closeMobileSidebar({ restoreFocus: false, focusTarget: portalMain });
     });
   }
   if (navPortalDownloads) {
     navPortalDownloads.addEventListener("click", () => {
       setPortalView("downloads", activeMaterialsCourse);
-      closeMobileSidebar({ restoreFocus: false });
+      closeMobileSidebar({ restoreFocus: false, focusTarget: portalMain });
     });
   }
   const portalBrandLink = document.querySelector(".portal-brand");

@@ -6,6 +6,7 @@ import {
   onRequestPost,
 } from "../functions/api/reactions.js";
 import * as adminFn from "../functions/api/admin.js";
+import { COURSE_IDS } from "../functions/_lib/accounts.js";
 
 async function callGet(env, url = "/api/reactions", headers = {}) {
   const request = new Request(new URL(url, "https://quiz.test"), {
@@ -105,6 +106,7 @@ kv.set(`sync:v1:${sha256(legacyKvUser)}`, JSON.stringify({ records: {} }));
   assert.equal(res.headers.get("Referrer-Policy"), "no-referrer");
   assert.equal(res.headers.get("Cache-Control"), "no-store");
   assert.equal(res.headers.get("Vary"), "Origin");
+  assert.deepEqual(Object.keys(res.body.courses), [...COURSE_IDS]);
   assert.deepEqual(Object.keys(res.body.courses).sort(), [
     "anatomy", "biochem", "histology", "immunology", "mayuan"
   ]);
@@ -137,8 +139,12 @@ const dis = await callPost(env, { course: "biochem", thumbsDown: 1 }, disabledUs
 assert.equal(dis.status, 403);
 assert.equal(dis.body.code, "account_disabled");
 
-// Validation: invalid course, zero delta, negative delta, >50 delta
-assert.equal((await callPost(env, { course: "unknown", thumbsDown: 1 }, userA)).status, 400);
+// Validation: invalid course (including Object.prototype keys), zero delta, negative delta, >50 delta
+for (const badCourse of ["unknown", "toString", "__proto__"]) {
+  const badPostCourse = await callPost(env, { course: badCourse, thumbsDown: 1 }, userA);
+  assert.equal(badPostCourse.status, 400);
+  assert.equal(badPostCourse.body.code, "invalid_course");
+}
 assert.equal((await callPost(env, { course: "biochem", thumbsDown: 0, poop: 0 }, userA)).status, 400);
 assert.equal((await callPost(env, { course: "biochem", thumbsDown: -1 }, userA)).status, 400);
 assert.equal((await callPost(env, { course: "biochem", poop: 51 }, userA)).status, 400);
@@ -213,9 +219,12 @@ assert.equal(oneRes.body.thumbsDown, 12);
 assert.equal(oneRes.body.poop, 12);
 assert.equal(oneRes.body.courses.anatomy.thumbsDown, 9);
 
-// Invalid course query on GET -> 400
-const badCourseGet = await callGet(env, "/api/reactions?course=bogus");
-assert.equal(badCourseGet.status, 400);
+// Invalid course query on GET (including Object.prototype keys) -> 400 invalid_course
+for (const badCourse of ["bogus", "toString", "__proto__"]) {
+  const badCourseGet = await callGet(env, `/api/reactions?course=${encodeURIComponent(badCourse)}`);
+  assert.equal(badCourseGet.status, 400);
+  assert.equal(badCourseGet.body.code, "invalid_course");
+}
 
 // Admin dashboard API returns per-user reaction counts and course breakdowns
 {

@@ -377,6 +377,8 @@
     let query = "";
     let lastResult = { status: "idle", items: [] };
     let requestToken = 0;
+    let isLoading = false;
+    let pendingFocusRestore = null;
 
     container.classList.add("materials-browser");
     container.innerHTML = "";
@@ -458,6 +460,17 @@
     const searchClearBtn = panel.querySelector(".materials-search-clear");
     const bodyEl = panel.querySelector(".materials-body");
 
+    function setRefreshBusy(busy) {
+      isLoading = Boolean(busy);
+      if (isLoading) {
+        refreshBtn.setAttribute("aria-disabled", "true");
+        refreshBtn.setAttribute("aria-busy", "true");
+      } else {
+        refreshBtn.removeAttribute("aria-disabled");
+        refreshBtn.removeAttribute("aria-busy");
+      }
+    }
+
     function updateTabs() {
       if (!tabsEl) return;
       tabsEl.querySelectorAll(".materials-tab").forEach(btn => {
@@ -500,6 +513,7 @@
       const rootBtn = document.createElement("button");
       rootBtn.type = "button";
       rootBtn.className = "materials-crumb-btn";
+      rootBtn.dataset.crumbPath = "";
       rootBtn.textContent = source.basePath || source.courseName;
       rootBtn.addEventListener("click", () => load(activeCourseId, "", { resetQuery: true }));
       breadcrumbsEl.appendChild(rootBtn);
@@ -524,6 +538,7 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "materials-crumb-btn";
+          btn.dataset.crumbPath = target;
           btn.textContent = seg;
           btn.addEventListener("click", () => load(activeCourseId, target, { resetQuery: true }));
           breadcrumbsEl.appendChild(btn);
@@ -658,9 +673,11 @@
         const urls = buildEntryUrls(source, item);
 
         if (item.type === "dir") {
+          const nextSub = subPath ? `${subPath}/${item.name}` : item.name;
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "materials-dir-btn";
+          btn.dataset.dirPath = nextSub;
           btn.innerHTML = `
             <span class="materials-folder-icon" aria-hidden="true">${ICONS.folder}</span>
             <span class="materials-item-main">
@@ -670,7 +687,6 @@
             <span class="materials-dir-chevron" aria-hidden="true">${ICONS.chevronRight}</span>
           `;
           btn.addEventListener("click", () => {
-            const nextSub = subPath ? `${subPath}/${item.name}` : item.name;
             load(activeCourseId, nextSub, { resetQuery: true });
           });
           li.appendChild(btn);
@@ -702,6 +718,25 @@
       const safeSub = normalizeRelPath(nextSubPath);
       if (safeSub === null) return;
 
+      if (pendingFocusRestore) {
+        pendingFocusRestore.cancel?.();
+        pendingFocusRestore = null;
+      }
+      const restoreFocus = window.FocusManager && typeof window.FocusManager.captureFocus === "function"
+        ? window.FocusManager.captureFocus(panel, {
+            preferFallbackFirst: true,
+            fallback: [
+              () => window.FocusManager.getFocusableElements(bodyEl)[0] || null,
+              () => {
+                const crumbs = breadcrumbsEl.querySelectorAll(".materials-crumb-btn");
+                return crumbs.length ? crumbs[crumbs.length - 1] : null;
+              },
+              () => bodyEl,
+            ],
+          })
+        : null;
+      pendingFocusRestore = restoreFocus;
+
       activeCourseId = targetCourseId;
       subPath = safeSub;
       if (opts.resetQuery) {
@@ -717,20 +752,27 @@
       if (!source) {
         lastResult = { status: "error", items: [], message: "资料目录配置无效。" };
         renderBody(null);
+        if (pendingFocusRestore === restoreFocus) pendingFocusRestore = null;
+        restoreFocus?.();
         return;
       }
 
       const token = ++requestToken;
       lastResult = { status: "loading", items: [] };
-      refreshBtn.disabled = true;
+      setRefreshBusy(true);
       renderBody(source);
 
       const res = await fetchDirectory(source, { force: Boolean(opts.force) });
-      if (token !== requestToken) return;
+      if (token !== requestToken) {
+        restoreFocus?.cancel?.();
+        return;
+      }
 
-      refreshBtn.disabled = false;
+      setRefreshBusy(false);
       lastResult = res;
       renderBody(source);
+      if (pendingFocusRestore === restoreFocus) pendingFocusRestore = null;
+      restoreFocus?.();
 
       if (res.status === "ok") {
         announce(`${source.courseName} 资料已加载，共 ${res.items.length} 项`);
@@ -744,6 +786,7 @@
     }
 
     refreshBtn.addEventListener("click", () => {
+      if (isLoading || refreshBtn.getAttribute("aria-disabled") === "true") return;
       load(activeCourseId, subPath, { force: true });
     });
 
