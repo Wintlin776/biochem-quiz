@@ -22,7 +22,7 @@
 }
 
 .microscopy-tabs a[aria-current] {
-  color: var(--navy-ink);
+  color: var(--accent-ink);
   background: var(--surface);
 }
 
@@ -61,7 +61,7 @@
 #zoom button { cursor: pointer; }
 .microscopy-workspace button:disabled { opacity: 0.55; cursor: default; }
 .microscopy-layout button:not(:disabled):hover,
-#zoom button:hover { border-color: var(--navy); }
+#zoom button:hover { border-color: var(--accent); }
 
 .microscopy-filters {
   display: grid;
@@ -97,9 +97,9 @@
 
 .microscopy-chapters span { color: var(--muted); }
 .microscopy-chapters button[aria-current="true"] {
-  color: var(--navy-ink);
-  background: var(--navy-soft);
-  border-color: var(--navy-border);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
 }
 
 .microscopy-toolbar,
@@ -186,17 +186,17 @@
 
 .microscopy-workspace button.microscopy-primary {
   width: 100%;
-  background: var(--navy);
-  border-color: var(--navy);
-  color: var(--on-navy, #fff);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #fff);
   font-weight: 650;
 }
 
-.microscopy-workspace button.microscopy-primary:hover { background: var(--navy-hover); }
+.microscopy-workspace button.microscopy-primary:hover { background: var(--accent-hover); }
 .microscopy-answer { margin-top: 12px; border-top: 1px solid var(--border); }
 .microscopy-answer ol { padding: 0; margin: 0; list-style: none; }
 .microscopy-answer li { padding: 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
-.microscopy-answer li span { margin-right: 6px; color: var(--navy-ink); font-weight: 650; }
+.microscopy-answer li span { margin-right: 6px; color: var(--accent-ink); font-weight: 650; }
 .microscopy-answer small { display: block; color: var(--muted); }
 #source { color: var(--muted); font-size: 0.83rem; overflow-wrap: anywhere; }
 .microscopy-grade { display: flex; flex-wrap: wrap; gap: 6px; }
