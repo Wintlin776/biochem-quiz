@@ -83,34 +83,24 @@
           </a>
         </section>
 
-        <details class="portal-stats-details">
-          <summary class="portal-stats-summary">
-            <span class="portal-stats-summary-label">全站学习统计</span>
-            <span class="portal-stats-summary-hint">
-              <span class="hint-closed">展开查看</span>
-              <span class="hint-open">收起</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-            </span>
-          </summary>
-          <section class="portal-stats" aria-label="全站学习统计">
-            <div class="stat-card accent">
-              <strong id="statTotalDone">0 / 6,213</strong>
-              <span>全科总完成进度</span>
-            </div>
-            <div class="stat-card">
-              <strong id="statTotalAcc">—</strong>
-              <span>综合正确率</span>
-            </div>
-            <div class="stat-card warn">
-              <strong id="statTotalDue">0</strong>
-              <span>今日待复习</span>
-            </div>
-            <div class="stat-card danger">
-              <strong id="statTotalWrong">0</strong>
-              <span>待巩固错题</span>
-            </div>
-          </section>
-        </details>
+        <section class="portal-stats portal-stats-strip" aria-label="全站学习统计">
+          <div class="stat-card accent">
+            <span>全科总完成进度</span>
+            <strong id="statTotalDone">0 / 6,213</strong>
+          </div>
+          <div class="stat-card good">
+            <span>综合正确率</span>
+            <strong id="statTotalAcc">—</strong>
+          </div>
+          <div class="stat-card warn">
+            <span>今日待复习</span>
+            <strong id="statTotalDue">0</strong>
+          </div>
+          <div class="stat-card danger">
+            <span>待巩固错题</span>
+            <strong id="statTotalWrong">0</strong>
+          </div>
+        </section>
 
         <div class="section-bar">
           <h2 class="section-head">全部学科</h2>
@@ -139,205 +129,245 @@
         </div>
         <section id="courseGrid" class="course-grid" data-view="card">
           <!-- Biochemistry Card -->
-          <article class="course-card biochem">
+          <article class="course-card biochem" data-course="biochem">
+            <div class="course-ring" aria-hidden="true">
+              <svg viewBox="0 0 80 80">
+                <circle class="course-ring-track" cx="40" cy="40" r="34" fill="none" stroke-width="6"></circle>
+                <circle class="course-ring-arc" cx="40" cy="40" r="34" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="213.63" stroke-dashoffset="213.63"></circle>
+              </svg>
+              <span class="course-ring-pct">0%</span>
+            </div>
             <div class="course-top">
               <div class="course-title"><h3 id="bioTitle">生物化学与分子生物学（中英双语）</h3></div>
               <button id="bioSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
-            <i class="sync-dot" aria-hidden="true"></i>
-            <span class="sr-only">未开启同步</span>
-          </button>
-        </div>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+                <i class="sync-dot" aria-hidden="true"></i>
+                <span class="sr-only">未开启同步</span>
+              </button>
+            </div>
 
-        <div class="course-progress">
-          <div class="course-progress-top">
-            <span id="bioProgressText">已完成 0 / 2,174</span>
-            <span id="bioProgressPct">0%</span>
-          </div>
-          <div class="progress-track"><div id="bioProgressFill" class="progress-fill" style="width: 0%"></div></div>
-        </div>
+            <div class="course-progress">
+              <div class="course-progress-top">
+                <span class="featured-badge">最近学习</span>
+                <span id="bioProgressText">已完成 0 / 2,174</span>
+                <span id="bioProgressPct">0%</span>
+              </div>
+              <div class="progress-track"><div id="bioProgressFill" class="progress-fill" style="width: 0%"></div></div>
+            </div>
 
-        <div class="course-mini-stats">
-          <div class="mini-stat"><b id="bioAcc">—</b><span>正确率</span></div>
-          <div class="mini-stat"><b id="bioDue">0</b><span>待复习</span></div>
-          <div class="mini-stat"><b id="bioWrong">0</b><span>错题本</span></div>
-        </div>
+            <div class="course-mini-stats">
+              <div class="mini-stat mini-stat-good"><b id="bioAcc">—</b><span>正确率</span></div>
+              <div class="mini-stat mini-stat-warn"><b id="bioDue">0</b><span>待复习</span></div>
+              <div class="mini-stat mini-stat-danger"><b id="bioWrong">0</b><span>错题本</span></div>
+            </div>
 
-        <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
-          <div class="course-vent-counts">
-            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="bioVentDown">0</b></span>
-            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="bioVentPoop">0</b></span>
-          </div>
-        </div>
+            <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
+              <div class="course-vent-counts">
+                <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="bioVentDown">0</b></span>
+                <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="bioVentPoop">0</b></span>
+              </div>
+            </div>
 
-        <div class="course-actions">
-          <a id="bioEnterLink" class="btn-enter" href="biochem.html">
-            <span>进入生化学科</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </a>
-        </div>
-      </article>
+            <div class="course-actions">
+              <a id="bioEnterLink" class="btn-enter" href="biochem.html">
+                <span class="btn-enter-prefix" aria-hidden="true">继续学习 · </span><span>进入生化学科</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+            </div>
+          </article>
 
-      <!-- Histology Card -->
-      <article class="course-card histology">
-        <div class="course-top">
-          <div class="course-title"><h3 id="histoTitle">组织学与胚胎学（中英双语）</h3></div>
-          <button id="histoSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
-            <i class="sync-dot" aria-hidden="true"></i>
-            <span class="sr-only">未开启同步</span>
-          </button>
-        </div>
+          <!-- Histology Card -->
+          <article class="course-card histology" data-course="histology">
+            <div class="course-ring" aria-hidden="true">
+              <svg viewBox="0 0 80 80">
+                <circle class="course-ring-track" cx="40" cy="40" r="34" fill="none" stroke-width="6"></circle>
+                <circle class="course-ring-arc" cx="40" cy="40" r="34" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="213.63" stroke-dashoffset="213.63"></circle>
+              </svg>
+              <span class="course-ring-pct">0%</span>
+            </div>
+            <div class="course-top">
+              <div class="course-title"><h3 id="histoTitle">组织学与胚胎学（中英双语）</h3></div>
+              <button id="histoSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+                <i class="sync-dot" aria-hidden="true"></i>
+                <span class="sr-only">未开启同步</span>
+              </button>
+            </div>
 
-        <div class="course-progress">
-          <div class="course-progress-top">
-            <span id="histoProgressText">已完成 0 / 1,012</span>
-            <span id="histoProgressPct">0%</span>
-          </div>
-          <div class="progress-track"><div id="histoProgressFill" class="progress-fill" style="width: 0%"></div></div>
-        </div>
+            <div class="course-progress">
+              <div class="course-progress-top">
+                <span class="featured-badge">最近学习</span>
+                <span id="histoProgressText">已完成 0 / 1,012</span>
+                <span id="histoProgressPct">0%</span>
+              </div>
+              <div class="progress-track"><div id="histoProgressFill" class="progress-fill" style="width: 0%"></div></div>
+            </div>
 
-        <div class="course-mini-stats">
-          <div class="mini-stat"><b id="histoAcc">—</b><span>正确率</span></div>
-          <div class="mini-stat"><b id="histoDue">0</b><span>待复习</span></div>
-          <div class="mini-stat"><b id="histoWrong">0</b><span>错题本</span></div>
-        </div>
+            <div class="course-mini-stats">
+              <div class="mini-stat mini-stat-good"><b id="histoAcc">—</b><span>正确率</span></div>
+              <div class="mini-stat mini-stat-warn"><b id="histoDue">0</b><span>待复习</span></div>
+              <div class="mini-stat mini-stat-danger"><b id="histoWrong">0</b><span>错题本</span></div>
+            </div>
 
-        <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
-          <div class="course-vent-counts">
-            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="histoVentDown">0</b></span>
-            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="histoVentPoop">0</b></span>
-          </div>
-        </div>
+            <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
+              <div class="course-vent-counts">
+                <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="histoVentDown">0</b></span>
+                <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="histoVentPoop">0</b></span>
+              </div>
+            </div>
 
-        <div class="course-actions">
-          <a id="histoEnterLink" class="btn-enter" href="histology/subject.html">
-            <span>进入组胚学科</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </a>
-        </div>
-      </article>
+            <div class="course-actions">
+              <a id="histoEnterLink" class="btn-enter" href="histology/subject.html">
+                <span class="btn-enter-prefix" aria-hidden="true">继续学习 · </span><span>进入组胚学科</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+            </div>
+          </article>
 
-      <!-- Immunology Card -->
-      <article class="course-card immunology">
-        <div class="course-top">
-          <div class="course-title"><h3 id="immunoTitle">医学免疫学</h3></div>
-          <button id="immunoSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
-            <i class="sync-dot" aria-hidden="true"></i>
-            <span class="sr-only">未开启同步</span>
-          </button>
-        </div>
+          <!-- Immunology Card -->
+          <article class="course-card immunology" data-course="immunology">
+            <div class="course-ring" aria-hidden="true">
+              <svg viewBox="0 0 80 80">
+                <circle class="course-ring-track" cx="40" cy="40" r="34" fill="none" stroke-width="6"></circle>
+                <circle class="course-ring-arc" cx="40" cy="40" r="34" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="213.63" stroke-dashoffset="213.63"></circle>
+              </svg>
+              <span class="course-ring-pct">0%</span>
+            </div>
+            <div class="course-top">
+              <div class="course-title"><h3 id="immunoTitle">医学免疫学</h3></div>
+              <button id="immunoSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+                <i class="sync-dot" aria-hidden="true"></i>
+                <span class="sr-only">未开启同步</span>
+              </button>
+            </div>
 
-        <div class="course-progress">
-          <div class="course-progress-top">
-            <span id="immunoProgressText">已完成 0 / 1,785</span>
-            <span id="immunoProgressPct">0%</span>
-          </div>
-          <div class="progress-track"><div id="immunoProgressFill" class="progress-fill" style="width: 0%"></div></div>
-        </div>
+            <div class="course-progress">
+              <div class="course-progress-top">
+                <span class="featured-badge">最近学习</span>
+                <span id="immunoProgressText">已完成 0 / 1,785</span>
+                <span id="immunoProgressPct">0%</span>
+              </div>
+              <div class="progress-track"><div id="immunoProgressFill" class="progress-fill" style="width: 0%"></div></div>
+            </div>
 
-        <div class="course-mini-stats">
-          <div class="mini-stat"><b id="immunoAcc">—</b><span>正确率</span></div>
-          <div class="mini-stat"><b id="immunoDue">0</b><span>待复习</span></div>
-          <div class="mini-stat"><b id="immunoWrong">0</b><span>错题本</span></div>
-        </div>
+            <div class="course-mini-stats">
+              <div class="mini-stat mini-stat-good"><b id="immunoAcc">—</b><span>正确率</span></div>
+              <div class="mini-stat mini-stat-warn"><b id="immunoDue">0</b><span>待复习</span></div>
+              <div class="mini-stat mini-stat-danger"><b id="immunoWrong">0</b><span>错题本</span></div>
+            </div>
 
-        <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
-          <div class="course-vent-counts">
-            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="immunoVentDown">0</b></span>
-            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="immunoVentPoop">0</b></span>
-          </div>
-        </div>
+            <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
+              <div class="course-vent-counts">
+                <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="immunoVentDown">0</b></span>
+                <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="immunoVentPoop">0</b></span>
+              </div>
+            </div>
 
-        <div class="course-actions">
-          <a id="immunoEnterLink" class="btn-enter" href="immunology/">
-            <span>进入免疫学科</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </a>
-        </div>
-      </article>
+            <div class="course-actions">
+              <a id="immunoEnterLink" class="btn-enter" href="immunology/">
+                <span class="btn-enter-prefix" aria-hidden="true">继续学习 · </span><span>进入免疫学科</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+            </div>
+          </article>
 
-      <!-- MaoYuan Card -->
-      <article class="course-card mayuan">
-        <div class="course-top">
-          <div class="course-title"><h3 id="mayuanTitle">马克思主义基本原理</h3></div>
-          <button id="mayuanSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
-            <i class="sync-dot" aria-hidden="true"></i>
-            <span class="sr-only">未开启同步</span>
-          </button>
-        </div>
+          <!-- MaoYuan Card -->
+          <article class="course-card mayuan" data-course="mayuan">
+            <div class="course-ring" aria-hidden="true">
+              <svg viewBox="0 0 80 80">
+                <circle class="course-ring-track" cx="40" cy="40" r="34" fill="none" stroke-width="6"></circle>
+                <circle class="course-ring-arc" cx="40" cy="40" r="34" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="213.63" stroke-dashoffset="213.63"></circle>
+              </svg>
+              <span class="course-ring-pct">0%</span>
+            </div>
+            <div class="course-top">
+              <div class="course-title"><h3 id="mayuanTitle">马克思主义基本原理</h3></div>
+              <button id="mayuanSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+                <i class="sync-dot" aria-hidden="true"></i>
+                <span class="sr-only">未开启同步</span>
+              </button>
+            </div>
 
-        <div class="course-progress">
-          <div class="course-progress-top">
-            <span id="mayuanProgressText">已完成 0 / 326</span>
-            <span id="mayuanProgressPct">0%</span>
-          </div>
-          <div class="progress-track"><div id="mayuanProgressFill" class="progress-fill" style="width: 0%"></div></div>
-        </div>
+            <div class="course-progress">
+              <div class="course-progress-top">
+                <span class="featured-badge">最近学习</span>
+                <span id="mayuanProgressText">已完成 0 / 326</span>
+                <span id="mayuanProgressPct">0%</span>
+              </div>
+              <div class="progress-track"><div id="mayuanProgressFill" class="progress-fill" style="width: 0%"></div></div>
+            </div>
 
-        <div class="course-mini-stats">
-          <div class="mini-stat"><b id="mayuanAcc">—</b><span>正确率</span></div>
-          <div class="mini-stat"><b id="mayuanDue">0</b><span>待复习</span></div>
-          <div class="mini-stat"><b id="mayuanWrong">0</b><span>错题本</span></div>
-        </div>
+            <div class="course-mini-stats">
+              <div class="mini-stat mini-stat-good"><b id="mayuanAcc">—</b><span>正确率</span></div>
+              <div class="mini-stat mini-stat-warn"><b id="mayuanDue">0</b><span>待复习</span></div>
+              <div class="mini-stat mini-stat-danger"><b id="mayuanWrong">0</b><span>错题本</span></div>
+            </div>
 
-        <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
-          <div class="course-vent-counts">
-            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="mayuanVentDown">0</b></span>
-            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="mayuanVentPoop">0</b></span>
-          </div>
-        </div>
+            <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
+              <div class="course-vent-counts">
+                <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="mayuanVentDown">0</b></span>
+                <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="mayuanVentPoop">0</b></span>
+              </div>
+            </div>
 
-        <div class="course-actions">
-          <a id="mayuanEnterLink" class="btn-enter" href="mayuan/">
-            <span>进入马原学科</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </a>
-        </div>
-      </article>
+            <div class="course-actions">
+              <a id="mayuanEnterLink" class="btn-enter" href="mayuan/">
+                <span class="btn-enter-prefix" aria-hidden="true">继续学习 · </span><span>进入马原学科</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+            </div>
+          </article>
 
-      <!-- Anatomy Card -->
-      <article class="course-card anatomy">
-        <div class="course-top">
-          <div class="course-title"><h3 id="anaTitle">人体解剖学（中英双语）</h3></div>
-          <button id="anaSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
-            <i class="sync-dot" aria-hidden="true"></i>
-            <span class="sr-only">未开启同步</span>
-          </button>
-        </div>
+          <!-- Anatomy Card -->
+          <article class="course-card anatomy" data-course="anatomy">
+            <div class="course-ring" aria-hidden="true">
+              <svg viewBox="0 0 80 80">
+                <circle class="course-ring-track" cx="40" cy="40" r="34" fill="none" stroke-width="6"></circle>
+                <circle class="course-ring-arc" cx="40" cy="40" r="34" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="213.63" stroke-dashoffset="213.63"></circle>
+              </svg>
+              <span class="course-ring-pct">0%</span>
+            </div>
+            <div class="course-top">
+              <div class="course-title"><h3 id="anaTitle">人体解剖学（中英双语）</h3></div>
+              <button id="anaSyncPill" type="button" class="sync-pill sync-pill-icon" title="云同步：未开启（点击设置）" aria-label="云同步：未开启（点击设置）">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+                <i class="sync-dot" aria-hidden="true"></i>
+                <span class="sr-only">未开启同步</span>
+              </button>
+            </div>
 
-        <div class="course-progress">
-          <div class="course-progress-top">
-            <span id="anaProgressText">已完成 0 / 858</span>
-            <span id="anaProgressPct">0%</span>
-          </div>
-          <div class="progress-track"><div id="anaProgressFill" class="progress-fill" style="width: 0%"></div></div>
-        </div>
+            <div class="course-progress">
+              <div class="course-progress-top">
+                <span class="featured-badge">最近学习</span>
+                <span id="anaProgressText">已完成 0 / 858</span>
+                <span id="anaProgressPct">0%</span>
+              </div>
+              <div class="progress-track"><div id="anaProgressFill" class="progress-fill" style="width: 0%"></div></div>
+            </div>
 
-        <div class="course-mini-stats">
-          <div class="mini-stat"><b id="anaAcc">—</b><span>正确率</span></div>
-          <div class="mini-stat"><b id="anaDue">0</b><span>待复习</span></div>
-          <div class="mini-stat"><b id="anaWrong">0</b><span>错题本</span></div>
-        </div>
+            <div class="course-mini-stats">
+              <div class="mini-stat mini-stat-good"><b id="anaAcc">—</b><span>正确率</span></div>
+              <div class="mini-stat mini-stat-warn"><b id="anaDue">0</b><span>待复习</span></div>
+              <div class="mini-stat mini-stat-danger"><b id="anaWrong">0</b><span>错题本</span></div>
+            </div>
 
-        <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
-          <div class="course-vent-counts">
-            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="anaVentDown">0</b></span>
-            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="anaVentPoop">0</b></span>
-          </div>
-        </div>
+            <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
+              <div class="course-vent-counts">
+                <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="anaVentDown">0</b></span>
+                <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="anaVentPoop">0</b></span>
+              </div>
+            </div>
 
-        <div class="course-actions">
-          <a id="anaEnterLink" class="btn-enter" href="anatomy/">
-            <span>进入解剖学科</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </a>
-        </div>
-      </article>
-    </section>
+            <div class="course-actions">
+              <a id="anaEnterLink" class="btn-enter" href="anatomy/">
+                <span class="btn-enter-prefix" aria-hidden="true">继续学习 · </span><span>进入解剖学科</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+            </div>
+          </article>
+        </section>
 
     <section class="portal-shortcuts" aria-label="快捷键">
       <strong>桌面快捷键</strong>

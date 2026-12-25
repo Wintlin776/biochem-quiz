@@ -104,6 +104,8 @@
   let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0;
   let resumeCourse = null;
 
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 34;
+
   COURSES.forEach((c, idx) => {
     const mem = courseMems[idx];
     const st = computeStats(mem);
@@ -123,6 +125,17 @@
     document.getElementById(pfx + "Due").textContent = st.due;
     document.getElementById(pfx + "Wrong").textContent = st.wrongBook;
 
+    const card = titleEl ? titleEl.closest(".course-card") : null;
+    if (card) {
+      const ringArc = card.querySelector(".course-ring-arc");
+      if (ringArc) {
+        const clamped = Math.max(0, Math.min(100, pct));
+        ringArc.style.strokeDashoffset = (RING_CIRCUMFERENCE * (1 - clamped / 100)).toFixed(2);
+      }
+      const ringPct = card.querySelector(".course-ring-pct");
+      if (ringPct) ringPct.textContent = `${pct}%`;
+    }
+
     const pill = document.getElementById(pfx + "SyncPill");
     if (pill) pill.classList.remove("on");
 
@@ -134,6 +147,21 @@
 
     if (st.done > 0 && (!resumeCourse || st.latestTs > resumeCourse.ts)) {
       resumeCourse = { c, ts: st.latestTs };
+    }
+  });
+
+  const featuredCourse = resumeCourse ? resumeCourse.c : COURSES[0];
+  COURSES.forEach(c => {
+    const titleEl = document.getElementById(c.pfx + "Title");
+    const card = titleEl ? titleEl.closest(".course-card") : null;
+    if (!card) return;
+    const isFeatured = Boolean(featuredCourse && c.key === featuredCourse.key);
+    card.classList.toggle("is-featured", isFeatured);
+    if (isFeatured) {
+      const badge = card.querySelector(".featured-badge");
+      if (badge) badge.textContent = resumeCourse ? "最近学习" : "推荐开始";
+      const prefix = card.querySelector(".btn-enter-prefix");
+      if (prefix) prefix.textContent = resumeCourse ? "继续学习 · " : "开始学习 · ";
     }
   });
 
