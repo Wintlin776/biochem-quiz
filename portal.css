@@ -296,6 +296,7 @@ button, a { font: inherit; }
   margin-bottom: 24px;
 }
 .course-card {
+  position: relative;
   background: var(--surface);
   border: var(--border-width) solid var(--border);
   border-radius: var(--card-radius);
@@ -306,11 +307,45 @@ button, a { font: inherit; }
   gap: 14px;
   transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease), transform 160ms var(--ease);
 }
+.course-card:has(.course-card-link) {
+  cursor: pointer;
+}
 .course-card:hover {
   box-shadow: var(--card-shadow-hover, var(--shadow-md));
   transform: var(--card-hover-transform, translateY(-2px));
 }
 .course-card:hover { border-color: var(--accent-border); }
+.course-card-link {
+  color: inherit;
+  text-decoration: none;
+  touch-action: manipulation;
+  transition: color 140ms var(--ease);
+}
+.course-card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  z-index: 1;
+}
+.course-card button.sync-pill {
+  position: relative;
+  z-index: 2;
+}
+.course-card:has(.course-card-link):hover:not(:has(button:hover)) .course-card-link {
+  color: var(--accent-ink);
+}
+.course-card:has(.course-card-link:active) {
+  border-color: var(--accent);
+}
+.course-card:has(.course-card-link:focus-visible) {
+  border-color: var(--accent-border);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.course-card:has(.course-card-link:focus-visible) .course-card-link {
+  outline: none;
+}
 
 .course-top {
   display: flex;
@@ -465,9 +500,25 @@ button.sync-pill:hover { filter: brightness(0.95); }
   transform: none;
   pointer-events: auto;
 }
+@media (hover: hover) {
+  .course-grid:not([data-view="list"]) .course-mini-stats {
+    margin-block: -4px;
+    padding-block: 0;
+    opacity: 0;
+    transform: translateY(3px);
+    pointer-events: none;
+    transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+  }
+  .course-grid:not([data-view="list"]) .course-card:hover .course-mini-stats,
+  .course-grid:not([data-view="list"]) .course-card:focus-within .course-mini-stats {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .portal-stats-summary-hint svg,
-  .course-mini-stats {
+  .course-mini-stats,
+  .course-grid:not([data-view="list"]) .course-mini-stats {
     transition: none;
     transform: none;
   }
@@ -567,10 +618,10 @@ button.sync-pill:hover { filter: brightness(0.95); }
 }
 .course-grid[data-view="list"] .course-card {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, auto) auto;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, auto);
   grid-template-areas:
-    "top progress stats actions"
-    "vent progress stats actions";
+    "top progress stats"
+    "vent progress stats";
   align-items: center;
   column-gap: 18px;
   row-gap: 0;
@@ -582,6 +633,14 @@ button.sync-pill:hover { filter: brightness(0.95); }
   box-shadow: none;
   background: transparent;
   transition: background 140ms var(--ease);
+}
+.course-grid[data-view="list"] .course-card-link::after {
+  border-radius: 0;
+}
+.course-grid[data-view="list"] .course-card:has(.course-card-link:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--bg);
 }
 .course-grid[data-view="list"] .course-card:last-child {
   border-bottom: 0;
@@ -647,30 +706,20 @@ button.sync-pill:hover { filter: brightness(0.95); }
 .course-grid[data-view="list"] .course-vent-pill {
   font-size: 0.74rem;
 }
-.course-grid[data-view="list"] .course-actions {
-  grid-area: actions;
-  justify-content: flex-end;
-  min-width: 0;
-}
-.course-grid[data-view="list"] .btn-enter {
-  flex: 0 0 auto;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: var(--radius-sm);
-  font-size: 0.84rem;
-  white-space: nowrap;
-}
 
 @container course-list (max-width: 820px) {
   .course-grid[data-view="list"] .course-card {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "top actions"
+      "top top"
       "progress stats";
     align-items: center;
     row-gap: 10px;
     column-gap: 16px;
     padding: 14px 16px;
+  }
+  .course-grid[data-view="list"] .course-top {
+    justify-content: space-between;
   }
   .course-grid[data-view="list"] .course-progress {
     width: 100%;
@@ -698,8 +747,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
     grid-template-areas:
       "top"
       "progress"
-      "stats"
-      "actions";
+      "stats";
     row-gap: 10px;
     column-gap: 0;
     padding: 14px;
@@ -717,20 +765,6 @@ button.sync-pill:hover { filter: brightness(0.95); }
   .course-grid[data-view="list"] .course-mini-stats {
     justify-content: flex-start;
     gap: 14px;
-  }
-  .course-grid[data-view="list"] .course-actions {
-    justify-content: stretch;
-  }
-  .course-grid[data-view="list"] .btn-enter {
-    flex: 1 1 100%;
-    width: 100%;
-    height: 38px;
-    padding: 0 14px;
-    font-size: 0.84rem;
-  }
-  .course-grid[data-view="list"] .btn-enter svg {
-    width: 15px;
-    height: 15px;
   }
 }
 
@@ -2246,6 +2280,7 @@ html[data-theme="paper"] .portal-side-course-btn.active {
   .portal-sidebar,
   .portal-drawer-backdrop,
   .portal-stats-details::details-content,
+  .course-card-link,
   .admin-toast,
   .admin-mini-btn {
     transition: none !important;

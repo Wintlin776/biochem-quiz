@@ -332,7 +332,7 @@ function createHarness(opts = {}) {
   const topbar = createElement("header");
   topbar.classList.add("topbar");
 
-  const modeBtns = ["practice", "study", "review", "wrong", "bookmark", "exam", "excluded"].map(m => {
+  const modeBtns = ["practice", "study", "review", "wrong", "bookmark", "exam", "excluded", "materials"].map(m => {
     const b = createElement("button");
     b.classList.add("mode-btn");
     b.dataset.mode = m;
@@ -341,7 +341,7 @@ function createHarness(opts = {}) {
 
   // Pre-create key elements that app.js reads
   for (const id of [
-    "homeView", "examSetupView", "examResultView", "quizView", "navFooter",
+    "homeView", "examSetupView", "examResultView", "materialsView", "quizView", "navFooter",
     "questionGrid", "chapterTree", "mainStage", "leftSidebar", "rightSidebar",
     "drawerBackdrop", "mcqOptions", "subjectiveArea", "answerPanel", "selfGradeBar",
     "noteEditorWrap", "noteInput", "notePreview", "noteSavedTag", "noteToggleLabel",
@@ -1178,6 +1178,97 @@ const multiChapterFixture = {
   assert.equal(grid._innerHTMLWrites, gridWritesBefore, "Post-prefetch answer must NOT rebuild #questionGrid");
   assert.deepEqual(h.perfCounts, { computeGlobalStats: 0, computeChapterStats: 0, updateRightSheetStats: 0 });
   assertMatchesFullRecompute(h, [1, 2], "post-prefetch ch2 answer");
+}
+
+// ---------------------------------------------------------------------------
+// Test: View-aware right sidebar & toggle collapse preserves user preference,
+//       sets inert state, and preserves mobile drawer behavior on quiz views
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ instrument: true });
+  const ws = h.workspace;
+  const rightSidebar = h.$("rightSidebar");
+  const toggleBtn = h.$("btnToggleSheet");
+
+  // Initial quiz view with rightCollapsed = false
+  assert.equal(h.hooks.memory.prefs.rightCollapsed, false);
+  assert.equal(ws.classList.contains("right-hidden-by-view"), false, "Quiz view must show right sidebar");
+  assert.equal(toggleBtn.classList.contains("hidden"), false, "Quiz view must show #btnToggleSheet");
+  assert.equal(rightSidebar.inert, false, "Visible right sidebar on quiz view must not be inert");
+
+  // 1. Switch to materials view
+  const materialsBtn = h.modeBtns.find(b => b.dataset.mode === "materials");
+  materialsBtn.click();
+  assert.equal(h.hooks.state.view, "materials");
+  assert.equal(ws.classList.contains("right-hidden-by-view"), true, "Materials view must add .right-hidden-by-view");
+  assert.equal(toggleBtn.classList.contains("hidden"), true, "Materials view must hide #btnToggleSheet");
+  assert.equal(rightSidebar.inert, true, "Materials view must mark #rightSidebar inert");
+  assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
+  assert.equal(h.hooks.memory.prefs.rightCollapsed, false, "Materials view must NOT mutate memory.prefs.rightCollapsed");
+
+  // Clicking toggleRightSheet on materials must be a no-op
+  toggleBtn.click();
+  assert.equal(h.hooks.memory.prefs.rightCollapsed, false, "toggleRightSheet must be ignored on non-quiz views");
+
+  // 2. Switch to home view
+  h.$("btnGoHome").click();
+  assert.equal(h.hooks.state.view, "home");
+  assert.equal(ws.classList.contains("right-hidden-by-view"), true, "Home view must add .right-hidden-by-view");
+  assert.equal(toggleBtn.classList.contains("hidden"), true, "Home view must hide #btnToggleSheet");
+  assert.equal(rightSidebar.inert, true, "Home view must mark #rightSidebar inert");
+  assert.equal(h.hooks.memory.prefs.rightCollapsed, false);
+
+  // 3. Switch to examSetup view
+  const examBtn = h.modeBtns.find(b => b.dataset.mode === "exam");
+  examBtn.click();
+  assert.equal(h.hooks.state.view, "examSetup");
+  assert.equal(ws.classList.contains("right-hidden-by-view"), true, "ExamSetup view must add .right-hidden-by-view");
+  assert.equal(toggleBtn.classList.contains("hidden"), true, "ExamSetup view must hide #btnToggleSheet");
+  assert.equal(rightSidebar.inert, true, "ExamSetup view must mark #rightSidebar inert");
+  assert.equal(h.hooks.memory.prefs.rightCollapsed, false);
+
+  // 4. Start exam -> quiz view restores right sidebar per saved preference (false)
+  h.$("btnStartExam").click();
+  assert.equal(h.hooks.state.view, "quiz");
+  assert.equal(ws.classList.contains("right-hidden-by-view"), false, "Quiz view must remove .right-hidden-by-view");
+  assert.equal(toggleBtn.classList.contains("hidden"), false, "Quiz view must restore #btnToggleSheet");
+  assert.equal(rightSidebar.inert, false, "Quiz view must un-inert #rightSidebar when rightCollapsed is false");
+
+  // 5. Submit exam -> examResult view keeps right sidebar available
+  h.$("btnSubmitExam").click();
+  assert.equal(h.hooks.state.view, "examResult");
+  assert.equal(ws.classList.contains("right-hidden-by-view"), false, "ExamResult view must keep right sidebar available");
+  assert.equal(toggleBtn.classList.contains("hidden"), false, "ExamResult view must keep #btnToggleSheet visible");
+  assert.equal(rightSidebar.inert, false);
+
+  // 6. User manually collapses right sidebar (rightCollapsed = true), visits materials, then returns to quiz
+  h.$("btnAllChapters").click();
+  toggleBtn.click();
+  assert.equal(h.hooks.memory.prefs.rightCollapsed, true);
+  assert.equal(ws.classList.contains("right-collapsed"), true);
+  assert.equal(rightSidebar.inert, true);
+
+  materialsBtn.click();
+  assert.equal(ws.classList.contains("right-hidden-by-view"), true);
+  assert.equal(h.hooks.memory.prefs.rightCollapsed, true);
+
+  h.$("btnAllChapters").click();
+  assert.equal(h.hooks.state.view, "quiz");
+  assert.equal(ws.classList.contains("right-hidden-by-view"), false);
+  assert.equal(ws.classList.contains("right-collapsed"), true, "User manual rightCollapsed=true must be preserved");
+  assert.equal(toggleBtn.classList.contains("hidden"), false, "#btnToggleSheet must reappear on quiz view");
+  assert.equal(rightSidebar.inert, true, "Manually collapsed right sidebar must remain inert on quiz view");
+
+  // 7. Mobile (<= 1120px) overlay drawer still works on quiz view and auto-closes on materials view
+  h.window.innerWidth = 390;
+  toggleBtn.click();
+  assert.equal(ws.classList.contains("right-open"), true, "Mobile right drawer must open on quiz view");
+  assert.equal(rightSidebar.inert, false, "Open mobile right drawer must not be inert");
+
+  materialsBtn.click();
+  assert.equal(ws.classList.contains("right-open"), false, "Mobile right drawer must close when switching to materials");
+  assert.equal(ws.classList.contains("right-hidden-by-view"), true);
+  assert.equal(rightSidebar.inert, true);
 }
 
 console.log("OK: incremental right-sheet and hot-path counter/chapter DOM updates verified across practice, self-grade, exam review, excluded items, zero-allocation lookups, and chunk refresh cache sync");
