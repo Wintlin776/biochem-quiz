@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import * as adminFn from "../functions/api/admin.js";
+import {
+  COURSE_IDS,
+  COURSE_ID_SET,
+  COURSE_SYNC_NAMESPACES,
+  serializeAccount,
+} from "../functions/_lib/accounts.js";
 import * as applyFn from "../functions/api/passphrase-apply.js";
 import * as aiFn from "../functions/api/ai.js";
 import * as reactionsFn from "../functions/api/reactions.js";
@@ -772,6 +778,256 @@ try {
       );
     } finally {
       legacyAdmin.sql.close();
+    }
+  }
+
+  // Shared course registry helpers & dynamic serializeAccount <course>Done fields
+  {
+    assert.equal(Object.isFrozen(COURSE_IDS), true);
+    assert.deepEqual([...COURSE_IDS], Object.keys(COURSE_SYNC_NAMESPACES));
+    assert.equal(COURSE_ID_SET.size, COURSE_IDS.length);
+    for (const course of COURSE_IDS) {
+      assert.equal(COURSE_ID_SET.has(course), true);
+    }
+    assert.equal(COURSE_ID_SET.has("toString"), false);
+    assert.equal(COURSE_ID_SET.has("unknown"), false);
+
+    const sampleRow = {
+      key_hash: "a".repeat(64),
+      label: "Registry Test",
+      key_hint: "re****st",
+      status: "active",
+      is_admin: 0,
+      sync_enabled: 1,
+      ai_enabled: 0,
+      ai_daily_limit: null,
+      ai_requests_total: 0,
+      ai_tokens_total: 0,
+      sync_pushes_total: 0,
+      last_seen_at: 0,
+      last_ai_at: 0,
+      last_sync_at: 0,
+      created_at: now,
+      updated_at: now,
+    };
+    const emptySerialized = serializeAccount(sampleRow);
+    const extras = {};
+    COURSE_IDS.forEach((course, idx) => {
+      assert.equal(emptySerialized[`${course}Done`], 0);
+      extras[`${course}Done`] = idx + 2;
+    });
+    const filledSerialized = serializeAccount(sampleRow, extras);
+    COURSE_IDS.forEach((course, idx) => {
+      assert.equal(filledSerialized[`${course}Done`], idx + 2);
+    });
+  }
+
+  // Regression: D1 round-trip counts, chunked sync_users (>18 accounts), batched batch_create (N=10 & N=50),
+  // UPDATE RETURNING in PATCH, malformed-key handling, and no-batch / missing-table fallbacks
+  {
+    const roundTrips = [];
+    const batchQueryLog = [];
+    const perfMock = createMockD1({
+      onRoundTrip: (kind, detail) => roundTrips.push({ kind, detail }),
+    });
+    const trackedDb = {
+      ...perfMock.db,
+      prepare(text) {
+        batchQueryLog.push(text);
+        return perfMock.db.prepare(text);
+      },
+    };
+    const resetTracking = () => {
+      roundTrips.length = 0;
+      batchQueryLog.length = 0;
+    };
+    try {
+      const perfAdminKey = "perf-admin-pass-2026";
+      const perfAdminHash = sha256(perfAdminKey);
+      const t = Date.now();
+      perfMock.sql.prepare(
+        `INSERT INTO passphrase_accounts (
+          key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+          ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+          last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+        ) VALUES (?, '管理员', '主口令', 'active', 1, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+      ).run(perfAdminHash, t, t);
+
+      const perfEnv = {
+        SYNC_DB: trackedDb,
+        MAX_MEMBER_KEYS: "60",
+        DISABLE_NEW_SYNC_KEYS: "1",
+      };
+      const perfCtx = (path, method, { key, body, ip = "198.51.100.90", envOverrides = null } = {}) => {
+        const headers = { "Content-Type": "application/json", "CF-Connecting-IP": ip };
+        if (key !== undefined) headers["X-Sync-Key"] = key;
+        return {
+          request: new Request(`https://biochem-quiz-alo.pages.dev${path}`, {
+            method,
+            headers,
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+          }),
+          env: envOverrides ? { ...perfEnv, ...envOverrides } : perfEnv,
+          waitUntil: p => waitUntilPromises.push(p),
+        };
+      };
+
+      // Malformed / missing X-Sync-Key: 401, counts authfail, never queries passphrase_accounts
+      resetTracking();
+      const shortKeyRes = await adminFn.onRequestGet(perfCtx("/api/admin?ping=1", "GET", { key: "123", ip: "198.51.100.91" }));
+      assert.equal(shortKeyRes.status, 401);
+      assert.equal(roundTrips.length, 2, "Malformed key should run 1 preflight batch + 1 authfail consume");
+      assert.equal(roundTrips[0].kind, "batch");
+      assert.equal(roundTrips[0].detail, 2, "Malformed key preflight batch must omit passphrase_accounts query");
+      assert(!batchQueryLog.some(q => /\bpassphrase_accounts\b/i.test(q)), "Malformed key must not query passphrase_accounts");
+
+      // GET ?ping=1: 1 D1 round trip (batched auth preflight)
+      resetTracking();
+      const pingRes = await adminFn.onRequestGet(perfCtx("/api/admin?ping=1", "GET", { key: perfAdminKey }));
+      assert.equal(pingRes.status, 200);
+      assert.deepEqual(await pingRes.json(), { ok: true, isAdmin: true });
+      assert.equal(roundTrips.length, 1, "GET /api/admin?ping=1 should take 1 D1 round trip");
+      assert.equal(roundTrips[0].kind, "batch");
+      assert.equal(roundTrips[0].detail, 3);
+
+      // GET ?section=activities: 2 D1 round trips (1 auth batch + 1 activities/labels batch)
+      resetTracking();
+      const actSecRes = await adminFn.onRequestGet(perfCtx("/api/admin?section=activities", "GET", { key: perfAdminKey }));
+      assert.equal(actSecRes.status, 200);
+      assert.equal((await actSecRes.json()).ok, true);
+      assert.equal(roundTrips.length, 2, "GET /api/admin?section=activities should take 2 D1 round trips");
+
+      // POST batch_create (N=10): 4 D1 round trips
+      resetTracking();
+      const batch10Res = await adminFn.onRequestPost(perfCtx("/api/admin", "POST", {
+        key: perfAdminKey,
+        body: { action: "batch_create", prefix: "压测", count: 10, syncEnabled: true, aiEnabled: false, aiDailyLimit: 25 },
+      }));
+      assert.equal(batch10Res.status, 201);
+      const batch10 = await batch10Res.json();
+      assert.equal(batch10.ok, true);
+      assert.equal(batch10.created.length, 10);
+      assert.equal(batch10.remainingSlots, 50);
+      assert.equal(new Set(batch10.created.map(c => c.keyHash)).size, 10);
+      assert.equal(batch10.created[0].aiDailyLimit, 25);
+      assert.equal(roundTrips.length, 4, `batch_create N=10 should take 4 D1 round trips, got ${roundTrips.length}`);
+
+      // POST batch_create (N=50): still 4 D1 round trips
+      resetTracking();
+      const batch50Res = await adminFn.onRequestPost(perfCtx("/api/admin", "POST", {
+        key: perfAdminKey,
+        body: { action: "batch_create", prefix: "压测", count: 50, syncEnabled: true, aiEnabled: true },
+      }));
+      assert.equal(batch50Res.status, 201);
+      const batch50 = await batch50Res.json();
+      assert.equal(batch50.ok, true);
+      assert.equal(batch50.created.length, 50);
+      assert.equal(batch50.remainingSlots, 0);
+      assert.equal(new Set(batch50.created.map(c => c.keyHash)).size, 50);
+      assert.equal(roundTrips.length, 4, `batch_create N=50 should take 4 D1 round trips, got ${roundTrips.length}`);
+
+      // Seed sync_users across multiple 90-owner chunks (61 accounts => 305 owners => 4 chunks)
+      const firstMemberHash = batch10.created[0].keyHash;
+      const lastMemberHash = batch50.created[49].keyHash;
+      perfMock.sql.prepare(
+        "INSERT INTO sync_users(owner, rev, epoch, meta, token, record_count) VALUES(?, 1, 0, '{}', 't1', 12), (?, 1, 0, '{}', 't2', 34)"
+      ).run(`sync:v1:${firstMemberHash}`, `anatomy:v1:${lastMemberHash}`);
+
+      // GET /api/admin with 61 accounts (>18): 3 D1 round trips, chunked sync_users IN (<=90), zero full-table scans
+      resetTracking();
+      const bigDashRes = await adminFn.onRequestGet(perfCtx("/api/admin", "GET", { key: perfAdminKey }));
+      assert.equal(bigDashRes.status, 200);
+      const bigDash = await bigDashRes.json();
+      assert.equal(bigDash.ok, true);
+      assert.equal(bigDash.accounts.length, 61);
+      assert.equal(bigDash.summary.memberCount, 60);
+      assert.equal(bigDash.summary.remainingSlots, 0);
+      assert.equal(bigDash.accounts.find(a => a.keyHash === firstMemberHash)?.biochemDone, 12);
+      assert.equal(bigDash.accounts.find(a => a.keyHash === lastMemberHash)?.anatomyDone, 34);
+      assert.equal(roundTrips.length, 3, `GET /api/admin with 61 accounts should take 3 D1 round trips, got ${roundTrips.length}`);
+
+      const syncUserQueries = batchQueryLog.filter(q => /\bFROM\s+sync_users\b/i.test(q));
+      assert.equal(syncUserQueries.length, 4, "305 owners should be split into 4 chunked sync_users queries");
+      for (const q of syncUserQueries) {
+        assert(/\bWHERE\s+owner\s+IN\s*\(/i.test(q), `Unfiltered sync_users scan detected: ${q}`);
+        const placeholders = (q.match(/\?/g) || []).length;
+        assert(placeholders >= 1 && placeholders <= 90, `Chunk size out of bounds: ${placeholders}`);
+      }
+
+      // PATCH /api/admin: 3 D1 round trips (1 auth batch + 1 target lookup + 1 UPDATE RETURNING)
+      resetTracking();
+      const patchRes = await adminFn.onRequestPatch(perfCtx("/api/admin", "PATCH", {
+        key: perfAdminKey,
+        body: { keyHash: firstMemberHash, label: "已更新成员", aiEnabled: true, aiDailyLimit: 77 },
+      }));
+      assert.equal(patchRes.status, 200);
+      const patched = await patchRes.json();
+      assert.equal(patched.ok, true);
+      assert.equal(patched.account.keyHash, firstMemberHash);
+      assert.equal(patched.account.label, "已更新成员");
+      assert.equal(patched.account.aiEnabled, true);
+      assert.equal(patched.account.aiDailyLimit, 77);
+      assert.equal(roundTrips.length, 3, `PATCH /api/admin should take 3 D1 round trips, got ${roundTrips.length}`);
+      assert(batchQueryLog.some(q => /\bUPDATE\s+passphrase_accounts\b[\s\S]*\bRETURNING\b/i.test(q)), "PATCH must use UPDATE ... RETURNING");
+
+      // PATCH approving a pending account: 4 D1 round trips (includes getMemberCount)
+      const pendingHash = sha256("perf-pending-key-1");
+      perfMock.sql.prepare(
+        `INSERT INTO passphrase_accounts (
+          key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+          ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+          last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+        ) VALUES (?, '待审批', 'pe****-1', 'pending', 0, 1, 0, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+      ).run(pendingHash, t, t);
+      resetTracking();
+      const approvePendingRes = await adminFn.onRequestPatch(perfCtx("/api/admin", "PATCH", {
+        key: perfAdminKey,
+        body: { keyHash: pendingHash, status: "active" },
+        envOverrides: { MAX_MEMBER_KEYS: "70" },
+      }));
+      assert.equal(approvePendingRes.status, 200);
+      assert.equal((await approvePendingRes.json()).account.status, "active");
+      assert.equal(roundTrips.length, 4, `PATCH approving pending should take 4 D1 round trips, got ${roundTrips.length}`);
+
+      // Fallback when db.batch is absent (authorizeAdmin + batch_create)
+      const noBatchDb = { prepare: (...args) => perfMock.db.prepare(...args) };
+      const noBatchRes = await adminFn.onRequestPost(perfCtx("/api/admin", "POST", {
+        key: perfAdminKey,
+        body: { action: "batch_create", prefix: "回退", count: 2 },
+        envOverrides: { SYNC_DB: noBatchDb, MAX_MEMBER_KEYS: "70" },
+      }));
+      assert.equal(noBatchRes.status, 201);
+      assert.equal((await noBatchRes.json()).created.length, 2);
+
+      // Fallback when rate_limits table is missing on fresh DB (authorizeAdmin auto-creates table)
+      const freshNoRateMock = createMockD1({
+        transformSchema: schema => schema
+          .replace(/CREATE TABLE IF NOT EXISTS rate_limits[\s\S]*?;\s*/, "")
+          .replace(/CREATE INDEX IF NOT EXISTS rate_limits_expires[\s\S]*?;\s*/, ""),
+      });
+      try {
+        freshNoRateMock.sql.prepare(
+          `INSERT INTO passphrase_accounts (
+            key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+            ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+            last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+          ) VALUES (?, '管理员', '主口令', 'active', 1, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+        ).run(perfAdminHash, t, t);
+        const freshPingRes = await adminFn.onRequestGet({
+          request: new Request("https://biochem-quiz-alo.pages.dev/api/admin?ping=1", {
+            method: "GET",
+            headers: { "X-Sync-Key": perfAdminKey, "CF-Connecting-IP": "198.51.100.99" },
+          }),
+          env: { SYNC_DB: freshNoRateMock.db },
+          waitUntil: p => waitUntilPromises.push(p),
+        });
+        assert.equal(freshPingRes.status, 200);
+        assert.deepEqual(await freshPingRes.json(), { ok: true, isAdmin: true });
+      } finally {
+        freshNoRateMock.sql.close();
+      }
+    } finally {
+      perfMock.sql.close();
     }
   }
 
