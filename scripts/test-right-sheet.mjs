@@ -1482,4 +1482,50 @@ const multiChapterFixture = {
   assert.equal(rightSidebar.inert, true);
 }
 
-console.log("OK: incremental right-sheet, exam-scoped answer sheet, unified confirmation modal, and view-aware right sidebar verified");
+// ---------------------------------------------------------------------------
+// Test: Right answer sheet outer ring clearance (CSS scrollport padding &
+//       scrollGridCellIntoView vertical breathing room)
+// ---------------------------------------------------------------------------
+{
+  const cssSrc = readFileSync(path.join(repoRoot, "styles.css"), "utf8");
+  const gridBlock = cssSrc.match(/\.question-grid\s*\{([^}]*)\}/);
+  assert.ok(gridBlock, "styles.css must define .question-grid");
+  const gridBody = gridBlock[1];
+  assert.match(
+    gridBody,
+    /grid-template-columns\s*:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/,
+    ".question-grid must use repeat(5, minmax(0, 1fr)) so 3-digit numbers never squash or overflow columns"
+  );
+  const padMatch = gridBody.match(/padding\s*:\s*(\d+)px\s+(\d+)px(?:\s+(\d+)px)?/);
+  assert.ok(padMatch, ".question-grid must declare explicit top/horizontal padding for outer ring clearance");
+  assert.ok(
+    Number(padMatch[1]) >= 4 && Number(padMatch[2]) >= 4,
+    ".question-grid top and horizontal padding must be >= 4px to avoid clipping .current box-shadow and :focus-visible outline"
+  );
+
+  const cellBlock = cssSrc.match(/\.grid-cell\s*\{([^}]*)\}/);
+  assert.ok(cellBlock, "styles.css must define .grid-cell");
+  assert.match(cellBlock[1], /min-width\s*:\s*0/, ".grid-cell must set min-width: 0");
+
+  // Verify scrollGridCellIntoView keeps vertical clearance when scrolling up or down
+  const h = createHarness();
+  const grid = h.$("questionGrid");
+  grid.scrollTop = 100;
+  grid.getBoundingClientRect = () => ({ top: 100, bottom: 300 });
+  const targetCell = grid.children[1];
+  assert.ok(targetCell, "questionGrid must have at least 2 cells");
+
+  // Cell flush with top edge (cell.top === box.top) -> must scroll up for ring clearance
+  targetCell.getBoundingClientRect = () => ({ top: 100, bottom: 135 });
+  targetCell.click();
+  assert.ok(grid.scrollTop < 100, "scrollGridCellIntoView must scroll up to leave top ring clearance");
+
+  // Cell flush with bottom edge (cell.bottom === box.bottom) -> must scroll down for ring clearance
+  grid.scrollTop = 100;
+  const thirdCell = grid.children[2];
+  thirdCell.getBoundingClientRect = () => ({ top: 265, bottom: 300 });
+  thirdCell.click();
+  assert.ok(grid.scrollTop > 100, "scrollGridCellIntoView must scroll down to leave bottom ring clearance");
+}
+
+console.log("OK: incremental right-sheet, exam-scoped answer sheet, unified confirmation modal, view-aware right sidebar, and outer ring clearance verified");
