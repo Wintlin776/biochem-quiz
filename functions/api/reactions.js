@@ -3,6 +3,8 @@
 // registered passphrase users, while allowing everyone to read the global totals.
 
 import {
+  COURSE_IDS,
+  COURSE_ID_SET,
   buildSecurityHeaders,
   consumeRateLimit,
   getClientIpHash,
@@ -20,8 +22,6 @@ import {
 
 const METHODS = "GET, POST, OPTIONS";
 const MAX_BODY_BYTES = 8 * 1024; // 8 KB
-const ALLOWED_COURSES = ["biochem", "histology", "immunology", "mayuan", "anatomy"];
-const ALLOWED_COURSE_SET = new Set(ALLOWED_COURSES);
 
 const MIN_KEY_LEN = 6;
 const MAX_KEY_LEN = 128;
@@ -76,7 +76,7 @@ async function runWithTable(db, fn) {
 
 function emptyCoursesMap() {
   const out = {};
-  for (const id of ALLOWED_COURSES) {
+  for (const id of COURSE_IDS) {
     out[id] = { thumbsDown: 0, poop: 0, updatedAt: 0 };
   }
   return out;
@@ -119,7 +119,7 @@ export async function onRequestGet(context) {
 
     const url = new URL(request.url);
     const courseParam = (url.searchParams.get("course") || "").trim();
-    if (courseParam && !ALLOWED_COURSE_SET.has(courseParam)) {
+    if (courseParam && !COURSE_ID_SET.has(courseParam)) {
       return jsonResponse({ error: "无效的学科标识", code: "invalid_course" }, 400, request);
     }
 
@@ -132,7 +132,7 @@ export async function onRequestGet(context) {
 
     const courses = emptyCoursesMap();
     for (const row of rows) {
-      if (!row || !ALLOWED_COURSE_SET.has(row.course)) continue;
+      if (!row || !COURSE_ID_SET.has(row.course)) continue;
       courses[row.course] = {
         thumbsDown: Math.max(0, Number(row.thumbs_down) || 0),
         poop: Math.max(0, Number(row.poop) || 0),
@@ -259,7 +259,7 @@ export async function onRequestPost(context) {
     const body = parsed.data;
 
     const course = typeof body?.course === "string" ? body.course.trim() : "";
-    if (!ALLOWED_COURSE_SET.has(course)) {
+    if (!COURSE_ID_SET.has(course)) {
       return jsonResponse({ error: "无效的学科标识", code: "invalid_course" }, 400, request);
     }
 

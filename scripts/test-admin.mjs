@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import * as adminFn from "../functions/api/admin.js";
+import {
+  COURSE_IDS,
+  COURSE_ID_SET,
+  COURSE_SYNC_NAMESPACES,
+  serializeAccount,
+} from "../functions/_lib/accounts.js";
 import * as applyFn from "../functions/api/passphrase-apply.js";
 import * as aiFn from "../functions/api/ai.js";
 import * as reactionsFn from "../functions/api/reactions.js";
@@ -773,6 +779,47 @@ try {
     } finally {
       legacyAdmin.sql.close();
     }
+  }
+
+  // Shared course registry helpers & dynamic serializeAccount <course>Done fields
+  {
+    assert.equal(Object.isFrozen(COURSE_IDS), true);
+    assert.deepEqual([...COURSE_IDS], Object.keys(COURSE_SYNC_NAMESPACES));
+    assert.equal(COURSE_ID_SET.size, COURSE_IDS.length);
+    for (const course of COURSE_IDS) {
+      assert.equal(COURSE_ID_SET.has(course), true);
+    }
+    assert.equal(COURSE_ID_SET.has("toString"), false);
+    assert.equal(COURSE_ID_SET.has("unknown"), false);
+
+    const sampleRow = {
+      key_hash: "a".repeat(64),
+      label: "Registry Test",
+      key_hint: "re****st",
+      status: "active",
+      is_admin: 0,
+      sync_enabled: 1,
+      ai_enabled: 0,
+      ai_daily_limit: null,
+      ai_requests_total: 0,
+      ai_tokens_total: 0,
+      sync_pushes_total: 0,
+      last_seen_at: 0,
+      last_ai_at: 0,
+      last_sync_at: 0,
+      created_at: now,
+      updated_at: now,
+    };
+    const emptySerialized = serializeAccount(sampleRow);
+    const extras = {};
+    COURSE_IDS.forEach((course, idx) => {
+      assert.equal(emptySerialized[`${course}Done`], 0);
+      extras[`${course}Done`] = idx + 2;
+    });
+    const filledSerialized = serializeAccount(sampleRow, extras);
+    COURSE_IDS.forEach((course, idx) => {
+      assert.equal(filledSerialized[`${course}Done`], idx + 2);
+    });
   }
 
   console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");

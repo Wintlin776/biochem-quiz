@@ -855,6 +855,88 @@ try {
   assert(recreatedTable, "expected rate_limits table to be auto-created");
   assert(recreatedIndex, "expected rate_limits_expires index to be auto-created");
 
+  // 20. Course normalization fallback (missing, unknown, prototype key -> biochem) & derived asset path prefixes
+  sql.exec("DELETE FROM rate_limits");
+  for (const fallbackCourse of [undefined, "pathology", "toString", "__proto__"]) {
+    capturedUpstream = [];
+    const fallbackBody = {
+      prompt: "测试课程回退",
+      question: { chapter: 1, num: 1, stem: "fallback test" },
+    };
+    if (fallbackCourse !== undefined) {
+      fallbackBody.course = fallbackCourse;
+    }
+    const fallbackRes = await callAi(fallbackBody, {
+      key: envAdminKey,
+      env: adminEnv,
+      ip: "198.51.100.76",
+    });
+    assert.equal(fallbackRes.status, 200);
+    await fallbackRes.text();
+    assert(
+      capturedUpstream[0].body.system_instruction.includes("《生物化学与分子生物学》（人民卫生出版社教材口径）"),
+      `expected biochem fallback system_instruction for course=${String(fallbackCourse)}`
+    );
+  }
+
+  // Derived SAFE_ASSET_PATH_RE allows root assets/ and non-root <course>/assets/, rejects biochem/assets/ and unknown prefixes
+  const courseAssetLog = [];
+  const courseAssets = {
+    async fetch(url) {
+      const pathname = new URL(url).pathname;
+      courseAssetLog.push(pathname);
+      return new Response(Buffer.from("IMG"), { status: 200, headers: { "Content-Type": "image/png" } });
+    },
+  };
+  const assetCheck1 = await callAi({
+    course: "histology",
+    prompt: "检查多学科配图白名单 1",
+    question: {
+      stem: "asset prefix check 1",
+      assetImages: [
+        "biochem/assets/rejected.png",
+        "unknown/assets/rejected.png",
+        "toString/assets/rejected.png",
+        "assets/root_ok.png",
+        "histology/assets/h1.png",
+        "immunology/assets/i1.jpg",
+        "mayuan/assets/m1.webp",
+      ],
+    },
+  }, {
+    key: envAdminKey,
+    env: { ...adminEnv, ASSETS: courseAssets },
+    ip: "198.51.100.77",
+  });
+  assert.equal(assetCheck1.status, 200);
+  await assetCheck1.text();
+  assert.deepEqual(courseAssetLog, [
+    "/assets/root_ok.png",
+    "/histology/assets/h1.png",
+    "/immunology/assets/i1.jpg",
+    "/mayuan/assets/m1.webp",
+  ]);
+
+  courseAssetLog.length = 0;
+  const assetCheck2 = await callAi({
+    course: "anatomy",
+    prompt: "检查多学科配图白名单 2",
+    question: {
+      stem: "asset prefix check 2",
+      assetImages: [
+        "biochem/assets/still_rejected.png",
+        "anatomy/assets/a1.gif",
+      ],
+    },
+  }, {
+    key: envAdminKey,
+    env: { ...adminEnv, ASSETS: courseAssets },
+    ip: "198.51.100.77",
+  });
+  assert.equal(assetCheck2.status, 200);
+  await assetCheck2.text();
+  assert.deepEqual(courseAssetLog, ["/anatomy/assets/a1.gif"]);
+
   console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging & missing rate_limits table auto-creation");
 } finally {
   await Promise.allSettled(pendingWaitUntil);
