@@ -91,6 +91,46 @@ function parseOptionChildren(html, parent) {
   return nodes;
 }
 
+function parseChapterTreeChildren(html, parent) {
+  const nodes = [];
+  const re = /<button\b([^>]*class="ch-item[^"]*"[^>]*)>([\s\S]*?)<\/button>/g;
+  let match;
+  while ((match = re.exec(html)) !== null) {
+    const attrs = match[1];
+    const body = match[2];
+    const btn = createElement("button");
+    btn.parentNode = parent;
+    const attrRe = /([a-zA-Z0-9_-]+)="([^"]*)"/g;
+    let am;
+    while ((am = attrRe.exec(attrs)) !== null) {
+      const [, k, v] = am;
+      if (k === "class") btn.className = v;
+      else if (k.startsWith("data-")) {
+        const camel = k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+        btn.dataset[camel] = v;
+      } else {
+        btn.setAttribute(k, v);
+      }
+    }
+    const ratioMatch = /<span class="ch-ratio">([^<]*)<\/span>/.exec(body);
+    if (ratioMatch) {
+      const ratio = createElement("span");
+      ratio.className = "ch-ratio";
+      ratio.textContent = ratioMatch[1];
+      btn.appendChild(ratio);
+    }
+    const fillMatch = /<div class="ch-bar-fill" style="width:([^"]*)">/.exec(body);
+    if (fillMatch) {
+      const fill = createElement("div");
+      fill.className = "ch-bar-fill";
+      fill.style.width = fillMatch[1];
+      btn.appendChild(fill);
+    }
+    nodes.push(btn);
+  }
+  return nodes;
+}
+
 function createElement(tagName = "div", id = "") {
   const listeners = new Map();
   const attributes = new Map();
@@ -130,6 +170,9 @@ function createElement(tagName = "div", id = "") {
         this.childNodes = this.children;
       } else if (this.id === "mcqOptions") {
         this.children = parseOptionChildren(this._innerHTML, this);
+        this.childNodes = this.children;
+      } else if (this.id === "chapterTree") {
+        this.children = parseChapterTreeChildren(this._innerHTML, this);
         this.childNodes = this.children;
       } else if (this._innerHTML === "") {
         this.children = [];
@@ -249,29 +292,33 @@ function createElement(tagName = "div", id = "") {
 
 function matchesSelector(el, selector) {
   if (!el || !selector) return false;
-  if (selector.startsWith("[") && selector.endsWith("]")) {
-    const attr = selector.slice(1, -1);
-    const [name, rawVal] = attr.split("=");
-    if (name.startsWith("data-")) {
-      const camel = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-      if (!(camel in el.dataset)) return false;
-      if (rawVal === undefined) return true;
-      return el.dataset[camel] === rawVal.replace(/^["']|["']$/g, "");
+  const parts = selector.match(/(\.[a-zA-Z0-9_-]+|#[a-zA-Z0-9_-]+|\[[^\]]+\]|[a-zA-Z][a-zA-Z0-9_-]*)/g);
+  if (!parts || parts.join("") !== selector) return false;
+  for (const part of parts) {
+    if (part.startsWith("[") && part.endsWith("]")) {
+      const attr = part.slice(1, -1);
+      const [name, rawVal] = attr.split("=");
+      if (name.startsWith("data-")) {
+        const camel = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+        if (!(camel in el.dataset)) return false;
+        if (rawVal !== undefined && el.dataset[camel] !== rawVal.replace(/^["']|["']$/g, "")) return false;
+      } else {
+        const v = el.getAttribute(name);
+        if (v === null) return false;
+        if (rawVal !== undefined && v !== rawVal.replace(/^["']|["']$/g, "")) return false;
+      }
+    } else if (part.startsWith(".")) {
+      if (!el.classList.contains(part.slice(1))) return false;
+    } else if (part.startsWith("#")) {
+      if (el.id !== part.slice(1)) return false;
+    } else {
+      if (el.tagName !== part.toUpperCase()) return false;
     }
-    const v = el.getAttribute(name);
-    if (v === null) return false;
-    return rawVal === undefined ? true : v === rawVal.replace(/^["']|["']$/g, "");
   }
-  if (selector.startsWith(".")) {
-    return el.classList.contains(selector.slice(1));
-  }
-  if (selector.startsWith("#")) {
-    return el.id === selector.slice(1);
-  }
-  return el.tagName === selector.toUpperCase();
+  return true;
 }
 
-function createHarness() {
+function createHarness(opts = {}) {
   const byId = new Map();
   function ensureEl(id, tag = "div") {
     if (!byId.has(id)) {
@@ -317,6 +364,13 @@ function createHarness() {
     ensureEl(id);
   }
   ensureEl("btnBookmark").appendChild(createElement("span"));
+
+  const selfGradeBar = ensureEl("selfGradeBar");
+  for (const grade of ["mastered", "fuzzy", "unmastered"]) {
+    const btn = createElement("button");
+    btn.dataset.grade = grade;
+    selfGradeBar.appendChild(btn);
+  }
 
   // Wire examSetupView so #btnStartExam is findable when exam setup renders
   const examSetupView = ensureEl("examSetupView");
@@ -385,7 +439,7 @@ function createHarness() {
     removeEventListener() {},
   };
 
-  const questions = [
+  const questions = opts.questions || [
     {
       id: "ch1-a1-1",
       chapter: 1,
@@ -432,9 +486,10 @@ function createHarness() {
     },
   ];
 
+  const chapters = opts.chapters || [{ chapter: 1, part: 1, partTitle: "Part 1", title: "Chapter 1" }];
   const data = {
-    meta: { title: "Test", totalChapters: 1, totalQuestions: questions.length },
-    chapters: [{ chapter: 1, part: 1, partTitle: "Part 1", title: "Chapter 1" }],
+    meta: { title: "Test", totalChapters: chapters.length, totalQuestions: questions.length },
+    chapters,
     questions,
   };
 
@@ -506,7 +561,22 @@ function createHarness() {
     decodeURIComponent,
   });
 
-  vm.runInContext(appSource, context, { filename: "app.js" });
+  const perfCounts = {
+    computeGlobalStats: 0,
+    computeChapterStats: 0,
+    updateRightSheetStats: 0,
+  };
+  let sourceToRun = appSource;
+  if (opts.instrument) {
+    sourceToRun = appSource
+      .replace("function computeGlobalStats() {", "function computeGlobalStats() { globalThis.__perfCounts.computeGlobalStats++;")
+      .replace("function computeChapterStats(chNum) {", "function computeChapterStats(chNum) { globalThis.__perfCounts.computeChapterStats++;")
+      .replace("function updateRightSheetStats(list, examActive) {", "function updateRightSheetStats(list, examActive) { globalThis.__perfCounts.updateRightSheetStats++;")
+      .replace("init();", "globalThis.__testHooks = { getRec, ensureRec, getChapterTag, computeGlobalStats, computeChapterStats, updateRightSheetStats, render, renderChapterTree, updateSidebarCounters, state, memory }; init();");
+    context.__perfCounts = perfCounts;
+  }
+
+  vm.runInContext(sourceToRun, context, { filename: "app.js" });
   document.getElementById("btnAllChapters").click();
 
   return {
@@ -515,6 +585,8 @@ function createHarness() {
     workspace,
     modeBtns,
     activeTimers,
+    perfCounts,
+    hooks: context.__testHooks || null,
     $: id => document.getElementById(id),
   };
 }
@@ -683,4 +755,271 @@ function createHarness() {
   assert.equal(h.$("navFooter").classList.contains("hidden"), false, "navFooter should appear after grid click from examResult");
 }
 
-console.log("OK: incremental right-sheet updates preserve #questionGrid nodes on grid clicks, multi-select toggles, and active exam option clicks, and preserve examResult navigation");
+function snapshotUiStats(h, chapterNums) {
+  const tree = h.$("chapterTree");
+  const chapters = {};
+  for (const ch of chapterNums) {
+    const btn = tree.querySelector(`.ch-item[data-chapter="${ch}"]`);
+    const ratio = btn?.querySelector(".ch-ratio")?.textContent ?? null;
+    const width = btn?.querySelector(".ch-bar-fill")?.style.width ?? null;
+    chapters[ch] = { ratio, width };
+  }
+  return {
+    due: String(h.$("navDueCount").textContent),
+    dueBadge: String(h.$("dueCountBadge").textContent),
+    wrong: String(h.$("navWrongCount").textContent),
+    bookmark: String(h.$("navBookmarkCount").textContent),
+    excluded: String(h.$("navExcludedCount").textContent),
+    statDone: String(h.$("statDone").textContent),
+    statGood: String(h.$("statGood").textContent),
+    statBad: String(h.$("statBad").textContent),
+    statAcc: String(h.$("statAcc").textContent),
+    chapters,
+  };
+}
+
+function assertMatchesFullRecompute(h, chapterNums, label) {
+  const incremental = snapshotUiStats(h, chapterNums);
+  const fullGlobal = h.hooks.computeGlobalStats();
+  assert.equal(incremental.due, String(fullGlobal.due), `${label}: navDueCount must match full recompute`);
+  assert.equal(incremental.dueBadge, String(fullGlobal.due), `${label}: dueCountBadge must match full recompute`);
+  assert.equal(incremental.wrong, String(fullGlobal.wrongBook), `${label}: navWrongCount must match full recompute`);
+  assert.equal(incremental.bookmark, String(fullGlobal.bookmarks), `${label}: navBookmarkCount must match full recompute`);
+  assert.equal(incremental.excluded, String(fullGlobal.excluded), `${label}: navExcludedCount must match full recompute`);
+
+  for (const ch of chapterNums) {
+    const cs = h.hooks.computeChapterStats(ch);
+    const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
+    if (incremental.chapters[ch].ratio !== null) {
+      assert.equal(incremental.chapters[ch].ratio, `${cs.done}/${cs.total}`, `${label}: ch${ch} ratio must match full recompute`);
+    }
+    assert.equal(incremental.chapters[ch].width, `${pct}%`, `${label}: ch${ch} bar width must match full recompute`);
+  }
+
+  // Verify right-sheet stats match full updateRightSheetStats scan
+  const examActive = h.hooks.state.mode === "exam" && h.hooks.state.exam.active;
+  h.hooks.updateRightSheetStats(h.hooks.state.list, examActive);
+  assert.equal(incremental.statDone, String(h.$("statDone").textContent), `${label}: statDone must match full recompute`);
+  assert.equal(incremental.statGood, String(h.$("statGood").textContent), `${label}: statGood must match full recompute`);
+  assert.equal(incremental.statBad, String(h.$("statBad").textContent), `${label}: statBad must match full recompute`);
+  assert.equal(incremental.statAcc, String(h.$("statAcc").textContent), `${label}: statAcc must match full recompute`);
+}
+
+function resetPerfCounts(h) {
+  h.perfCounts.computeGlobalStats = 0;
+  h.perfCounts.computeChapterStats = 0;
+  h.perfCounts.updateRightSheetStats = 0;
+}
+
+const multiChapterFixture = {
+  chapters: [
+    { chapter: 1, part: 1, partTitle: "Part 1", title: "Chapter 1" },
+    { chapter: 2, part: 1, partTitle: "Part 1", title: "Chapter 2" },
+  ],
+  questions: [
+    {
+      id: "ch1-mcq-1",
+      chapter: 1,
+      type: "mcq",
+      subType: "A1",
+      num: 1,
+      stem: "Ch1 MCQ 1",
+      options: { A: "A", B: "B", C: "C", D: "D" },
+      answer: "A",
+      explanation: "Exp",
+    },
+    {
+      id: "ch1-mcq-2",
+      chapter: 1,
+      type: "mcq",
+      subType: "A1",
+      num: 2,
+      stem: "Ch1 MCQ 2",
+      options: { A: "A", B: "B", C: "C", D: "D" },
+      answer: "B",
+      explanation: "Exp",
+    },
+    {
+      id: "ch1-subj-3",
+      chapter: 1,
+      type: "short",
+      subType: "简答题",
+      num: 3,
+      stem: "Ch1 Subjective 3",
+      answer: "Ref answer",
+      explanation: "Exp",
+    },
+    {
+      id: "ch2-mcq-1",
+      chapter: 2,
+      type: "mcq",
+      subType: "A1",
+      num: 1,
+      stem: "Ch2 MCQ 1",
+      options: { A: "A", B: "B", C: "C", D: "D" },
+      answer: "C",
+      explanation: "Exp",
+    },
+    {
+      id: "ch2-subj-2",
+      chapter: 2,
+      type: "short",
+      subType: "简答题",
+      num: 2,
+      stem: "Ch2 Subjective 2",
+      answer: "Ref answer 2",
+      explanation: "Exp",
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Test 5: Practice MCQ answers and subjective self-grade transitions update
+//         global, chapter, and right-sheet stats in O(1) without rebuilding
+//         #chapterTree or #questionGrid
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ ...multiChapterFixture, instrument: true });
+  const grid = h.$("questionGrid");
+  const tree = h.$("chapterTree");
+  const ch1Btn = tree.querySelector('.ch-item[data-chapter="1"]');
+  const ch2Btn = tree.querySelector('.ch-item[data-chapter="2"]');
+  assert.ok(ch1Btn && ch2Btn, "Both chapter buttons should exist");
+
+  const treeWritesBefore = tree._innerHTMLWrites;
+  const gridWritesBefore = grid._innerHTMLWrites;
+
+  // Answer Ch1 Q1 correctly (option A)
+  resetPerfCounts(h);
+  h.$("mcqOptions").children[0].click();
+  assert.equal(tree._innerHTMLWrites, treeWritesBefore, "MCQ correct answer must NOT rebuild #chapterTree");
+  assert.equal(grid._innerHTMLWrites, gridWritesBefore, "MCQ correct answer must NOT rebuild #questionGrid");
+  assert.deepEqual(h.perfCounts, { computeGlobalStats: 0, computeChapterStats: 0, updateRightSheetStats: 0 });
+  assertMatchesFullRecompute(h, [1, 2], "after Ch1 MCQ correct");
+
+  // Answer Ch1 Q2 wrongly (option A, correct is B)
+  grid.children[1].click();
+  resetPerfCounts(h);
+  h.$("mcqOptions").children[0].click();
+  assert.equal(tree._innerHTMLWrites, treeWritesBefore, "MCQ wrong answer must NOT rebuild #chapterTree");
+  assert.equal(grid._innerHTMLWrites, gridWritesBefore, "MCQ wrong answer must NOT rebuild #questionGrid");
+  assert.deepEqual(h.perfCounts, { computeGlobalStats: 0, computeChapterStats: 0, updateRightSheetStats: 0 });
+  assertMatchesFullRecompute(h, [1, 2], "after Ch1 MCQ wrong");
+
+  // Self-grade Ch1 Q3 through unseen -> unmastered -> fuzzy -> mastered
+  grid.children[2].click();
+  const [btnMastered, btnFuzzy, btnUnmastered] = h.$("selfGradeBar").children;
+  for (const [step, btn] of [
+    ["unseen -> unmastered", btnUnmastered],
+    ["unmastered -> fuzzy", btnFuzzy],
+    ["fuzzy -> mastered", btnMastered],
+  ]) {
+    resetPerfCounts(h);
+    btn.click();
+    assert.equal(tree._innerHTMLWrites, treeWritesBefore, `Self-grade (${step}) must NOT rebuild #chapterTree`);
+    assert.equal(grid._innerHTMLWrites, gridWritesBefore, `Self-grade (${step}) must NOT rebuild #questionGrid`);
+    assert.deepEqual(h.perfCounts, { computeGlobalStats: 0, computeChapterStats: 0, updateRightSheetStats: 0 }, `Self-grade (${step}) must avoid full scans`);
+    assertMatchesFullRecompute(h, [1, 2], `after self-grade ${step}`);
+  }
+  assert.strictEqual(tree.querySelector('.ch-item[data-chapter="1"]'), ch1Btn, "Chapter 1 button node must be preserved");
+  assert.strictEqual(tree.querySelector('.ch-item[data-chapter="2"]'), ch2Btn, "Chapter 2 button node must be preserved");
+}
+
+// ---------------------------------------------------------------------------
+// Test 6: Exam-review subjective re-grades adjust global, chapter, and
+//         right-sheet counts incrementally without rebuilding #chapterTree
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ ...multiChapterFixture, instrument: true });
+  const examModeBtn = h.modeBtns.find(b => b.dataset.mode === "exam");
+  examModeBtn.click();
+  h.hooks.state.exam.types.add("short");
+  h.$("btnStartExam").click();
+  h.$("btnSubmitExam").click();
+
+  const grid = h.$("questionGrid");
+  const subjIdx = h.hooks.state.exam.questions.findIndex(q => q.type !== "mcq");
+  assert.ok(subjIdx >= 0, "Exam should include a subjective question");
+
+  // Jump from examResult to subjective question in quiz review mode
+  grid.children[subjIdx].click();
+
+  const tree = h.$("chapterTree");
+  const treeWritesBefore = tree._innerHTMLWrites;
+  const gridWritesBefore = grid._innerHTMLWrites;
+  const [btnMastered, btnFuzzy, btnUnmastered] = h.$("selfGradeBar").children;
+
+  for (const [step, btn] of [
+    ["exam review unseen -> unmastered", btnUnmastered],
+    ["exam review unmastered -> fuzzy", btnFuzzy],
+    ["exam review fuzzy -> mastered", btnMastered],
+    ["exam review mastered -> unmastered", btnUnmastered],
+  ]) {
+    resetPerfCounts(h);
+    btn.click();
+    assert.equal(tree._innerHTMLWrites, treeWritesBefore, `${step}: must NOT rebuild #chapterTree`);
+    assert.equal(grid._innerHTMLWrites, gridWritesBefore, `${step}: must NOT rebuild #questionGrid`);
+    assert.deepEqual(h.perfCounts, { computeGlobalStats: 0, computeChapterStats: 0, updateRightSheetStats: 0 }, `${step}: must avoid full scans`);
+    assertMatchesFullRecompute(h, [1, 2], step);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Test 7: Excluded questions never alter global/chapter active counters while
+//         still updating right-sheet stats incrementally in excluded mode
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ ...multiChapterFixture, instrument: true });
+  // Tag Ch1 Q1 as outOfScope
+  h.$("btnTagOutOfScope").click();
+
+  // Switch to excluded mode (contains only Ch1 Q1)
+  const excludedBtn = h.modeBtns.find(b => b.dataset.mode === "excluded");
+  excludedBtn.click();
+
+  const tree = h.$("chapterTree");
+  const grid = h.$("questionGrid");
+  const treeWritesBefore = tree._innerHTMLWrites;
+  const gridWritesBefore = grid._innerHTMLWrites;
+  const beforeSnap = snapshotUiStats(h, [1, 2]);
+
+  resetPerfCounts(h);
+  // Answer excluded Ch1 Q1 wrongly (option B, correct is A)
+  h.$("mcqOptions").children[1].click();
+  assert.equal(tree._innerHTMLWrites, treeWritesBefore, "Excluded answer must NOT rebuild #chapterTree");
+  assert.equal(grid._innerHTMLWrites, gridWritesBefore, "Excluded answer must NOT rebuild #questionGrid");
+  assert.deepEqual(h.perfCounts, { computeGlobalStats: 0, computeChapterStats: 0, updateRightSheetStats: 0 });
+
+  const afterSnap = snapshotUiStats(h, [1, 2]);
+  assert.equal(afterSnap.due, beforeSnap.due, "Excluded question must not alter active due count");
+  assert.equal(afterSnap.wrong, beforeSnap.wrong, "Excluded question must not alter active wrong count");
+  assert.deepEqual(afterSnap.chapters, beforeSnap.chapters, "Excluded question must not alter chapter progress");
+  assert.equal(afterSnap.statDone, "1", "Right sheet in excluded mode must count answered excluded item");
+  assert.equal(afterSnap.statBad, "1", "Right sheet in excluded mode must count wrong excluded item");
+  assertMatchesFullRecompute(h, [1, 2], "after excluded question answer");
+}
+
+// ---------------------------------------------------------------------------
+// Test 8: getRec and getChapterTag return shared frozen objects without
+//         allocating for unseen questions or untagged chapters
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ ...multiChapterFixture, instrument: true });
+  const { getRec, ensureRec, getChapterTag } = h.hooks;
+
+  const r1 = getRec("nonexistent-1");
+  const r2 = getRec("nonexistent-2");
+  assert.strictEqual(r1, r2, "getRec must return the same shared default object for unseen questions");
+  assert.equal(Object.isFrozen(r1), true, "Shared default record from getRec must be frozen");
+
+  const mutable = ensureRec("nonexistent-1");
+  assert.notStrictEqual(mutable, r1, "ensureRec must allocate a fresh mutable record");
+  assert.equal(Object.isFrozen(mutable), false, "Record from ensureRec must be mutable");
+
+  const t1 = getChapterTag(1);
+  const t2 = getChapterTag(2);
+  assert.strictEqual(t1, t2, "getChapterTag must return the same shared frozen object for untagged chapters");
+  assert.equal(Object.isFrozen(t1), true, "Shared empty chapter tag must be frozen");
+}
+
+console.log("OK: incremental right-sheet and hot-path counter/chapter DOM updates verified across practice, self-grade, exam review, excluded items, and zero-allocation lookups");

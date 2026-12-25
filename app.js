@@ -139,6 +139,9 @@
   let renderedSheetList = null;
   let renderedSheetKey = "";
   let renderedSheetCurrentIdx = -1;
+  let cachedGlobalStats = null;
+  const cachedChapterStats = new Map();
+  let renderedSheetStats = null;
 
   function stripHtml(html) {
     return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -374,31 +377,49 @@
     }
   }
 
+  const DEFAULT_REC = Object.freeze({
+    status: "unseen",
+    userChoice: null,
+    attempts: 0,
+    wrongCount: 0,
+    correctStreak: 0,
+    intervalDays: 0,
+    lastReviewedAt: 0,
+    updatedAt: 0,
+    nextReviewAt: 0,
+    bookmarked: false,
+    note: "",
+    wrongResolved: false,
+    outOfScope: false,
+    poop: false,
+  });
+
+  function createDefaultRec() {
+    return {
+      status: "unseen",
+      userChoice: null,
+      attempts: 0,
+      wrongCount: 0,
+      correctStreak: 0,
+      intervalDays: 0,
+      lastReviewedAt: 0,
+      updatedAt: 0,
+      nextReviewAt: 0,
+      bookmarked: false,
+      note: "",
+      wrongResolved: false,
+      outOfScope: false,
+      poop: false,
+    };
+  }
+
   function getRec(qid) {
-    if (!memory.records[qid]) {
-      return {
-        status: "unseen",
-        userChoice: null,
-        attempts: 0,
-        wrongCount: 0,
-        correctStreak: 0,
-        intervalDays: 0,
-        lastReviewedAt: 0,
-        updatedAt: 0,
-        nextReviewAt: 0,
-        bookmarked: false,
-        note: "",
-        wrongResolved: false,
-        outOfScope: false,
-        poop: false,
-      };
-    }
-    return memory.records[qid];
+    return memory.records[qid] || DEFAULT_REC;
   }
 
   function ensureRec(qid) {
     if (!memory.records[qid]) {
-      memory.records[qid] = getRec(qid);
+      memory.records[qid] = createDefaultRec();
     }
     return memory.records[qid];
   }
@@ -700,20 +721,35 @@
     dirtyIds.clear();
   }
 
+  const EMPTY_CHAPTER_TAG = Object.freeze({ outOfScope: false, poop: false });
+  const OOS_CHAPTER_TAG = Object.freeze({ outOfScope: true, poop: false });
+  const POOP_CHAPTER_TAG = Object.freeze({ outOfScope: false, poop: true });
+  const BOTH_CHAPTER_TAG = Object.freeze({ outOfScope: true, poop: true });
+
   function getChapterTag(chNum) {
     const map = memory.prefs && memory.prefs.chapterTags;
     const t = map && typeof map === "object" ? map[String(chNum)] : null;
-    return { outOfScope: !!(t && t.outOfScope), poop: !!(t && t.poop) };
+    if (!t) return EMPTY_CHAPTER_TAG;
+    if (t.outOfScope) return t.poop ? BOTH_CHAPTER_TAG : OOS_CHAPTER_TAG;
+    return t.poop ? POOP_CHAPTER_TAG : EMPTY_CHAPTER_TAG;
   }
   function isChapterExcluded(chNum) {
     const t = getChapterTag(chNum);
     return t.outOfScope || t.poop;
   }
   function hasEffectiveTag(q, tag) {
-    return !!getRec(q.id)[tag] || !!getChapterTag(q.chapter)[tag];
+    const rec = memory.records[q.id];
+    if (rec && rec[tag]) return true;
+    const map = memory.prefs && memory.prefs.chapterTags;
+    const t = map && typeof map === "object" ? map[String(q.chapter)] : null;
+    return !!(t && t[tag]);
   }
   function isExcluded(q) {
-    return hasEffectiveTag(q, "outOfScope") || hasEffectiveTag(q, "poop");
+    const rec = memory.records[q.id];
+    if (rec && (rec.outOfScope || rec.poop)) return true;
+    const map = memory.prefs && memory.prefs.chapterTags;
+    const t = map && typeof map === "object" ? map[String(q.chapter)] : null;
+    return !!(t && (t.outOfScope || t.poop));
   }
   function chapterTagLabel(chNum) {
     const t = getChapterTag(chNum);
@@ -962,14 +998,18 @@
       if (isDueForReview(r, now)) due++;
       if (r.note && r.note.trim()) notes++;
     });
-    return { total: activeTotal, rawTotal: QUESTIONS.length, done, good, bad, fuzzy, wrongBook, bookmarks, due, notes, excluded, outOfScope, poop };
+    const stats = { total: activeTotal, rawTotal: QUESTIONS.length, done, good, bad, fuzzy, wrongBook, bookmarks, due, notes, excluded, outOfScope, poop };
+    cachedGlobalStats = stats;
+    return stats;
   }
 
   function computeChapterStats(chNum) {
     const list = CHAPTER_QUESTIONS.get(chNum) || [];
     if (!list.length && loader && !loader.isChapterLoaded(chNum)) {
       const metaCh = CHAPTER_MAP.get(chNum);
-      return { total: metaCh && metaCh.counts ? metaCh.counts.total : 0, done: 0, good: 0, bad: 0, excluded: 0 };
+      const stats = { total: metaCh && metaCh.counts ? metaCh.counts.total : 0, done: 0, good: 0, bad: 0, excluded: 0 };
+      cachedChapterStats.set(chNum, stats);
+      return stats;
     }
     let total = 0, done = 0, good = 0, bad = 0, excluded = 0;
     for (let i = 0; i < list.length; i++) {
@@ -984,7 +1024,23 @@
       if (isMastered(r)) good++;
       if (isBad(r)) bad++;
     }
-    return { total, done, good, bad, excluded };
+    const stats = { total, done, good, bad, excluded };
+    cachedChapterStats.set(chNum, stats);
+    return stats;
+  }
+
+  function captureQuestionStatsFlags(q, now = Date.now()) {
+    const excluded = isExcluded(q);
+    const r = getRec(q.id);
+    return {
+      excluded,
+      done: isDone(r),
+      good: isMastered(r),
+      bad: isBad(r),
+      fuzzy: isFuzzy(r),
+      activeWrong: isActiveWrong(r),
+      due: isDueForReview(r, now),
+    };
   }
 
   function computeReviewForecast(days = 7) {
@@ -1108,14 +1164,52 @@
     };
   }
 
-  function updateSidebarCounters() {
-    const st = computeGlobalStats();
+  function syncSidebarCounterBadges(st) {
     $("dueCountBadge").textContent = st.due;
     $("navDueCount").textContent = st.due;
     $("navWrongCount").textContent = st.wrongBook;
     $("navBookmarkCount").textContent = st.bookmarks;
     if ($("navNotesCount")) $("navNotesCount").textContent = st.notes;
     if ($("navExcludedCount")) $("navExcludedCount").textContent = st.excluded;
+  }
+
+  function applyGlobalStatsDelta(beforeFlags, afterFlags) {
+    if (!cachedGlobalStats) {
+      updateSidebarCounters();
+      return;
+    }
+    if (beforeFlags.excluded || afterFlags.excluded) return;
+    cachedGlobalStats.done += Number(afterFlags.done) - Number(beforeFlags.done);
+    cachedGlobalStats.good += Number(afterFlags.good) - Number(beforeFlags.good);
+    cachedGlobalStats.bad += Number(afterFlags.bad) - Number(beforeFlags.bad);
+    cachedGlobalStats.fuzzy += Number(afterFlags.fuzzy) - Number(beforeFlags.fuzzy);
+    cachedGlobalStats.wrongBook += Number(afterFlags.activeWrong) - Number(beforeFlags.activeWrong);
+    cachedGlobalStats.due += Number(afterFlags.due) - Number(beforeFlags.due);
+    syncSidebarCounterBadges(cachedGlobalStats);
+  }
+
+  function applyChapterStatsDelta(chNum, beforeFlags, afterFlags) {
+    if (beforeFlags.excluded || afterFlags.excluded) return;
+    const cs = cachedChapterStats.get(chNum);
+    const container = $("chapterTree");
+    const btn = container ? container.querySelector(`.ch-item[data-chapter="${chNum}"]`) : null;
+    if (!cs || !btn) {
+      renderChapterTree();
+      return;
+    }
+    cs.done += Number(afterFlags.done) - Number(beforeFlags.done);
+    cs.good += Number(afterFlags.good) - Number(beforeFlags.good);
+    cs.bad += Number(afterFlags.bad) - Number(beforeFlags.bad);
+    const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
+    const ratioEl = btn.querySelector(".ch-ratio");
+    if (ratioEl) ratioEl.textContent = `${cs.done}/${cs.total}`;
+    const fillEl = btn.querySelector(".ch-bar-fill");
+    if (fillEl) fillEl.style.width = `${pct}%`;
+  }
+
+  function updateSidebarCounters() {
+    const st = computeGlobalStats();
+    syncSidebarCounterBadges(st);
     const isMaterials = state.view === "materials";
     document.querySelectorAll(".mode-btn").forEach(btn => {
       const active = isMaterials
@@ -2934,23 +3028,33 @@
       const exam = state.mode === "exam";
       if (exam ? !state.exam.active : state.sessionAnswers[q.id] || state.revealed) return;
       const answers = exam ? state.exam.answers : state.multiDrafts;
+      const hadAnswer = exam ? Boolean(answers[q.id]) : false;
       const selected = answers[q.id] || "";
       const next = selected.includes(optKey) ? selected.replace(optKey, "") : [...selected, optKey].sort().join("");
       if (next) answers[q.id] = next;
       else delete answers[q.id];
+      const hasAnswer = exam ? Boolean(answers[q.id]) : false;
       renderQuizView(false);
-      renderRightSheet(state.list, { updatedIndex: state.index });
+      renderRightSheet(state.list, {
+        updatedIndex: state.index,
+        statsDelta: { done: Number(hasAnswer) - Number(hadAnswer), good: 0, bad: 0 },
+      });
       return;
     }
     if (state.mode === "exam") {
       if (!state.exam.active) return;
+      const hadAnswer = Boolean(state.exam.answers[q.id]);
       state.exam.answers[q.id] = optKey;
       renderQuizView();
-      renderRightSheet(state.list, { updatedIndex: state.index });
+      renderRightSheet(state.list, {
+        updatedIndex: state.index,
+        statsDelta: { done: hadAnswer ? 0 : 1, good: 0, bad: 0 },
+      });
       return;
     }
     if (state.sessionAnswers[q.id]) return;
     state.sessionAnswers[q.id] = optKey;
+    const beforeFlags = captureQuestionStatsFlags(q, Date.now());
     const rec = ensureRec(q.id);
     rec.attempts = (rec.attempts || 0) + 1;
     rec.userChoice = optKey;
@@ -2966,11 +3070,15 @@
       scheduleNextReview(rec, "wrong");
     }
     touchRec(rec, q.id);
+    const afterFlags = captureQuestionStatsFlags(q, Date.now());
     saveMemory(false, { sync: "scheduled" });
-    updateSidebarCounters();
-    renderChapterTree();
+    applyGlobalStatsDelta(beforeFlags, afterFlags);
+    applyChapterStatsDelta(q.chapter, beforeFlags, afterFlags);
     renderQuizView();
-    renderRightSheet(state.list, { updatedIndex: state.index });
+    renderRightSheet(state.list, {
+      updatedIndex: state.index,
+      statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
+    });
     if (optKey === q.answer) {
       scheduleAutoNext(q.id, 650);
     }
@@ -2984,6 +3092,7 @@
     const isExamGrade = inExamReview && state.lastExamSummary && q.type !== "mcq";
     const previousGrade = isExamGrade ? state.exam.selfGrades[q.id] : null;
     if (previousGrade === grade) return;
+    const beforeFlags = captureQuestionStatsFlags(q, Date.now());
     const rec = ensureRec(q.id);
     if (!previousGrade) rec.attempts = (rec.attempts || 0) + 1;
     if (isExamGrade) {
@@ -3003,6 +3112,7 @@
     if (grade === "unmastered") rec.wrongCount = (rec.wrongCount || 0) + 1;
     scheduleNextReview(rec, grade);
     touchRec(rec, q.id);
+    const afterFlags = captureQuestionStatsFlags(q, Date.now());
     if (isExamGrade) {
       state.exam.selfGrades[q.id] = grade;
       const nextSummary = computeExamSummary(
@@ -3021,10 +3131,13 @@
     } else {
       saveMemory(false, { sync: "scheduled" });
     }
-    updateSidebarCounters();
-    renderChapterTree();
+    applyGlobalStatsDelta(beforeFlags, afterFlags);
+    applyChapterStatsDelta(q.chapter, beforeFlags, afterFlags);
     renderQuizView();
-    renderRightSheet(state.list, { updatedIndex: state.index });
+    renderRightSheet(state.list, {
+      updatedIndex: state.index,
+      statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
+    });
     const label = grade === "mastered" ? "已标记为掌握" : grade === "fuzzy" ? "已标记为模糊（1 天后复习）" : "已加入错题本并安排立即复习";
     showToast(label);
     if (grade === "mastered" && !inExamReview) {
@@ -3072,6 +3185,23 @@
     cell.setAttribute("aria-label", getSheetCellAriaLabel(q, idx, examActive));
   }
 
+  function computeSheetStatsDelta(beforeFlags, afterFlags) {
+    const beforeBad = beforeFlags.bad || beforeFlags.fuzzy;
+    const afterBad = afterFlags.bad || afterFlags.fuzzy;
+    return {
+      done: Number(afterFlags.done) - Number(beforeFlags.done),
+      good: Number(afterFlags.good) - Number(beforeFlags.good),
+      bad: Number(afterBad) - Number(beforeBad),
+    };
+  }
+
+  function applyRightSheetStatsDom(done, good, bad, examActive) {
+    $("statDone").textContent = done;
+    $("statGood").textContent = examActive ? "—" : good;
+    $("statBad").textContent = examActive ? "—" : bad;
+    $("statAcc").textContent = (!examActive && (good + bad) > 0) ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+  }
+
   function updateRightSheetStats(list, examActive) {
     let done = 0, good = 0, bad = 0;
     for (let i = 0; i < list.length; i++) {
@@ -3085,10 +3215,8 @@
         if (isBad(r) || isFuzzy(r)) bad++;
       }
     }
-    $("statDone").textContent = done;
-    $("statGood").textContent = examActive ? "—" : good;
-    $("statBad").textContent = examActive ? "—" : bad;
-    $("statAcc").textContent = (!examActive && (good + bad) > 0) ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+    renderedSheetStats = { done, good, bad, examActive };
+    applyRightSheetStatsDom(done, good, bad, examActive);
   }
 
   function flushRightSheetIfDirty() {
@@ -3147,7 +3275,23 @@
       options.updatedIndex >= 0 &&
       options.updatedIndex < total
     ) {
-      updateRightSheetStats(list, examActive);
+      if (
+        options.statsDelta &&
+        renderedSheetStats &&
+        renderedSheetStats.examActive === examActive
+      ) {
+        renderedSheetStats.done += options.statsDelta.done || 0;
+        renderedSheetStats.good += options.statsDelta.good || 0;
+        renderedSheetStats.bad += options.statsDelta.bad || 0;
+        applyRightSheetStatsDom(
+          renderedSheetStats.done,
+          renderedSheetStats.good,
+          renderedSheetStats.bad,
+          examActive
+        );
+      } else {
+        updateRightSheetStats(list, examActive);
+      }
       updateSheetCellState(grid.children[options.updatedIndex], list[options.updatedIndex], options.updatedIndex, examActive);
       renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
       return;
@@ -4770,6 +4914,8 @@
       if (added > 0) {
         CHAPTER_QUESTIONS.set(chNum, bucket);
         searchIndexCache = null;
+        cachedGlobalStats = null;
+        cachedChapterStats.delete(chNum);
         scheduleChunkRefresh();
       }
     });
