@@ -42,8 +42,26 @@
   --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
 
-  --radius: 16px;
-  --radius-sm: 10px;
+  /* Structural Theme Identity Tokens (Default: dark — Deep Charcoal Night Slate) */
+  --font-display: var(--font-sans);
+  --font-body: var(--font-sans);
+  --font-stem: var(--font-body);
+  --font-meta: var(--font-body);
+  --line-height: 1.62;
+  --line-height-reading: 1.78;
+  --heading-weight: 760;
+
+  --card-radius: 16px;
+  --control-radius: 10px;
+  --border-width: 1px;
+  --card-padding: 22px;
+  --grid-gap: 16px;
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-hover: var(--shadow-md);
+  --card-hover-transform: translateY(-2px);
+
+  --radius: var(--card-radius);
+  --radius-sm: var(--control-radius);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -88,6 +106,24 @@ html[data-theme="light"] {
   --shadow-sm: 0 2px 8px rgba(17, 24, 39, 0.04);
   --shadow-md: 0 8px 28px rgba(17, 24, 39, 0.07);
   --shadow-lg: 0 16px 42px rgba(17, 24, 39, 0.16);
+
+  /* Classic Academic Workbook */
+  --font-display: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-stem: var(--font-body);
+  --font-meta: var(--font-body);
+  --line-height: 1.6;
+  --line-height-reading: 1.76;
+  --heading-weight: 740;
+
+  --card-radius: 12px;
+  --control-radius: 8px;
+  --border-width: 1px;
+  --card-padding: 20px;
+  --grid-gap: 16px;
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-hover: var(--shadow-md);
+  --card-hover-transform: translateY(-2px);
 }
 
 html[data-theme="paper"] {
@@ -99,8 +135,8 @@ html[data-theme="paper"] {
   --ink: #262019;
   --ink-2: #473D32;
   --muted: #625648;
-  --border: #DDD2C0;
-  --border-strong: #C5B69E;
+  --border: #D2C5AF;
+  --border-strong: #B9A88E;
   --border-control: #847765;
   --border-control-strong: #6B5F4F;
 
@@ -125,9 +161,27 @@ html[data-theme="paper"] {
   --warn-badge-bg: #FDF4E3;
   --warn-badge-ink: #9A4A0A;
 
-  --shadow-sm: 0 2px 8px rgba(38, 32, 25, 0.05);
-  --shadow-md: 0 8px 28px rgba(38, 32, 25, 0.09);
-  --shadow-lg: 0 16px 42px rgba(38, 32, 25, 0.16);
+  --shadow-sm: none;
+  --shadow-md: 0 4px 14px rgba(38, 32, 25, 0.07);
+  --shadow-lg: 0 12px 30px rgba(38, 32, 25, 0.14);
+
+  /* Editorial Medical Textbook */
+  --font-display: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, "Times New Roman", serif;
+  --font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "PingFang SC", Georgia, "Times New Roman", serif;
+  --font-stem: var(--font-display);
+  --font-meta: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --line-height: 1.72;
+  --line-height-reading: 1.88;
+  --heading-weight: 650;
+
+  --card-radius: 4px;
+  --control-radius: 4px;
+  --border-width: 1px;
+  --card-padding: 24px;
+  --grid-gap: 16px;
+  --card-shadow: none;
+  --card-shadow-hover: none;
+  --card-hover-transform: none;
 }
 
 html[data-theme="mint"] {
@@ -165,9 +219,27 @@ html[data-theme="mint"] {
   --warn-badge-bg: #FEF6E4;
   --warn-badge-ink: #A44E0A;
 
-  --shadow-sm: 0 2px 8px rgba(18, 38, 32, 0.05);
-  --shadow-md: 0 8px 28px rgba(18, 38, 32, 0.08);
-  --shadow-lg: 0 16px 42px rgba(18, 38, 32, 0.16);
+  --shadow-sm: 0 4px 14px rgba(14, 98, 84, 0.07), 0 1px 3px rgba(18, 38, 32, 0.05);
+  --shadow-md: 0 12px 30px rgba(14, 98, 84, 0.11), 0 2px 6px rgba(18, 38, 32, 0.06);
+  --shadow-lg: 0 18px 44px rgba(18, 38, 32, 0.16);
+
+  /* Clinical Lab Bento */
+  --font-display: "Hiragino Maru Gothic ProN", "PingFang SC", "Noto Sans SC", "Trebuchet MS", "Segoe UI", ui-rounded, sans-serif;
+  --font-body: "Hiragino Sans GB", "PingFang SC", "Noto Sans SC", "Trebuchet MS", "Segoe UI", sans-serif;
+  --font-stem: var(--font-body);
+  --font-meta: var(--font-body);
+  --line-height: 1.66;
+  --line-height-reading: 1.82;
+  --heading-weight: 700;
+
+  --card-radius: 22px;
+  --control-radius: 999px;
+  --border-width: 1px;
+  --card-padding: 26px;
+  --grid-gap: 20px;
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-hover: var(--shadow-md);
+  --card-hover-transform: translateY(-2px);
 }
 
 html[data-theme="dark"] {
@@ -208,6 +280,24 @@ html[data-theme="dark"] {
   --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 20px 52px rgba(0, 0, 0, 0.56);
+
+  /* Deep Charcoal Night Slate */
+  --font-display: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-stem: var(--font-body);
+  --font-meta: var(--font-body);
+  --line-height: 1.62;
+  --line-height-reading: 1.78;
+  --heading-weight: 760;
+
+  --card-radius: 16px;
+  --control-radius: 10px;
+  --border-width: 1px;
+  --card-padding: 22px;
+  --grid-gap: 16px;
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-hover: var(--shadow-md);
+  --card-hover-transform: translateY(-2px);
 }
 
 html[data-theme="midnight"] {
@@ -245,9 +335,27 @@ html[data-theme="midnight"] {
   --warn-badge-bg: rgba(252, 211, 77, 0.16);
   --warn-badge-ink: #FEF08A;
 
-  --shadow-sm: 0 2px 10px rgba(3, 10, 20, 0.34);
-  --shadow-md: 0 12px 34px rgba(3, 10, 20, 0.5);
-  --shadow-lg: 0 20px 52px rgba(3, 10, 20, 0.62);
+  --shadow-sm: 0 0 0 1px rgba(124, 196, 250, 0.1), 0 2px 10px rgba(3, 10, 20, 0.34);
+  --shadow-md: 0 0 0 1px rgba(124, 196, 250, 0.28), 0 10px 28px rgba(3, 10, 20, 0.5);
+  --shadow-lg: 0 0 0 1px rgba(124, 196, 250, 0.22), 0 20px 52px rgba(3, 10, 20, 0.62);
+
+  /* High-Contrast OLED Focus Console */
+  --font-display: "Avenir Next", "Century Gothic", "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "SF Pro Text", "Inter", "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-stem: var(--font-body);
+  --font-meta: var(--font-mono);
+  --line-height: 1.54;
+  --line-height-reading: 1.7;
+  --heading-weight: 720;
+
+  --card-radius: 6px;
+  --control-radius: 6px;
+  --border-width: 1px;
+  --card-padding: 16px;
+  --grid-gap: 12px;
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-hover: var(--shadow-md);
+  --card-hover-transform: translateY(-1px);
 }
 
 /* Base Resets & Accessibility Utilities */
@@ -258,9 +366,15 @@ html, body {
   padding: 0;
   background: var(--bg);
   color: var(--ink);
-  font-family: var(--font-sans);
-  line-height: 1.6;
+  font-family: var(--font-body);
+  line-height: var(--line-height);
   -webkit-font-smoothing: antialiased;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 :focus-visible {
@@ -326,8 +440,8 @@ html, body {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-sm);
+  border: var(--border-width) solid var(--border-control);
+  border-radius: var(--control-radius);
   background: var(--surface);
   color: var(--ink-2);
   cursor: pointer;
@@ -343,10 +457,10 @@ html, body {
   justify-content: center;
   height: 36px;
   padding: 0 14px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-radius);
   font-size: 0.85rem;
   font-weight: 650;
-  border: 1px solid transparent;
+  border: var(--border-width) solid transparent;
   cursor: pointer;
   transition: background 140ms var(--ease), border-color 140ms var(--ease), opacity 140ms var(--ease);
 }
@@ -387,8 +501,8 @@ dialog.modal-dialog::backdrop {
   width: 100%;
   max-width: 472px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--card-radius);
   box-shadow: var(--shadow-md);
   overflow: hidden;
 }
@@ -423,8 +537,8 @@ dialog.modal-dialog::backdrop {
   min-width: 0;
   height: 36px;
   padding: 0 11px;
-  border: 1px solid var(--border-control-strong);
-  border-radius: var(--radius-sm);
+  border: var(--border-width) solid var(--border-control-strong);
+  border-radius: min(var(--control-radius), 12px);
   background: var(--bg);
   color: var(--ink);
   font-size: 0.88rem;
@@ -446,6 +560,53 @@ dialog.modal-dialog::backdrop {
 .sync-status-text.good { color: var(--good); }
 .sync-status-text.bad { color: var(--bad); }
 .sync-status-text.mid { color: var(--mid); }
+
+/* Shared Responsive Header Overflow Menu */
+.header-overflow-wrap,
+.header-overflow-menu {
+  display: contents;
+}
+.header-overflow-wrap .header-overflow-btn,
+.overflow-item-label {
+  display: none;
+}
+@media (max-width: 480px) {
+  .header-overflow-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .header-overflow-wrap .header-overflow-btn {
+    display: inline-flex;
+  }
+  .header-overflow-wrap .header-overflow-btn[aria-expanded="true"],
+  .portal-header .header-overflow-wrap .header-overflow-btn[aria-expanded="true"],
+  .topbar .header-overflow-wrap .header-overflow-btn[aria-expanded="true"] {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--ink);
+  }
+  .header-overflow-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 196px;
+    max-width: calc(100vw - 56px);
+    padding: 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+    z-index: 60;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .header-overflow-menu.is-open {
+    display: flex;
+  }
+}
 
 /* Accessible Appearance Theme Picker */
 .theme-picker {
@@ -488,35 +649,42 @@ dialog.modal-dialog::backdrop {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 232px;
+  width: 268px;
   max-width: calc(100vw - 16px);
-  padding: 6px;
-  border-radius: 14px;
+  padding: 8px;
+  border-radius: min(var(--card-radius), 18px);
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: var(--border-width) solid var(--border-strong);
   box-shadow: var(--shadow-lg);
   z-index: 90;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 .theme-menu.hidden { display: none; }
 .theme-menu-head {
-  padding: 4px 10px 6px;
+  padding: 4px 10px 8px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--border);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--muted);
 }
+.theme-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .theme-option {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   width: 100%;
-  min-height: 44px;
+  min-height: 50px;
   padding: 7px 10px;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  border: var(--border-width) solid transparent;
+  border-radius: min(var(--control-radius), 12px);
   background: transparent;
   color: var(--ink);
   text-align: left;
@@ -531,30 +699,33 @@ dialog.modal-dialog::backdrop {
   border-color: var(--accent-border);
 }
 .theme-option-swatch {
-  display: flex;
+  position: relative;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 22px;
-  padding: 3px;
-  border-radius: 6px;
+  width: 38px;
+  height: 38px;
+  padding: 0 3px 4px;
+  border-radius: 8px;
   border: 1px solid var(--border-strong);
   flex-shrink: 0;
+  overflow: hidden;
+  box-sizing: border-box;
 }
-.theme-option-swatch-card {
-  display: flex;
-  align-items: flex-end;
-  width: 100%;
-  height: 100%;
-  padding: 2px;
-  border-radius: 3px;
-  box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.16);
+.theme-option-swatch-glyph {
+  font-size: 0.88rem;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 .theme-option-swatch-bar {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 4px;
   display: block;
-  width: 100%;
-  height: 4px;
-  border-radius: 2px;
+  height: 3px;
+  border-radius: 99px;
 }
 .theme-option-text {
   display: flex;
@@ -740,8 +911,9 @@ dialog.modal-dialog::backdrop {
 }
 .materials-hub-head h1 {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 1.6rem;
-  font-weight: 760;
+  font-weight: var(--heading-weight);
   letter-spacing: -0.02em;
   line-height: 1.25;
   color: var(--ink);
@@ -873,7 +1045,7 @@ dialog.modal-dialog::backdrop {
   background: var(--surface);
   color: var(--ink-2);
 }
-.materials-refresh-btn:hover:not(:disabled),
+.materials-refresh-btn:hover:not(:disabled):not([aria-disabled="true"]),
 .materials-open-gh-btn:hover,
 .materials-retry-btn:hover,
 .materials-gh-btn:hover {
@@ -881,7 +1053,8 @@ dialog.modal-dialog::backdrop {
   border-color: var(--border-control-strong);
   color: var(--ink);
 }
-.materials-refresh-btn:disabled {
+.materials-refresh-btn:disabled,
+.materials-refresh-btn[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -977,9 +1150,6 @@ dialog.modal-dialog::backdrop {
   color: var(--ink);
   font-size: 0.85rem;
   transition: border-color 140ms var(--ease);
-}
-.materials-search-input::placeholder {
-  color: var(--muted);
 }
 .materials-search-input::-webkit-search-cancel-button,
 .materials-search-input::-webkit-search-decoration {
