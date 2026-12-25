@@ -8,6 +8,7 @@ import {
   DEFAULT_OUT_FILE,
   DEFAULT_ROOT_DIR,
   buildSearchIndexData,
+  stripHtml,
   writeSearchIndex,
 } from "./build-search-index.mjs";
 import { ALLOWLISTED_DATA_FILES, buildDist } from "./build-dist.mjs";
@@ -115,7 +116,11 @@ try {
   await testLoaderPrediction("?q=ch14-mcq-005", "data/shards/ch14.json");
   await testLoaderPrediction("?q=mock2-a1-003", "data/shards/ch22.json");
 
-  // 5. Verify index.html does not eagerly reference data/search-index.json in markup
+  // 5. Verify stripHtml decodes HTML entities in a single pass without double-unescaping
+  assert.equal(stripHtml("<p>A&nbsp;&amp;&nbsp;B&lt;C&gt;&quot;D&quot;&#39;E&#39;</p>"), `A & B<C>"D"'E'`);
+  assert.equal(stripHtml("&amp;quot; &amp;#39; &amp;lt; &amp;gt; &amp;amp;"), "&quot; &#39; &lt; &gt; &amp;");
+
+  // 6. Verify index.html does not eagerly reference data/search-index.json in markup
   const indexHtml = readFileSync(path.join(DEFAULT_ROOT_DIR, "index.html"), "utf8");
   assert.ok(!indexHtml.includes("search-index.json"), "index.html must not preload/fetch search-index.json in HTML");
   assert.ok(indexHtml.includes('id="navPortalSearch"'), "index.html must contain #navPortalSearch");

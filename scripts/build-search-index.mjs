@@ -23,17 +23,21 @@ const MICROSCOPY_SOURCES = [
   { mt: "electron", file: "histology/microscopy/electron.js" },
 ];
 
+const HTML_ENTITIES = {
+  "&nbsp;": " ",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&amp;": "&",
+  "&quot;": '"',
+  "&#39;": "'",
+};
+
 export function stripHtml(raw) {
   if (!raw) return "";
   return String(raw)
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
+    .replace(/&(?:nbsp|lt|gt|amp|quot|#39);/gi, (entity) => HTML_ENTITIES[entity.toLowerCase()] ?? entity)
     .replace(/\s+/g, " ")
     .trim();
 }

@@ -4832,7 +4832,16 @@
     loader.loadInitial()
       .then(data => boot(data, loader))
       .catch(err => {
-        document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;text-align:center;"><h2>题库加载失败</h2><p>' + String(err && err.message ? err.message : err) + '</p></div>';
+        const container = document.createElement("div");
+        container.style.cssText = "padding:40px;font-family:sans-serif;text-align:center;";
+        const heading = document.createElement("h2");
+        heading.textContent = "题库加载失败";
+        const detail = document.createElement("p");
+        detail.textContent = String(err && err.message ? err.message : err);
+        container.appendChild(heading);
+        container.appendChild(detail);
+        document.body.textContent = "";
+        document.body.appendChild(container);
       });
   } else {
     boot(window[course.globalKey], null);
