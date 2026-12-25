@@ -16,6 +16,17 @@
 
   const dialogStates = new WeakMap();
   const drawerStates = new WeakMap();
+  const inertOwners = new WeakMap();
+
+  function isActiveBackdrop(node, explicitBackdrop) {
+    if (!node) return false;
+    if (explicitBackdrop && node === explicitBackdrop) return true;
+    if (node.id === "drawerBackdrop" || node.id === "portalDrawerBackdrop") return true;
+    if (node.classList && (node.classList.contains("drawer-backdrop") || node.classList.contains("portal-drawer-backdrop"))) {
+      return true;
+    }
+    return false;
+  }
 
   function isElementVisible(el) {
     if (!(el instanceof HTMLElement)) return false;
@@ -466,19 +477,25 @@
       const trigger = opts.trigger
         || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
-      const workspace = drawerEl.closest(".workspace");
-      const backdrop = document.getElementById("drawerBackdrop");
-      const topbar = workspace?.parentElement?.querySelector(".topbar") || document.querySelector(".topbar");
-      const candidates = [...(workspace?.children || [])].filter(node => node !== drawerEl && node !== backdrop);
-      if (topbar) candidates.push(topbar);
-
+      const backdropEl = resolveElement(opts.backdrop);
       const markedInert = [];
-      candidates.forEach(region => {
-        if (!region.inert) {
-          region.inert = true;
-          markedInert.push(region);
-        }
-      });
+      let current = drawerEl;
+      while (current && current !== document.body) {
+        const parent = current.parentElement;
+        if (!parent) break;
+        Array.from(parent.children).forEach(node => {
+          if (node === current || isActiveBackdrop(node, backdropEl)) return;
+          if (!node.inert) {
+            node.inert = true;
+            inertOwners.set(node, new Set([drawerEl]));
+            markedInert.push(node);
+          } else if (inertOwners.has(node)) {
+            inertOwners.get(node).add(drawerEl);
+            markedInert.push(node);
+          }
+        });
+        current = parent;
+      }
 
       drawerEl.inert = false;
       drawerEl.setAttribute("role", "dialog");
@@ -524,7 +541,16 @@
     drawerEl.removeAttribute("role");
     drawerEl.removeAttribute("aria-modal");
     existing.markedInert.forEach(region => {
-      region.inert = false;
+      const owners = inertOwners.get(region);
+      if (owners) {
+        owners.delete(drawerEl);
+        if (owners.size === 0) {
+          inertOwners.delete(region);
+          region.inert = false;
+        }
+      } else {
+        region.inert = false;
+      }
     });
     drawerStates.delete(drawerEl);
 
