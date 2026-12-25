@@ -447,27 +447,39 @@
     resumeLabel.textContent = `开始刷题 · ${COURSES[0].label}`;
   }
 
-  async function loadCourseReactions() {
-    if (!CLOUD_SUPPORTED) return;
-    try {
-      const res = await fetch("/api/reactions", { method: "GET", cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!data || !data.courses || typeof data.courses !== "object" || Array.isArray(data.courses)) return;
-      const map = data.courses;
-      COURSES.forEach(c => {
-        const entry = map[c.key] || {};
-        const downEl = document.getElementById(c.pfx + "VentDown");
-        const poopEl = document.getElementById(c.pfx + "VentPoop");
-        if (downEl) downEl.textContent = Math.max(0, Number(entry.thumbsDown) || 0).toLocaleString();
-        if (poopEl) poopEl.textContent = Math.max(0, Number(entry.poop) || 0).toLocaleString();
-        const bar = (downEl || poopEl)?.closest(".course-vent-bar");
-        if (bar) bar.classList.remove("hidden");
-      });
-    } catch {}
+  let inFlightReactionsPromise = null;
+  function loadCourseReactions() {
+    if (!CLOUD_SUPPORTED) return Promise.resolve();
+    if (inFlightReactionsPromise) return inFlightReactionsPromise;
+    const requestPromise = (async () => {
+      try {
+        const res = await fetch("/api/reactions", { method: "GET", cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.courses || typeof data.courses !== "object" || Array.isArray(data.courses)) return;
+        const map = data.courses;
+        COURSES.forEach(c => {
+          const entry = map[c.key] || {};
+          const downEl = document.getElementById(c.pfx + "VentDown");
+          const poopEl = document.getElementById(c.pfx + "VentPoop");
+          if (downEl) downEl.textContent = Math.max(0, Number(entry.thumbsDown) || 0).toLocaleString();
+          if (poopEl) poopEl.textContent = Math.max(0, Number(entry.poop) || 0).toLocaleString();
+          const bar = (downEl || poopEl)?.closest(".course-vent-bar");
+          if (bar) bar.classList.remove("hidden");
+        });
+      } catch {}
+    })().finally(() => {
+      if (inFlightReactionsPromise === requestPromise) {
+        inFlightReactionsPromise = null;
+      }
+    });
+    inFlightReactionsPromise = requestPromise;
+    return requestPromise;
   }
   loadCourseReactions();
-  window.addEventListener("pageshow", () => { loadCourseReactions(); });
+  window.addEventListener("pageshow", event => {
+    if (event && event.persisted) return loadCourseReactions();
+  });
 
   // Intent prefetch: warm tiny manifest.json (~1.5 KB br) when hovering/touching a course entry
   if (CLOUD_SUPPORTED) {
@@ -483,7 +495,7 @@
       link.href = url;
       document.head.appendChild(link);
     };
-    ["bioEnterLink", "immunoEnterLink", "mayuanEnterLink", "anaEnterLink", "resumePrimaryBtn"].forEach(id => {
+    [...COURSES.map(c => `${c.pfx}EnterLink`), "resumePrimaryBtn"].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
       const go = () => prefetchManifest(el.getAttribute("href") || "");
@@ -502,7 +514,6 @@
   const portalSideMaterials = document.getElementById("portalSideMaterials");
   const portalCoursesView = document.getElementById("portalCoursesView");
   const portalDownloadsView = document.getElementById("portalDownloadsView");
-  const portalHeader = document.querySelector(".portal-header");
   const portalMain = document.getElementById("main-content");
   const mobileMq = window.matchMedia ? window.matchMedia("(max-width: 980px)") : null;
 
@@ -524,7 +535,7 @@
       btn.appendChild(label);
       btn.addEventListener("click", () => {
         setPortalView("downloads", c.key);
-        closeMobileSidebar({ restoreFocus: false });
+        closeMobileSidebar({ restoreFocus: false, focusTarget: portalMain });
       });
       portalSideMaterials.appendChild(btn);
     });
@@ -556,11 +567,6 @@
     return mobileMq ? mobileMq.matches : window.innerWidth <= 980;
   }
 
-  function setPortalBackgroundInert(inertVal) {
-    if (portalMain) portalMain.inert = inertVal;
-    if (portalHeader) portalHeader.inert = inertVal;
-  }
-
   function syncNavToggleAria() {
     if (!btnPortalNav) return;
     const expanded = isMobilePortal() ? mobileSidebarOpen : !desktopSidebarCollapsed;
@@ -572,24 +578,32 @@
     mobileSidebarOpen = true;
     portalShell.classList.add("sidebar-open");
     if (portalBackdrop) portalBackdrop.classList.remove("hidden");
-    setPortalBackgroundInert(true);
     syncNavToggleAria();
     window.FocusManager?.setOverlayDrawerState(portalSidebar, true, {
       trigger: trigger || btnPortalNav,
+      backdrop: portalBackdrop,
       label: "站点导航",
       onClose: () => closeMobileSidebar({ restoreFocus: true }),
     });
   }
 
-  function closeMobileSidebar({ restoreFocus = true } = {}) {
+  function closeMobileSidebar({ restoreFocus = true, focusTarget = null } = {}) {
     if (!portalShell || !portalSidebar) return;
     if (!mobileSidebarOpen) return;
     mobileSidebarOpen = false;
     portalShell.classList.remove("sidebar-open");
     if (portalBackdrop) portalBackdrop.classList.add("hidden");
-    setPortalBackgroundInert(false);
     syncNavToggleAria();
     window.FocusManager?.setOverlayDrawerState(portalSidebar, false, { restoreFocus });
+    if (!restoreFocus && focusTarget) {
+      const target = typeof focusTarget === "function" ? focusTarget() : focusTarget;
+      if (target instanceof HTMLElement && target.isConnected) {
+        if (!target.hasAttribute("tabindex")) {
+          target.setAttribute("tabindex", "-1");
+        }
+        target.focus({ preventScroll: true });
+      }
+    }
   }
 
   function updatePortalHistory(view, courseId) {
@@ -668,13 +682,13 @@
   if (navPortalCourses) {
     navPortalCourses.addEventListener("click", () => {
       setPortalView("courses");
-      closeMobileSidebar({ restoreFocus: false });
+      closeMobileSidebar({ restoreFocus: false, focusTarget: portalMain });
     });
   }
   if (navPortalDownloads) {
     navPortalDownloads.addEventListener("click", () => {
       setPortalView("downloads", activeMaterialsCourse);
-      closeMobileSidebar({ restoreFocus: false });
+      closeMobileSidebar({ restoreFocus: false, focusTarget: portalMain });
     });
   }
   const portalBrandLink = document.querySelector(".portal-brand");

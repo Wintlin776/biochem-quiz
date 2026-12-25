@@ -824,4 +824,407 @@ function createSandbox({
   );
 }
 
-console.log("OK: dark default theme, holiday toggle, persistence, reduced-motion, post-Christmas auto-sunset, multi-skaters, heavy snowfall, card hover-to-clear melt, 5-theme palettes, visibility pause, and all repo HTML pages verified");
+// 7. Performance regressions: static ice cache, lazy offscreen melt compositing, batched trail strokes (<= 48), snowflake save/restore cap, and fallback rendering
+{
+  function createInstrumentedSandbox({
+    innerWidth = 1440,
+    innerHeight = 900,
+    disableDrawImage = false,
+    disableOffscreenContext = false,
+  } = {}) {
+    const createdCanvases = [];
+    const timeouts = [];
+    const storage = new Map();
+    const winListeners = new Map();
+    const docListeners = new Map();
+    const themeCallbacks = new Set();
+    let activeTheme = "dark";
+    let nextRafId = 1;
+    const rafQueue = new Map();
+    let now = 1000;
+
+    function createTrackedContext(canvasEl, isPrimary) {
+      const counts = new Map();
+      const drawImageSources = [];
+      const compositeOps = [];
+      let currentComposite = "source-over";
+      let currentLineJoin = "miter";
+      const stateStack = [];
+      let trailStrokes = 0;
+      const record = (name) => (...args) => {
+        counts.set(name, (counts.get(name) || 0) + 1);
+        if (name === "save") stateStack.push({ composite: currentComposite, lineJoin: currentLineJoin });
+        if (name === "restore" && stateStack.length > 0) {
+          const prev = stateStack.pop();
+          currentComposite = prev.composite;
+          currentLineJoin = prev.lineJoin;
+        }
+        if (name === "drawImage") drawImageSources.push(args[0]);
+        if (name === "stroke" && currentLineJoin === "round") {
+          trailStrokes += 1;
+        }
+        if (name === "fill" && currentComposite === "destination-out") {
+          compositeOps.push("destination-out-fill");
+        }
+      };
+      const ctxObj = {
+        counts,
+        drawImageSources,
+        compositeOps,
+        get trailStrokes() { return trailStrokes; },
+        resetCounts() {
+          counts.clear();
+          drawImageSources.length = 0;
+          compositeOps.length = 0;
+          trailStrokes = 0;
+        },
+        get globalCompositeOperation() { return currentComposite; },
+        set globalCompositeOperation(val) { currentComposite = String(val); },
+        get lineJoin() { return currentLineJoin; },
+        set lineJoin(val) { currentLineJoin = String(val); },
+        setTransform: record("setTransform"),
+        clearRect: record("clearRect"),
+        fillRect: record("fillRect"),
+        strokeRect: record("strokeRect"),
+        save: record("save"),
+        restore: record("restore"),
+        translate: record("translate"),
+        rotate: record("rotate"),
+        scale: record("scale"),
+        beginPath: record("beginPath"),
+        closePath: record("closePath"),
+        moveTo: record("moveTo"),
+        lineTo: record("lineTo"),
+        quadraticCurveTo: record("quadraticCurveTo"),
+        bezierCurveTo: record("bezierCurveTo"),
+        arc: record("arc"),
+        ellipse: record("ellipse"),
+        rect: record("rect"),
+        clip: record("clip"),
+        stroke: record("stroke"),
+        fill: record("fill"),
+        createLinearGradient() {
+          counts.set("createLinearGradient", (counts.get("createLinearGradient") || 0) + 1);
+          return { addColorStop() {} };
+        },
+        createRadialGradient() {
+          counts.set("createRadialGradient", (counts.get("createRadialGradient") || 0) + 1);
+          return { addColorStop() {} };
+        },
+      };
+      if (!disableDrawImage) {
+        ctxObj.drawImage = record("drawImage");
+      }
+      canvasEl._trackedCtx = ctxObj;
+      canvasEl._isPrimary = isPrimary;
+      return ctxObj;
+    }
+
+    function createEl(tagName) {
+      const el = createMockElement(tagName);
+      if (tagName.toLowerCase() === "canvas") {
+        createdCanvases.push(el);
+        el.getContext = () => {
+          const isPrimary = el.classList.contains("holiday-skater-canvas");
+          if (!isPrimary && disableOffscreenContext) return null;
+          if (!el._trackedCtx) createTrackedContext(el, isPrimary);
+          return el._trackedCtx;
+        };
+      }
+      return el;
+    }
+
+    const body = createEl("body");
+    const doc = {
+      readyState: "complete",
+      hidden: false,
+      body,
+      currentScript: null,
+      documentElement: {
+        getAttribute(name) { return name === "data-theme" ? activeTheme : null; },
+      },
+      createElement: createEl,
+      querySelector() { return null; },
+      addEventListener(type, fn) {
+        if (!docListeners.has(type)) docListeners.set(type, new Set());
+        docListeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        if (docListeners.has(type)) docListeners.get(type).delete(fn);
+      },
+      dispatchEvent(type, ev) {
+        const set = docListeners.get(type);
+        if (set) set.forEach(fn => fn(ev));
+      },
+    };
+
+    const createdImages = [];
+    class MockImage {
+      constructor() {
+        this._src = "";
+        this.naturalWidth = 1024;
+        this.naturalHeight = 256;
+        this.width = 1024;
+        this.height = 256;
+        this.onload = null;
+        this.onerror = null;
+        createdImages.push(this);
+      }
+      get src() { return this._src; }
+      set src(val) { this._src = String(val); }
+    }
+
+    const win = {
+      innerWidth,
+      innerHeight,
+      devicePixelRatio: 2,
+      document: doc,
+      Image: MockImage,
+      performance: { now: () => now },
+      getComputedStyle() { return { borderTopLeftRadius: "16px" }; },
+      localStorage: {
+        getItem(k) { return storage.has(k) ? storage.get(k) : null; },
+        setItem(k, v) { storage.set(k, String(v)); },
+      },
+      matchMedia() { return { matches: false }; },
+      requestAnimationFrame(cb) {
+        const id = nextRafId++;
+        rafQueue.set(id, cb);
+        return id;
+      },
+      cancelAnimationFrame(id) { rafQueue.delete(id); },
+      setTimeout(fn) {
+        const id = timeouts.length + 1;
+        timeouts.push({ id, fn, cleared: false });
+        return id;
+      },
+      clearTimeout(id) {
+        const item = timeouts.find(t => t.id === id);
+        if (item) item.cleared = true;
+      },
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, new Set());
+        winListeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        if (winListeners.has(type)) winListeners.get(type).delete(fn);
+      },
+      dispatchEvent(type, ev) {
+        const set = winListeners.get(type);
+        if (set) set.forEach(fn => fn(ev));
+      },
+      MedicalQuizTheme: {
+        getTheme: () => activeTheme,
+        onChange(fn) {
+          themeCallbacks.add(fn);
+          return () => themeCallbacks.delete(fn);
+        },
+        emit(next) {
+          activeTheme = next;
+          themeCallbacks.forEach(fn => fn(next));
+        },
+      },
+    };
+
+    const nowMs = Date.parse("2026-12-25T12:00:00+08:00");
+    class MockDate extends Date {
+      constructor(...args) { super(...(args.length ? args : [nowMs])); }
+      static now() { return nowMs; }
+    }
+
+    const ctx = vm.createContext({
+      window: win,
+      document: doc,
+      Image: MockImage,
+      URL,
+      performance: win.performance,
+      Math,
+      Date: MockDate,
+      setTimeout: win.setTimeout,
+      clearTimeout: win.clearTimeout,
+    });
+    vm.runInContext(scriptSource, ctx, { filename: "christmas-skater.js" });
+
+    return {
+      win,
+      doc,
+      createdCanvases,
+      createdImages,
+      resetAllCounts() {
+        for (const c of createdCanvases) {
+          if (c._trackedCtx) c._trackedCtx.resetCounts();
+        }
+      },
+      sumCalls(methodName) {
+        let total = 0;
+        for (const c of createdCanvases) {
+          if (c._trackedCtx) total += c._trackedCtx.counts.get(methodName) || 0;
+        }
+        return total;
+      },
+      flushTimeouts() {
+        const pending = timeouts.splice(0, timeouts.length);
+        for (const t of pending) {
+          if (!t.cleared) t.fn();
+        }
+      },
+      stepFrame(deltaMs = 16.67) {
+        now += deltaMs;
+        const entries = [...rafQueue.entries()];
+        rafQueue.clear();
+        for (const [, cb] of entries) cb(now);
+      },
+    };
+  }
+
+  // 7a. Steady-state idle rendering: 0 gradients, <= 1 static ice blit, no iceCanvas allocated, <= 48 trail strokes, reduced snowflake save/restore
+  const env = createInstrumentedSandbox({ innerWidth: 1440, innerHeight: 900 });
+  const api = env.win.MedicalQuizHoliday;
+  // Load default sprite sheet so skater rendering reflects normal steady-state
+  for (const img of env.createdImages) {
+    if (img.onload) img.onload();
+  }
+  // Warm up until trails saturate at 640 segments
+  for (let i = 0; i < 600 && api.getState().trailCount < 640; i += 1) env.stepFrame(16.67);
+  const steadyState = api.getState();
+  assert.equal(steadyState.meltedCardCount, 0, "Zero cards should be melted in idle steady state");
+  assert.equal(steadyState.trailCount, 640, `Expected 640 trail segments at steady state, got ${steadyState.trailCount}`);
+  assert.equal(steadyState.snowflakeCount, 210, `Expected 210 desktop snowflakes, got ${steadyState.snowflakeCount}`);
+
+  // Only 2 full-viewport canvases should exist while idle: primary canvas + staticIceCanvas (iceCanvas is lazy!)
+  const fullViewportBeforeHover = env.createdCanvases.filter(c => c.width === 2880 && c.height === 1800);
+  assert.equal(
+    fullViewportBeforeHover.length,
+    2,
+    `Expected only primary + staticIceCanvas before any card hover, got ${fullViewportBeforeHover.length}`,
+  );
+  const primaryCanvas = env.createdCanvases.find(c => c.classList.contains("holiday-skater-canvas"));
+  assert.ok(primaryCanvas, "Primary holiday skater canvas should exist");
+  const staticIceCanvas = fullViewportBeforeHover.find(c => c !== primaryCanvas);
+  assert.ok(staticIceCanvas, "Static ice cache canvas should be created on first frame");
+
+  // Measure a single steady-state frame
+  env.resetAllCounts();
+  env.stepFrame(16.67);
+  assert.equal(env.sumCalls("createLinearGradient"), 0, "Steady-state renderFrame must issue 0 createLinearGradient calls");
+  assert.equal(env.sumCalls("createRadialGradient"), 0, "Steady-state renderFrame must issue 0 createRadialGradient calls");
+
+  const staticBlits = primaryCanvas._trackedCtx.drawImageSources.filter(src => src === staticIceCanvas).length;
+  assert.equal(staticBlits, 1, `Expected exactly 1 drawImage blit for static ice backdrop, got ${staticBlits}`);
+
+  // Trail stroke() calls in drawTrailsOnContext() must be capped at <= 48 (16 style buckets * 3 passes)
+  const trailStrokes = primaryCanvas._trackedCtx.trailStrokes;
+  assert.ok(
+    trailStrokes > 0 && trailStrokes <= 48,
+    `Expected batched trail strokes in 1..48 for 640 trail segments, got ${trailStrokes}`,
+  );
+
+  // Total save() calls must be far below 210 (non-rotating snowballs no longer save/restore individually)
+  const totalSaves = primaryCanvas._trackedCtx.counts.get("save") || 0;
+  assert.ok(
+    totalSaves < 160,
+    `Expected total save() calls well below 210 snowflakes, got ${totalSaves}`,
+  );
+
+  // 7b. Theme change and viewport resize invalidate static ice cache and rebuild once on next frame
+  env.win.MedicalQuizTheme.emit("light");
+  env.resetAllCounts();
+  env.stepFrame(16.67);
+  assert.equal(
+    staticIceCanvas._trackedCtx.counts.get("createLinearGradient") || 0,
+    1,
+    "Theme change must rebuild static ice linear gradient on next frame",
+  );
+  assert.equal(
+    staticIceCanvas._trackedCtx.counts.get("createRadialGradient") || 0,
+    1,
+    "Theme change must rebuild static ice radial vignette on next frame",
+  );
+
+  env.resetAllCounts();
+  env.stepFrame(16.67);
+  assert.equal(env.sumCalls("createLinearGradient"), 0, "Frame after theme rebuild must reuse static ice cache");
+  assert.equal(env.sumCalls("createRadialGradient"), 0, "Frame after theme rebuild must reuse static ice cache");
+
+  env.win.innerWidth = 1280;
+  env.win.innerHeight = 720;
+  env.win.dispatchEvent("resize", {});
+  env.flushTimeouts();
+  env.resetAllCounts();
+  env.stepFrame(16.67);
+  assert.equal(staticIceCanvas.width, 2560, "Static ice cache width should update after resize");
+  assert.equal(staticIceCanvas.height, 1440, "Static ice cache height should update after resize");
+  assert.equal(
+    staticIceCanvas._trackedCtx.counts.get("createLinearGradient") || 0,
+    1,
+    "Resize must rebuild static ice linear gradient on next frame",
+  );
+  assert.equal(
+    staticIceCanvas._trackedCtx.counts.get("createRadialGradient") || 0,
+    1,
+    "Resize must rebuild static ice radial vignette on next frame",
+  );
+
+  env.resetAllCounts();
+  env.stepFrame(16.67);
+  assert.equal(env.sumCalls("createLinearGradient"), 0, "Frame after resize rebuild must reuse static ice cache");
+  assert.equal(env.sumCalls("createRadialGradient"), 0, "Frame after resize rebuild must reuse static ice cache");
+
+  // 7c. Hovering a card lazily allocates iceCanvas, applies destination-out cutouts, and returns to idle bypass after re-freeze
+  const card = createMockElement("article");
+  card.className = "course-card";
+  env.doc.body.appendChild(card);
+  env.win.dispatchEvent("pointermove", { clientX: 200, clientY: 200, target: card });
+  env.resetAllCounts();
+  env.stepFrame(30);
+
+  const fullViewportDuringHover = env.createdCanvases.filter(c => c.width === 2560 && c.height === 1440);
+  assert.equal(
+    fullViewportDuringHover.length,
+    3,
+    `Expected lazy iceCanvas allocation on card hover (3 full-viewport canvases), got ${fullViewportDuringHover.length}`,
+  );
+  const iceCanvas = fullViewportDuringHover.find(c => c !== primaryCanvas && c !== staticIceCanvas);
+  assert.ok(iceCanvas, "Lazy offscreen iceCanvas should exist while card is melting");
+  assert.ok(
+    iceCanvas._trackedCtx.compositeOps.includes("destination-out-fill"),
+    "Melting card should punch destination-out cutout on iceCanvas",
+  );
+  assert.ok(
+    primaryCanvas._trackedCtx.drawImageSources.includes(iceCanvas),
+    "Primary canvas should blit iceCanvas when meltCards.length > 0",
+  );
+  assert.equal(env.sumCalls("createLinearGradient"), 0, "Hover compositing must still reuse static ice cache without recreating gradients");
+
+  // Leave card and allow full re-freeze -> iceCanvas is bypassed again
+  env.doc.dispatchEvent("pointerleave", {});
+  for (let i = 0; i < 30; i += 1) env.stepFrame(30);
+  assert.equal(api.getState().meltedCardCount, 0);
+  env.resetAllCounts();
+  env.stepFrame(16.67);
+  assert.equal(
+    iceCanvas._trackedCtx.counts.get("clearRect") || 0,
+    0,
+    "iceCanvas must be bypassed once all melted cards finish re-freezing",
+  );
+  assert.ok(
+    primaryCanvas._trackedCtx.drawImageSources.includes(staticIceCanvas),
+    "Idle frame after re-freeze must blit staticIceCanvas directly",
+  );
+  api.destroy();
+
+  // 7d. Fallback rendering without drawImage or without offscreen 2D contexts must not throw
+  const fallbackNoDrawImage = createInstrumentedSandbox({ disableDrawImage: true });
+  for (let i = 0; i < 5; i += 1) fallbackNoDrawImage.stepFrame(30);
+  fallbackNoDrawImage.win.MedicalQuizHoliday.destroy();
+
+  const fallbackNoOffscreen = createInstrumentedSandbox({ disableOffscreenContext: true });
+  const fallbackCard = createMockElement("article");
+  fallbackCard.className = "course-card";
+  fallbackNoOffscreen.doc.body.appendChild(fallbackCard);
+  fallbackNoOffscreen.win.dispatchEvent("pointermove", { clientX: 200, clientY: 200, target: fallbackCard });
+  for (let i = 0; i < 5; i += 1) fallbackNoOffscreen.stepFrame(30);
+  fallbackNoOffscreen.win.MedicalQuizHoliday.destroy();
+}
+
+console.log("OK: dark default theme, holiday toggle, persistence, reduced-motion, post-Christmas auto-sunset, multi-skaters, heavy snowfall, card hover-to-clear melt, 5-theme palettes, visibility pause, performance caching/batching, and all repo HTML pages verified");

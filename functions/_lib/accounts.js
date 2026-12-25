@@ -7,6 +7,8 @@ const SAFE_HEX_RE = /^[0-9a-f]{64}$/;
 const UNMISTAKABLE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
 export const DEFAULT_MAX_MEMBER_KEYS = 10;
+export const MIN_PASSPHRASE_LEN = 6;
+export const MAX_PASSPHRASE_LEN = 128;
 export const LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const LEGACY_KV_NAMESPACE = "sync";
 export const COURSE_SYNC_NAMESPACES = Object.freeze({
@@ -16,6 +18,8 @@ export const COURSE_SYNC_NAMESPACES = Object.freeze({
   mayuan: "mayuan",
   anatomy: "anatomy",
 });
+export const COURSE_IDS = Object.freeze(Object.keys(COURSE_SYNC_NAMESPACES));
+export const COURSE_ID_SET = new Set(COURSE_IDS);
 const SYNC_NAMESPACE_LIST = Object.freeze(Object.values(COURSE_SYNC_NAMESPACES));
 
 export function syncOwnersForHash(keyHash) {
@@ -131,6 +135,52 @@ export function jsonWithSecurity(payload, status = 200, request = null, methods 
       ...extraHeaders,
     }),
   });
+}
+
+export function createOptionsHandler(methods = "GET, POST, OPTIONS", extraHeaders = {}) {
+  return async function onRequestOptions(context) {
+    return new Response(null, {
+      status: 204,
+      headers: buildSecurityHeaders(context?.request, methods, extraHeaders),
+    });
+  };
+}
+
+export function checkAllowedOrigin(request, methods = "GET, POST, OPTIONS", extraHeaders = {}) {
+  const origin = request?.headers?.get?.("Origin");
+  if (origin && !isAllowedOrigin(origin, request?.url)) {
+    return jsonWithSecurity(
+      { error: "不允许的跨域请求来源", code: "forbidden_origin" },
+      403,
+      request,
+      methods,
+      extraHeaders
+    );
+  }
+  return null;
+}
+
+export function requireSyncDb(env, request, methods = "GET, POST, OPTIONS", extraHeaders = {}) {
+  if (!env?.SYNC_DB) {
+    return jsonWithSecurity(
+      { error: "尚未绑定 D1 数据库 SYNC_DB" },
+      503,
+      request,
+      methods,
+      extraHeaders
+    );
+  }
+  return null;
+}
+
+export function logError(event, err, extra = null) {
+  console.error(JSON.stringify({
+    level: "error",
+    event,
+    message: String(err?.message || err),
+    ...(extra && typeof extra === "object" ? extra : {}),
+    ts: new Date().toISOString(),
+  }));
 }
 
 export async function readJsonBody(request, maxBytes) {
@@ -279,23 +329,11 @@ async function runRateLimitQuery(db, op, fn) {
         await ensureRateLimitsTable(db);
         return await fn();
       } catch (retryErr) {
-        console.error(JSON.stringify({
-          level: "error",
-          event: "rate_limit_table_init_failed",
-          op,
-          message: String(retryErr?.message || retryErr),
-          ts: new Date().toISOString(),
-        }));
+        logError("rate_limit_table_init_failed", retryErr, { op });
         throw makeRateLimitUnavailableError(retryErr);
       }
     }
-    console.error(JSON.stringify({
-      level: "error",
-      event: "rate_limit_query_failed",
-      op,
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("rate_limit_query_failed", err, { op });
     throw makeRateLimitUnavailableError(err);
   }
 }
@@ -423,6 +461,9 @@ export function isAdminAccount(env, account, keyHash) {
 
 export function serializeAccount(row, extras = {}) {
   if (!row) return null;
+  const courseDoneCounts = Object.fromEntries(
+    COURSE_IDS.map(course => [`${course}Done`, Number(extras[`${course}Done`] || 0)])
+  );
   return {
     keyHash: row.key_hash,
     label: row.label,
@@ -442,11 +483,7 @@ export function serializeAccount(row, extras = {}) {
     lastSyncAt: Number(row.last_sync_at || 0),
     createdAt: Number(row.created_at || 0),
     updatedAt: Number(row.updated_at || 0),
-    biochemDone: Number(extras.biochemDone || 0),
-    histologyDone: Number(extras.histologyDone || 0),
-    immunologyDone: Number(extras.immunologyDone || 0),
-    mayuanDone: Number(extras.mayuanDone || 0),
-    anatomyDone: Number(extras.anatomyDone || 0),
+    ...courseDoneCounts,
     todayAiCount: Number(extras.todayAiCount || 0),
     ventThumbsDown: Number(extras.ventThumbsDown || 0),
     ventPoop: Number(extras.ventPoop || 0),
@@ -538,12 +575,7 @@ export function recordActivity(db, context, opts) {
       }
     } catch (err) {
       if (!isMissingTableError(err)) {
-        console.error(JSON.stringify({
-          level: "error",
-          event: "record_activity_failed",
-          message: String(err?.message || err),
-          ts: new Date().toISOString(),
-        }));
+        logError("record_activity_failed", err);
       }
     }
   })();
