@@ -637,4 +637,707 @@ async function runTutorTests() {
   console.log("OK: tutor syncContext deduplication, empty-list sync, metadata decoupling, renderMessages gating, completed HTML caching, Clear reset, onKatexReady cache invalidation, and Markdown link URL isolation");
 }
 
+// ---------------------------------------------------------------------------
+// 7. Desktop AI Tutor focus flow, Escape dismissal, re-render focus recovery,
+//    and LiveAnnouncer clear/abort status announcements
+// ---------------------------------------------------------------------------
+async function runDesktopA11yTests() {
+  const focusManagerSrc = readFileSync(new URL("../focus-manager.js", import.meta.url), "utf8");
+
+  class A11yMockElement {
+    constructor(tagName, id = "", doc = null) {
+      this.tagName = tagName.toUpperCase();
+      this.id = id;
+      this.nodeType = 1;
+      this._doc = doc;
+      this._attrs = new Map();
+      this._classes = new Set();
+      this._listeners = new Map();
+      this._innerHTML = "";
+      this._textContent = "";
+      this.children = [];
+      this.parentElement = null;
+      this.dataset = {};
+      this.value = "";
+      this.disabled = false;
+      this.hidden = false;
+      this.inert = false;
+      this.scrollTop = 0;
+      this.scrollHeight = 800;
+      this.clientHeight = 400;
+      this.style = {
+        removeProperty() {},
+        setProperty() {},
+      };
+      this.classList = {
+        add: (...cls) => cls.forEach(c => this._classes.add(c)),
+        remove: (...cls) => cls.forEach(c => this._classes.delete(c)),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (this._classes.has(c)) this._classes.delete(c);
+            else this._classes.add(c);
+          } else if (force) this._classes.add(c);
+          else this._classes.delete(c);
+        },
+        contains: c => this._classes.has(c),
+      };
+      this._byId = new Map();
+      this._dynamicBtns = [];
+    }
+    get isConnected() {
+      let cur = this;
+      while (cur) {
+        if (cur === this._doc?.body) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+    appendChild(child) {
+      child.parentElement = this;
+      this.children.push(child);
+      return child;
+    }
+    setAttribute(k, v) { this._attrs.set(k, String(v)); }
+    getAttribute(k) { return this._attrs.has(k) ? this._attrs.get(k) : null; }
+    hasAttribute(k) { return this._attrs.has(k); }
+    removeAttribute(k) { this._attrs.delete(k); }
+    addEventListener(ev, fn) {
+      if (!this._listeners.has(ev)) this._listeners.set(ev, []);
+      this._listeners.get(ev).push(fn);
+    }
+    click() {
+      if (this.disabled) return;
+      (this._listeners.get("click") || []).forEach(fn => fn({ type: "click", preventDefault() {}, target: this }));
+    }
+    contains(node) {
+      let cur = node;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+    closest(sel) {
+      let cur = this;
+      while (cur) {
+        if (sel === "[inert]" && cur.inert) return cur;
+        if (sel === "details:not([open])") return null;
+        if (sel === ".header-overflow-wrap" && cur._classes.has("header-overflow-wrap")) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+    matches(sel) {
+      if (sel.includes("button") && this.tagName === "BUTTON" && !this.disabled) return true;
+      if (sel.includes("textarea") && this.tagName === "TEXTAREA" && !this.disabled) return true;
+      if (sel.includes("input") && this.tagName === "INPUT" && !this.disabled) return true;
+      if (sel.includes("select") && this.tagName === "SELECT" && !this.disabled) return true;
+      if (sel.includes("[tabindex]") && this.hasAttribute("tabindex") && this.getAttribute("tabindex") !== "-1") return true;
+      return false;
+    }
+    getClientRects() {
+      if (this.hidden || this._classes.has("hidden")) return [];
+      return [{ width: 100, height: 24 }];
+    }
+    focus() {
+      if (this.disabled || this.hidden || this._classes.has("hidden") || this.inert || this.closest("[inert]")) return;
+      if (this._doc) this._doc.activeElement = this;
+    }
+    querySelector(sel) {
+      if (sel.startsWith("#")) return this._byId.get(sel.slice(1)) || null;
+      return null;
+    }
+    querySelectorAll(sel) {
+      if (sel === "[data-rm-att]" || sel === ".ai-att-remove") {
+        return this._dynamicBtns.filter(b => b.dataset.rmAtt !== undefined);
+      }
+      if (sel === "[data-retry-idx]") {
+        return this._dynamicBtns.filter(b => b.dataset.retryIdx !== undefined);
+      }
+      if (sel === "[data-continue-idx]") {
+        return this._dynamicBtns.filter(b => b.dataset.continueIdx !== undefined);
+      }
+      if (sel === "[data-restore-idx]") {
+        return this._dynamicBtns.filter(b => b.dataset.restoreIdx !== undefined);
+      }
+      if (sel === "[data-copy-idx]" || sel === "[data-note-idx]" || sel === "[data-qp-idx]") {
+        return [];
+      }
+      if (sel.includes("#aiMessages [data-retry-idx]")) {
+        const msgWrap = this._byId.get("aiMessages");
+        return msgWrap ? msgWrap._dynamicBtns.filter(b => b.dataset.retryIdx !== undefined || b.dataset.continueIdx !== undefined) : [];
+      }
+      if (sel.includes("#aiMessages [data-restore-idx]")) {
+        const msgWrap = this._byId.get("aiMessages");
+        return msgWrap ? msgWrap._dynamicBtns.filter(b => b.dataset.restoreIdx !== undefined) : [];
+      }
+      if (sel.includes("button:not([disabled])")) {
+        const out = [];
+        const walk = node => {
+          for (const ch of node.children) {
+            if (ch.matches(sel)) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(this);
+        return out;
+      }
+      return [];
+    }
+    get innerHTML() { return this._innerHTML; }
+    set innerHTML(v) {
+      this._innerHTML = String(v);
+      if (this.tagName === "TEMPLATE") {
+        const plain = this._innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        this.content = {
+          nodeType: 11,
+          childNodes: [{ nodeType: 3, nodeValue: plain }],
+        };
+      } else if (this.id === "aiAttachmentPreview") {
+        // Disconnect old dynamic buttons
+        for (const old of this._dynamicBtns) old.parentElement = null;
+        this._dynamicBtns = [];
+        this.children = [];
+        const re = /data-rm-att="(\d+)"/g;
+        let m;
+        while ((m = re.exec(this._innerHTML))) {
+          const b = new A11yMockElement("button", "", this._doc);
+          b.classList.add("ai-att-remove");
+          b.dataset.rmAtt = m[1];
+          this.appendChild(b);
+          this._dynamicBtns.push(b);
+        }
+        if (this._doc && this._doc.activeElement && !this._doc.activeElement.isConnected) {
+          this._doc.activeElement = this._doc.body;
+        }
+      } else if (this.id === "aiMessages") {
+        for (const old of this._dynamicBtns) old.parentElement = null;
+        this._dynamicBtns = [];
+        this.children = [];
+        for (const [attr, prop] of [
+          ["data-retry-idx", "retryIdx"],
+          ["data-continue-idx", "continueIdx"],
+          ["data-restore-idx", "restoreIdx"],
+        ]) {
+          const re = new RegExp(`${attr}="(\\d+)"`, "g");
+          let m;
+          while ((m = re.exec(this._innerHTML))) {
+            const b = new A11yMockElement("button", "", this._doc);
+            b.dataset[prop] = m[1];
+            this.appendChild(b);
+            this._dynamicBtns.push(b);
+          }
+        }
+        if (this._doc && this._doc.activeElement && !this._doc.activeElement.isConnected) {
+          this._doc.activeElement = this._doc.body;
+        }
+      }
+    }
+    get textContent() { return this._textContent; }
+    set textContent(v) { this._textContent = String(v); }
+  }
+
+  function createA11yHarness({ syncKey = "test-sync-key-12345", protocol = "https:", innerWidth = 1280 } = {}) {
+    const announcements = [];
+    const byId = new Map();
+    const doc = {
+      body: null,
+      documentElement: null,
+      activeElement: null,
+      currentScript: null,
+      head: { appendChild() {} },
+      getElementById: id => byId.get(id) || null,
+      querySelector: () => null,
+      createElement: tag => new A11yMockElement(tag, "", doc),
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    doc.body = new A11yMockElement("body", "", doc);
+    doc.documentElement = new A11yMockElement("html", "", doc);
+    doc.activeElement = doc.body;
+
+    const container = doc.body.appendChild(new A11yMockElement("aside", "aiTutorSection", doc));
+    container.classList.add("hidden");
+    const toggleBtn = doc.body.appendChild(new A11yMockElement("button", "btnToggleAi", doc));
+    byId.set("aiTutorSection", container);
+    byId.set("btnToggleAi", toggleBtn);
+
+    const shellSpecs = [
+      ["aiClearBtn", "button"],
+      ["aiCloseBtn", "button"],
+      ["aiContextChip", "span"],
+      ["aiModelSelect", "select"],
+      ["aiNoticeBanner", "div"],
+      ["aiQuickPrompts", "div"],
+      ["aiMessages", "div"],
+      ["aiAttachmentPreview", "div"],
+      ["aiFileInput", "input"],
+      ["aiAttachBtn", "button"],
+      ["aiPromptInput", "textarea"],
+      ["aiSendBtn", "button"],
+    ];
+    for (const [id, tag] of shellSpecs) {
+      const child = container.appendChild(new A11yMockElement(tag, id, doc));
+      if (id === "aiFileInput") child.hidden = true;
+      container._byId.set(id, child);
+      byId.set(id, child);
+    }
+
+    let nowOffset = 0;
+    const origDateNow = Date.now;
+    let customFetch = null;
+
+    const win = {
+      innerWidth,
+      innerHeight: 800,
+      matchMedia: q => ({
+        matches: q.includes("1120") ? innerWidth <= 1120 : (q.includes("820") ? innerWidth <= 820 : false),
+      }),
+      addEventListener() {},
+      getComputedStyle: el => ({
+        display: el.hidden || el.classList.contains("hidden") ? "none" : "block",
+        visibility: "visible",
+      }),
+      HTMLElement: A11yMockElement,
+      Element: A11yMockElement,
+      Node: A11yMockElement,
+      LiveAnnouncer: {
+        announce(msg, priority) {
+          announcements.push({ msg, priority });
+        },
+      },
+      document: doc,
+    };
+    win.window = win;
+
+    const ctx = {
+      console,
+      URL,
+      Date: Object.assign(function (...args) { return new Date(...args); }, {
+        now: () => origDateNow() + nowOffset,
+      }),
+      Math,
+      Map,
+      Set,
+      Array,
+      Object,
+      String,
+      Number,
+      RegExp,
+      Error,
+      Promise,
+      AbortController,
+      TextDecoder,
+      TextEncoder,
+      setTimeout,
+      clearTimeout,
+      HTMLElement: A11yMockElement,
+      Element: A11yMockElement,
+      Node: A11yMockElement,
+      localStorage: {
+        getItem: k => (k === "medical_quiz_shared_sync_key_v1" ? syncKey : null),
+        setItem() {},
+      },
+      location: { protocol },
+      window: win,
+      document: doc,
+      fetch: (...args) => customFetch(...args),
+    };
+    ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(focusManagerSrc, ctx, { filename: "focus-manager.js" });
+    vm.runInContext(aiTutorSrc, ctx, { filename: "ai-tutor.js" });
+
+    return {
+      ctx,
+      win,
+      doc,
+      container,
+      toggleBtn,
+      announcements,
+      setFetch(fn) { customFetch = fn; },
+      advanceClock(ms) { nowOffset += ms; },
+      setSyncKey(k) { syncKey = k; },
+    };
+  }
+
+  // 7a. FocusManager exports focusInitialTarget and restoreTriggerFocus
+  {
+    const h = createA11yHarness();
+    assert.equal(typeof h.win.FocusManager.focusInitialTarget, "function", "FocusManager must export focusInitialTarget");
+    assert.equal(typeof h.win.FocusManager.restoreTriggerFocus, "function", "FocusManager must export restoreTriggerFocus");
+  }
+
+  // 7b. Desktop open focus entry: ready -> #aiPromptInput; no_key -> #aiCloseBtn; offline -> #aiCloseBtn;
+  //     unavailable close button -> #aiTutorSection with tabindex="-1"
+  {
+    // Ready state
+    const hReady = createA11yHarness({ syncKey: "valid-key-12345" });
+    const tutorReady = hReady.win.QuizAiTutor.mount({
+      course: "biochem",
+      getContext: () => ({ q: Q1, chapterTitle: "第 3 章", language: "zh", localChoice: "", note: "", showAnsPanel: false, isExamActive: false }),
+    });
+    tutorReady.syncContext();
+    hReady.toggleBtn.focus();
+    tutorReady.toggle();
+    assert.equal(hReady.doc.activeElement, hReady.container.querySelector("#aiPromptInput"), "Desktop open in ready state must focus #aiPromptInput");
+
+    // #aiCloseBtn click restores focus to #btnToggleAi
+    hReady.container.querySelector("#aiCloseBtn").click();
+    assert.equal(tutorReady.isOpen(), false, "#aiCloseBtn must close panel");
+    assert.equal(hReady.doc.activeElement, hReady.toggleBtn, "#aiCloseBtn click on desktop must restore focus to #btnToggleAi");
+
+    // Programmatic close({ restoreFocus: false }) must NOT pull focus to #btnToggleAi
+    tutorReady.toggle();
+    hReady.doc.activeElement = hReady.doc.body;
+    tutorReady.close({ restoreFocus: false });
+    assert.equal(tutorReady.isOpen(), false);
+    assert.equal(hReady.doc.activeElement, hReady.doc.body, "close({ restoreFocus: false }) must not pull focus to #btnToggleAi");
+
+    // close({ restoreFocus: true }) restores focus to #btnToggleAi
+    tutorReady.toggle();
+    tutorReady.close({ restoreFocus: true });
+    assert.equal(hReady.doc.activeElement, hReady.toggleBtn, "close({ restoreFocus: true }) on desktop must restore focus to #btnToggleAi");
+
+    // no_key state -> fallback to #aiCloseBtn
+    const hNoKey = createA11yHarness({ syncKey: "" });
+    const tutorNoKey = hNoKey.win.QuizAiTutor.mount({
+      course: "biochem",
+      getContext: () => ({ q: Q1, chapterTitle: "第 3 章", language: "zh", localChoice: "", note: "", showAnsPanel: false, isExamActive: false }),
+    });
+    tutorNoKey.syncContext();
+    hNoKey.toggleBtn.focus();
+    tutorNoKey.toggle();
+    assert.equal(hNoKey.container.querySelector("#aiPromptInput").disabled, true, "#aiPromptInput should be disabled in no_key state");
+    assert.equal(hNoKey.doc.activeElement, hNoKey.container.querySelector("#aiCloseBtn"), "Desktop open in no_key state must fall back to #aiCloseBtn");
+
+    // offline state -> fallback to #aiCloseBtn
+    const hOffline = createA11yHarness({ protocol: "file:" });
+    const tutorOffline = hOffline.win.QuizAiTutor.mount({
+      course: "biochem",
+      getContext: () => ({ q: Q1, chapterTitle: "第 3 章", language: "zh", localChoice: "", note: "", showAnsPanel: false, isExamActive: false }),
+    });
+    tutorOffline.syncContext();
+    hOffline.toggleBtn.focus();
+    tutorOffline.toggle();
+    assert.equal(hOffline.doc.activeElement, hOffline.container.querySelector("#aiCloseBtn"), "Desktop open in offline state must fall back to #aiCloseBtn");
+
+    // If all controls inside container are disabled/hidden -> fallback to #aiTutorSection with tabindex="-1"
+    const hContainerFallback = createA11yHarness({ syncKey: "" });
+    const tutorFallback = hContainerFallback.win.QuizAiTutor.mount({
+      course: "biochem",
+      getContext: () => ({ q: Q1, chapterTitle: "第 3 章", language: "zh", localChoice: "", note: "", showAnsPanel: false, isExamActive: false }),
+    });
+    tutorFallback.syncContext();
+    hContainerFallback.container.querySelector("#aiCloseBtn").disabled = true;
+    hContainerFallback.container.querySelector("#aiModelSelect").disabled = true;
+    tutorFallback.toggle();
+    assert.equal(hContainerFallback.doc.activeElement, hContainerFallback.container, "Fallback when controls are unavailable must focus #aiTutorSection");
+    assert.equal(hContainerFallback.container.getAttribute("tabindex"), "-1", "Fallback container must receive tabindex=-1");
+  }
+
+  // 7c. Clear button live announcements + focus recovery (enabled & disabled composer)
+  {
+    const h = createA11yHarness({ syncKey: "valid-key-12345" });
+    h.setFetch(async () => {
+      const sse = `event: meta\ndata: ${JSON.stringify({ interactionId: "i1", model: "gemini-helium" })}\n\nevent: delta\ndata: ${JSON.stringify({ text: "回答内容" })}\n\nevent: done\ndata: ${JSON.stringify({ interactionId: "i1" })}\n\n`;
+      const encoded = new TextEncoder().encode(sse);
+      let sent = false;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        body: { getReader: () => ({ async read() { if (sent) return { done: true }; sent = true; return { done: false, value: encoded }; } }) },
+      };
+    });
+    const tutor = h.win.QuizAiTutor.mount({
+      course: "biochem",
+      getContext: () => ({ q: Q1, chapterTitle: "第 3 章", language: "zh", localChoice: "", note: "", showAnsPanel: true, isExamActive: false }),
+    });
+    tutor.syncContext();
+    tutor.toggle();
+    h.container.querySelector("#aiPromptInput").value = "测试提问";
+    h.container.querySelector("#aiSendBtn").click();
+    await new Promise(r => setTimeout(r, 20));
+    h.announcements.length = 0;
+
+    const clearBtn = h.container.querySelector("#aiClearBtn");
+    clearBtn.focus();
+    clearBtn.click();
+    assert.equal(h.announcements.length, 1, "Arming clear confirmation must announce once");
+    assert.equal(h.announcements[0].priority, "polite", "Clear arm announcement must be polite");
+    assert(h.announcements[0].msg.includes("确认清空"), `Unexpected clear arm announcement: ${h.announcements[0].msg}`);
+
+    clearBtn.click();
+    assert.equal(clearBtn.disabled, true, "Clear button disables after clearing");
+    assert.equal(h.doc.activeElement, h.container.querySelector("#aiPromptInput"), "Confirming clear must move focus to enabled #aiPromptInput");
+    assert.equal(h.announcements.length, 2, "Confirming clear must announce completion");
+    assert.equal(h.announcements[1].priority, "polite");
+    assert(h.announcements[1].msg.includes("已清空"), `Unexpected clear completion announcement: ${h.announcements[1].msg}`);
+
+    // Now test clear confirm when composer is disabled (no_key) -> focus moves to #aiCloseBtn
+    h.advanceClock(3000);
+    tutor.syncContext();
+    h.container.querySelector("#aiPromptInput").value = "第二轮";
+    h.container.querySelector("#aiSendBtn").click();
+    await new Promise(r => setTimeout(r, 20));
+    h.setSyncKey("");
+    tutor.syncContext();
+    assert.equal(h.container.querySelector("#aiPromptInput").disabled, true);
+    clearBtn.focus();
+    clearBtn.click();
+    clearBtn.click();
+    assert.equal(h.doc.activeElement, h.container.querySelector("#aiCloseBtn"), "Confirming clear with disabled composer must move focus to #aiCloseBtn");
+  }
+
+  // 7d. Stream abort announcement & retry / continue focus recovery
+  {
+    const h = createA11yHarness({ syncKey: "valid-key-12345" });
+    let abortReaderReject = null;
+    let mode = "abort-partial";
+    h.setFetch(async (_url, init) => {
+      if (mode === "abort-partial") {
+        const partial = new TextEncoder().encode(`event: delta\ndata: ${JSON.stringify({ text: "部分回答" })}\n\n`);
+        let chunkIndex = 0;
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          body: {
+            getReader: () => ({
+              read() {
+                if (chunkIndex === 0) {
+                  chunkIndex++;
+                  return Promise.resolve({ done: false, value: partial });
+                }
+                return new Promise((_res, rej) => {
+                  abortReaderReject = () => {
+                    const err = new Error("Aborted");
+                    err.name = "AbortError";
+                    rej(err);
+                  };
+                  init.signal.addEventListener("abort", abortReaderReject);
+                });
+              },
+            }),
+          },
+        };
+      }
+      if (mode === "fail") {
+        return {
+          ok: false,
+          status: 500,
+          headers: { get: () => null },
+          json: async () => ({ error: "服务器暂时异常" }),
+        };
+      }
+      // Hang open so streaming stays active during synchronous click check
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        body: {
+          getReader: () => ({
+            read() {
+              return new Promise((_res, rej) => {
+                init.signal.addEventListener("abort", () => {
+                  const err = new Error("Aborted");
+                  err.name = "AbortError";
+                  rej(err);
+                });
+              });
+            },
+          }),
+        },
+      };
+    });
+
+    const tutor = h.win.QuizAiTutor.mount({
+      course: "biochem",
+      getContext: () => ({ q: Q1, chapterTitle: "第 3 章", language: "zh", localChoice: "", note: "", showAnsPanel: true, isExamActive: false }),
+    });
+    tutor.syncContext();
+    tutor.toggle();
+    h.container.querySelector("#aiPromptInput").value = "解释糖酵解";
+    h.container.querySelector("#aiSendBtn").click();
+    await new Promise(r => setTimeout(r, 15));
+    h.announcements.length = 0;
+
+    // Click #aiSendBtn ("停止") to abort partial reply
+    h.container.querySelector("#aiSendBtn").click();
+    await new Promise(r => setTimeout(r, 20));
+    assert(
+      h.announcements.some(a => a.priority === "polite" && a.msg === "已停止生成"),
+      `Aborting partial reply must announce polite "已停止生成", got: ${JSON.stringify(h.announcements)}`
+    );
+    assert(
+      !h.announcements.some(a => a.msg.includes("已回复完成")),
+      `Aborting partial reply must NOT announce completion, got: ${JSON.stringify(h.announcements)}`
+    );
+
+    // Clicking [data-continue-idx] on aborted partial message must move focus to #aiSendBtn
+    h.advanceClock(3000);
+    tutor.syncContext();
+    mode = "hang";
+    const continueBtn = h.container.querySelector("#aiMessages").querySelectorAll("[data-continue-idx]")[0];
+    assert(continueBtn, "Aborted partial reply must render a [data-continue-idx] button");
+    continueBtn.focus();
+    continueBtn.click();
+    assert.equal(h.doc.activeElement, h.container.querySelector("#aiSendBtn"), "Activating [data-continue-idx] must move focus to #aiSendBtn");
+
+    // Stop hang stream, trigger failed message, then test [data-retry-idx] focus recovery
+    h.container.querySelector("#aiSendBtn").click();
+    await new Promise(r => setTimeout(r, 15));
+    h.advanceClock(3000);
+    tutor.syncContext();
+    mode = "fail";
+    h.container.querySelector("#aiPromptInput").value = "触发失败";
+    h.container.querySelector("#aiSendBtn").click();
+    await new Promise(r => setTimeout(r, 20));
+
+    h.advanceClock(3000);
+    tutor.syncContext();
+    mode = "hang";
+    const retryBtn = h.container.querySelector("#aiMessages").querySelectorAll("[data-retry-idx]")[0];
+    assert(retryBtn, "Failed reply must render a [data-retry-idx] button");
+    retryBtn.focus();
+    retryBtn.click();
+    assert.equal(h.doc.activeElement, h.container.querySelector("#aiSendBtn"), "Activating [data-retry-idx] must move focus to #aiSendBtn");
+    h.container.querySelector("#aiSendBtn").click();
+    await new Promise(r => setTimeout(r, 15));
+  }
+
+  // 7e. Attachment removal focus recovery: next .ai-att-remove -> #aiAttachBtn when empty
+  {
+    const h = createA11yHarness({ syncKey: "valid-key-12345" });
+    h.setFetch(async () => ({
+      ok: false,
+      status: 500,
+      headers: { get: () => null },
+      json: async () => ({ error: "fail" }),
+    }));
+    // Use restoreToComposer via a failed message with attachments? Simpler: trigger paste with FileReader/Image mock
+    const fakeImages = [
+      { name: "img1.png", type: "image/png", size: 100 },
+      { name: "img2.png", type: "image/png", size: 100 },
+    ];
+    h.ctx.FileReader = class {
+      readAsDataURL() {
+        this.result = "data:image/png;base64,AAAA";
+        setTimeout(() => this.onload?.(), 0);
+      }
+    };
+    h.ctx.Image = class {
+      set src(_v) {
+        this.width = 100;
+        this.height = 100;
+        setTimeout(() => this.onload?.(), 0);
+      }
+    };
+    const origCreate = h.doc.createElement;
+    h.doc.createElement = tag => {
+      if (tag === "canvas") {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({ drawImage() {} }),
+          toDataURL: () => "data:image/png;base64,BBBB",
+        };
+      }
+      return origCreate(tag);
+    };
+
+    const tutor = h.win.QuizAiTutor.mount({
+      course: "biochem",
+      getContext: () => ({ q: Q1, chapterTitle: "第 3 章", language: "zh", localChoice: "", note: "", showAnsPanel: false, isExamActive: false }),
+    });
+    tutor.syncContext();
+    tutor.toggle();
+
+    const fileInput = h.container.querySelector("#aiFileInput");
+    const changeHandlers = fileInput._listeners.get("change") || [];
+    for (const fn of changeHandlers) {
+      await fn({ target: { files: fakeImages, value: "" } });
+    }
+    const attWrap = h.container.querySelector("#aiAttachmentPreview");
+    let rmBtns = attWrap.querySelectorAll("[data-rm-att]");
+    assert.equal(rmBtns.length, 2, "Two attachments should render two remove buttons");
+
+    // Remove first attachment -> focus moves to remaining .ai-att-remove button
+    rmBtns[0].focus();
+    rmBtns[0].click();
+    rmBtns = attWrap.querySelectorAll("[data-rm-att]");
+    assert.equal(rmBtns.length, 1, "One attachment should remain");
+    assert.equal(h.doc.activeElement, rmBtns[0], "Removing an attachment must move focus to the next .ai-att-remove button");
+
+    // Remove last attachment -> focus moves to #aiAttachBtn
+    rmBtns[0].click();
+    assert.equal(attWrap.querySelectorAll("[data-rm-att]").length, 0);
+    assert.equal(h.doc.activeElement, h.container.querySelector("#aiAttachBtn"), "Removing last attachment must move focus to #aiAttachBtn");
+  }
+
+  // 7f. app.js Escape handler: desktop closes aiTutor with restoreFocus: true;
+  //     open modal dialog closes only modal and leaves aiTutor open
+  {
+    const escapeBlockMatch = appSrc.match(/document\.addEventListener\("keydown", e => \{[\s\S]*?if \(e\.key === "Escape"\) \{[\s\S]*?\n      \}/);
+    assert(escapeBlockMatch, "Could not locate Escape handler in app.js");
+    const escapeBody = escapeBlockMatch[0] + "\n    });";
+
+    let keydownHandler = null;
+    const modals = {
+      lightbox: { open: false },
+      examLeaveModal: { open: false },
+      dataModal: { open: false },
+    };
+    const calls = [];
+    let aiOpen = true;
+    const escapeCtx = {
+      document: {
+        activeElement: null,
+        addEventListener(ev, fn) { if (ev === "keydown") keydownHandler = fn; },
+      },
+      window: { innerWidth: 1280 },
+      topbarEl: { classList: { contains: () => false } },
+      searchToggleBtn: null,
+      state: { tagPopoverOpen: false },
+      $: id => modals[id] || null,
+      closeLightbox() { modals.lightbox.open = false; calls.push("closeLightbox"); },
+      closeExamLeaveModal() { modals.examLeaveModal.open = false; calls.push("closeExamLeaveModal"); },
+      closeDataModal() { modals.dataModal.open = false; calls.push("closeDataModal"); },
+      closeMobileDrawers() { calls.push("closeMobileDrawers"); },
+      setSearchOpen() { calls.push("setSearchOpen"); },
+      setTagPopoverOpen() { calls.push("setTagPopoverOpen"); },
+      aiTutor: {
+        isOpen: () => aiOpen,
+        close(opts) { aiOpen = false; calls.push({ closeAi: opts }); },
+      },
+    };
+    vm.createContext(escapeCtx);
+    vm.runInContext(escapeBody, escapeCtx, { filename: "app-escape-subset.js" });
+    assert(typeof keydownHandler === "function");
+
+    // Modal open over AI tutor -> Escape closes only modal, leaves AI tutor open
+    modals.dataModal.open = true;
+    aiOpen = true;
+    calls.length = 0;
+    keydownHandler({ key: "Escape", target: { tagName: "DIV" }, defaultPrevented: false });
+    assert.deepEqual(calls, ["closeDataModal"], "Escape with #dataModal open must close only #dataModal");
+    assert.equal(aiOpen, true, "AI tutor must stay open when Escape closes a modal dialog");
+
+    // No modal open on desktop (> 1120px) -> Escape closes AI tutor with restoreFocus: true
+    calls.length = 0;
+    keydownHandler({ key: "Escape", target: { tagName: "TEXTAREA" }, defaultPrevented: false });
+    assert.equal(aiOpen, false, "Escape on desktop must close open AI tutor");
+    const closeCall = calls.find(c => typeof c === "object" && c.closeAi);
+    assert.equal(
+      closeCall?.closeAi?.restoreFocus,
+      true,
+      "Desktop Escape must call aiTutor.close({ restoreFocus: true })"
+    );
+  }
+
+  console.log("OK: desktop AI tutor focus entry/restoration, Escape dismissal & modal stacking, re-render focus recovery, and clear/abort live announcements");
+}
+
 await runTutorTests();
+await runDesktopA11yTests();
