@@ -669,5 +669,80 @@ for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all(
   assert.equal((await badJsonRes.json()).error, "JSON 格式无效");
 }
 
+// 10) Custom tags concurrent LWW set merge & tombstone non-resurrection (zero D1 schema changes)
+{
+  const tagSyncKey = "custom-tag-merge-sync-key";
+  const tagD1 = createMockD1();
+  try {
+    const tagEnv = { SYNC_DB: tagD1.db, ALLOW_OPEN_SYNC_REGISTRATION: "1", SYNC_AUTH_FAIL_LIMIT: "100" };
+    // Device A adds "期中重点" at t=1000
+    const devA = await apiWithEnv(onRequestGet, onRequestPut, tagEnv, tagSyncKey, "/api/sync", {
+      records: {
+        "ch1-a1-01": {
+          ...rec(1000),
+          tags: ["期中重点"],
+          tagMeta: { "期中重点": { active: true, ts: 1000 } },
+        },
+      },
+    });
+    assert.equal(devA.ok, true);
+    assert.deepEqual(devA.data.records["ch1-a1-01"].tags, ["期中重点"]);
+
+    // Device B (offline, older base) adds "酶动力学" at t=1050 without knowing about "期中重点"
+    const devB = await apiWithEnv(onRequestGet, onRequestPut, tagEnv, tagSyncKey, "/api/sync?since=0", {
+      records: {
+        "ch1-a1-01": {
+          ...rec(1050),
+          tags: ["酶动力学"],
+          tagMeta: { "酶动力学": { active: true, ts: 1050 } },
+        },
+      },
+    });
+    assert.equal(devB.ok, true);
+    assert.deepEqual(
+      devB.data.records["ch1-a1-01"].tags,
+      ["期中重点", "酶动力学"],
+      "Concurrent tag additions on two devices must preserve both tags"
+    );
+
+    // Device B deletes "期中重点" at t=2000 (tombstone)
+    const devBDel = await apiWithEnv(onRequestGet, onRequestPut, tagEnv, tagSyncKey, `/api/sync?since=${devB.rev}`, {
+      records: {
+        "ch1-a1-01": {
+          ...rec(2000),
+          tags: ["酶动力学"],
+          tagMeta: {
+            "期中重点": { active: false, ts: 2000 },
+            "酶动力学": { active: true, ts: 1050 },
+          },
+        },
+      },
+    });
+    assert.equal(devBDel.ok, true);
+    assert.deepEqual(devBDel.data.records["ch1-a1-01"].tags, ["酶动力学"]);
+
+    // Stale Device A pushes its old snapshot where "期中重点" was active at t=1000
+    const staleA = await apiWithEnv(onRequestGet, onRequestPut, tagEnv, tagSyncKey, "/api/sync?since=0", {
+      records: {
+        "ch1-a1-01": {
+          ...rec(1000),
+          tags: ["期中重点"],
+          tagMeta: { "期中重点": { active: true, ts: 1000 } },
+        },
+      },
+    });
+    assert.equal(staleA.ok, true);
+    assert.deepEqual(
+      staleA.data.records["ch1-a1-01"].tags,
+      ["酶动力学"],
+      "Older device snapshot must NOT resurrect a tag deleted with a newer tombstone"
+    );
+    assert.equal(staleA.data.records["ch1-a1-01"].tagMeta["期中重点"].active, false);
+    assert.equal(staleA.data.records["ch1-a1-01"].tagMeta["期中重点"].ts, 2000);
+  } finally {
+    tagD1.sql.close();
+  }
+}
+
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, examHistory analytics sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback, pre-read auth & 2 MB streaming limit");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, custom tags LWW merge & tombstones, examHistory analytics sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback, pre-read auth & 2 MB streaming limit");
