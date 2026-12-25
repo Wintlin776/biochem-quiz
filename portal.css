@@ -999,12 +999,19 @@ html[data-theme="midnight"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   color: var(--good);
 }
 .sync-pill-btn:disabled,
+.sync-pill-btn[aria-disabled="true"],
 .btn-danger-outline:disabled,
+.btn-danger-outline[aria-disabled="true"],
 .admin-btn-primary:disabled,
+.admin-btn-primary[aria-disabled="true"],
 .admin-mini-btn:disabled,
+.admin-mini-btn[aria-disabled="true"],
 .admin-rename-btn:disabled,
+.admin-rename-btn[aria-disabled="true"],
 .admin-limit-input:disabled,
-.sync-input:disabled {
+.admin-limit-input[aria-disabled="true"],
+.sync-input:disabled,
+.sync-input[aria-disabled="true"] {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -1299,7 +1306,8 @@ html[data-theme="midnight"] .admin-error-callout {
   outline: 2px solid var(--navy);
   outline-offset: 2px;
 }
-.admin-switch input:disabled + .admin-slider { opacity: 0.45; cursor: not-allowed; }
+.admin-switch input:disabled + .admin-slider,
+.admin-switch input[aria-disabled="true"] + .admin-slider { opacity: 0.45; cursor: not-allowed; }
 .admin-num-cell b { font-variant-numeric: tabular-nums; }
 .admin-sep { color: var(--muted); margin: 0 3px; }
 .admin-sub-num { font-size: 0.72rem; color: var(--muted); }

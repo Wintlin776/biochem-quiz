@@ -873,7 +873,7 @@ dialog.modal-dialog::backdrop {
   background: var(--surface);
   color: var(--ink-2);
 }
-.materials-refresh-btn:hover:not(:disabled),
+.materials-refresh-btn:hover:not(:disabled):not([aria-disabled="true"]),
 .materials-open-gh-btn:hover,
 .materials-retry-btn:hover,
 .materials-gh-btn:hover {
@@ -881,7 +881,8 @@ dialog.modal-dialog::backdrop {
   border-color: var(--border-control-strong);
   color: var(--ink);
 }
-.materials-refresh-btn:disabled {
+.materials-refresh-btn:disabled,
+.materials-refresh-btn[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
 }
