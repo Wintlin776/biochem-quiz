@@ -199,14 +199,40 @@
     return out;
   }
 
-  function formatInlineMarkdown(raw) {
-    let s = escapeHtml(raw);
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) =>
-      `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`
-    );
+  function formatInlineEmphasis(escaped) {
+    let s = escaped;
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
     s = s.replace(/(^|[^\*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    return s;
+  }
+
+  function formatInlineMarkdown(raw) {
+    const links = [];
+    let s = String(raw || "").replace(
+      /\[([^\]]+)\]\((https?:\/\/[^\s)\uE000\uE001]+)\)/g,
+      (match, label, rawUrl) => {
+        let safeHref = "";
+        try {
+          const parsed = new URL(rawUrl);
+          if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+            return match;
+          }
+          safeHref = escapeHtml(parsed.href);
+        } catch {
+          return match;
+        }
+        const safeLabel = formatInlineEmphasis(escapeHtml(label));
+        const idx = links.push(
+          `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${safeLabel}</a>`
+        ) - 1;
+        return `\uE000LINK_${idx}\uE001`;
+      }
+    );
+    s = formatInlineEmphasis(escapeHtml(s));
+    if (links.length) {
+      s = s.replace(/\uE000LINK_(\d+)\uE001/g, (_m, idx) => links[Number(idx)]);
+    }
     return s;
   }
 
