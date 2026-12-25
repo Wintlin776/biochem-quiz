@@ -85,6 +85,7 @@ function createStatsHarness({ data, course, loadedChapters = null, fixedNow = 17
     "isDone",
     "isActiveWrong",
     "isDueForReview",
+    "computeAccuracy",
     "computeGlobalStats",
     "computeChapterStats",
     "computeReviewForecast",
@@ -247,6 +248,7 @@ function assertSnapshotMatchesLegacy(harness, label) {
 
   assert.deepEqual(snap.global, legacyGlobal, `${label}: global stats mismatch`);
   assert.deepEqual(snap.forecast, legacyForecast, `${label}: forecast mismatch`);
+  assert.equal(snap.forecast.days[0].count, snap.global.due, `${label}: forecast Today bucket must equal global.due`);
   assert.deepEqual(snap.typeAccuracy, legacyTypeAcc, `${label}: typeAccuracy mismatch`);
   assert.deepEqual(snap.weakChapters, legacyWeak, `${label}: weakChapters mismatch`);
 
@@ -380,6 +382,7 @@ function assertSnapshotMatchesLegacy(harness, label) {
   const syncSidebarBadgesSrc = extractFunctionSource(appSrc, "syncSidebarCounterBadges");
   const updateSidebarSrc = extractFunctionSource(appSrc, "updateSidebarCounters");
   const renderChapterTreeSrc = extractFunctionSource(appSrc, "renderChapterTree");
+  const computeAccuracySrc = extractFunctionSource(appSrc, "computeAccuracy");
   const renderHomeSrc = extractFunctionSource(appSrc, "renderHome");
 
   let snapshotCalls = 0;
@@ -409,7 +412,7 @@ function assertSnapshotMatchesLegacy(harness, label) {
     global: { total: 10, rawTotal: 10, done: 2, good: 2, bad: 0, fuzzy: 0, wrongBook: 0, bookmarks: 1, due: 1, notes: 0, excluded: 0, outOfScope: 0, poop: 0 },
     chapters: new Map([[sampleChapter.chapter, { total: 10, done: 2, good: 2, bad: 0, excluded: 0 }]]),
     chapterTags: new Map([[sampleChapter.chapter, { outOfScope: false, poop: false }]]),
-    forecast: { days: [{ offset: 0, label: "今天", count: 1 }], total: 1, max: 1 },
+    forecast: { days: [{ offset: 0, label: "今天", count: 1 }], total: 1, max: 1, laterToday: 0 },
     typeAccuracy: [{ key: "A1", label: "A1 型题", total: 10, done: 2, good: 2, bad: 0, fuzzy: 0, acc: 100 }],
     weakChapters: [],
   };
@@ -462,7 +465,7 @@ function assertSnapshotMatchesLegacy(harness, label) {
   };
   vm.createContext(ctx);
   vm.runInContext(
-    `${syncSidebarBadgesSrc}\n${updateSidebarSrc}\n${renderChapterTreeSrc}\n${renderHomeSrc}\n${renderSrc}`,
+    `${syncSidebarBadgesSrc}\n${updateSidebarSrc}\n${renderChapterTreeSrc}\n${computeAccuracySrc}\n${renderHomeSrc}\n${renderSrc}`,
     ctx,
     { filename: "app-home-render-subset.js" }
   );

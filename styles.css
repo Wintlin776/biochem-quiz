@@ -1571,6 +1571,15 @@ kbd {
   line-height: 1.2;
 }
 .metric-box span { font-size: 0.8rem; color: var(--muted); }
+.metric-box .metric-sub {
+  display: block;
+  margin-top: 3px;
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
 .metric-box.accent strong { color: var(--accent); }
 .metric-box.bad strong { color: var(--bad); }
 .metric-box.mid strong { color: var(--mid); }
@@ -3778,6 +3787,20 @@ dialog.lightbox[open]::backdrop {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.analytics-link-btn.is-secondary {
+  color: var(--muted);
+  font-weight: 500;
+}
+.analytics-link-btn.is-secondary:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+.analytics-action-sep {
+  color: var(--border-strong, var(--muted));
+  margin: 0 2px;
+  font-size: 0.76rem;
+  user-select: none;
+}
 .analytics-action-btn {
   flex-shrink: 0;
   padding: 4px 10px;
@@ -3804,17 +3827,54 @@ dialog.lightbox[open]::backdrop {
 .forecast-chart {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
   flex: 1;
   align-items: end;
   padding-top: 6px;
 }
 .forecast-col {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 8px;
+  padding: 6px 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+.forecast-col:hover {
+  background: var(--surface-2);
+}
+.forecast-col:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.forecast-col.is-today-due {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+.forecast-col.is-today-due .forecast-val,
+.forecast-col.is-today-due .forecast-day {
+  color: var(--accent-ink);
+  font-weight: 680;
+}
+.forecast-col.is-selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.forecast-col.is-selected .forecast-val,
+.forecast-col.is-selected .forecast-day {
+  color: var(--accent-ink);
+  font-weight: 680;
+}
+.forecast-col.is-empty {
+  opacity: 0.75;
 }
 .forecast-val {
   font-size: 0.76rem;
@@ -3833,19 +3893,54 @@ dialog.lightbox[open]::backdrop {
   padding-bottom: 6px;
 }
 .forecast-bar {
-  width: min(26px, 78%);
-  background: var(--accent);
+  width: min(24px, 78%);
+  background: var(--muted);
+  opacity: 0.65;
   border-radius: 4px 4px 0 0;
-  transition: height 220ms var(--ease);
+  transition: height 220ms var(--ease), background 140ms var(--ease), opacity 140ms var(--ease);
+}
+.forecast-col:hover .forecast-bar:not(.is-zero),
+.forecast-col.is-today-due .forecast-bar:not(.is-zero),
+.forecast-col.is-selected .forecast-bar:not(.is-zero) {
+  background: var(--accent);
+  opacity: 1;
 }
 .forecast-bar.is-zero {
   background: var(--surface-3);
+  opacity: 1;
 }
 .forecast-day {
   font-size: 0.74rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.forecast-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.forecast-footer.is-preview {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.forecast-note {
+  font-size: 0.76rem;
+  color: var(--muted);
+  line-height: 1.4;
+  min-width: 0;
+  flex: 1;
+}
+.forecast-note strong {
+  color: var(--ink);
+  font-weight: 650;
 }
 
 /* Question-Type Accuracy Bars */
@@ -4009,6 +4104,7 @@ dialog.lightbox[open]::backdrop {
 .analytics-table .col-score { font-weight: 680; }
 .analytics-table .col-score.good { color: var(--good); }
 .analytics-table .col-score.bad { color: var(--bad); }
+.analytics-table .col-score.mid { color: var(--mid); }
 .analytics-table .col-ch {
   white-space: normal;
   word-break: break-word;
@@ -4037,7 +4133,10 @@ dialog.lightbox[open]::backdrop {
     padding: 14px;
   }
   .forecast-chart {
-    gap: 4px;
+    gap: 2px;
+  }
+  .forecast-col {
+    padding: 4px 1px;
   }
   .forecast-day {
     font-size: 0.7rem;
