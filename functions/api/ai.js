@@ -114,12 +114,93 @@ function isMissingInteractionTableError(err) {
   return /no such table.*ai_interactions/i.test(String(err?.message || err || ""));
 }
 
+function prepareVerifyInteractionOwner(db, interactionId) {
+  return db.prepare(
+    "SELECT key_hash FROM ai_interactions WHERE interaction_id = ? LIMIT 1"
+  ).bind(interactionId);
+}
+
+function prepareConsumeRateLimitIfOwned(db, bucket, expiresAtMs, nowMs, interactionId, keyHash) {
+  return db.prepare(
+    `INSERT INTO rate_limits(bucket, count, expires_at)
+     SELECT ?, 1, ?
+     WHERE EXISTS (
+       SELECT 1 FROM ai_interactions
+       WHERE interaction_id = ? AND key_hash = ?
+     )
+     ON CONFLICT(bucket) DO UPDATE SET
+       count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+       expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
+     RETURNING count, expires_at`
+  ).bind(bucket, expiresAtMs, interactionId, keyHash, nowMs, nowMs, expiresAtMs);
+}
+
+function prepareConsumeDayRateLimitGated(
+  db,
+  dayBucket,
+  dayExpiresAtMs,
+  nowMs,
+  rpmBucket,
+  userRpmLimit,
+  interactionId = "",
+  keyHash = ""
+) {
+  if (interactionId) {
+    return db.prepare(
+      `INSERT INTO rate_limits(bucket, count, expires_at)
+       SELECT ?, 1, ?
+       WHERE EXISTS (
+         SELECT 1 FROM ai_interactions
+         WHERE interaction_id = ? AND key_hash = ?
+       )
+       AND EXISTS (
+         SELECT 1 FROM rate_limits
+         WHERE bucket = ? AND count <= ? AND expires_at > ?
+       )
+       ON CONFLICT(bucket) DO UPDATE SET
+         count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+         expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
+       RETURNING count, expires_at`
+    ).bind(
+      dayBucket,
+      dayExpiresAtMs,
+      interactionId,
+      keyHash,
+      rpmBucket,
+      userRpmLimit,
+      nowMs,
+      nowMs,
+      nowMs,
+      dayExpiresAtMs
+    );
+  }
+  return db.prepare(
+    `INSERT INTO rate_limits(bucket, count, expires_at)
+     SELECT ?, 1, ?
+     WHERE EXISTS (
+       SELECT 1 FROM rate_limits
+       WHERE bucket = ? AND count <= ? AND expires_at > ?
+     )
+     ON CONFLICT(bucket) DO UPDATE SET
+       count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+       expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
+     RETURNING count, expires_at`
+  ).bind(
+    dayBucket,
+    dayExpiresAtMs,
+    rpmBucket,
+    userRpmLimit,
+    nowMs,
+    nowMs,
+    nowMs,
+    dayExpiresAtMs
+  );
+}
+
 async function verifyInteractionOwner(db, interactionId, keyHash) {
   if (!db || !interactionId || !keyHash) return false;
   try {
-    const row = await db.prepare(
-      "SELECT key_hash FROM ai_interactions WHERE interaction_id = ? LIMIT 1"
-    ).bind(interactionId).first();
+    const row = await prepareVerifyInteractionOwner(db, interactionId).first();
     return !!(row && row.key_hash === keyHash);
   } catch (err) {
     if (isMissingInteractionTableError(err)) {
@@ -482,13 +563,16 @@ export async function onRequestPost(context) {
     });
     if (!auth.ok) {
       if (auth.deniedAi && auth.code === "ai_disabled") {
-        await recordActivity(db, context, {
+        const activityTask = recordActivity(db, context, {
           keyHash: auth.hex,
           action: "ai_denied",
           course: "",
           detail: { code: auth.code },
           ipHash,
         });
+        if (!(context && typeof context.waitUntil === "function")) {
+          await activityTask;
+        }
       } else if (auth.status === 401 || auth.status === 403) {
         const failRate = await consumeRateLimit(
           db,
@@ -554,22 +638,11 @@ export async function onRequestPost(context) {
     }
 
     const prevIdRaw = typeof body?.previousInteractionId === "string" ? body.previousInteractionId.trim() : "";
-    let previousInteractionId = "";
-    if (prevIdRaw) {
-      if (!SAFE_ID_RE.test(prevIdRaw)) {
-        return jsonResponse({
-          error: "无效或无权续接该对话，请清空对话后重新提问",
-          code: "invalid_interaction",
-        }, 403, request);
-      }
-      const owned = await verifyInteractionOwner(db, prevIdRaw, auth.hex);
-      if (!owned) {
-        return jsonResponse({
-          error: "无效或无权续接该对话，请清空对话后重新提问",
-          code: "invalid_interaction",
-        }, 403, request);
-      }
-      previousInteractionId = prevIdRaw;
+    if (prevIdRaw && !SAFE_ID_RE.test(prevIdRaw)) {
+      return jsonResponse({
+        error: "无效或无权续接该对话，请清空对话后重新提问",
+        code: "invalid_interaction",
+      }, 403, request);
     }
 
     const course = body?.course === "histology"
@@ -585,17 +658,91 @@ export async function onRequestPost(context) {
     const spoilerFree = body?.spoilerFree === true;
     const question = body?.question && typeof body.question === "object" ? body.question : null;
 
-    if (!previousInteractionId && !question) {
+    if (!prevIdRaw && !question) {
       return jsonResponse({ error: "缺少当前题目上下文信息" }, 400, request);
     }
 
-    const userRpm = await consumeRateLimit(
-      db,
-      `ai:rpm:${auth.hex}`,
-      userRpmLimit,
-      nowMs + MINUTE_WINDOW_MS,
-      nowMs
-    );
+    const rpmBucket = `ai:rpm:${auth.hex}`;
+    const rpmExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
+    const dayBucket = `ai:day:${auth.hex}:${getUtcDateKey(nowMs)}`;
+    const dayExpiresAtMs = getNextUtcMidnightMs(nowMs);
+
+    const runSequentialPostAuthChecks = async () => {
+      const owned = prevIdRaw ? await verifyInteractionOwner(db, prevIdRaw, auth.hex) : true;
+      if (!owned) {
+        return { owned: false, userRpm: null, userDay: null };
+      }
+      const userRpm = await consumeRateLimit(db, rpmBucket, userRpmLimit, rpmExpiresAtMs, nowMs);
+      if (!userRpm.allowed) {
+        return { owned: true, userRpm, userDay: null };
+      }
+      const userDay = await consumeRateLimit(db, dayBucket, userDailyLimit, dayExpiresAtMs, nowMs);
+      return { owned: true, userRpm, userDay };
+    };
+
+    const runPostAuthChecks = async () => {
+      if (db && typeof db.batch === "function") {
+        try {
+          if (prevIdRaw) {
+            const batchResults = await db.batch([
+              prepareVerifyInteractionOwner(db, prevIdRaw),
+              prepareConsumeRateLimitIfOwned(db, rpmBucket, rpmExpiresAtMs, nowMs, prevIdRaw, auth.hex),
+              prepareConsumeDayRateLimitGated(
+                db,
+                dayBucket,
+                dayExpiresAtMs,
+                nowMs,
+                rpmBucket,
+                userRpmLimit,
+                prevIdRaw,
+                auth.hex
+              ),
+            ]);
+            const ownerRow = batchResults[0]?.results?.[0];
+            if (!ownerRow || ownerRow.key_hash !== auth.hex) {
+              return { owned: false, userRpm: null, userDay: null };
+            }
+            const userRpm = parseConsumeRateLimitRow(batchResults[1]?.results?.[0], userRpmLimit, rpmExpiresAtMs, nowMs);
+            if (!userRpm.allowed) {
+              return { owned: true, userRpm, userDay: null };
+            }
+            const userDay = parseConsumeRateLimitRow(batchResults[2]?.results?.[0], userDailyLimit, dayExpiresAtMs, nowMs);
+            return { owned: true, userRpm, userDay };
+          }
+          const batchResults = await db.batch([
+            prepareConsumeRateLimit(db, rpmBucket, rpmExpiresAtMs, nowMs),
+            prepareConsumeDayRateLimitGated(db, dayBucket, dayExpiresAtMs, nowMs, rpmBucket, userRpmLimit),
+          ]);
+          const userRpm = parseConsumeRateLimitRow(batchResults[0]?.results?.[0], userRpmLimit, rpmExpiresAtMs, nowMs);
+          if (!userRpm.allowed) {
+            return { owned: true, userRpm, userDay: null };
+          }
+          const userDay = parseConsumeRateLimitRow(batchResults[1]?.results?.[0], userDailyLimit, dayExpiresAtMs, nowMs);
+          return { owned: true, userRpm, userDay };
+        } catch (err) {
+          if (!isMissingTableError(err)) throw err;
+          return runSequentialPostAuthChecks();
+        }
+      }
+      return runSequentialPostAuthChecks();
+    };
+
+    const shouldLoadAssets = Boolean((!prevIdRaw || body?.includePageImages === true) && question);
+    const [postAuth, assetImages, userAttachments] = await Promise.all([
+      runPostAuthChecks(),
+      shouldLoadAssets ? resolveAssetImages(question.assetImages, request, env) : Promise.resolve([]),
+      Promise.resolve(validateAttachments(body?.attachments)),
+    ]);
+
+    if (!postAuth.owned) {
+      return jsonResponse({
+        error: "无效或无权续接该对话，请清空对话后重新提问",
+        code: "invalid_interaction",
+      }, 403, request);
+    }
+    const previousInteractionId = prevIdRaw;
+    const { userRpm, userDay } = postAuth;
+
     if (!userRpm.allowed) {
       return jsonResponse({
         error: `提问过于频繁（每分钟最多 ${userRpmLimit} 次），请 ${userRpm.retryAfterSec} 秒后再试`,
@@ -608,13 +755,6 @@ export async function onRequestPost(context) {
       });
     }
 
-    const userDay = await consumeRateLimit(
-      db,
-      `ai:day:${auth.hex}:${getUtcDateKey(nowMs)}`,
-      userDailyLimit,
-      getNextUtcMidnightMs(nowMs),
-      nowMs
-    );
     if (!userDay.allowed) {
       return jsonResponse({
         error: `今日 AI 助教提问次数已达上限（${userDailyLimit} 次/天），请明天再试`,
@@ -629,11 +769,6 @@ export async function onRequestPost(context) {
       });
     }
 
-    const shouldLoadAssets = (!previousInteractionId || body?.includePageImages === true) && question;
-    const [assetImages, userAttachments] = await Promise.all([
-      shouldLoadAssets ? resolveAssetImages(question.assetImages, request, env) : Promise.resolve([]),
-      Promise.resolve(validateAttachments(body?.attachments)),
-    ]);
     const allImages = [...assetImages, ...userAttachments];
 
     let textInput = "";
@@ -718,11 +853,16 @@ export async function onRequestPost(context) {
       let sentMeta = false;
       let streamClosed = false;
       const recordedInteractionIds = new Set();
+      const pendingInteractionWrites = [];
 
-      const ensureInteractionRecorded = async id => {
+      const ensureInteractionRecorded = id => {
         if (!id || !SAFE_ID_RE.test(id) || recordedInteractionIds.has(id)) return;
         recordedInteractionIds.add(id);
-        await recordInteractionOwner(db, id, auth.hex, Date.now());
+        const writePromise = recordInteractionOwner(db, id, auth.hex, Date.now());
+        pendingInteractionWrites.push(writePromise);
+        if (context && typeof context.waitUntil === "function") {
+          context.waitUntil(writePromise);
+        }
       };
 
       const emit = async (event, data) => {
@@ -762,7 +902,7 @@ export async function onRequestPost(context) {
         const eventType = parsed.event_type || evName || currentEvent;
         if (eventType === "interaction.created") {
           interactionId = parsed.interaction?.id || parsed.id || interactionId;
-          await ensureInteractionRecorded(interactionId);
+          ensureInteractionRecorded(interactionId);
           if (!sentMeta) {
             sentMeta = true;
             await emit("meta", {
@@ -792,7 +932,7 @@ export async function onRequestPost(context) {
           if (parsed.status) finalStatus = String(parsed.status);
         } else if (eventType === "interaction.completed" || eventType === "interaction.incomplete") {
           interactionId = parsed.interaction?.id || parsed.id || interactionId;
-          await ensureInteractionRecorded(interactionId);
+          ensureInteractionRecorded(interactionId);
           finalUsage = parsed.interaction?.usage || parsed.usage || finalUsage;
           finalStatus = parsed.interaction?.status || parsed.status || (eventType === "interaction.incomplete" ? "incomplete" : "completed");
         } else if (eventType === "error" || eventType === "interaction.error" || eventType === "interaction.failed") {
@@ -817,7 +957,10 @@ export async function onRequestPost(context) {
         buffer += decoder.decode();
         if (buffer.trim()) await processBlock(buffer);
         const resolvedStatus = finalStatus || "completed";
-        await ensureInteractionRecorded(interactionId);
+        ensureInteractionRecorded(interactionId);
+        if (pendingInteractionWrites.length) {
+          await Promise.allSettled(pendingInteractionWrites);
+        }
         await emit("done", {
           interactionId,
           usage: finalUsage,
