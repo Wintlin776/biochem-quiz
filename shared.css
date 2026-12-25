@@ -805,8 +805,8 @@ dialog.modal-dialog::backdrop {
   .header-overflow-menu .theme-option {
     min-width: 0;
     min-height: 38px;
-    padding: 6px 8px;
-    gap: 6px;
+    padding: 6px;
+    gap: 5px;
     border-radius: 8px;
     border-color: var(--border);
     background: var(--surface);
@@ -819,13 +819,13 @@ dialog.modal-dialog::backdrop {
     border-color: var(--accent-border);
   }
   .header-overflow-menu .theme-option-swatch {
-    width: 26px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     padding: 0 2px 3px;
     border-radius: 6px;
   }
   .header-overflow-menu .theme-option-swatch-glyph {
-    font-size: 0.62rem;
+    font-size: 0.56rem;
   }
   .header-overflow-menu .theme-option-swatch-bar {
     left: 3px;
@@ -852,12 +852,12 @@ dialog.modal-dialog::backdrop {
   }
   .header-overflow-menu .theme-option-check {
     display: none;
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
   }
   .header-overflow-menu .theme-option-check svg {
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
   }
   .header-overflow-menu .theme-option.is-active .theme-option-check {
     display: inline-flex;
