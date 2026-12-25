@@ -43,6 +43,7 @@
     const DEFAULT_SHARD_PATTERN = "data/shards/ch{num}.json";
     const loadedChapters = new Set();
     const pendingChapters = new Map();
+    const demandChapters = new Set();
     const chunkListeners = [];
     let manifest = null;
     let shardPattern = DEFAULT_SHARD_PATTERN;
@@ -102,9 +103,9 @@
       return shardPattern.replace("{num}", pad2(chNum));
     }
 
-    function notifyChunk(chNum, questions) {
+    function notifyChunk(chNum, questions, meta) {
       for (let i = 0; i < chunkListeners.length; i++) {
-        try { chunkListeners[i](chNum, questions); } catch {}
+        try { chunkListeners[i](chNum, questions, meta); } catch {}
       }
     }
 
@@ -119,13 +120,15 @@
         })
         .then(qs => {
           if (pendingChapters.get(chNum) === p) pendingChapters.delete(chNum);
+          const isOnDemand = demandChapters.delete(chNum);
           if (isCancelled && isCancelled()) return [];
           loadedChapters.add(chNum);
-          if (Array.isArray(qs)) notifyChunk(chNum, qs);
+          if (Array.isArray(qs)) notifyChunk(chNum, qs, { source: isOnDemand ? "demand" : "prefetch" });
           return Array.isArray(qs) ? qs : [];
         })
         .catch(err => {
           if (pendingChapters.get(chNum) === p) pendingChapters.delete(chNum);
+          demandChapters.delete(chNum);
           throw err;
         });
       pendingChapters.set(chNum, p);
@@ -242,6 +245,7 @@
       startBackgroundPrefetch,
       ensureChapter(chNum) {
         if (usedFallback || !chNum || loadedChapters.has(chNum)) return Promise.resolve();
+        demandChapters.add(chNum);
         return fetchShard(chNum).then(() => {});
       },
       ensureAll() {
