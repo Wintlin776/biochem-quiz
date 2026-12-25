@@ -277,13 +277,31 @@
     const menu = document.createElement("div");
     menu.id = menuId;
     menu.className = "theme-menu hidden";
-    menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", "选择外观主题");
 
     const head = document.createElement("div");
+    head.id = `${menuId}Head`;
     head.className = "theme-menu-head";
     head.textContent = "外观主题";
     menu.appendChild(head);
+
+    const menuList = document.createElement("div");
+    menuList.className = "theme-menu-list";
+    menuList.setAttribute("role", "menu");
+    if (head && head.id) {
+      menuList.setAttribute("aria-labelledby", head.id);
+    } else {
+      menuList.setAttribute("aria-label", "选择外观主题");
+    }
+    menu.appendChild(menuList);
+
+    function selectTheme(themeId, { restoreFocus = true } = {}) {
+      const next = setTheme(themeId, { source: "picker" });
+      const meta = getThemeMeta(next);
+      if (window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
+        window.LiveAnnouncer.announce(`已切换至${meta.name}主题`, "polite");
+      }
+      closeMenu(restoreFocus);
+    }
 
     const items = THEMES.map(theme => {
       const btn = document.createElement("button");
@@ -315,17 +333,14 @@
       btn.appendChild(check);
 
       btn.addEventListener("click", e => {
-        if (!wrapper.closest(".header-overflow-menu")) {
+        const inOpenOverflow = Boolean(wrapper.closest(".header-overflow-menu.is-open"));
+        if (!inOpenOverflow) {
           e.stopPropagation();
         }
-        setTheme(theme.id, { source: "picker" });
-        if (window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
-          window.LiveAnnouncer.announce(`已切换至${theme.name}主题`, "polite");
-        }
-        closeMenu(!wrapper.closest(".header-overflow-menu"));
+        selectTheme(theme.id, { restoreFocus: !inOpenOverflow });
       });
 
-      menu.appendChild(btn);
+      menuList.appendChild(btn);
       return btn;
     });
 
@@ -440,15 +455,14 @@
         if (idx >= 0) {
           e.preventDefault();
           e.stopPropagation();
-          setTheme(items[idx].dataset.themeId, { source: "picker" });
-          closeMenu(true);
+          selectTheme(items[idx].dataset.themeId, { restoreFocus: true });
         }
       } else if (e.key === "Tab") {
         closeMenu(false);
       }
     });
 
-    const record = { wrapper, trigger: triggerEl, dot: dotEl, label: labelEl, menu, items, closeMenu };
+    const record = { wrapper, trigger: triggerEl, dot: dotEl, label: labelEl, menu, menuList, items, closeMenu };
     mountedPickers.push(record);
     syncPickerStates();
     return record;
@@ -459,10 +473,26 @@
     syncPickerStates();
   }
 
+  function closeMenus(scope, restoreFocus) {
+    const container = scope && typeof scope.contains === "function" ? scope : null;
+    mountedPickers.forEach(p => {
+      if (!container || container.contains(p.wrapper)) {
+        p.closeMenu(Boolean(restoreFocus));
+      }
+    });
+  }
+
   document.addEventListener("click", e => {
     if (!activeMenuCloser) return;
     const hit = mountedPickers.some(p => p.wrapper.contains(e.target));
     if (!hit) activeMenuCloser(false);
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || e.defaultPrevented || !activeMenuCloser) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    activeMenuCloser(true);
   });
 
   window.addEventListener("resize", () => {
@@ -494,6 +524,7 @@
     getTheme: () => currentTheme,
     setTheme,
     mountPickers,
+    closeMenus,
     onChange(fn) {
       if (typeof fn === "function") listeners.add(fn);
       return () => listeners.delete(fn);
