@@ -3982,7 +3982,7 @@
             ? String.fromCodePoint(code)
             : match;
         }
-        return Object.prototype.hasOwnProperty.call(HTML_NAMED_ENTITIES, ent)
+        return Object.hasOwn(HTML_NAMED_ENTITIES, ent)
           ? HTML_NAMED_ENTITIES[ent]
           : match;
       });
@@ -4405,7 +4405,7 @@
         const up = e.key.toUpperCase();
         const numMap = { "1": "A", "2": "B", "3": "C", "4": "D", "5": "E", "6": "F", "7": "G", "8": "H" };
         const letter = numMap[up] || up;
-        if (q.options && Object.prototype.hasOwnProperty.call(q.options, letter)) {
+        if (q.options && Object.hasOwn(q.options, letter)) {
           e.preventDefault();
           handleSelectOption(q, letter);
         }
