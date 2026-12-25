@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createMockD1, createMockDb, sha256 } from "./_lib/mock-d1.mjs";
+import { getClientIpHash } from "../functions/_lib/accounts.js";
 import { onRequestGet, onRequestPut } from "../functions/api/sync.js";
 import { onRequestGet as histoGet, onRequestPut as histoPut } from "../functions/histology/api/sync.js";
 import { onRequestGet as immunoGet, onRequestPut as immunoPut } from "../functions/immunology/api/sync.js";
@@ -536,35 +537,55 @@ for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all(
   }
 }
 
-// 9) Bounded streaming body parsing & pre-body authorization (CWE-400 regression)
+// 9) Pre-read authorization and streaming 2 MB body limit enforcement on PUT across all five course sync endpoints
 {
-  const CHUNK_SIZE = 64 * 1024;
-  const chunk = new Uint8Array(CHUNK_SIZE).fill(97); // 'a'
-  const makeOversizedStream = totalBytes => {
-    let pulledBytes = 0;
-    let cancelled = false;
+  function makeTrackedStream(chunkCount, prefix, suffix, chunkSize = 65536) {
+    const enc = new TextEncoder();
+    const prefixBytes = enc.encode(prefix);
+    const padChunk = new Uint8Array(chunkSize).fill(97);
+    const suffixBytes = enc.encode(suffix);
+    const stats = { bytesRead: 0, chunksRead: 0, cancelled: false };
+    let stage = -1;
     const stream = new ReadableStream({
       pull(controller) {
-        const remaining = totalBytes - pulledBytes;
-        if (remaining <= 0) {
-          controller.close();
+        if (stage === -1) {
+          stage = 0;
+          stats.bytesRead += prefixBytes.byteLength;
+          stats.chunksRead += 1;
+          controller.enqueue(prefixBytes);
           return;
         }
-        const slice = remaining >= CHUNK_SIZE ? chunk : chunk.subarray(0, remaining);
-        pulledBytes += slice.byteLength;
-        controller.enqueue(slice);
+        if (stage < chunkCount) {
+          stage += 1;
+          stats.bytesRead += padChunk.byteLength;
+          stats.chunksRead += 1;
+          controller.enqueue(padChunk);
+          return;
+        }
+        if (stage === chunkCount) {
+          stage += 1;
+          stats.bytesRead += suffixBytes.byteLength;
+          stats.chunksRead += 1;
+          controller.enqueue(suffixBytes);
+          return;
+        }
+        controller.close();
       },
       cancel() {
-        cancelled = true;
+        stats.cancelled = true;
       },
     }, { highWaterMark: 0 });
-    return {
-      stream,
-      stats: () => ({ pulledBytes, cancelled }),
-    };
-  };
+    return { stream, stats };
+  }
 
-  // Unauthenticated oversized PUT (3 MiB, no Content-Length) across all five sync routes must return 403 with 0 bytes read
+  const unauthIp = "198.51.100.10";
+  const unauthIpHash = await getClientIpHash(new Request("https://quiz.test/api/sync", {
+    headers: { "CF-Connecting-IP": unauthIp },
+  }));
+  const failBucket = `sync:authfail:${unauthIpHash}`;
+  const getFailCount = () => sql.prepare("SELECT count FROM rate_limits WHERE bucket = ?").get(failBucket)?.count || 0;
+  let expectedFails = getFailCount();
+
   for (const [putFn, path] of [
     [onRequestPut, "/api/sync"],
     [histoPut, "/histology/api/sync"],
@@ -572,87 +593,92 @@ for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all(
     [mayuanPut, "/mayuan/api/sync"],
     [anatomyPut, "/anatomy/api/sync"],
   ]) {
-    const { stream, stats } = makeOversizedStream(3 * 1024 * 1024);
+    const { stream, stats } = makeTrackedStream(40, '{"data":{"records":{},"pad":"', '"}}');
     const res = await putFn({
-      env,
-      request: new Request(new URL(path, "https://quiz.test"), {
+      request: new Request(`https://quiz.test${path}`, {
         method: "PUT",
-        headers: { "X-Sync-Key": "unauth-oversized-key", "CF-Connecting-IP": "203.0.113.90" },
+        headers: { "X-Sync-Key": "inert-unreg-key", "CF-Connecting-IP": unauthIp },
         body: stream,
         duplex: "half",
       }),
+      env: { SYNC_DB: db, DISABLE_NEW_SYNC_KEYS: "1", SYNC_AUTH_FAIL_LIMIT: "100" },
     });
-    assert.equal(res.status, 403, `expected 403 on ${path}`);
+    assert.equal(res.status, 403, `expected 403 for unauthenticated PUT ${path}`);
     assert.equal((await res.json()).code, "registration_paused");
-    assert.equal(stats().pulledBytes, 0, `expected 0 bytes pulled for unauthenticated PUT on ${path}`);
+    assert.equal(stats.bytesRead, 0, `expected 0 bytes read for unauthenticated PUT ${path}`);
+    expectedFails += 1;
+    assert.equal(getFailCount(), expectedFails, `expected authfail count to increment for ${path}`);
   }
 
-  // Pending and disabled accounts reject oversized PUT before reading any body bytes and still count toward auth failure rate limit
-  const pendingKey = "pending-oversized-key";
-  const disabledKey = "disabled-oversized-key";
+  // Pending and sync-disabled accounts are also rejected before reading any PUT body bytes and trigger authfail lockout
+  const pendingKey = "pending-stream-key";
+  const disabledKey = "disabled-stream-key";
   sql.prepare(
-    `INSERT INTO passphrase_accounts
-     (key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+    `INSERT INTO passphrase_accounts (key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
      VALUES (?, 'Pending', 'pe****ey', 'pending', 0, 1, 0, 1, 1),
             (?, 'Disabled', 'di****ey', 'active', 0, 0, 0, 1, 1)`
   ).run(sha256(pendingKey), sha256(disabledKey));
-  const boundedBruteEnv = { ...env, SYNC_AUTH_FAIL_LIMIT: "2" };
+
   for (const [k, expectedCode] of [[pendingKey, "passphrase_pending"], [disabledKey, "sync_disabled"]]) {
-    const { stream, stats } = makeOversizedStream(3 * 1024 * 1024);
+    const { stream, stats } = makeTrackedStream(40, '{"data":{"records":{},"pad":"', '"}}');
     const res = await onRequestPut({
-      env: boundedBruteEnv,
       request: new Request("https://quiz.test/api/sync", {
         method: "PUT",
-        headers: { "X-Sync-Key": k, "CF-Connecting-IP": "203.0.113.91" },
+        headers: { "X-Sync-Key": k, "CF-Connecting-IP": unauthIp },
         body: stream,
         duplex: "half",
       }),
+      env: { SYNC_DB: db, DISABLE_NEW_SYNC_KEYS: "1", SYNC_AUTH_FAIL_LIMIT: "100" },
     });
     assert.equal(res.status, 403);
     assert.equal((await res.json()).code, expectedCode);
-    assert.equal(stats().pulledBytes, 0);
+    assert.equal(stats.bytesRead, 0);
+    expectedFails += 1;
+    assert.equal(getFailCount(), expectedFails);
   }
+
+  // Reaching SYNC_AUTH_FAIL_LIMIT via pre-body auth rejections locks subsequent PUT requests with 429
   const lockedPut = await onRequestPut({
-    env: boundedBruteEnv,
     request: new Request("https://quiz.test/api/sync", {
       method: "PUT",
-      headers: { "X-Sync-Key": approvedKey, "CF-Connecting-IP": "203.0.113.91" },
+      headers: { "X-Sync-Key": approvedKey, "CF-Connecting-IP": unauthIp },
       body: JSON.stringify({ records: {} }),
     }),
+    env: { SYNC_DB: db, DISABLE_NEW_SYNC_KEYS: "1", SYNC_AUTH_FAIL_LIMIT: String(expectedFails) },
   });
-  assert.equal(lockedPut.status, 429, "pre-body auth rejections must still feed auth-failure rate limit");
+  assert.equal(lockedPut.status, 429, "pre-body auth rejections must enforce auth-failure lockout");
 
-  // Authenticated chunked oversized PUT (3 MiB, no Content-Length) cancels stream at 2 MiB boundary and returns 413
-  const { stream: oversizedAuthStream, stats: authStats } = makeOversizedStream(3 * 1024 * 1024);
-  const authOversizedRes = await onRequestPut({
-    env,
+  // Active key with 2.5 MiB streaming body cancels immediately past 2 MiB and returns 413
+  const { stream: oversizedStream, stats: oversizedStats } = makeTrackedStream(40, '{"data":{"records":{},"pad":"', '"}}');
+  const oversizedRes = await onRequestPut({
     request: new Request("https://quiz.test/api/sync", {
       method: "PUT",
-      headers: { "X-Sync-Key": approvedKey, "CF-Connecting-IP": "203.0.113.92" },
-      body: oversizedAuthStream,
+      headers: { "X-Sync-Key": approvedKey, "CF-Connecting-IP": "198.51.100.11" },
+      body: oversizedStream,
       duplex: "half",
     }),
+    env: { SYNC_DB: db, DISABLE_NEW_SYNC_KEYS: "1" },
   });
-  assert.equal(authOversizedRes.status, 413);
-  assert.equal((await authOversizedRes.json()).error, "同步数据超出 2 MB 上限");
-  assert.equal(authStats().cancelled, true, "expected oversized sync stream to be cancelled");
+  assert.equal(oversizedRes.status, 413);
+  assert.equal((await oversizedRes.json()).error, "同步数据超出 2 MB 上限");
+  assert.equal(oversizedStats.cancelled, true);
   assert(
-    authStats().pulledBytes <= 2 * 1024 * 1024 + CHUNK_SIZE,
-    `expected pulledBytes <= 2 MiB + 64 KiB, got ${authStats().pulledBytes}`
+    oversizedStats.bytesRead <= 2 * 1024 * 1024 + 65536,
+    `expected sync stream to stop within one 64 KiB chunk past 2 MiB, got ${oversizedStats.bytesRead}`
   );
 
-  // Authenticated invalid JSON PUT preserves localized 400 response
+  // Active key with invalid JSON still returns localized 400 error
   const badJsonRes = await onRequestPut({
-    env,
     request: new Request("https://quiz.test/api/sync", {
       method: "PUT",
-      headers: { "X-Sync-Key": approvedKey, "CF-Connecting-IP": "203.0.113.92" },
-      body: "{invalid-json",
+      headers: { "X-Sync-Key": approvedKey, "CF-Connecting-IP": "198.51.100.11" },
+      body: "{not-json",
     }),
+    env: { SYNC_DB: db, DISABLE_NEW_SYNC_KEYS: "1" },
   });
   assert.equal(badJsonRes.status, 400);
   assert.equal((await badJsonRes.json()).error, "JSON 格式无效");
 }
 
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, examHistory analytics sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback, bounded streaming body parsing");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, examHistory analytics sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback, pre-read auth & 2 MB streaming limit");

@@ -523,7 +523,7 @@ export async function onRequestPost(context) {
 
     const parsed = await readJsonBody(request, MAX_BODY_BYTES);
     if (!parsed.ok) {
-      if (parsed.status === 413) {
+      if (parsed.code === "payload_too_large") {
         return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413, request);
       }
       return jsonResponse({ error: "JSON 请求格式无效" }, 400, request);

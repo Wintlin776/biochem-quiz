@@ -405,7 +405,7 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     if (request.method === "PUT") {
       const parsed = await readJsonBody(request, MAX_BODY_BYTES);
       if (!parsed.ok) {
-        if (parsed.status === 413) {
+        if (parsed.code === "payload_too_large") {
           return jsonResponse({ error: "同步数据超出 2 MB 上限" }, 413, request);
         }
         return jsonResponse({ error: "JSON 格式无效" }, 400, request);
