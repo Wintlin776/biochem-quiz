@@ -245,9 +245,29 @@
       return menuEl.classList.contains("is-open");
     }
 
+    function hasOpenNestedThemeMenu() {
+      return Boolean(menuEl.querySelector(".theme-menu:not(.hidden)"));
+    }
+
+    function closeNestedThemeMenus() {
+      if (window.MedicalQuizTheme && typeof window.MedicalQuizTheme.closeMenus === "function") {
+        window.MedicalQuizTheme.closeMenus(menuEl, false);
+        return;
+      }
+      menuEl.querySelectorAll(".theme-menu:not(.hidden)").forEach(nestedMenu => {
+        nestedMenu.classList.add("hidden");
+        const picker = nestedMenu.closest(".theme-picker");
+        const nestedTrigger = picker ? picker.querySelector(".theme-trigger") : null;
+        if (nestedTrigger) nestedTrigger.setAttribute("aria-expanded", "false");
+      });
+    }
+
     function setOpen(open, { restoreFocus = false } = {}) {
       const next = Boolean(open) && mediaQuery.matches;
       const wasOpen = isOpen();
+      if (!next) {
+        closeNestedThemeMenus();
+      }
       menuEl.classList.toggle("is-open", next);
       triggerEl.setAttribute("aria-expanded", next ? "true" : "false");
       if (!next && wasOpen && restoreFocus) {
@@ -287,13 +307,14 @@
     });
 
     document.addEventListener("keydown", event => {
-      if (!isOpen()) return;
+      if (!isOpen() || event.defaultPrevented) return;
       if (event.key === "Escape") {
+        if (hasOpenNestedThemeMenu()) return;
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
         setOpen(false, { restoreFocus: true });
       }
-    }, true);
+    });
 
     const handleMediaChange = e => {
       if (!e.matches && isOpen()) {
