@@ -447,6 +447,53 @@ dialog.modal-dialog::backdrop {
 .sync-status-text.bad { color: var(--bad); }
 .sync-status-text.mid { color: var(--mid); }
 
+/* Shared Responsive Header Overflow Menu */
+.header-overflow-wrap,
+.header-overflow-menu {
+  display: contents;
+}
+.header-overflow-wrap .header-overflow-btn,
+.overflow-item-label {
+  display: none;
+}
+@media (max-width: 480px) {
+  .header-overflow-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .header-overflow-wrap .header-overflow-btn {
+    display: inline-flex;
+  }
+  .header-overflow-wrap .header-overflow-btn[aria-expanded="true"],
+  .portal-header .header-overflow-wrap .header-overflow-btn[aria-expanded="true"],
+  .topbar .header-overflow-wrap .header-overflow-btn[aria-expanded="true"] {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--ink);
+  }
+  .header-overflow-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 196px;
+    max-width: calc(100vw - 56px);
+    padding: 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+    z-index: 60;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .header-overflow-menu.is-open {
+    display: flex;
+  }
+}
+
 /* Accessible Appearance Theme Picker */
 .theme-picker {
   position: relative;
