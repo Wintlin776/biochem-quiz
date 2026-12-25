@@ -31,6 +31,7 @@
   function createLoader(cfg) {
     const {
       storageKey,
+      sessionKey,
       globalKey,
       manifestUrl = "data/manifest.json",
       bundleUrl = "data/questions.js",
@@ -49,16 +50,59 @@
     let allPromise = null;
     let allDone = false;
     let usedFallback = false;
+    let sessionRead = false;
+    let cachedSession = null;
+    let memoryRead = false;
+    let cachedMemory = null;
 
-    function predictInitialChapter() {
+    function readSessionPayload() {
+      if (sessionRead) return cachedSession;
+      sessionRead = true;
+      if (!sessionKey) return null;
+      try {
+        const raw = localStorage.getItem(sessionKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object" && parsed.lastSession && typeof parsed.lastSession === "object") {
+            cachedSession = parsed;
+            return cachedSession;
+          }
+        }
+      } catch {}
+      return null;
+    }
+
+    function readLegacyMemoryOnce() {
+      if (memoryRead) return cachedMemory;
+      memoryRead = true;
+      if (!storageKey) return null;
       try {
         const raw = localStorage.getItem(storageKey);
         if (raw) {
           const parsed = JSON.parse(raw);
-          const sess = parsed && parsed.lastSession;
-          const ch = Number(sess && sess.chapter);
+          if (parsed && typeof parsed === "object") {
+            cachedMemory = parsed;
+            return cachedMemory;
+          }
+        }
+      } catch {}
+      return null;
+    }
+
+    function getLastSession() {
+      const sessPayload = readSessionPayload();
+      if (sessPayload) return sessPayload.lastSession;
+      const legacyMem = readLegacyMemoryOnce();
+      return legacyMem && typeof legacyMem.lastSession === "object" ? legacyMem.lastSession : null;
+    }
+
+    function predictInitialChapter() {
+      try {
+        const sess = getLastSession();
+        if (sess) {
+          const ch = Number(sess.chapter);
           if (Number.isInteger(ch) && ch > 0) return ch;
-          const qid = sess && typeof sess.questionId === "string" ? sess.questionId : "";
+          const qid = typeof sess.questionId === "string" ? sess.questionId : "";
           const m = qid.match(/^ch(\d+)-/);
           if (m) {
             const qCh = Number(m[1]);
@@ -76,13 +120,11 @@
 
     function readLastChapter(chapters) {
       try {
-        const raw = localStorage.getItem(storageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const sess = parsed && parsed.lastSession;
-          const ch = Number(sess && sess.chapter);
+        const sess = getLastSession();
+        if (sess) {
+          const ch = Number(sess.chapter);
           if (ch > 0 && chapters.some(c => c.chapter === ch)) return ch;
-          const qid = sess && typeof sess.questionId === "string" ? sess.questionId : "";
+          const qid = typeof sess.questionId === "string" ? sess.questionId : "";
           const m = qid.match(/^ch(\d+)-/);
           if (m) {
             const qCh = Number(m[1]);
@@ -262,6 +304,18 @@
       },
       onChunk(fn) {
         if (typeof fn === "function") chunkListeners.push(fn);
+      },
+      consumeInitialMemory() {
+        if (!memoryRead) return { loaded: false, data: null };
+        const data = cachedMemory;
+        cachedMemory = null;
+        return { loaded: true, data };
+      },
+      consumeInitialSession() {
+        if (!sessionRead) return { loaded: false, data: null };
+        const data = cachedSession;
+        cachedSession = null;
+        return { loaded: true, data };
       },
     };
   }

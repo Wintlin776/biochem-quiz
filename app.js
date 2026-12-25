@@ -7,6 +7,7 @@
   const courseRoot = course.page ? "./" : "../";
   const syncEndpoint = course.syncEndpoint || `/${courseId}/api/sync`;
   const STORAGE_KEY = `${courseId}_quiz_memory_v1`;
+  const SESSION_STORAGE_KEY = `${courseId}_quiz_session_v1`;
   const SYNC_CFG_KEY = `${courseId}_quiz_sync_cfg_v1`;
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
   const legacySyncKeys = new Set(["biochem_quiz_sync_cfg_v1", "histology_quiz_sync_cfg_v1", SYNC_CFG_KEY]);
@@ -227,32 +228,77 @@
     };
   }
 
-  function loadMemory() {
+  function readSessionStorage() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaultMemory();
+      const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (!raw) return null;
       const parsed = JSON.parse(raw);
-      const base = defaultMemory();
-      return {
-        version: 1,
-        updatedAt: Number(parsed.updatedAt) || 0,
-        prefsUpdatedAt: Number(parsed.prefsUpdatedAt) || 0,
-        sessionUpdatedAt: Number(parsed.sessionUpdatedAt) || 0,
-        records: parsed.records && typeof parsed.records === "object" ? parsed.records : {},
-        prefs: Object.assign(base.prefs, parsed.prefs || {}, {
-          chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
-            ? parsed.prefs.chapterTags
-            : {},
-          keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
-            ? parsed.prefs.keyboardShortcuts
-            : true,
-        }),
-        lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
-        examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory.slice(0, 20) : [],
-      };
+      return parsed && typeof parsed === "object" ? parsed : null;
     } catch (e) {
-      return defaultMemory();
+      return null;
     }
+  }
+
+  function loadMemory() {
+    const base = defaultMemory();
+    let parsed = null;
+    try {
+      const handedOff = loader && typeof loader.consumeInitialMemory === "function"
+        ? loader.consumeInitialMemory()
+        : null;
+      if (handedOff && handedOff.loaded) {
+        parsed = handedOff.data;
+      } else {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) parsed = JSON.parse(raw);
+      }
+    } catch (e) {
+      parsed = null;
+    }
+
+    const mem = parsed && typeof parsed === "object"
+      ? {
+          version: 1,
+          updatedAt: Number(parsed.updatedAt) || 0,
+          prefsUpdatedAt: Number(parsed.prefsUpdatedAt) || 0,
+          sessionUpdatedAt: Number(parsed.sessionUpdatedAt) || 0,
+          records: parsed.records && typeof parsed.records === "object" ? parsed.records : {},
+          prefs: Object.assign(base.prefs, parsed.prefs || {}, {
+            chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
+              ? parsed.prefs.chapterTags
+              : {},
+            keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
+              ? parsed.prefs.keyboardShortcuts
+              : true,
+          }),
+          lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
+          examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory.slice(0, 20) : [],
+        }
+      : base;
+
+    let sessPayload = null;
+    try {
+      const handedOffSess = loader && typeof loader.consumeInitialSession === "function"
+        ? loader.consumeInitialSession()
+        : null;
+      if (handedOffSess && handedOffSess.loaded) {
+        sessPayload = handedOffSess.data;
+      } else {
+        sessPayload = readSessionStorage();
+      }
+    } catch (e) {
+      sessPayload = null;
+    }
+
+    if (sessPayload && sessPayload.lastSession && typeof sessPayload.lastSession === "object") {
+      const sessTs = Number(sessPayload.sessionUpdatedAt) || 0;
+      if (sessTs > mem.sessionUpdatedAt) {
+        mem.lastSession = Object.assign(defaultMemory().lastSession, sessPayload.lastSession);
+        mem.sessionUpdatedAt = sessTs;
+      }
+    }
+
+    return mem;
   }
 
   function readLegacySyncKey(cfgKey) {
@@ -319,6 +365,7 @@
   }
   let syncCfg = loadSyncConfig();
   let saveTimer = null;
+  let sessionSaveTimer = null;
   let syncTimer = null;
   let aiTutor = null;
   let lastCheck = 0;
@@ -336,6 +383,29 @@
 
   function saveSyncConfig() {
     try { localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(syncCfg)); } catch (e) {}
+  }
+
+  function writeSessionStorage() {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+        lastSession: memory.lastSession,
+        sessionUpdatedAt: memory.sessionUpdatedAt,
+      }));
+    } catch (e) {}
+  }
+
+  function saveSession(immediate) {
+    if (immediate) {
+      clearTimeout(sessionSaveTimer);
+      sessionSaveTimer = null;
+      writeSessionStorage();
+    } else {
+      clearTimeout(sessionSaveTimer);
+      sessionSaveTimer = setTimeout(() => {
+        sessionSaveTimer = null;
+        writeSessionStorage();
+      }, 120);
+    }
   }
 
   function saveMemory(immediate, opts) {
@@ -417,9 +487,7 @@
   }
 
   function touchSession() {
-    const now = Date.now();
-    memory.sessionUpdatedAt = now;
-    memory.updatedAt = now;
+    memory.sessionUpdatedAt = Date.now();
   }
 
   // Merge helpers matching functions/api/sync.js
@@ -583,6 +651,7 @@
     }
     memory = mergeMemories(memory, remoteData);
     saveMemory(true);
+    saveSession(true);
     applyPrefs();
 
     // Keep the current question, revealed answer and cursor during background sync.
@@ -1346,7 +1415,7 @@
     if (!changed) return;
     memory.lastSession = next;
     touchSession();
-    saveMemory(false, { sync: "scheduled" });
+    saveSession(false);
   }
 
   function renderNotePreview(text) {
@@ -4239,6 +4308,7 @@
       state.multiDrafts = {};
       state.sessionAnswers = {};
       saveMemory(true, { sync: "force" });
+      saveSession(true);
       applyPrefs();
       rebuildListAndRender(false);
       const st = computeGlobalStats();
@@ -4332,6 +4402,7 @@
       state.multiDrafts = {};
       state.sessionAnswers = {};
       saveMemory(true, { sync: "force" });
+      saveSession(true);
       rebuildListAndRender(true);
       openDataModal();
       showModalFeedback(syncCfg.key ? "已清空本机学习记录，正在同步。" : "已清空全部学习记录。", false);
@@ -4690,6 +4761,7 @@
       if (document.hidden) {
         clearTimeout(syncTimer);
         if (saveTimer !== null) saveMemory(true);
+        if (sessionSaveTimer !== null) saveSession(true);
         if (syncCfg.pending && !retryAt) syncCloud({ leaving: true });
         flushReactions({ leaving: true });
       } else {
@@ -4704,6 +4776,8 @@
       }
     });
     window.addEventListener("pagehide", () => {
+      if (saveTimer !== null) saveMemory(true);
+      if (sessionSaveTimer !== null) saveSession(true);
       flushReactions({ leaving: true });
     });
     window.addEventListener("online", () => {
@@ -4794,6 +4868,7 @@
   if (window.CourseLoader && typeof window.CourseLoader.createLoader === "function") {
     const loader = window.CourseLoader.createLoader({
       storageKey: STORAGE_KEY,
+      sessionKey: SESSION_STORAGE_KEY,
       globalKey: course.globalKey,
       dataVersion: course.dataVersion,
     });
