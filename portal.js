@@ -524,6 +524,7 @@
   const portalSidebar = document.getElementById("portalSidebar");
   const portalBackdrop = document.getElementById("portalDrawerBackdrop");
   const btnPortalNav = document.getElementById("btnPortalNav");
+  const btnPortalSidebarClose = document.getElementById("btnPortalSidebarClose");
   const navPortalCourses = document.getElementById("navPortalCourses");
   const navPortalDownloads = document.getElementById("navPortalDownloads");
   const portalSideMaterials = document.getElementById("portalSideMaterials");
@@ -693,6 +694,9 @@
   }
   if (portalBackdrop) {
     portalBackdrop.addEventListener("click", () => closeMobileSidebar({ restoreFocus: true }));
+  }
+  if (btnPortalSidebarClose) {
+    btnPortalSidebarClose.addEventListener("click", () => closeMobileSidebar({ restoreFocus: true }));
   }
   if (navPortalCourses) {
     navPortalCourses.addEventListener("click", () => {
