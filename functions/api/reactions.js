@@ -3,18 +3,23 @@
 // registered passphrase users, while allowing everyone to read the global totals.
 
 import {
-  buildSecurityHeaders,
+  MAX_PASSPHRASE_LEN,
+  MIN_PASSPHRASE_LEN,
+  checkAllowedOrigin,
   consumeRateLimit,
+  createOptionsHandler,
   getClientIpHash,
   getPassphraseAccount,
   hasLegacySyncProfile,
   isAdminAccount,
-  isAllowedOrigin,
+  isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
+  logError,
   parsePositiveInt,
   peekRateLimit,
   readJsonBody,
+  requireSyncDb,
   sha256Hex,
 } from "../_lib/accounts.js";
 
@@ -23,8 +28,6 @@ const MAX_BODY_BYTES = 8 * 1024; // 8 KB
 const ALLOWED_COURSES = ["biochem", "histology", "immunology", "mayuan", "anatomy"];
 const ALLOWED_COURSE_SET = new Set(ALLOWED_COURSES);
 
-const MIN_KEY_LEN = 6;
-const MAX_KEY_LEN = 128;
 const MAX_DELTA_PER_REQUEST = 50;
 const DEFAULT_GET_IP_RPM = 240;
 const DEFAULT_POST_IP_RPM = 120;
@@ -55,10 +58,6 @@ function jsonResponse(payload, status = 200, request = null, extraHeaders = {}) 
   return jsonWithSecurity(payload, status, request, METHODS, extraHeaders);
 }
 
-function isMissingTableError(err) {
-  return /no such table/i.test(String(err?.message || err || ""));
-}
-
 async function ensureReactionsTables(db) {
   await db.prepare(CREATE_COURSE_TABLE_SQL).run();
   await db.prepare(CREATE_USER_TABLE_SQL).run();
@@ -82,23 +81,15 @@ function emptyCoursesMap() {
   return out;
 }
 
-export async function onRequestOptions(context) {
-  return new Response(null, {
-    status: 204,
-    headers: buildSecurityHeaders(context?.request, METHODS),
-  });
-}
+export const onRequestOptions = createOptionsHandler(METHODS);
 
 export async function onRequestGet(context) {
   const { request, env } = context;
   try {
-    const origin = request.headers.get("Origin");
-    if (origin && !isAllowedOrigin(origin, request.url)) {
-      return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
-    }
-    if (!env?.SYNC_DB) {
-      return jsonResponse({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503, request);
-    }
+    const originError = checkAllowedOrigin(request, METHODS);
+    if (originError) return originError;
+    const dbError = requireSyncDb(env, request, METHODS);
+    if (dbError) return dbError;
 
     const db = env.SYNC_DB;
     const nowMs = Date.now();
@@ -150,12 +141,7 @@ export async function onRequestGet(context) {
 
     return jsonResponse({ courses }, 200, request);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "reactions_get_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("reactions_get_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonResponse({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "读取学科情绪计数失败",
@@ -167,13 +153,10 @@ export async function onRequestGet(context) {
 export async function onRequestPost(context) {
   const { request, env } = context;
   try {
-    const origin = request.headers.get("Origin");
-    if (origin && !isAllowedOrigin(origin, request.url)) {
-      return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
-    }
-    if (!env?.SYNC_DB) {
-      return jsonResponse({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503, request);
-    }
+    const originError = checkAllowedOrigin(request, METHODS);
+    if (originError) return originError;
+    const dbError = requireSyncDb(env, request, METHODS);
+    if (dbError) return dbError;
 
     const db = env.SYNC_DB;
     const nowMs = Date.now();
@@ -212,10 +195,10 @@ export async function onRequestPost(context) {
       }, 401, request);
     }
     const trimmedKey = rawKey.trim();
-    if (trimmedKey.length < MIN_KEY_LEN || trimmedKey.length > MAX_KEY_LEN) {
+    if (trimmedKey.length < MIN_PASSPHRASE_LEN || trimmedKey.length > MAX_PASSPHRASE_LEN) {
       await noteAuthFailure();
       return jsonResponse({
-        error: `口令长度需在 ${MIN_KEY_LEN}～${MAX_KEY_LEN} 个字符之间`,
+        error: `口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间`,
         code: "invalid_passphrase",
       }, 400, request);
     }
@@ -307,12 +290,7 @@ export async function onRequestPost(context) {
       updatedAt: Math.max(0, Number(updated?.updated_at) || nowMs),
     }, 200, request);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "reactions_post_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("reactions_post_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonResponse({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "记录情绪计数失败，请稍后重试",

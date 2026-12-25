@@ -4,17 +4,21 @@
 // Protected by the existing Cloudflare D1 passphrase (X-Sync-Key) and per-account ai_enabled flag.
 
 import {
+  MAX_PASSPHRASE_LEN,
+  MIN_PASSPHRASE_LEN,
   buildSecurityHeaders,
+  checkAllowedOrigin,
   consumeRateLimit,
+  createOptionsHandler,
   getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   hasLegacySyncProfile,
   isAdminAccount,
-  isAllowedOrigin,
   isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
+  logError as sharedLogError,
   parseConsumeRateLimitRow,
   parsePeekRateLimitRow,
   parsePositiveInt,
@@ -22,7 +26,9 @@ import {
   prepareConsumeRateLimit,
   prepareGetPassphraseAccount,
   preparePeekRateLimit,
+  readJsonBody,
   recordActivity,
+  requireSyncDb,
   sha256Hex,
 } from "../_lib/accounts.js";
 
@@ -91,13 +97,7 @@ function jsonResponse(payload, status = 200, request = null, extraHeaders = {}) 
 
 function logError(event, err, extra, apiKey = "") {
   const rawMsg = err && err.message ? String(err.message) : String(err);
-  console.error(JSON.stringify({
-    level: "error",
-    event,
-    message: scrubSecret(rawMsg, apiKey),
-    ...(extra || {}),
-    ts: new Date().toISOString(),
-  }));
+  sharedLogError(event, scrubSecret(rawMsg, apiKey), extra);
 }
 
 function maybeCleanupRateLimits(db, context, nowMs) {
@@ -162,11 +162,12 @@ async function authorizeRequest(request, env, prefetched = null) {
     return { status: 401, error: "请先在首页设置云同步口令后再使用 AI 助教" };
   }
   const key = raw.trim();
-  if (key.length < 6 || key.length > 128) {
+  if (key.length < MIN_PASSPHRASE_LEN || key.length > MAX_PASSPHRASE_LEN) {
     return { status: 401, error: "同步口令格式无效，请返回首页检查" };
   }
-  if (!env?.SYNC_DB) {
-    return { status: 503, error: "尚未绑定 D1 数据库 SYNC_DB" };
+  const dbError = requireSyncDb(env, request, METHODS, { "Access-Control-Expose-Headers": EXPOSE_HEADERS });
+  if (dbError) {
+    return { errorResponse: dbError };
   }
   const hex = (prefetched && typeof prefetched.hex === "string" && prefetched.hex)
     ? prefetched.hex
@@ -389,23 +390,18 @@ function formatSseEvent(event, data) {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-export async function onRequestOptions(context) {
-  return new Response(null, {
-    status: 204,
-    headers: buildResponseHeaders(context?.request, {
-      "Cache-Control": "no-store",
-    }),
-  });
-}
+export const onRequestOptions = createOptionsHandler(METHODS, {
+  "Access-Control-Expose-Headers": EXPOSE_HEADERS,
+});
 
 export async function onRequestPost(context) {
   const { request, env } = context;
   let apiKey = "";
   try {
-    const origin = request.headers.get("Origin");
-    if (origin && !isAllowedOrigin(origin, request.url)) {
-      return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
-    }
+    const originError = checkAllowedOrigin(request, METHODS, {
+      "Access-Control-Expose-Headers": EXPOSE_HEADERS,
+    });
+    if (originError) return originError;
 
     const nowMs = Date.now();
     const db = env?.SYNC_DB || null;
@@ -415,7 +411,7 @@ export async function onRequestPost(context) {
     const defaultUserDailyLimit = parsePositiveInt(env?.AI_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT);
     const rawSyncKey = request.headers.get("X-Sync-Key");
     const trimmedSyncKey = typeof rawSyncKey === "string" ? rawSyncKey.trim() : "";
-    const hasValidKeyFormat = trimmedSyncKey.length >= 6 && trimmedSyncKey.length <= 128;
+    const hasValidKeyFormat = trimmedSyncKey.length >= MIN_PASSPHRASE_LEN && trimmedSyncKey.length <= MAX_PASSPHRASE_LEN;
     const [ipHash, keyHash] = await Promise.all([
       getClientIpHash(request),
       hasValidKeyFormat ? sha256Hex(trimmedSyncKey) : Promise.resolve(""),
@@ -481,6 +477,7 @@ export async function onRequestPost(context) {
       account: prefetchedAccount,
     });
     if (!auth.ok) {
+      if (auth.errorResponse) return auth.errorResponse;
       if (auth.deniedAi && auth.code === "ai_disabled") {
         await recordActivity(db, context, {
           keyHash: auth.hex,
@@ -520,22 +517,13 @@ export async function onRequestPost(context) {
       }, 503, request);
     }
 
-    const contentLen = Number(request.headers.get("Content-Length") || 0);
-    if (contentLen > MAX_BODY_BYTES) {
-      return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413, request);
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+    if (!parsed.ok) {
+      return parsed.code === "payload_too_large"
+        ? jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413, request)
+        : jsonResponse({ error: "JSON 请求格式无效" }, 400, request);
     }
-
-    const rawText = await request.text();
-    if (new TextEncoder().encode(rawText).byteLength > MAX_BODY_BYTES) {
-      return jsonResponse({ error: "请求内容超出 4 MB 上限，请减少或压缩图片后重试" }, 413, request);
-    }
-
-    let body;
-    try {
-      body = JSON.parse(rawText);
-    } catch {
-      return jsonResponse({ error: "JSON 请求格式无效" }, 400, request);
-    }
+    const body = parsed.data;
 
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
     if (!prompt) return jsonResponse({ error: "请输入你想提问的内容" }, 400, request);

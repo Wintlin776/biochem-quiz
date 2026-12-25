@@ -4,16 +4,20 @@
 
 import {
   DEFAULT_MAX_MEMBER_KEYS,
-  buildSecurityHeaders,
+  MAX_PASSPHRASE_LEN,
+  MIN_PASSPHRASE_LEN,
+  checkAllowedOrigin,
   consumeRateLimit,
+  createOptionsHandler,
   getClientIpHash,
   hasLegacySyncProfile,
-  isAllowedOrigin,
   jsonWithSecurity,
+  logError,
   maskPassphrase,
   parsePositiveInt,
   readJsonBody,
   recordActivity,
+  requireSyncDb,
   sha256Hex,
 } from "../_lib/accounts.js";
 
@@ -21,27 +25,17 @@ const METHODS = "POST, OPTIONS";
 const MAX_BODY_BYTES = 8 * 1024; // 8 KB
 const DEFAULT_APPLY_PER_HOUR = 1;
 const APPLY_WINDOW_MS = 60 * 60 * 1000; // 1 hour
-const MIN_KEY_LEN = 6;
-const MAX_KEY_LEN = 128;
 const DEFAULT_MAX_PENDING = 3;
 
-export async function onRequestOptions(context) {
-  return new Response(null, {
-    status: 204,
-    headers: buildSecurityHeaders(context?.request, METHODS),
-  });
-}
+export const onRequestOptions = createOptionsHandler(METHODS);
 
 export async function onRequestPost(context) {
   const { request, env } = context;
   try {
-    const origin = request.headers.get("Origin");
-    if (origin && !isAllowedOrigin(origin, request.url)) {
-      return jsonWithSecurity({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request, METHODS);
-    }
-    if (!env?.SYNC_DB) {
-      return jsonWithSecurity({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503, request, METHODS);
-    }
+    const originError = checkAllowedOrigin(request, METHODS);
+    if (originError) return originError;
+    const dbError = requireSyncDb(env, request, METHODS);
+    if (dbError) return dbError;
 
     const db = env.SYNC_DB;
     const nowMs = Date.now();
@@ -73,8 +67,8 @@ export async function onRequestPost(context) {
     if (!label || label.length > 30) {
       return jsonWithSecurity({ error: "请填写 1～30 个字的昵称或备注" }, 400, request, METHODS);
     }
-    if (passphrase.length < MIN_KEY_LEN || passphrase.length > MAX_KEY_LEN) {
-      return jsonWithSecurity({ error: `口令长度需在 ${MIN_KEY_LEN}～${MAX_KEY_LEN} 个字符之间` }, 400, request, METHODS);
+    if (passphrase.length < MIN_PASSPHRASE_LEN || passphrase.length > MAX_PASSPHRASE_LEN) {
+      return jsonWithSecurity({ error: `口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间` }, 400, request, METHODS);
     }
 
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
@@ -143,12 +137,7 @@ export async function onRequestPost(context) {
 
     return accepted();
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "passphrase_apply_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("passphrase_apply_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonWithSecurity({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "提交申请失败，请稍后重试",
