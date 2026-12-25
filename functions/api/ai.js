@@ -7,17 +7,21 @@ import {
   COURSE_ID_SET,
   COURSE_SYNC_NAMESPACES,
   LEGACY_KV_NAMESPACE,
+  MAX_PASSPHRASE_LEN,
+  MIN_PASSPHRASE_LEN,
   buildSecurityHeaders,
+  checkAllowedOrigin,
   consumeRateLimit,
+  createOptionsHandler,
   getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   hasLegacySyncProfile,
   isAdminAccount,
-  isAllowedOrigin,
   isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
+  logError as sharedLogError,
   parseConsumeRateLimitRow,
   parsePeekRateLimitRow,
   parsePositiveInt,
@@ -27,6 +31,7 @@ import {
   preparePeekRateLimit,
   readJsonBody,
   recordActivity,
+  requireSyncDb,
   sha256Hex,
 } from "../_lib/accounts.js";
 
@@ -110,13 +115,7 @@ function jsonResponse(payload, status = 200, request = null, extraHeaders = {}) 
 
 function logError(event, err, extra, apiKey = "") {
   const rawMsg = err && err.message ? String(err.message) : String(err);
-  console.error(JSON.stringify({
-    level: "error",
-    event,
-    message: scrubSecret(rawMsg, apiKey),
-    ...(extra || {}),
-    ts: new Date().toISOString(),
-  }));
+  sharedLogError(event, scrubSecret(rawMsg, apiKey), extra);
 }
 
 function maybeCleanupRateLimits(db, context, nowMs) {
@@ -262,11 +261,12 @@ async function authorizeRequest(request, env, prefetched = null) {
     return { status: 401, error: "请先在首页设置云同步口令后再使用 AI 助教" };
   }
   const key = raw.trim();
-  if (key.length < 6 || key.length > 128) {
+  if (key.length < MIN_PASSPHRASE_LEN || key.length > MAX_PASSPHRASE_LEN) {
     return { status: 401, error: "同步口令格式无效，请返回首页检查" };
   }
-  if (!env?.SYNC_DB) {
-    return { status: 503, error: "尚未绑定 D1 数据库 SYNC_DB" };
+  const dbError = requireSyncDb(env, request, METHODS, { "Access-Control-Expose-Headers": EXPOSE_HEADERS });
+  if (dbError) {
+    return { errorResponse: dbError };
   }
   const hex = (prefetched && typeof prefetched.hex === "string" && prefetched.hex)
     ? prefetched.hex
@@ -483,23 +483,18 @@ function formatSseEvent(event, data) {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-export async function onRequestOptions(context) {
-  return new Response(null, {
-    status: 204,
-    headers: buildResponseHeaders(context?.request, {
-      "Cache-Control": "no-store",
-    }),
-  });
-}
+export const onRequestOptions = createOptionsHandler(METHODS, {
+  "Access-Control-Expose-Headers": EXPOSE_HEADERS,
+});
 
 export async function onRequestPost(context) {
   const { request, env } = context;
   let apiKey = "";
   try {
-    const origin = request.headers.get("Origin");
-    if (origin && !isAllowedOrigin(origin, request.url)) {
-      return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
-    }
+    const originError = checkAllowedOrigin(request, METHODS, {
+      "Access-Control-Expose-Headers": EXPOSE_HEADERS,
+    });
+    if (originError) return originError;
 
     const nowMs = Date.now();
     const db = env?.SYNC_DB || null;
@@ -509,7 +504,7 @@ export async function onRequestPost(context) {
     const defaultUserDailyLimit = parsePositiveInt(env?.AI_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT);
     const rawSyncKey = request.headers.get("X-Sync-Key");
     const trimmedSyncKey = typeof rawSyncKey === "string" ? rawSyncKey.trim() : "";
-    const hasValidKeyFormat = trimmedSyncKey.length >= 6 && trimmedSyncKey.length <= 128;
+    const hasValidKeyFormat = trimmedSyncKey.length >= MIN_PASSPHRASE_LEN && trimmedSyncKey.length <= MAX_PASSPHRASE_LEN;
     const [ipHash, keyHash] = await Promise.all([
       getClientIpHash(request),
       hasValidKeyFormat ? sha256Hex(trimmedSyncKey) : Promise.resolve(""),
@@ -575,6 +570,7 @@ export async function onRequestPost(context) {
       account: prefetchedAccount,
     });
     if (!auth.ok) {
+      if (auth.errorResponse) return auth.errorResponse;
       if (auth.deniedAi && auth.code === "ai_disabled") {
         const activityTask = recordActivity(db, context, {
           keyHash: auth.hex,

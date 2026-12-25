@@ -5,16 +5,19 @@
 import {
   COURSE_IDS,
   COURSE_ID_SET,
-  buildSecurityHeaders,
+  MAX_PASSPHRASE_LEN,
+  MIN_PASSPHRASE_LEN,
+  checkAllowedOrigin,
   consumeRateLimit,
+  createOptionsHandler,
   getClientIpHash,
   getPassphraseAccount,
   hasLegacySyncProfile,
   isAdminAccount,
-  isAllowedOrigin,
   isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
+  logError,
   parseConsumeRateLimitRow,
   parsePeekRateLimitRow,
   parsePositiveInt,
@@ -23,14 +26,13 @@ import {
   prepareGetPassphraseAccount,
   preparePeekRateLimit,
   readJsonBody,
+  requireSyncDb,
   sha256Hex,
 } from "../_lib/accounts.js";
 
 const METHODS = "GET, POST, OPTIONS";
 const MAX_BODY_BYTES = 8 * 1024; // 8 KB
 
-const MIN_KEY_LEN = 6;
-const MAX_KEY_LEN = 128;
 const MAX_DELTA_PER_REQUEST = 50;
 const DEFAULT_GET_IP_RPM = 240;
 const DEFAULT_POST_IP_RPM = 120;
@@ -84,23 +86,15 @@ function emptyCoursesMap() {
   return out;
 }
 
-export async function onRequestOptions(context) {
-  return new Response(null, {
-    status: 204,
-    headers: buildSecurityHeaders(context?.request, METHODS),
-  });
-}
+export const onRequestOptions = createOptionsHandler(METHODS);
 
 export async function onRequestGet(context) {
   const { request, env } = context;
   try {
-    const origin = request.headers.get("Origin");
-    if (origin && !isAllowedOrigin(origin, request.url)) {
-      return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
-    }
-    if (!env?.SYNC_DB) {
-      return jsonResponse({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503, request);
-    }
+    const originError = checkAllowedOrigin(request, METHODS);
+    if (originError) return originError;
+    const dbError = requireSyncDb(env, request, METHODS);
+    if (dbError) return dbError;
 
     const db = env.SYNC_DB;
     const nowMs = Date.now();
@@ -169,12 +163,7 @@ export async function onRequestGet(context) {
 
     return jsonResponse({ courses }, 200, request);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "reactions_get_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("reactions_get_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonResponse({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "读取学科情绪计数失败",
@@ -186,19 +175,16 @@ export async function onRequestGet(context) {
 export async function onRequestPost(context) {
   const { request, env } = context;
   try {
-    const origin = request.headers.get("Origin");
-    if (origin && !isAllowedOrigin(origin, request.url)) {
-      return jsonResponse({ error: "不允许的跨域请求来源", code: "forbidden_origin" }, 403, request);
-    }
-    if (!env?.SYNC_DB) {
-      return jsonResponse({ error: "尚未绑定 D1 数据库 SYNC_DB" }, 503, request);
-    }
+    const originError = checkAllowedOrigin(request, METHODS);
+    if (originError) return originError;
+    const dbError = requireSyncDb(env, request, METHODS);
+    if (dbError) return dbError;
 
     const db = env.SYNC_DB;
     const nowMs = Date.now();
     const rawKey = request.headers.get("X-Sync-Key");
     const trimmedKey = typeof rawKey === "string" ? rawKey.trim() : "";
-    const hasValidKeyFormat = trimmedKey.length >= MIN_KEY_LEN && trimmedKey.length <= MAX_KEY_LEN;
+    const hasValidKeyFormat = trimmedKey.length >= MIN_PASSPHRASE_LEN && trimmedKey.length <= MAX_PASSPHRASE_LEN;
     const [ipHash, keyHash] = await Promise.all([
       getClientIpHash(request),
       hasValidKeyFormat ? sha256Hex(trimmedKey) : Promise.resolve(""),
@@ -265,7 +251,7 @@ export async function onRequestPost(context) {
     if (!hasValidKeyFormat) {
       await noteAuthFailure();
       return jsonResponse({
-        error: `口令长度需在 ${MIN_KEY_LEN}～${MAX_KEY_LEN} 个字符之间`,
+        error: `口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间`,
         code: "invalid_passphrase",
       }, 400, request);
     }
@@ -365,12 +351,7 @@ export async function onRequestPost(context) {
       updatedAt: Math.max(0, Number(updated?.updated_at) || nowMs),
     }, 200, request);
   } catch (err) {
-    console.error(JSON.stringify({
-      level: "error",
-      event: "reactions_post_failed",
-      message: String(err?.message || err),
-      ts: new Date().toISOString(),
-    }));
+    logError("reactions_post_failed", err);
     const status = err?.status === 503 ? 503 : 500;
     return jsonResponse({
       error: status === 503 ? "限流存储暂不可用，请稍后重试" : "记录情绪计数失败，请稍后重试",
