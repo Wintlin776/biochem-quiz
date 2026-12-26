@@ -17,14 +17,7 @@
 
   const $ = id => document.getElementById(id);
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   function showToast(msg, isErr) {
     const el = $("adminToast");
@@ -326,9 +319,9 @@
           </td>
           <td class="admin-num-cell col-vent" data-label="发泄计数" title="${escapeHtml(ventBreakdown || "暂无发泄记录")}">
             <div class="admin-metric-val">
-              <span>👎 <b>${ventDown.toLocaleString()}</b></span>
-              <span class="admin-sep">·</span>
-              <span>💩 <b>${ventPoop.toLocaleString()}</b></span>
+              <span><span aria-hidden="true">👎</span><span class="sr-only">倒赞</span> <b>${ventDown.toLocaleString()}</b></span>
+              <span class="admin-sep" aria-hidden="true">·</span>
+              <span><span aria-hidden="true">💩</span><span class="sr-only">拉完了</span> <b>${ventPoop.toLocaleString()}</b></span>
               <div class="admin-sub-num">共 ${ventTotal.toLocaleString()} 次</div>
             </div>
           </td>
