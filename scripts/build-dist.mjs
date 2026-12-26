@@ -34,6 +34,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "focus-manager.js",
   "styles.css",
   "theme.js",
+  "utils.js",
   "christmas-skater.js",
   "_headers",
   "_routes.json",

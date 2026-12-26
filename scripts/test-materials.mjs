@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
+const utilsSrc = readFileSync(new URL("../utils.js", import.meta.url), "utf8");
 const courseConfigSrc = readFileSync(new URL("../course-config.js", import.meta.url), "utf8");
 const materialsSrc = readFileSync(new URL("../materials.js", import.meta.url), "utf8");
 
@@ -25,6 +26,7 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
     fetch: fetchImpl || (async () => { throw new Error("unexpected fetch"); }),
   };
   vm.createContext(context);
+  vm.runInContext(utilsSrc, context, { filename: "utils.js" });
   vm.runInContext(courseConfigSrc, context, { filename: "course-config.js" });
   vm.runInContext(materialsSrc, context, { filename: "materials.js" });
   return { window: win, api: win.QuizMaterials, storageMap };
@@ -93,7 +95,7 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
 
 // 3. Verify encoding and unsafe URL rejection / canonical fallback
 {
-  const { api } = createHarness();
+  const { window: win, api } = createHarness();
   const { encodeGitHubPath, buildEntryUrls, escapeHtml } = api._internals;
   const src = api.resolveSource("biochem");
 
@@ -126,7 +128,14 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
   assert.ok(rawWithWrongHost.rawUrl.startsWith("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/"));
   assert.ok(rawWithWrongHost.blobUrl.startsWith("https://github.com/Wintlin776/med-quiz-materials/blob/"));
 
+  assert.equal(escapeHtml, win.QuizUtils.escapeHtml, "materials._internals.escapeHtml must reference window.QuizUtils.escapeHtml");
   assert.equal(escapeHtml(`<img src=x onerror="alert('1')">&`), "&lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt;&amp;");
+  assert.equal(win.QuizUtils.escapeHtml("&<>\"'"), "&amp;&lt;&gt;&quot;&#39;");
+  assert.equal(win.QuizUtils.escapeHtml(null), "");
+  assert.equal(win.QuizUtils.escapeHtml(undefined), "");
+  assert.equal(win.QuizUtils.escapeHtml(""), "");
+  assert.equal(win.QuizUtils.escapeHtml(0), "0");
+  assert.equal(win.QuizUtils.escapeHtml(false), "false");
 }
 
 // 4. Verify dotfile filtering, directory-first sorting, numeric Chinese sorting, badges & bytes
