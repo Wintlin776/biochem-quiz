@@ -232,6 +232,11 @@
               <span class="mobile-filter-caret" aria-hidden="true">▾</span>
             </button>
             <div id="chapterTagBar" class="chapter-tag-bar hidden" role="group" aria-label="本章标签">
+              <button id="btnChapterMaterials" class="ch-materials-btn hidden" type="button" title="查看本章配套课件与讲义">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>本章资料</span>
+                <span id="chapterMaterialsCount" class="ch-materials-count">0</span>
+              </button>
               <button id="btnChOutOfScope" class="ch-tag-btn tag-oos" type="button" aria-pressed="false" title="将整章标为超纲（刷题与组卷时自动跳过）">整章超纲</button>
               <button id="btnChPoop" class="ch-tag-btn tag-poop" type="button" aria-pressed="false" title="将整章标为 💩（刷题与组卷时自动跳过）">整章 💩</button>
             </div>
@@ -240,6 +245,15 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 <span id="btnOpenStudyExportLabel">导出学习资料</span>
               </button>
+            </div>
+            <div id="srsPlanHeader" class="srs-plan-header hidden" role="group" aria-label="考期倒计时与设置">
+              <span id="examCountdownPill" class="exam-countdown-pill hidden"></span>
+              <label class="exam-date-picker-label" for="stageExamDateInput" title="设置本学科考试日期以自动压缩复习间隔">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span class="exam-date-picker-text">设置考期</span>
+                <input id="stageExamDateInput" class="exam-date-input" type="date" aria-label="设置考试日期" />
+              </label>
+              <button id="btnClearStageExamDate" class="exam-date-clear hidden" type="button" title="清除考试日期" aria-label="清除考试日期">×</button>
             </div>
             <div id="examTimerWrap" class="exam-timer hidden">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></svg>
@@ -259,6 +273,26 @@
               <button class="chip" data-ex-tag="poop" aria-pressed="false">仅看 💩</button>
             </div>
             <div class="filter-group" id="typeFilters" role="group" aria-label="题型筛选"></div>
+            <div class="filter-group review-queue-bar hidden" id="reviewQueueBar" role="group" aria-label="复习队列控制">
+              <select id="reviewSortSelect" class="compact-select" aria-label="队列排序方式">
+                <option value="overdueFirst">排序：最久逾期</option>
+                <option value="wrongCountDesc">排序：错题最多</option>
+                <option value="default">排序：教材顺序</option>
+                <option value="random">排序：随机打乱</option>
+              </select>
+              <select id="reviewCapSelect" class="compact-select" aria-label="本轮题量上限">
+                <option value="0">本轮：不限</option>
+                <option value="20">本轮：20 题</option>
+                <option value="30">本轮：30 题</option>
+                <option value="50">本轮：50 题</option>
+              </select>
+              <select id="srsPresetSelect" class="compact-select" aria-label="间隔复习节奏">
+                <option value="standard">节奏：标准间隔</option>
+                <option value="cram">节奏：考前冲刺</option>
+                <option value="examDate">节奏：考期自适应</option>
+              </select>
+              <button id="btnPostponeBacklog" class="review-action-btn hidden" type="button" title="保留今日上限内的最紧急题目，将多余逾期积压均匀顺延至未来几天">顺延积压</button>
+            </div>
             <div class="filter-group" id="statusFilters" role="group" aria-label="状态筛选">
               <select id="statusSelect" class="compact-select" aria-label="按掌握状态筛选">
                 <option value="all">全部状态</option>
@@ -308,6 +342,7 @@
               </button>
               <button id="btnResumeHint" class="link-btn hidden">回到上次题号</button>
             </div>
+            <div id="subtopicFilterBar" class="subtopic-filter-bar hidden" role="region" aria-label="本章子主题筛选"></div>
           </div>
 
           <!-- Progress Track -->
@@ -329,6 +364,7 @@
               <div class="q-badges">
                 <span id="qTypeBadge" class="q-badge">A1 型题</span>
                 <span id="qChapterBadge" class="q-badge subtle">第 1 章</span>
+                <span id="qSubtopicBadge" class="q-badge subtopic-badge hidden"></span>
                 <span id="qNumberBadge" class="q-num">第 1 题</span>
                 <span id="qStatusPill" class="q-status hidden"></span>
                 <span id="qChapterTagBadge" class="q-badge tag-badge hidden"></span>
@@ -423,6 +459,13 @@
                   <button class="grade-btn bad" data-grade="unmastered" aria-pressed="false">完全不会（立即复习）</button>
                   <button class="grade-btn mid" data-grade="fuzzy" aria-pressed="false">有点模糊（1 天后）</button>
                   <button class="grade-btn good" data-grade="mastered" aria-pressed="false">已掌握（间隔复习）</button>
+                </div>
+              </div>
+              <div id="mcqConfidenceBar" class="mcq-confidence-bar hidden" role="group" aria-label="选择题掌握度覆写">
+                <span class="mcq-confidence-label">这题是蒙对的吗？</span>
+                <div class="mcq-confidence-btns">
+                  <button type="button" class="confidence-btn mid" data-mcq-override="fuzzy" aria-pressed="false">蒙对了，明天复查</button>
+                  <button type="button" class="confidence-btn bad" data-mcq-override="wrong" aria-pressed="false">标记未掌握</button>
                 </div>
               </div>
               <div id="reviewScheduleHint" class="review-schedule-hint hidden"></div>
@@ -642,7 +685,9 @@
   <script defer src="../ai-tutor.js?v=ai-sheet"></script>
   <script defer src="../course-config.js"></script>
   <script defer src="../materials.js"></script>
+  <script defer src="../sync-merge.js"></script>
   <script defer src="../study-export.js"></script>
+  <script defer src="../notices.js"></script>
   <script defer src="../app.js?v=theme-picker"></script>
 </body>
 </html>

@@ -71,3 +71,18 @@ CREATE TABLE IF NOT EXISTS ai_interactions (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ai_interactions_created ON ai_interactions(created_at);
+CREATE TABLE IF NOT EXISTS course_site_status (
+  course TEXT PRIMARY KEY,
+  is_open INTEGER NOT NULL DEFAULT 1,
+  maintenance_message TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS admin_notices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS admin_notices_active ON admin_notices(is_active, updated_at DESC);
