@@ -192,8 +192,12 @@ html[data-theme="brutalist"] .option-btn {
 }
 html[data-theme="brutalist"] .option-btn:hover {
   background: #FFF9C4;
-  transform: translate(-1px, -1px);
   box-shadow: 4px 4px 0 #09090B;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme="brutalist"] .option-btn:hover {
+    transform: translate(-1px, -1px);
+  }
 }
 html[data-theme="brutalist"] .option-btn.selected {
   background: #FFE600;
@@ -492,7 +496,11 @@ sub { bottom: -0.22em; }
   color: #FFFFFF;
   border: 1.5px solid var(--surface);
   border-radius: 99px;
-  animation: syncPulse 1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sync-btn[data-state="syncing"] .sync-dot {
+    animation: syncPulse 1s ease-in-out 4;
+  }
 }
 .sync-btn[data-state="syncing"] .sync-dot::after { content: "↻"; }
 .sync-btn[data-state="error"] .sync-dot {

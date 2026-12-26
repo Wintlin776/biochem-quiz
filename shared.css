@@ -875,13 +875,21 @@ html[data-theme="brutalist"] .btn-danger-outline {
 }
 html[data-theme="brutalist"] .btn-primary:hover:not(:disabled),
 html[data-theme="brutalist"] .btn-secondary:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
   box-shadow: 4px 4px 0 #09090B;
 }
 html[data-theme="brutalist"] .btn-primary:active:not(:disabled),
 html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
-  transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 #09090B;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme="brutalist"] .btn-primary:hover:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+  }
+  html[data-theme="brutalist"] .btn-primary:active:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
+    transform: translate(2px, 2px);
+  }
 }
 html[data-theme="brutalist"] .theme-menu,
 html[data-theme="brutalist"] dialog.modal-dialog {
@@ -1094,10 +1102,12 @@ textarea::placeholder {
   cursor: pointer;
   transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard), transform var(--motion-instant) var(--ease-out), box-shadow var(--motion-fast) var(--ease-standard);
 }
-.btn-primary:active:not(:disabled),
-.btn-secondary:active:not(:disabled),
-.btn-danger-outline:active:not(:disabled) {
-  transform: scale(0.98);
+@media (prefers-reduced-motion: no-preference) {
+  .btn-primary:active:not(:disabled),
+  .btn-secondary:active:not(:disabled),
+  .btn-danger-outline:active:not(:disabled) {
+    transform: scale(0.98);
+  }
 }
 .btn-primary {
   background: var(--accent);
@@ -2234,11 +2244,13 @@ dialog.modal-dialog[open]::backdrop {
   to { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root {
+  :root,
+  html[data-theme] {
     --motion-instant: 0.01ms;
     --motion-fast: 0.01ms;
     --motion-base: 0.01ms;
     --motion-slow: 0.01ms;
+    --card-hover-transform: none;
   }
   .materials-spinner,
   .header-overflow-menu .theme-menu {
