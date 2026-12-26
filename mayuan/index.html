@@ -302,10 +302,11 @@
               <div id="qCustomTagsList" class="q-custom-tags-list" aria-label="本题自定义标签"></div>
               <div id="tagPopover" class="tag-popover hidden" role="dialog" aria-label="编辑自定义标签">
                 <div class="tag-popover-input-row">
-                  <input id="tagInput" class="tag-popover-input" type="text" maxlength="24" placeholder="输入新标签或选择已有标签…" autocomplete="off" aria-label="自定义标签名称" />
+                  <input id="tagInput" class="tag-popover-input" type="text" maxlength="24" placeholder="输入新标签或选择已有标签…" autocomplete="off" aria-label="自定义标签名称" role="combobox" aria-autocomplete="list" aria-controls="tagSuggestions" aria-expanded="false" />
                   <button id="btnTagAddConfirm" class="btn-primary btn-sm" type="button">添加</button>
                 </div>
                 <div id="tagSuggestions" class="tag-suggestions" role="listbox" aria-label="已有标签建议"></div>
+                <div id="tagSuggestionsEmpty" class="tag-suggestions-empty hidden" role="status" aria-live="polite"></div>
                 <div id="tagPopoverHint" class="tag-popover-hint">单题最多 10 个标签，每个不超过 24 字</div>
               </div>
             </div>

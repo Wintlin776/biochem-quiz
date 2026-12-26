@@ -99,12 +99,24 @@ function extractAsyncFunctionSource(src, name) {
     "tagInput",
     "btnTagAddConfirm",
     "tagSuggestions",
+    "tagSuggestionsEmpty",
   ];
   for (const page of coursePages) {
     const html = readFileSync(path.join(repoRoot, page), "utf8");
     for (const id of requiredIds) {
       assert(html.includes(`id="${id}"`), `${page} must include id="${id}"`);
     }
+    assert(
+      /id="tagInput"[^>]*role="combobox"/.test(html) &&
+      /id="tagInput"[^>]*aria-autocomplete="list"/.test(html) &&
+      /id="tagInput"[^>]*aria-controls="tagSuggestions"/.test(html) &&
+      /id="tagInput"[^>]*aria-expanded="false"/.test(html),
+      `${page} #tagInput must declare combobox ARIA attributes`
+    );
+    assert(
+      /id="tagSuggestionsEmpty"[^>]*role="status"[^>]*aria-live="polite"/.test(html),
+      `${page} #tagSuggestionsEmpty must declare polite status live region`
+    );
   }
 }
 

@@ -130,7 +130,10 @@ function createFocusManagerHarness() {
       };
       return walk(doc.body);
     },
-    querySelector() {
+    querySelector(selector) {
+      if (typeof selector === "string" && selector.startsWith("#")) {
+        return doc.getElementById(selector.slice(1));
+      }
       return null;
     },
   };
@@ -150,7 +153,16 @@ function createFocusManagerHarness() {
 
   const src = fs.readFileSync(path.join(ROOT, "focus-manager.js"), "utf8");
   vm.runInNewContext(src, win, { filename: "focus-manager.js" });
-  return { doc, win, FocusManager: win.FocusManager };
+  return {
+    doc,
+    win,
+    FocusManager: win.FocusManager,
+    dispatchKeydown(event) {
+      const set = listeners.get("keydown");
+      if (!set) return;
+      for (const fn of Array.from(set)) fn(event);
+    },
+  };
 }
 
 // 1. Portal drawer ancestor walk & restoration
@@ -238,4 +250,81 @@ function createFocusManagerHarness() {
   assert.equal(rightSidebar.inert, true, "all closed: pre-existing inert rightSidebar must remain inert");
 }
 
-console.log("OK: FocusManager ancestor inert walk, backdrop exclusion, pre-existing inert preservation, and direct drawer switching");
+// 3. Non-modal popover lifecycle: opener tracking, Escape from descendant, IME guard, re-rendered trigger ID recovery & fallback
+{
+  const { doc, FocusManager, dispatchKeydown } = createFocusManagerHarness();
+  const btnToolbar = doc.body.appendChild(new MockElement("button", { id: "btnTagPopover" }, doc));
+  const tagList = doc.body.appendChild(new MockElement("div", { id: "qCustomTagsList" }, doc));
+  const btnInline = tagList.appendChild(new MockElement("button", { id: "btnAddTagInline" }, doc));
+  const popover = doc.body.appendChild(new MockElement("div", { id: "tagPopover" }, doc));
+  const input = popover.appendChild(new MockElement("input", { id: "tagInput" }, doc));
+  const confirmBtn = popover.appendChild(new MockElement("button", { id: "btnTagAddConfirm" }, doc));
+
+  let closedWith = null;
+  FocusManager.setPopoverState(popover, true, {
+    trigger: btnInline,
+    fallbackTrigger: "#btnTagPopover",
+    onClose(opts) {
+      closedWith = opts;
+      FocusManager.setPopoverState(popover, false, opts);
+    },
+  });
+
+  // Focus descendant button inside popover
+  confirmBtn.focus();
+  assert.equal(doc.activeElement, confirmBtn);
+
+  // IME composition Escape should be ignored
+  let prevented = false;
+  dispatchKeydown({
+    key: "Escape",
+    isComposing: true,
+    defaultPrevented: false,
+    target: input,
+    preventDefault() { prevented = true; },
+    stopPropagation() {},
+  });
+  assert.equal(prevented, false, "popover: Escape during IME composition must be ignored");
+  assert.equal(closedWith, null, "popover: must stay open during IME Escape");
+
+  // Simulate re-render replacing btnInline with a fresh button of the same id
+  tagList.children = [];
+  btnInline.parentElement = null;
+  const btnInlineNew = tagList.appendChild(new MockElement("button", { id: "btnAddTagInline" }, doc));
+
+  // Press Escape from confirmBtn -> should close and restore focus to re-rendered #btnAddTagInline
+  dispatchKeydown({
+    key: "Escape",
+    isComposing: false,
+    defaultPrevented: false,
+    target: confirmBtn,
+    preventDefault() { prevented = true; },
+    stopPropagation() {},
+  });
+  assert.equal(prevented, true, "popover: Escape inside popover should preventDefault");
+  assert.equal(closedWith?.restoreFocus, true, "popover: onClose should receive restoreFocus: true");
+  assert.equal(doc.activeElement, btnInlineNew, "popover: focus restored to re-rendered #btnAddTagInline");
+
+  // Re-open from btnInlineNew, then remove #btnAddTagInline completely (10-tag cap) -> should fall back to #btnTagPopover
+  FocusManager.setPopoverState(popover, true, {
+    trigger: btnInlineNew,
+    fallbackTrigger: "#btnTagPopover",
+    onClose(opts) {
+      FocusManager.setPopoverState(popover, false, opts);
+    },
+  });
+  input.focus();
+  tagList.children = [];
+  btnInlineNew.parentElement = null;
+  dispatchKeydown({
+    key: "Escape",
+    isComposing: false,
+    defaultPrevented: false,
+    target: input,
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  assert.equal(doc.activeElement, btnToolbar, "popover: focus falls back to #btnTagPopover when opener is removed");
+}
+
+console.log("OK: FocusManager ancestor inert walk, backdrop exclusion, pre-existing inert preservation, direct drawer switching, and non-modal popover lifecycle");

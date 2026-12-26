@@ -1018,6 +1018,7 @@
     searchQuery: "",
     sharedSet: null, // { title, ids, missingCount, active }
     tagPopoverOpen: false,
+    tagSuggestionIndex: -1,
     list: [],
     index: 0,
     revealed: false,
@@ -3108,26 +3109,71 @@
     sel.value = curVal;
   }
 
-  function setTagPopoverOpen(open, { focus = false } = {}) {
-    const pop = $("tagPopover");
+  function syncTagTriggerExpandedState(open) {
     const btn = $("btnTagPopover");
-    state.tagPopoverOpen = !!open;
-    if (pop) pop.classList.toggle("hidden", !state.tagPopoverOpen);
-    if (btn) setExpandedState(btn, state.tagPopoverOpen, "tagPopover");
-    if (state.tagPopoverOpen) {
-      renderTagSuggestions();
-      if (focus) {
-        const inp = $("tagInput");
-        if (inp) {
-          inp.focus();
-          inp.select();
+    const addInline = $("btnAddTagInline");
+    if (btn) setExpandedState(btn, open, "tagPopover");
+    if (addInline) setExpandedState(addInline, open, "tagPopover");
+  }
+
+  function setActiveTagSuggestion(index, { scroll = true } = {}) {
+    const wrap = $("tagSuggestions");
+    const inp = $("tagInput");
+    const options = wrap ? Array.from(wrap.querySelectorAll('[role="option"]')) : [];
+    const nextIdx = (index >= 0 && index < options.length) ? index : -1;
+    state.tagSuggestionIndex = nextIdx;
+    options.forEach((opt, i) => {
+      const active = i === nextIdx;
+      opt.setAttribute("aria-selected", active ? "true" : "false");
+      opt.classList.toggle("is-active", active);
+    });
+    if (inp) {
+      if (nextIdx >= 0 && options[nextIdx].id) {
+        inp.setAttribute("aria-activedescendant", options[nextIdx].id);
+        if (scroll && typeof options[nextIdx].scrollIntoView === "function") {
+          options[nextIdx].scrollIntoView({ block: "nearest" });
         }
+      } else {
+        inp.removeAttribute("aria-activedescendant");
+      }
+    }
+  }
+
+  function setTagPopoverOpen(open, { focus = false, trigger = null, restoreFocus = false } = {}) {
+    const pop = $("tagPopover");
+    const inp = $("tagInput");
+    const nextOpen = !!open;
+    state.tagPopoverOpen = nextOpen;
+    if (pop) pop.classList.toggle("hidden", !nextOpen);
+    syncTagTriggerExpandedState(nextOpen);
+    if (nextOpen) {
+      renderTagSuggestions();
+      if (window.FocusManager && typeof window.FocusManager.setPopoverState === "function" && pop) {
+        window.FocusManager.setPopoverState(pop, true, {
+          trigger,
+          fallbackTrigger: "#btnTagPopover",
+          onClose: opts => setTagPopoverOpen(false, opts),
+        });
+      }
+      if (focus && inp) {
+        inp.focus();
+        inp.select();
+      }
+    } else {
+      setActiveTagSuggestion(-1, { scroll: false });
+      if (inp) inp.setAttribute("aria-expanded", "false");
+      if (window.FocusManager && typeof window.FocusManager.setPopoverState === "function" && pop) {
+        window.FocusManager.setPopoverState(pop, false, { restoreFocus });
+      } else if (restoreFocus) {
+        const fallback = trigger || $("btnTagPopover");
+        if (fallback && typeof fallback.focus === "function") fallback.focus();
       }
     }
   }
 
   function renderTagSuggestions() {
     const wrap = $("tagSuggestions");
+    const emptyEl = $("tagSuggestionsEmpty");
     const inp = $("tagInput");
     if (!wrap) return;
     const q = state.list[state.index];
@@ -3136,15 +3182,29 @@
     const candidates = collectAllUserTags()
       .filter(({ tag }) => !currentTags.has(tag) && (!query || tag.toLowerCase().includes(query)))
       .slice(0, 12);
+    state.tagSuggestionIndex = -1;
+    if (inp) inp.removeAttribute("aria-activedescendant");
     if (!candidates.length) {
-      wrap.innerHTML = query
-        ? `<div class="tag-suggestions-empty">按回车创建新标签「${escapeHtml(normalizeTagName(inp.value))}」</div>`
-        : `<div class="tag-suggestions-empty">暂无其他已有标签，输入名称回车即可创建</div>`;
+      wrap.innerHTML = "";
+      wrap.classList.add("hidden");
+      if (emptyEl) {
+        emptyEl.textContent = query
+          ? `按回车创建新标签「${normalizeTagName(inp ? inp.value : "")}」`
+          : "暂无其他已有标签，输入名称回车即可创建";
+        emptyEl.classList.remove("hidden");
+      }
+      if (inp) inp.setAttribute("aria-expanded", "false");
       return;
     }
+    wrap.classList.remove("hidden");
+    if (emptyEl) {
+      emptyEl.classList.add("hidden");
+      emptyEl.textContent = "";
+    }
     wrap.innerHTML = candidates
-      .map(({ tag, count }) => `<button type="button" class="tag-suggestion-item" role="option" data-suggest-tag="${escapeHtml(tag)}"><span>${escapeHtml(tag)}</span><em>${count}</em></button>`)
+      .map(({ tag, count }, idx) => `<button type="button" id="tagSuggestionOption-${idx}" class="tag-suggestion-item" role="option" aria-selected="false" data-suggest-tag="${escapeHtml(tag)}"><span>${escapeHtml(tag)}</span><em>${count}</em></button>`)
       .join("");
+    if (inp) inp.setAttribute("aria-expanded", state.tagPopoverOpen ? "true" : "false");
   }
 
   function renderQuestionTags(q, rec) {
@@ -3165,9 +3225,25 @@
       .map(t => `<span class="custom-tag-pill"><span>${escapeHtml(t)}</span><button type="button" class="custom-tag-remove" data-remove-tag="${escapeHtml(t)}" aria-label="移除标签 ${escapeHtml(t)}">×</button></span>`)
       .join("");
     const addBtnHtml = tags.length < MAX_TAGS_PER_QUESTION
-      ? `<button type="button" id="btnAddTagInline" class="custom-tag-add-btn">+ 添加标签</button>`
+      ? `<button type="button" id="btnAddTagInline" class="custom-tag-add-btn" aria-expanded="${state.tagPopoverOpen ? "true" : "false"}" aria-controls="tagPopover">+ 添加标签</button>`
       : "";
-    listEl.innerHTML = pillsHtml + addBtnHtml;
+    preserveContainerFocus(listEl, () => {
+      listEl.innerHTML = pillsHtml + addBtnHtml;
+    }, {
+      fallback: [
+        (container, info) => {
+          const removeBtns = Array.from(container.querySelectorAll(".custom-tag-remove"));
+          if (!removeBtns.length) return null;
+          const targetIdx = info && info.activeIndex >= 0
+            ? Math.min(info.activeIndex, removeBtns.length - 1)
+            : 0;
+          return removeBtns[targetIdx] || removeBtns[0];
+        },
+        "#btnAddTagInline",
+        () => $("btnTagPopover"),
+      ],
+    });
+    syncTagTriggerExpandedState(state.tagPopoverOpen);
     const hint = $("tagPopoverHint");
     if (hint) {
       hint.textContent = `已添加 ${tags.length} / ${MAX_TAGS_PER_QUESTION} 个标签，单个不超过 ${MAX_TAG_LENGTH} 字`;
@@ -3207,6 +3283,8 @@
 
   function removeQuestionTag(q, tag) {
     if (!q || !tag) return false;
+    const listEl = $("qCustomTagsList");
+    const wasInTagsList = Boolean(listEl && document.activeElement instanceof Node && listEl.contains(document.activeElement));
     const rec = ensureRec(q.id);
     const now = Date.now();
     rec.tagMeta[tag] = { active: false, ts: now };
@@ -3216,6 +3294,18 @@
     syncTagFilterOptions();
     if (state.tagFilter === tag) {
       rebuildListAndRender(false);
+      if (wasInTagsList && (!document.activeElement || document.activeElement === document.body || document.activeElement === document.documentElement)) {
+        const focusSafely = window.FocusManager && typeof window.FocusManager.focusSafely === "function"
+          ? window.FocusManager.focusSafely
+          : null;
+        if (focusSafely) {
+          focusSafely($("qCustomTagsList")?.querySelector(".custom-tag-remove"))
+            || focusSafely($("btnAddTagInline"))
+            || focusSafely($("btnTagPopover"))
+            || focusSafely($("btnEmptyReset"))
+            || focusSafely($("stageTitle"), { allowTabindexFallback: true });
+        }
+      }
     } else {
       renderQuestionTags(q, rec);
     }
@@ -3491,6 +3581,8 @@
   }
 
   function dismissSharedSet() {
+    const banner = $("sharedSetBanner");
+    const wasFocusInBanner = Boolean(banner && document.activeElement instanceof Node && banner.contains(document.activeElement));
     state.sharedSet = null;
     try {
       if (typeof history !== "undefined" && typeof history.replaceState === "function" && typeof URL === "function") {
@@ -3502,6 +3594,9 @@
       }
     } catch {}
     rebuildListAndRender(true);
+    if (wasFocusInBanner && window.FocusManager && typeof window.FocusManager.focusSafely === "function") {
+      window.FocusManager.focusSafely($("stageTitle"), { allowTabindexFallback: true });
+    }
   }
 
   function syncFilterUI() {
@@ -4956,7 +5051,10 @@
     });
     $("btnTagPopover")?.addEventListener("click", e => {
       e.stopPropagation();
-      setTagPopoverOpen(!state.tagPopoverOpen, { focus: !state.tagPopoverOpen });
+      setTagPopoverOpen(!state.tagPopoverOpen, {
+        focus: !state.tagPopoverOpen,
+        trigger: $("btnTagPopover"),
+      });
     });
     $("qCustomTagsList")?.addEventListener("click", e => {
       const rmBtn = e.target.closest?.("button[data-remove-tag]");
@@ -4964,26 +5062,57 @@
         removeQuestionTag(state.list[state.index], rmBtn.dataset.removeTag);
         return;
       }
-      if (e.target.closest?.("#btnAddTagInline")) {
+      const addInlineBtn = e.target.closest?.("#btnAddTagInline");
+      if (addInlineBtn) {
         e.stopPropagation();
-        setTagPopoverOpen(true, { focus: true });
+        setTagPopoverOpen(true, { focus: true, trigger: addInlineBtn });
       }
     });
     $("tagInput")?.addEventListener("input", () => {
       renderTagSuggestions();
     });
     $("tagInput")?.addEventListener("keydown", e => {
-      if (e.key === "Enter") {
+      if (e.isComposing || e.keyCode === 229) return;
+      const wrap = $("tagSuggestions");
+      const options = wrap ? Array.from(wrap.querySelectorAll('[role="option"]')) : [];
+      if (e.key === "ArrowDown") {
+        if (!options.length) return;
+        e.preventDefault();
+        const nextIdx = state.tagSuggestionIndex < 0
+          ? 0
+          : (state.tagSuggestionIndex + 1) % options.length;
+        setActiveTagSuggestion(nextIdx);
+      } else if (e.key === "ArrowUp") {
+        if (!options.length) return;
+        e.preventDefault();
+        const prevIdx = state.tagSuggestionIndex < 0
+          ? options.length - 1
+          : (state.tagSuggestionIndex - 1 + options.length) % options.length;
+        setActiveTagSuggestion(prevIdx);
+      } else if (e.key === "Home") {
+        if (!options.length) return;
+        e.preventDefault();
+        setActiveTagSuggestion(0);
+      } else if (e.key === "End") {
+        if (!options.length) return;
+        e.preventDefault();
+        setActiveTagSuggestion(options.length - 1);
+      } else if (e.key === "Enter") {
         e.preventDefault();
         const inp = $("tagInput");
-        if (addQuestionTag(state.list[state.index], inp.value)) {
-          inp.value = "";
+        const activeOption = state.tagSuggestionIndex >= 0 ? options[state.tagSuggestionIndex] : null;
+        const rawTag = activeOption ? activeOption.dataset.suggestTag : (inp ? inp.value : "");
+        if (addQuestionTag(state.list[state.index], rawTag)) {
+          if (inp) inp.value = "";
           renderTagSuggestions();
+          if (inp) {
+            if (window.FocusManager && typeof window.FocusManager.focusSafely === "function") {
+              window.FocusManager.focusSafely(inp);
+            } else {
+              inp.focus();
+            }
+          }
         }
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        setTagPopoverOpen(false);
-        $("btnTagPopover")?.focus();
       }
     });
     $("btnTagAddConfirm")?.addEventListener("click", () => {
@@ -4995,13 +5124,39 @@
         inp.focus();
       }
     });
+    $("tagSuggestions")?.addEventListener("mouseover", e => {
+      const item = e.target.closest?.('button[role="option"]');
+      if (!item) return;
+      const options = Array.from($("tagSuggestions").querySelectorAll('[role="option"]'));
+      const idx = options.indexOf(item);
+      if (idx >= 0 && idx !== state.tagSuggestionIndex) {
+        setActiveTagSuggestion(idx, { scroll: false });
+      }
+    });
+    $("tagSuggestions")?.addEventListener("focusin", e => {
+      const item = e.target.closest?.('button[role="option"]');
+      if (!item) return;
+      const options = Array.from($("tagSuggestions").querySelectorAll('[role="option"]'));
+      const idx = options.indexOf(item);
+      if (idx >= 0 && idx !== state.tagSuggestionIndex) {
+        setActiveTagSuggestion(idx, { scroll: false });
+      }
+    });
     $("tagSuggestions")?.addEventListener("click", e => {
       const item = e.target.closest?.("button[data-suggest-tag]");
       if (!item) return;
+      e.stopPropagation();
+      const inp = $("tagInput");
       if (addQuestionTag(state.list[state.index], item.dataset.suggestTag)) {
-        const inp = $("tagInput");
         if (inp) inp.value = "";
         renderTagSuggestions();
+      }
+      if (inp) {
+        if (window.FocusManager && typeof window.FocusManager.focusSafely === "function") {
+          window.FocusManager.focusSafely(inp);
+        } else {
+          inp.focus();
+        }
       }
     });
     document.addEventListener("click", e => {
@@ -5587,7 +5742,9 @@
           return;
         }
         if (state.tagPopoverOpen) {
-          setTagPopoverOpen(false);
+          const pop = $("tagPopover");
+          const wasInPopover = Boolean(pop && document.activeElement instanceof Node && pop.contains(document.activeElement));
+          setTagPopoverOpen(false, { restoreFocus: wasInPopover });
           return;
         }
         closeMobileDrawers();
