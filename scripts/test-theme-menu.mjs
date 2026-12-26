@@ -322,6 +322,13 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
       if (type === "change") mediaListeners.push(fn);
     },
   };
+  const darkMediaListeners = [];
+  const darkMediaQuery = {
+    matches: false,
+    addEventListener(type, fn) {
+      if (type === "change") darkMediaListeners.push(fn);
+    },
+  };
   const winListeners = new Map();
   const rafQueue = [];
 
@@ -341,7 +348,7 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
       getItem: k => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, String(v)),
     },
-    matchMedia: () => mediaQuery,
+    matchMedia: q => (q === "(prefers-color-scheme: dark)" ? darkMediaQuery : mediaQuery),
     getComputedStyle: el => {
       const style = {
         display: el.classList.contains("hidden") ? "none" : "block",
@@ -433,16 +440,21 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
     (winListeners.get("resize") || []).forEach(fn => fn({}));
   }
 
+  function setPrefersDark(matches) {
+    darkMediaQuery.matches = Boolean(matches);
+    darkMediaListeners.forEach(fn => fn({ matches: darkMediaQuery.matches }));
+  }
+
   function setGridTemplateColumns(val) {
     currentGridTemplateColumns = val;
   }
 
-  return { doc, win, btnOverflow, overflowMenu, btnTheme, outsideBtn, flushRaf, setNarrow, setGridTemplateColumns };
+  return { doc, win, btnOverflow, overflowMenu, btnTheme, outsideBtn, flushRaf, setNarrow, setPrefersDark, setGridTemplateColumns };
 }
 
-// 1. ARIA structure: role="menu" only has role="menuitemradio" direct children and valid aria-labelledby
+// 1. ARIA structure: role="menu" only has role="menuitemradio" and role="separator" direct children, with "跟随系统" at top
 {
-  const { doc } = createEnv({ narrowViewport: false });
+  const { doc, setPrefersDark } = createEnv({ narrowViewport: false });
   const menuOuter = doc.getElementById("btnThemeMenu");
   assert.ok(menuOuter, "#btnThemeMenu should exist");
   assert.equal(menuOuter.getAttribute("role"), null, "Outer .theme-menu container should not have role='menu'");
@@ -455,10 +467,20 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   assert.ok(roleMenu, "Inner role='menu' container should exist");
   assert.equal(roleMenu.getAttribute("aria-labelledby"), head.id, "role='menu' should reference heading via aria-labelledby");
   assert.ok(!roleMenu.contains(head), "div.theme-menu-head must not be inside role='menu'");
-  assert.equal(roleMenu.children.length, 12, "role='menu' should contain all 12 theme options");
-  for (const child of roleMenu.children) {
-    assert.equal(child.getAttribute("role"), "menuitemradio", "Every direct child of role='menu' must have role='menuitemradio'");
-  }
+
+  const radioItems = roleMenu.children.filter(c => c.getAttribute("role") === "menuitemradio");
+  const separators = roleMenu.children.filter(c => c.getAttribute("role") === "separator");
+  assert.equal(radioItems.length, 13, "role='menu' should contain 'system' plus all 12 manual theme options");
+  assert.equal(separators.length, 1, "role='menu' should contain 1 separator between 'system' and manual themes");
+  assert.equal(roleMenu.children.length, 14, "Every direct child of role='menu' must be menuitemradio or separator");
+  assert.equal(roleMenu.children[0].dataset.themeId, "system", "First option must be 'system'");
+  assert.equal(roleMenu.children[0].getAttribute("aria-checked"), "true", "'system' must be checked by default");
+  assert.equal(roleMenu.children[1].getAttribute("role"), "separator", "Second child must be the divider separator");
+
+  const systemDesc = roleMenu.children[0].querySelector(".theme-option-desc");
+  assert.ok(systemDesc && systemDesc.textContent.includes("浅色"), "System option should indicate current light appearance");
+  setPrefersDark(true);
+  assert.ok(systemDesc.textContent.includes("深色"), "System option should update live to dark appearance when OS switches");
 }
 
 // 2. Keyboard Enter and Space selection updates theme, announces politely in #srLivePolite, closes menu, restores focus
@@ -466,20 +488,25 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   const { doc, win, btnTheme, flushRaf } = createEnv({ narrowViewport: false });
   const menuOuter = doc.getElementById("btnThemeMenu");
   const roleMenu = menuOuter.querySelector('[role="menu"]');
-  const options = roleMenu.children;
+  const options = roleMenu.children.filter(c => c.getAttribute("role") === "menuitemradio");
 
   // Open via Enter on trigger
   btnTheme.focus();
   doc.dispatchEvent(btnTheme, "keydown", { key: "Enter" });
   assert.equal(btnTheme.getAttribute("aria-expanded"), "true");
   assert.ok(!menuOuter.classList.contains("hidden"));
+  assert.equal(doc.activeElement, options[0], "Opening active should focus 'system' by default");
 
-  // Focus first option ("light") and press Enter
-  options[0].focus();
-  doc.dispatchEvent(options[0], "keydown", { key: "Enter" });
+  // Navigate with ArrowDown from "system" to "light" (skipping separator) and press Enter
+  doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[1], "ArrowDown from 'system' should focus 'light'");
+  doc.dispatchEvent(options[1], "keydown", { key: "Enter" });
   flushRaf();
 
   assert.equal(win.MedicalQuizTheme.getTheme(), "light");
+  assert.equal(win.MedicalQuizTheme.getThemePreference(), "light");
+  assert.equal(options[1].getAttribute("aria-checked"), "true");
+  assert.equal(options[0].getAttribute("aria-checked"), "false");
   assert.ok(menuOuter.classList.contains("hidden"), "#btnThemeMenu should close after Enter selection");
   assert.equal(btnTheme.getAttribute("aria-expanded"), "false");
   assert.equal(doc.activeElement, btnTheme, "Focus should restore to #btnTheme after Enter selection");
@@ -491,8 +518,8 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
 
   // Reopen and select "paper" via Space
   doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
-  options[1].focus();
-  doc.dispatchEvent(options[1], "keydown", { key: " " });
+  options[2].focus();
+  doc.dispatchEvent(options[2], "keydown", { key: " " });
   flushRaf();
 
   assert.equal(win.MedicalQuizTheme.getTheme(), "paper");
@@ -501,15 +528,27 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   assert.equal(doc.activeElement, btnTheme, "Focus should restore to #btnTheme after Space selection");
   assert.equal(polite.textContent, "已切换至护眼暖纸主题");
 
-  // 2b. ArrowRight / ArrowLeft grid navigation and selecting a radical theme ("cyberpunk", "brutalist", "swiss")
+  // 2b. ArrowRight / ArrowLeft / Home / End navigation and selecting radical & system themes
   doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
-  options[5].focus(); // cyberpunk
-  assert.equal(options[5].dataset.themeId, "cyberpunk");
-  doc.dispatchEvent(options[5], "keydown", { key: "ArrowRight" });
-  assert.equal(doc.activeElement, options[6], "ArrowRight should move to next theme option ('brutalist')");
-  doc.dispatchEvent(options[6], "keydown", { key: "ArrowLeft" });
-  assert.equal(doc.activeElement, options[5], "ArrowLeft should move back to previous theme option ('cyberpunk')");
-  doc.dispatchEvent(options[5], "keydown", { key: "Enter" });
+  options[6].focus(); // cyberpunk
+  assert.equal(options[6].dataset.themeId, "cyberpunk");
+  doc.dispatchEvent(options[6], "keydown", { key: "ArrowRight" });
+  assert.equal(doc.activeElement, options[7], "ArrowRight should move to next theme option ('brutalist')");
+  doc.dispatchEvent(options[7], "keydown", { key: "ArrowLeft" });
+  assert.equal(doc.activeElement, options[6], "ArrowLeft should move back to previous theme option ('cyberpunk')");
+  doc.dispatchEvent(options[6], "keydown", { key: "End" });
+  assert.equal(doc.activeElement, options[12], "End should focus last option ('swiss')");
+  doc.dispatchEvent(options[12], "keydown", { key: "Home" });
+  assert.equal(doc.activeElement, options[0], "Home should focus first option ('system')");
+  doc.dispatchEvent(options[0], "keydown", { key: "Enter" });
+  flushRaf();
+  assert.equal(win.MedicalQuizTheme.getThemePreference(), "system");
+  assert.equal(win.MedicalQuizTheme.getTheme(), "light");
+  assert.equal(polite.textContent, "已切换至跟随系统主题（当前浅色）");
+
+  doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
+  options[6].focus();
+  doc.dispatchEvent(options[6], "keydown", { key: "Enter" });
   flushRaf();
   assert.equal(win.MedicalQuizTheme.getTheme(), "cyberpunk");
   assert.equal(win.MedicalQuizTheme.isDarkTheme("cyberpunk"), true);
@@ -590,37 +629,44 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   assert.equal(env3.btnTheme.getAttribute("aria-expanded"), "false");
 }
 
-// 5. 2D grid arrow navigation (2-column, 1-column, and missing/none style fallback)
+// 5. 2D grid arrow navigation (2-column with full-width system option at index 0, 1-column, and missing/none style fallback)
 {
   const { doc, btnTheme, setGridTemplateColumns } = createEnv({
     narrowViewport: false,
     gridTemplateColumns: "210px 210px",
   });
   const menuOuter = doc.getElementById("btnThemeMenu");
-  const options = menuOuter.querySelector('[role="menu"]').children;
+  const options = menuOuter.querySelector('[role="menu"]').children.filter(c => c.getAttribute("role") === "menuitemradio");
 
   doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[0], "ArrowDown on trigger opens and focuses first item");
+  assert.equal(doc.activeElement, options[0], "ArrowDown on trigger opens and focuses first item ('system')");
 
-  // 5a. 2-column grid: ArrowDown/ArrowUp step by +/-2, ArrowRight/ArrowLeft step by +/-1
+  // 5a. 2-column grid with full-width system option at index 0, and manual grid items at indices 1..12
   doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[2], "2-col ArrowDown should move from index 0 to index 2");
-  doc.dispatchEvent(options[2], "keydown", { key: "ArrowRight" });
-  assert.equal(doc.activeElement, options[3], "2-col ArrowRight should move from index 2 to index 3");
-  doc.dispatchEvent(options[3], "keydown", { key: "ArrowUp" });
-  assert.equal(doc.activeElement, options[1], "2-col ArrowUp should move from index 3 to index 1");
-  doc.dispatchEvent(options[1], "keydown", { key: "ArrowUp" });
-  assert.equal(doc.activeElement, options[11], "2-col ArrowUp from index 1 should wrap to index 11");
+  assert.equal(doc.activeElement, options[1], "2-col ArrowDown from full-width 'system' (0) should move to index 1 ('light')");
+  doc.dispatchEvent(options[1], "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[3], "2-col ArrowDown from index 1 should move to index 3");
+  doc.dispatchEvent(options[3], "keydown", { key: "ArrowRight" });
+  assert.equal(doc.activeElement, options[4], "2-col ArrowRight should move from index 3 to index 4");
+  doc.dispatchEvent(options[4], "keydown", { key: "ArrowUp" });
+  assert.equal(doc.activeElement, options[2], "2-col ArrowUp should move from index 4 to index 2");
+  doc.dispatchEvent(options[2], "keydown", { key: "ArrowUp" });
+  assert.equal(doc.activeElement, options[0], "2-col ArrowUp from top grid row (index 2) should move to 'system' (index 0)");
+  doc.dispatchEvent(options[0], "keydown", { key: "ArrowUp" });
+  assert.equal(doc.activeElement, options[12], "2-col ArrowUp from 'system' (index 0) should wrap to last item (index 12)");
+  doc.dispatchEvent(options[12], "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[0], "2-col ArrowDown from last row (index 12) should wrap to 'system' (index 0)");
+  options[11].focus();
   doc.dispatchEvent(options[11], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[1], "2-col ArrowDown from index 11 should wrap to index 1");
+  assert.equal(doc.activeElement, options[0], "2-col ArrowDown from bottom-left (index 11) should wrap to 'system' (index 0)");
+  options[1].focus();
+  doc.dispatchEvent(options[1], "keydown", { key: "ArrowUp" });
+  assert.equal(doc.activeElement, options[0], "2-col ArrowUp from top-left (index 1) should move to 'system' (index 0)");
+  options[1].focus();
   doc.dispatchEvent(options[1], "keydown", { key: "ArrowLeft" });
   assert.equal(doc.activeElement, options[0], "2-col ArrowLeft should move from index 1 to index 0");
-  doc.dispatchEvent(options[0], "keydown", { key: "ArrowUp" });
-  assert.equal(doc.activeElement, options[10], "2-col ArrowUp from index 0 should wrap to index 10");
-  doc.dispatchEvent(options[10], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[0], "2-col ArrowDown from index 10 should wrap to index 0");
 
-  // 5b. 1-column reflow layout: ArrowDown/ArrowUp and ArrowRight/ArrowLeft step by +/-1
+  // 5b. 1-column reflow layout: ArrowDown/ArrowUp and ArrowRight/ArrowLeft step by +/-1 across all 13 items
   setGridTemplateColumns("288px");
   options[0].focus();
   doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
@@ -628,9 +674,9 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   doc.dispatchEvent(options[1], "keydown", { key: "ArrowUp" });
   assert.equal(doc.activeElement, options[0], "1-col ArrowUp should move from index 1 to index 0");
   doc.dispatchEvent(options[0], "keydown", { key: "ArrowUp" });
-  assert.equal(doc.activeElement, options[11], "1-col ArrowUp from index 0 should wrap to index 11");
-  doc.dispatchEvent(options[11], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[0], "1-col ArrowDown from index 11 should wrap to index 0");
+  assert.equal(doc.activeElement, options[12], "1-col ArrowUp from index 0 should wrap to index 12");
+  doc.dispatchEvent(options[12], "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[0], "1-col ArrowDown from index 12 should wrap to index 0");
   doc.dispatchEvent(options[0], "keydown", { key: "ArrowRight" });
   assert.equal(doc.activeElement, options[1], "1-col ArrowRight should move from index 0 to index 1");
   doc.dispatchEvent(options[1], "keydown", { key: "ArrowLeft" });
@@ -647,4 +693,46 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   }
 }
 
-console.log("OK: theme menu ARIA roles, aria-labelledby, keyboard announcements, 2D grid navigation, nested Escape, and overflow close synchronization verified");
+// 6. Scroll-fade cue (.has-scroll-bottom) tracks vertical overflow and clears at bottom or on close
+{
+  const { doc, btnTheme, flushRaf } = createEnv({ narrowViewport: false });
+  const menuOuter = doc.getElementById("btnThemeMenu");
+  const menuList = menuOuter.querySelector(".theme-menu-list");
+
+  // Simulate vertical overflow (e.g. 667x375 landscape)
+  menuList.scrollHeight = 373;
+  menuList.clientHeight = 200;
+  menuList.scrollTop = 0;
+
+  doc.dispatchEvent(btnTheme, "click");
+  flushRaf();
+  assert.ok(menuOuter.classList.contains("has-scroll-bottom"), "Overflowing menu should enable .has-scroll-bottom");
+
+  // Scroll partway down -> cue stays visible
+  menuList.scrollTop = 80;
+  doc.dispatchEvent(menuList, "scroll");
+  assert.ok(menuOuter.classList.contains("has-scroll-bottom"), "Mid-scroll menu should keep .has-scroll-bottom");
+
+  // Scroll to bottom -> cue clears
+  menuList.scrollTop = 173;
+  doc.dispatchEvent(menuList, "scroll");
+  assert.ok(!menuOuter.classList.contains("has-scroll-bottom"), "Bottom-scrolled menu should clear .has-scroll-bottom");
+
+  // Scroll back up -> cue returns
+  menuList.scrollTop = 40;
+  doc.dispatchEvent(menuList, "scroll");
+  assert.ok(menuOuter.classList.contains("has-scroll-bottom"), "Scrolling back up should restore .has-scroll-bottom");
+
+  // Close menu -> cue clears
+  doc.dispatchEvent(btnTheme, "click");
+  assert.ok(!menuOuter.classList.contains("has-scroll-bottom"), "Closing menu should clear .has-scroll-bottom");
+
+  // Simulate desktop where all 12 items fit without scrolling
+  menuList.scrollHeight = 360;
+  menuList.clientHeight = 360;
+  doc.dispatchEvent(btnTheme, "click");
+  flushRaf();
+  assert.ok(!menuOuter.classList.contains("has-scroll-bottom"), "Non-overflowing menu should not set .has-scroll-bottom");
+}
+
+console.log("OK: theme menu ARIA roles, aria-labelledby, keyboard announcements, 2D grid navigation, nested Escape, overflow close sync, and scroll cue verified");

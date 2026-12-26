@@ -45,6 +45,33 @@ class MockElement {
     this.hidden = false;
     this.disabled = false;
     this._doc = doc;
+    this._listeners = new Map();
+  }
+  get tabIndex() {
+    if (this.attributes.has("tabindex")) {
+      const n = Number.parseInt(this.attributes.get("tabindex"), 10);
+      return Number.isNaN(n) ? -1 : n;
+    }
+    return ["BUTTON", "A", "INPUT", "SELECT", "TEXTAREA", "SUMMARY"].includes(this.tagName) ? 0 : -1;
+  }
+  addEventListener(type, fn) {
+    if (!this._listeners.has(type)) this._listeners.set(type, []);
+    this._listeners.get(type).push(fn);
+  }
+  dispatchEvent(event) {
+    const evt = {
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+      target: this,
+      ...event,
+    };
+    let cur = this;
+    while (cur) {
+      const fns = cur._listeners?.get(evt.type) || [];
+      for (const fn of fns) fn(evt);
+      cur = cur.parentElement;
+    }
+    return !evt.defaultPrevented;
   }
   get isConnected() {
     let cur = this;
@@ -85,12 +112,31 @@ class MockElement {
       if (selector === "[inert]" && cur.inert) return cur;
       if (selector === "details:not([open])") return null;
       if (selector === ".header-overflow-wrap" && cur.classList.contains("header-overflow-wrap")) return cur;
+      if (selector === '[role="tab"]' && cur.getAttribute("role") === "tab") return cur;
       cur = cur.parentElement;
     }
     return null;
   }
-  querySelectorAll() {
-    return [];
+  querySelectorAll(selector) {
+    const out = [];
+    const walk = node => {
+      for (const child of node.children) {
+        if (selector === '[role="tab"]') {
+          if (child.getAttribute("role") === "tab") out.push(child);
+        } else if (selector && selector.includes("button:not([disabled])")) {
+          if (
+            (child.tagName === "BUTTON" && !child.disabled) ||
+            (child.tagName === "INPUT" && !child.disabled) ||
+            (child.hasAttribute("tabindex") && child.getAttribute("tabindex") !== "-1")
+          ) {
+            out.push(child);
+          }
+        }
+        walk(child);
+      }
+    };
+    walk(this);
+    return out;
   }
   querySelector() {
     return null;
@@ -238,4 +284,146 @@ function createFocusManagerHarness() {
   assert.equal(rightSidebar.inert, true, "all closed: pre-existing inert rightSidebar must remain inert");
 }
 
-console.log("OK: FocusManager ancestor inert walk, backdrop exclusion, pre-existing inert preservation, and direct drawer switching");
+// 3. getFocusableElements excludes buttons with negative tabindex
+{
+  const { doc, FocusManager } = createFocusManagerHarness();
+  const modal = doc.body.appendChild(new MockElement("dialog", { id: "portalSyncModal" }, doc));
+  const closeBtn = modal.appendChild(new MockElement("button", { id: "btnClose" }, doc));
+  const activeTab = modal.appendChild(new MockElement("button", { id: "tabLogin", attrs: { role: "tab", tabindex: "0" } }, doc));
+  const inactiveTab = modal.appendChild(new MockElement("button", { id: "tabApply", attrs: { role: "tab", tabindex: "-1" } }, doc));
+  const input = modal.appendChild(new MockElement("input", { id: "keyInput" }, doc));
+
+  const focusables = FocusManager.getFocusableElements(modal);
+  assert.deepEqual(
+    [...focusables.map(el => el.id)],
+    ["btnClose", "tabLogin", "keyInput"],
+    "getFocusableElements must skip buttons with tabindex=-1",
+  );
+  assert.ok(!focusables.includes(inactiveTab));
+  assert.ok(focusables.includes(closeBtn) && focusables.includes(activeTab) && focusables.includes(input));
+}
+
+// 4. FocusManager.initTablist single-panel mode, wrapping arrows, Home/End, and WeakMap duplicate guard
+{
+  const { doc, FocusManager } = createFocusManagerHarness();
+  const tablist = doc.body.appendChild(new MockElement("div", { attrs: { role: "tablist" } }, doc));
+  const t1 = tablist.appendChild(new MockElement("button", { id: "tab-1", attrs: { role: "tab", "aria-selected": "true" } }, doc));
+  const t2 = tablist.appendChild(new MockElement("button", { id: "tab-2", attrs: { role: "tab", "aria-selected": "false" } }, doc));
+  const t3 = tablist.appendChild(new MockElement("button", { id: "tab-3", attrs: { role: "tab", "aria-selected": "false" } }, doc));
+  const panel = doc.body.appendChild(new MockElement("div", { id: "shared-panel", attrs: { role: "tabpanel" } }, doc));
+
+  const selectedEvents = [];
+  const ctrl1 = FocusManager.initTablist(tablist, {
+    panel,
+    activeClass: "active",
+    onSelect(tab, info) {
+      selectedEvents.push({ id: tab.id, source: info.source, index: info.index });
+    },
+  });
+  const ctrl2 = FocusManager.initTablist(tablist, {
+    panel,
+    onSelect() {
+      throw new Error("duplicate initTablist must be ignored");
+    },
+  });
+  assert.equal(ctrl1, ctrl2, "duplicate initTablist on same element must return existing controller");
+
+  // Initial sync
+  assert.equal(t1.getAttribute("tabindex"), "0");
+  assert.equal(t2.getAttribute("tabindex"), "-1");
+  assert.equal(t3.getAttribute("tabindex"), "-1");
+  assert.equal(panel.getAttribute("aria-labelledby"), "tab-1");
+
+  // ArrowRight from tab-1 -> tab-2
+  t1.focus();
+  t1.dispatchEvent({ type: "keydown", key: "ArrowRight" });
+  assert.equal(doc.activeElement, t2);
+  assert.equal(t2.getAttribute("aria-selected"), "true");
+  assert.equal(t2.getAttribute("tabindex"), "0");
+  assert.equal(t1.getAttribute("tabindex"), "-1");
+  assert.equal(panel.getAttribute("aria-labelledby"), "tab-2");
+
+  // End -> tab-3
+  t2.dispatchEvent({ type: "keydown", key: "End" });
+  assert.equal(doc.activeElement, t3);
+  assert.equal(panel.getAttribute("aria-labelledby"), "tab-3");
+
+  // ArrowRight wrap -> tab-1
+  t3.dispatchEvent({ type: "keydown", key: "ArrowRight" });
+  assert.equal(doc.activeElement, t1);
+  assert.equal(panel.getAttribute("aria-labelledby"), "tab-1");
+
+  // ArrowLeft wrap -> tab-3
+  t1.dispatchEvent({ type: "keydown", key: "ArrowLeft" });
+  assert.equal(doc.activeElement, t3);
+  assert.equal(panel.getAttribute("aria-labelledby"), "tab-3");
+
+  // Home -> tab-1
+  t3.dispatchEvent({ type: "keydown", key: "Home" });
+  assert.equal(doc.activeElement, t1);
+  assert.equal(panel.getAttribute("aria-labelledby"), "tab-1");
+
+  assert.deepEqual(
+    selectedEvents,
+    [
+      { id: "tab-2", source: "keyboard", index: 1 },
+      { id: "tab-3", source: "keyboard", index: 2 },
+      { id: "tab-1", source: "keyboard", index: 0 },
+      { id: "tab-3", source: "keyboard", index: 2 },
+      { id: "tab-1", source: "keyboard", index: 0 },
+    ],
+  );
+}
+
+// 5. FocusManager.initTablist multi-panel mode & click/setActiveTab sync
+{
+  const { doc, FocusManager } = createFocusManagerHarness();
+  const tablist = doc.body.appendChild(new MockElement("div", { attrs: { role: "tablist" } }, doc));
+  const loginTab = tablist.appendChild(new MockElement("button", {
+    id: "tabSyncLogin",
+    attrs: { role: "tab", "aria-selected": "true", "aria-controls": "syncTabLoginPanel", tabindex: "0" },
+  }, doc));
+  const applyTab = tablist.appendChild(new MockElement("button", {
+    id: "tabSyncApply",
+    attrs: { role: "tab", "aria-selected": "false", "aria-controls": "syncTabApplyPanel", tabindex: "-1" },
+  }, doc));
+  const loginPanel = doc.body.appendChild(new MockElement("div", {
+    id: "syncTabLoginPanel",
+    attrs: { role: "tabpanel", "aria-labelledby": "tabSyncLogin" },
+  }, doc));
+  const applyPanel = doc.body.appendChild(new MockElement("div", {
+    id: "syncTabApplyPanel",
+    classes: ["hidden"],
+    attrs: { role: "tabpanel", "aria-labelledby": "tabSyncApply" },
+  }, doc));
+
+  const sources = [];
+  const ctrl = FocusManager.initTablist(tablist, {
+    onSelect(tab, info) {
+      sources.push(`${tab.id}:${info.source}`);
+    },
+  });
+
+  loginTab.focus();
+  loginTab.dispatchEvent({ type: "keydown", key: "ArrowRight" });
+  assert.equal(doc.activeElement, applyTab);
+  assert.equal(applyTab.getAttribute("tabindex"), "0");
+  assert.equal(loginTab.getAttribute("tabindex"), "-1");
+  assert.equal(loginPanel.classList.contains("hidden"), true);
+  assert.equal(applyPanel.classList.contains("hidden"), false);
+
+  // Programmatic reset via setActiveTab
+  ctrl.setActiveTab(loginTab);
+  assert.equal(loginTab.getAttribute("tabindex"), "0");
+  assert.equal(applyTab.getAttribute("tabindex"), "-1");
+  assert.equal(loginPanel.classList.contains("hidden"), false);
+  assert.equal(applyPanel.classList.contains("hidden"), true);
+
+  // Pointer click triggers onSelect with source="click"
+  applyTab.dispatchEvent({ type: "click" });
+  assert.equal(applyTab.getAttribute("tabindex"), "0");
+  assert.equal(loginTab.getAttribute("tabindex"), "-1");
+  assert.deepEqual(sources, ["tabSyncApply:keyboard", "tabSyncApply:click"]);
+}
+
+console.log("OK: FocusManager ancestor inert walk, backdrop exclusion, pre-existing inert preservation, direct drawer switching, negative-tabindex filtering, and initTablist");

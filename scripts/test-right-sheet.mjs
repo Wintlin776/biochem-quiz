@@ -3,42 +3,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { createMockElement, matchesSelector } from "./_lib/mock-dom.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
-
-function createClassList(el) {
-  const set = new Set();
-  return {
-    add(...names) {
-      for (const n of names) if (n) set.add(n);
-      el._className = [...set].join(" ");
-    },
-    remove(...names) {
-      for (const n of names) set.delete(n);
-      el._className = [...set].join(" ");
-    },
-    toggle(name, force) {
-      const next = force === undefined ? !set.has(name) : Boolean(force);
-      if (next) set.add(name);
-      else set.delete(name);
-      el._className = [...set].join(" ");
-      return next;
-    },
-    contains(name) {
-      return set.has(name);
-    },
-    _syncFromString(str) {
-      set.clear();
-      for (const part of String(str || "").split(/\s+/)) {
-        if (part) set.add(part);
-      }
-      el._className = [...set].join(" ");
-    },
-  };
-}
 
 function parseButtonChildren(html, parent) {
   const nodes = [];
@@ -133,190 +103,28 @@ function parseChapterTreeChildren(html, parent) {
 }
 
 function createElement(tagName = "div", id = "") {
-  const listeners = new Map();
-  const attributes = new Map();
-  const el = {
-    tagName: tagName.toUpperCase(),
+  return createMockElement(tagName, {
     id,
-    dataset: {},
-    style: {},
-    children: [],
-    childNodes: [],
-    parentNode: null,
-    _className: "",
-    _innerHTML: "",
-    _innerHTMLWrites: 0,
-    textContent: "",
-    value: "",
-    disabled: false,
-    inert: false,
-    open: false,
-    scrollTop: 0,
-    checked: false,
-    classList: null,
-    get className() {
-      return this._className;
-    },
-    set className(val) {
-      this.classList._syncFromString(val);
-    },
-    get innerHTML() {
-      return this._innerHTML;
-    },
-    set innerHTML(val) {
-      this._innerHTMLWrites++;
-      this._innerHTML = String(val ?? "");
-      if (this.id === "questionGrid") {
-        this.children = parseButtonChildren(this._innerHTML, this);
-        this.childNodes = this.children;
-      } else if (this.id === "mcqOptions") {
-        this.children = parseOptionChildren(this._innerHTML, this);
-        this.childNodes = this.children;
-      } else if (this.id === "chapterTree") {
-        this.children = parseChapterTreeChildren(this._innerHTML, this);
-        this.childNodes = this.children;
-      } else if (this._innerHTML === "") {
-        this.children = [];
-        this.childNodes = [];
+    syncAttributes: true,
+    matchesSelector,
+    props: { _innerHTMLWrites: 0 },
+    onInnerHTML(el, html) {
+      el._innerHTMLWrites++;
+      if (el.id === "questionGrid") {
+        el.children = parseButtonChildren(html, el);
+        el.childNodes = el.children;
+      } else if (el.id === "mcqOptions") {
+        el.children = parseOptionChildren(html, el);
+        el.childNodes = el.children;
+      } else if (el.id === "chapterTree") {
+        el.children = parseChapterTreeChildren(html, el);
+        el.childNodes = el.children;
+      } else if (html === "") {
+        el.children = [];
+        el.childNodes = [];
       }
     },
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, []);
-      listeners.get(type).push(fn);
-    },
-    removeEventListener(type, fn) {
-      const list = listeners.get(type);
-      if (!list) return;
-      const idx = list.indexOf(fn);
-      if (idx >= 0) list.splice(idx, 1);
-    },
-    dispatchEvent(event) {
-      const ev = {
-        type: event.type,
-        target: event.target || this,
-        currentTarget: this,
-        preventDefault() {},
-        stopPropagation() {},
-        ...event,
-      };
-      const list = listeners.get(ev.type) || [];
-      for (const fn of list) fn(ev);
-      if (this.parentNode && ev.bubbles !== false) {
-        this.parentNode.dispatchEvent({ ...ev, currentTarget: this.parentNode });
-      }
-    },
-    click() {
-      this.dispatchEvent({ type: "click", target: this, bubbles: true });
-    },
-    appendChild(child) {
-      child.parentNode = this;
-      this.children.push(child);
-      this.childNodes = this.children;
-      return child;
-    },
-    replaceChildren(...nodes) {
-      this.children = [];
-      for (const n of nodes) {
-        n.parentNode = this;
-        this.children.push(n);
-      }
-      this.childNodes = this.children;
-    },
-    remove() {
-      if (!this.parentNode) return;
-      const idx = this.parentNode.children.indexOf(this);
-      if (idx >= 0) this.parentNode.children.splice(idx, 1);
-      this.parentNode = null;
-    },
-    setAttribute(k, v) {
-      attributes.set(k, String(v));
-      if (k === "id") this.id = String(v);
-      if (k === "class") this.className = String(v);
-      if (k.startsWith("data-")) {
-        const camel = k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-        this.dataset[camel] = String(v);
-      }
-    },
-    getAttribute(k) {
-      return attributes.has(k) ? attributes.get(k) : null;
-    },
-    removeAttribute(k) {
-      attributes.delete(k);
-    },
-    focus() {},
-    blur() {},
-    select() {},
-    showModal() {
-      this.open = true;
-    },
-    close() {
-      this.open = false;
-    },
-    scrollIntoView() {},
-    getBoundingClientRect() {
-      return { top: 0, bottom: 20, left: 0, right: 20, width: 20, height: 20 };
-    },
-    closest(selector) {
-      let cur = this;
-      while (cur) {
-        if (matchesSelector(cur, selector)) return cur;
-        cur = cur.parentNode;
-      }
-      return null;
-    },
-    contains(node) {
-      let cur = node;
-      while (cur) {
-        if (cur === this) return true;
-        cur = cur.parentNode;
-      }
-      return false;
-    },
-    querySelector(selector) {
-      return this.querySelectorAll(selector)[0] || null;
-    },
-    querySelectorAll(selector) {
-      const out = [];
-      const walk = node => {
-        for (const child of node.children || []) {
-          if (matchesSelector(child, selector)) out.push(child);
-          walk(child);
-        }
-      };
-      walk(this);
-      return out;
-    },
-  };
-  el.classList = createClassList(el);
-  return el;
-}
-
-function matchesSelector(el, selector) {
-  if (!el || !selector) return false;
-  const parts = selector.match(/(\.[a-zA-Z0-9_-]+|#[a-zA-Z0-9_-]+|\[[^\]]+\]|[a-zA-Z][a-zA-Z0-9_-]*)/g);
-  if (!parts || parts.join("") !== selector) return false;
-  for (const part of parts) {
-    if (part.startsWith("[") && part.endsWith("]")) {
-      const attr = part.slice(1, -1);
-      const [name, rawVal] = attr.split("=");
-      if (name.startsWith("data-")) {
-        const camel = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-        if (!(camel in el.dataset)) return false;
-        if (rawVal !== undefined && el.dataset[camel] !== rawVal.replace(/^["']|["']$/g, "")) return false;
-      } else {
-        const v = el.getAttribute(name);
-        if (v === null) return false;
-        if (rawVal !== undefined && v !== rawVal.replace(/^["']|["']$/g, "")) return false;
-      }
-    } else if (part.startsWith(".")) {
-      if (!el.classList.contains(part.slice(1))) return false;
-    } else if (part.startsWith("#")) {
-      if (el.id !== part.slice(1)) return false;
-    } else {
-      if (el.tagName !== part.toUpperCase()) return false;
-    }
-  }
-  return true;
+  });
 }
 
 function createHarness(opts = {}) {
@@ -360,11 +168,33 @@ function createHarness(opts = {}) {
     "navWrongCount", "navBookmarkCount", "navExcludedCount", "emptyState", "questionCard",
     "examTimerVal", "toast", "syncDot", "courseSwitcher", "mobileChapterBar",
     "typeFilters", "excludedTagFilters", "chapterActionBar", "examCount", "examScope",
-    "examDuration", "examIncludeSubj", "mcqArea", "multiHint"
+    "examDuration", "examIncludeSubj", "mcqArea", "multiHint", "sheetLegendPending",
+    "examLeaveModal", "examLeaveModalTitle", "examLeaveAnswered", "examLeaveElapsed",
+    "btnCloseExamLeaveModal", "btnExamLeaveAbandon", "btnExamLeaveSubmit", "btnExamLeaveContinue"
   ]) {
     ensureEl(id);
   }
   ensureEl("btnBookmark").appendChild(createElement("span"));
+
+  const examLeaveModal = ensureEl("examLeaveModal", "dialog");
+  const examLeaveSummary = createElement("div");
+  examLeaveSummary.className = "exam-leave-summary";
+  const examLeaveAnsWrap = createElement("span");
+  const examLeaveAnsLabel = { nodeType: 3, textContent: "已作答 " };
+  examLeaveAnsWrap.firstChild = examLeaveAnsLabel;
+  examLeaveAnsWrap.appendChild(ensureEl("examLeaveAnswered", "strong"));
+  examLeaveSummary.appendChild(examLeaveAnsWrap);
+  const examLeaveElapsedWrap = createElement("span");
+  examLeaveElapsedWrap.appendChild(ensureEl("examLeaveElapsed", "strong"));
+  examLeaveSummary.appendChild(examLeaveElapsedWrap);
+  const examLeaveDesc = createElement("p");
+  examLeaveDesc.className = "exam-leave-desc";
+  examLeaveModal.appendChild(ensureEl("examLeaveModalTitle", "h2"));
+  examLeaveModal.appendChild(examLeaveSummary);
+  examLeaveModal.appendChild(examLeaveDesc);
+  examLeaveModal.appendChild(ensureEl("btnExamLeaveAbandon", "button"));
+  examLeaveModal.appendChild(ensureEl("btnExamLeaveSubmit", "button"));
+  examLeaveModal.appendChild(ensureEl("btnExamLeaveContinue", "button"));
 
   const selfGradeBar = ensureEl("selfGradeBar");
   for (const grade of ["mastered", "fuzzy", "unmastered"]) {
@@ -415,6 +245,7 @@ function createHarness(opts = {}) {
     documentElement,
     body: createElement("body"),
     getElementById(id) {
+      if (id === "examLeaveSubjective") return byId.get(id) || examLeaveSummary.querySelector("#examLeaveSubjective");
       return ensureEl(id);
     },
     querySelector(sel) {
@@ -494,6 +325,7 @@ function createHarness(opts = {}) {
     questions,
   };
 
+  const windowListeners = new Map();
   const windowObj = {
     innerWidth: 1440,
     innerHeight: 900,
@@ -512,14 +344,36 @@ function createHarness(opts = {}) {
     TEST_DATA: data,
     CourseLoader: opts.courseLoader || undefined,
     FocusManager: {
+      modalOpens: [],
       setOverlayDrawerState() {},
-      openModalDialog() {},
-      closeModalDialog() {},
+      openModalDialog(dialog, opener, initialFocus) {
+        if (dialog) dialog.open = true;
+        this.modalOpens.push({ dialog, opener, initialFocus });
+      },
+      closeModalDialog(dialog) {
+        if (dialog) dialog.open = false;
+      },
     },
     getSelection: () => ({ toString: () => "" }),
-    confirm: () => true,
-    addEventListener() {},
-    removeEventListener() {},
+    confirmCalls: 0,
+    confirm() {
+      this.confirmCalls++;
+      return true;
+    },
+    addEventListener(type, fn) {
+      if (!windowListeners.has(type)) windowListeners.set(type, []);
+      windowListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = windowListeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    },
+    dispatchEvent(event) {
+      const list = windowListeners.get(event.type) || [];
+      for (const fn of list) fn(event);
+    },
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     setTimeout: fakeSetTimeout,
     clearTimeout: fakeClearTimeout,
@@ -568,14 +422,17 @@ function createHarness(opts = {}) {
     computeChapterStats: 0,
     updateRightSheetStats: 0,
   };
+  const getRecCounter = { calls: 0 };
   let sourceToRun = appSource;
   if (opts.instrument) {
     sourceToRun = appSource
+      .replace("function getRec(qid) {", "function getRec(qid) { globalThis.__getRecCounter.calls++;")
       .replace("function computeGlobalStats() {", "function computeGlobalStats() { globalThis.__perfCounts.computeGlobalStats++;")
       .replace("function computeChapterStats(chNum) {", "function computeChapterStats(chNum) { globalThis.__perfCounts.computeChapterStats++;")
       .replace("function updateRightSheetStats(list, examActive) {", "function updateRightSheetStats(list, examActive) { globalThis.__perfCounts.updateRightSheetStats++;")
-      .replace("init();", "globalThis.__testHooks = { getRec, ensureRec, getChapterTag, computeGlobalStats, computeChapterStats, computeDashboardSnapshot, updateRightSheetStats, render, renderChapterTree, updateSidebarCounters, applyChunkRefresh, getCacheState: () => ({ global: cachedGlobalStats, chapters: cachedChapterStats }), state, memory }; init();");
+      .replace("init();", "globalThis.__testHooks = { getRec, ensureRec, getChapterTag, computeGlobalStats, computeChapterStats, computeDashboardSnapshot, updateRightSheetStats, renderRightSheet, render, renderChapterTree, updateSidebarCounters, applyChunkRefresh, getCacheState: () => ({ global: cachedGlobalStats, chapters: cachedChapterStats }), state, memory }; init();");
     context.__perfCounts = perfCounts;
+    context.__getRecCounter = getRecCounter;
   }
 
   vm.runInContext(utilsSource, context, { filename: "utils.js" });
@@ -591,6 +448,7 @@ function createHarness(opts = {}) {
     modeBtns,
     activeTimers,
     perfCounts,
+    getRecCounter,
     get hooks() { return context.__testHooks || null; },
     $: id => document.getElementById(id),
   };
@@ -941,6 +799,8 @@ const multiChapterFixture = {
   h.hooks.state.exam.types.add("short");
   h.$("btnStartExam").click();
   h.$("btnSubmitExam").click();
+  assert.equal(h.$("examLeaveModal").open, true, "Incomplete exam submit should open #examLeaveModal");
+  h.$("btnExamLeaveSubmit").click();
 
   const grid = h.$("questionGrid");
   const subjIdx = h.hooks.state.exam.questions.findIndex(q => q.type !== "mcq");
@@ -1183,8 +1043,182 @@ const multiChapterFixture = {
 }
 
 // ---------------------------------------------------------------------------
-// Test: View-aware right sidebar & toggle collapse preserves user preference,
-//       sets inert state, and preserves mobile drawer behavior on quiz views
+// Test 10: Exam review answer sheet scopes to current exam answers & selfGrades,
+//          keeps blank previously-mastered MCQs neutral, marks ungraded
+//          previously-mastered subjective items as pending, and matches
+//          computeExamSummary scorecard
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ ...multiChapterFixture, instrument: true });
+
+  // Pre-master all questions in practice history before starting the mock exam
+  const { ensureRec, state } = h.hooks;
+  for (const q of multiChapterFixture.questions) {
+    const rec = ensureRec(q.id);
+    rec.attempts = 2;
+    rec.status = q.type === "mcq" ? "correct" : "mastered";
+    rec.correctStreak = 2;
+    rec.lastReviewedAt = Date.now();
+  }
+
+  // Start mixed exam containing both MCQs (3) and subjective questions (2)
+  const examModeBtn = h.modeBtns.find(b => b.dataset.mode === "exam");
+  examModeBtn.click();
+  state.exam.types.add("short");
+  h.$("btnStartExam").click();
+
+  const grid = h.$("questionGrid");
+  const examQs = state.exam.questions;
+  const mcqIndices = [];
+  const subjIndices = [];
+  examQs.forEach((q, idx) => {
+    if (q.type === "mcq") mcqIndices.push(idx);
+    else subjIndices.push(idx);
+  });
+  assert.equal(mcqIndices.length, 3, "Mixed exam should contain 3 MCQs");
+  assert.equal(subjIndices.length, 2, "Mixed exam should contain 2 subjective questions");
+
+  // Answer 1 MCQ correctly, 1 MCQ wrongly, leave 1 MCQ blank
+  const correctIdx = mcqIndices[0];
+  const wrongIdx = mcqIndices[1];
+  const blankIdx = mcqIndices[2];
+
+  grid.children[correctIdx].click();
+  const correctOptIdx = ["A", "B", "C", "D"].indexOf(examQs[correctIdx].answer);
+  h.$("mcqOptions").children[correctOptIdx].click();
+
+  grid.children[wrongIdx].click();
+  const wrongOptIdx = (["A", "B", "C", "D"].indexOf(examQs[wrongIdx].answer) + 1) % 4;
+  h.$("mcqOptions").children[wrongOptIdx].click();
+
+  // Clicking submit with 1 unanswered MCQ must open #examLeaveModal in submit mode (never window.confirm)
+  h.$("btnSubmitExam").click();
+  assert.equal(h.window.confirmCalls, 0, "btnSubmitExam must never call window.confirm");
+  assert.equal(h.$("examLeaveModal").open, true, "Incomplete mixed exam submit must open #examLeaveModal");
+  assert.equal(h.$("examLeaveModalTitle").textContent, "确认现在交卷评分？");
+  assert.equal(h.$("btnExamLeaveAbandon").classList.contains("hidden"), true, "Submit mode must hide abandon button");
+  assert.equal(h.$("examLeaveAnswered").textContent, "2 / 3", "Modal must show answered MCQs over total MCQs");
+  const subjNote = h.$("examLeaveSubjective");
+  assert.ok(subjNote && !subjNote.classList.contains("hidden"), "Modal must display subjective count separately");
+  assert.ok(subjNote.innerHTML.includes("2"), "Modal subjective note should list 2 subjective questions");
+
+  // Confirm submit
+  h.$("btnExamLeaveSubmit").click();
+  assert.equal(h.$("examLeaveModal").open, false, "Modal should close after confirming submit");
+  assert.equal(state.exam.submitted, true, "Exam should be submitted");
+
+  // Pending legend item must be visible for mixed exam review
+  assert.equal(h.$("sheetLegendPending").classList.contains("hidden"), false, "待自评 legend item must be visible in mixed exam review");
+
+  // Blank previously-mastered MCQ must be neutral (neither .good nor .bad nor .pending),
+  // and its practice record must remain untouched ("correct")
+  const blankCell = grid.children[blankIdx];
+  assert.equal(blankCell.classList.contains("good"), false, "Blank previously-mastered MCQ must NOT render green");
+  assert.equal(blankCell.classList.contains("bad"), false, "Blank MCQ must NOT render red");
+  assert.equal(blankCell.classList.contains("pending"), false, "Blank MCQ must NOT render pending");
+  assert.ok(blankCell.getAttribute("aria-label").includes("未作答"), "Blank MCQ aria-label must say 未作答");
+  assert.equal(h.hooks.getRec(examQs[blankIdx].id).status, "correct", "Practice history for blank MCQ must remain untouched");
+
+  // Correct and wrong MCQs render .good and .bad respectively
+  assert.equal(grid.children[correctIdx].classList.contains("good"), true, "Correct MCQ cell must have .good");
+  assert.equal(grid.children[wrongIdx].classList.contains("bad"), true, "Wrong MCQ cell must have .bad");
+
+  // Previously-mastered subjective items must render .pending until self-graded in review
+  for (const sIdx of subjIndices) {
+    assert.equal(grid.children[sIdx].classList.contains("pending"), true, "Ungraded subjective item must have .pending");
+    assert.equal(grid.children[sIdx].classList.contains("good"), false, "Ungraded subjective item must NOT inherit practice .good");
+    assert.ok(grid.children[sIdx].getAttribute("aria-label").includes("待自评"), "Ungraded subjective aria-label must say 待自评");
+  }
+
+  // Right sidebar stats must match computeExamSummary:
+  // 1 correct, 1 wrong, 1 blank, 2 pending -> done=2, good=1, bad=1, graded=3, acc=round(1/3*100)=33%
+  assert.equal(String(h.$("statDone").textContent), "2", "statDone should count only answered MCQs + graded subjective");
+  assert.equal(String(h.$("statGood").textContent), "1", "statGood should exclude blank pre-mastered MCQs and ungraded subjective");
+  assert.equal(String(h.$("statBad").textContent), "1", "statBad should count only exam wrong + fuzzy");
+  assert.equal(String(h.$("statAcc").textContent), `${state.lastExamSummary.score}%`, "statAcc must match scorecard score");
+
+  // Self-grading a previously-mastered subjective item as mastered updates BOTH scorecard and sidebar cell/stats in O(1)
+  grid.children[subjIndices[0]].click();
+  const [btnMastered] = h.$("selfGradeBar").children;
+  resetPerfCounts(h);
+  btnMastered.click();
+  assert.deepEqual(h.perfCounts, { computeGlobalStats: 0, computeChapterStats: 0, updateRightSheetStats: 0 });
+  assert.equal(grid.children[subjIndices[0]].classList.contains("good"), true, "Self-graded subjective cell must switch to .good");
+  assert.equal(grid.children[subjIndices[0]].classList.contains("pending"), false, "Self-graded subjective cell must drop .pending");
+  assert.equal(String(h.$("statDone").textContent), "3", "statDone should increment to 3");
+  assert.equal(String(h.$("statGood").textContent), "2", "statGood should increment to 2");
+  assert.equal(String(h.$("statAcc").textContent), `${state.lastExamSummary.score}%`, "statAcc must stay synced with scorecard (50%)");
+}
+
+// ---------------------------------------------------------------------------
+// Test 11: Leave modal on mixed exam with all MCQs answered shows complete
+//          objective progress and notes subjective items separately
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ ...multiChapterFixture, instrument: true });
+  const { state } = h.hooks;
+  const examModeBtn = h.modeBtns.find(b => b.dataset.mode === "exam");
+  examModeBtn.click();
+  state.exam.types.add("short");
+  h.$("btnStartExam").click();
+
+  const grid = h.$("questionGrid");
+  state.exam.questions.forEach((q, idx) => {
+    if (q.type === "mcq") {
+      grid.children[idx].click();
+      h.$("mcqOptions").children[0].click();
+    }
+  });
+
+  // Attempt to leave active exam by clicking practice mode button
+  const practiceBtn = h.modeBtns.find(b => b.dataset.mode === "practice");
+  practiceBtn.click();
+  assert.equal(h.$("examLeaveModal").open, true, "Leaving active exam must open #examLeaveModal");
+  assert.equal(h.$("examLeaveModalTitle").textContent, "离开当前模拟自测？");
+  assert.equal(h.$("btnExamLeaveAbandon").classList.contains("hidden"), false, "Leave mode must show abandon button");
+  assert.equal(h.$("examLeaveAnswered").textContent, "3 / 3", "Leave modal must report complete objective progress (3 / 3)");
+  const subjNote = h.$("examLeaveSubjective");
+  assert.ok(subjNote && !subjNote.classList.contains("hidden"), "Leave modal must show subjective items separately");
+  assert.ok(subjNote.innerHTML.includes("2"), "Leave modal should mention 2 subjective items");
+}
+
+// ---------------------------------------------------------------------------
+// Test 12: Subjective-only exam prompts via #examLeaveModal on submit instead
+//          of auto-submitting or calling window.confirm
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ ...multiChapterFixture, instrument: true });
+  const { state } = h.hooks;
+  const examModeBtn = h.modeBtns.find(b => b.dataset.mode === "exam");
+  examModeBtn.click();
+  state.exam.types = new Set(["short"]);
+  h.$("btnStartExam").click();
+
+  assert.equal(state.exam.questions.length, 2, "Subjective-only exam should have 2 subjective questions");
+
+  const opensBefore = h.window.FocusManager.modalOpens.length;
+  h.$("btnSubmitExam").click();
+  assert.equal(h.window.confirmCalls, 0, "Subjective-only submit must never call window.confirm");
+  assert.equal(state.exam.submitted, false, "Subjective-only exam must NOT auto-submit without confirmation");
+  assert.equal(h.$("examLeaveModal").open, true, "Subjective-only submit must open #examLeaveModal");
+  assert.equal(h.window.FocusManager.modalOpens.length, opensBefore + 1, "Modal must open through FocusManager");
+  assert.equal(h.$("examLeaveModalTitle").textContent, "确认现在交卷评分？");
+  assert.equal(h.$("btnExamLeaveAbandon").classList.contains("hidden"), true);
+  assert.equal(h.$("examLeaveAnswered").parentNode.classList.contains("hidden"), true, "Objective counter should be hidden when objective === 0");
+  assert.equal(h.$("examLeaveSubjective").classList.contains("hidden"), false, "Subjective count should be shown");
+
+  // Confirm submit -> scorecard and right sheet both show pending state
+  h.$("btnExamLeaveSubmit").click();
+  assert.equal(state.exam.submitted, true, "Confirming modal should submit subjective-only exam");
+  assert.equal(String(h.$("statDone").textContent), "0");
+  assert.equal(String(h.$("statGood").textContent), "0");
+  assert.equal(String(h.$("statBad").textContent), "0");
+  assert.equal(String(h.$("statAcc").textContent), "—", "Subjective-only exam before grading should show — accuracy");
+}
+
+// ---------------------------------------------------------------------------
+// Test 13: View-aware right sidebar & toggle collapse preserves user preference,
+//          sets inert state, and preserves mobile drawer behavior on quiz views
 // ---------------------------------------------------------------------------
 {
   const h = createHarness({ instrument: true });
@@ -1236,8 +1270,10 @@ const multiChapterFixture = {
   assert.equal(toggleBtn.classList.contains("hidden"), false, "Quiz view must restore #btnToggleSheet");
   assert.equal(rightSidebar.inert, false, "Quiz view must un-inert #rightSidebar when rightCollapsed is false");
 
-  // 5. Submit exam -> examResult view keeps right sidebar available
+  // 5. Submit exam -> confirm submit modal -> examResult view keeps right sidebar available
   h.$("btnSubmitExam").click();
+  assert.equal(h.$("examLeaveModal").open, true, "Incomplete exam submit opens confirmation modal");
+  h.$("btnExamLeaveSubmit").click();
   assert.equal(h.hooks.state.view, "examResult");
   assert.equal(ws.classList.contains("right-hidden-by-view"), false, "ExamResult view must keep right sidebar available");
   assert.equal(toggleBtn.classList.contains("hidden"), false, "ExamResult view must keep #btnToggleSheet visible");
@@ -1319,4 +1355,224 @@ const multiChapterFixture = {
   assert.ok(grid.scrollTop > 100, "scrollGridCellIntoView must scroll down to leave bottom ring clearance");
 }
 
-console.log("OK: incremental right-sheet and hot-path counter/chapter DOM updates verified across practice, self-grade, exam review, excluded items, zero-allocation lookups, and chunk refresh cache sync");
+// ---------------------------------------------------------------------------
+// Test: Right answer sheet virtualization for large banks (2,174 items)
+//       - Bounded DOM button count & exact paddingTop/paddingBottom height
+//       - Deduplicated getRec() calls per rendered cell
+//       - Zero getBoundingClientRect() calls during virtualized renders/scroll/jumps
+//       - Scroll-triggered window updates & no-op when row range unchanged
+//       - Off-window onlyCurrent jumps & off-window updatedIndex stats preservation
+//       - clientHeight === 0 fallback, small/empty list padding reset, resize sync
+// ---------------------------------------------------------------------------
+{
+  const TOTAL = 2174;
+  const COLS = 5;
+  const CELL_H = 35;
+  const GAP = 6;
+  const STRIDE = CELL_H + GAP;
+  const PAD_TOP = 5;
+  const PAD_BOTTOM = 16;
+  const TOTAL_ROWS = Math.ceil(TOTAL / COLS); // 435
+  const EXPECTED_TOTAL_HEIGHT = PAD_TOP + TOTAL_ROWS * STRIDE - GAP + PAD_BOTTOM; // 17850
+
+  const largeQuestions = [];
+  for (let i = 0; i < TOTAL; i++) {
+    largeQuestions.push({
+      id: `bio-q-${i + 1}`,
+      chapter: i < 100 ? 1 : 2,
+      type: "mcq",
+      subType: "A1",
+      num: i + 1,
+      stem: `Biochem Q${i + 1}`,
+      options: { A: "Opt A", B: "Opt B", C: "Opt C", D: "Opt D" },
+      answer: "A",
+      explanation: `Exp ${i + 1}`,
+    });
+  }
+  const largeChapters = [
+    { chapter: 1, part: 1, partTitle: "Part 1", title: "Chapter 1" },
+    { chapter: 2, part: 1, partTitle: "Part 1", title: "Chapter 2" },
+  ];
+
+  const h = createHarness({
+    questions: largeQuestions,
+    chapters: largeChapters,
+    instrument: true,
+    skipInitialAllChapters: true,
+  });
+  const grid = h.$("questionGrid");
+  grid.clientHeight = 600;
+
+  let bcrCalls = 0;
+  grid.getBoundingClientRect = () => {
+    bcrCalls++;
+    return { top: 0, bottom: 600 };
+  };
+
+  // Trigger full render on 2,174 questions
+  h.getRecCounter.calls = 0;
+  h.perfCounts.updateRightSheetStats = 0;
+  h.$("btnAllChapters").click();
+
+  assert.equal(bcrCalls, 0, "Virtualized full render must make zero getBoundingClientRect() calls");
+  assert.ok(
+    grid.children.length > 0 && grid.children.length < 200,
+    `Expected bounded button count (<200) for ${TOTAL} items, got ${grid.children.length}`
+  );
+  assert.equal(grid.children[0].dataset.goto, "0", "Initial window must start at index 0");
+  assert.equal(grid.children[0].classList.contains("current"), true, "Cell 0 must have .current");
+
+  // Verify exact total scroll height geometry: base padding + top spacer + rendered rows + bottom spacer
+  function assertExactGeometry(label) {
+    const hasTop = grid.getAttribute("data-virtual-top") === "1";
+    const hasBottom = grid.getAttribute("data-virtual-bottom") === "1";
+    const topSpacer = hasTop ? parseInt(grid.style["--sheet-virtual-top"], 10) : 0;
+    const bottomSpacer = hasBottom ? parseInt(grid.style["--sheet-virtual-bottom"], 10) : 0;
+    const renderedRows = Math.ceil(grid.children.length / COLS);
+    const renderedHeight = renderedRows * CELL_H + Math.max(0, renderedRows - 1) * GAP;
+    const totalHeight =
+      PAD_TOP +
+      (hasTop ? topSpacer + GAP : 0) +
+      renderedHeight +
+      (hasBottom ? GAP + bottomSpacer : 0) +
+      PAD_BOTTOM;
+    assert.equal(
+      totalHeight,
+      EXPECTED_TOTAL_HEIGHT,
+      `${label}: computed virtual scroll height (${totalHeight}) must equal ${EXPECTED_TOTAL_HEIGHT}`
+    );
+  }
+  assertExactGeometry("Initial virtualized render");
+
+  // Deduplicated getRec(): 1x per item in stats + 1x per rendered cell (never 3 * TOTAL)
+  h.getRecCounter.calls = 0;
+  h.hooks.renderRightSheet(h.hooks.state.list);
+  const expectedMaxGetRec = TOTAL + grid.children.length;
+  assert.equal(
+    h.getRecCounter.calls,
+    expectedMaxGetRec,
+    `Full virtualized render should call getRec() exactly TOTAL + rendered (${expectedMaxGetRec}), got ${h.getRecCounter.calls}`
+  );
+  assert.equal(bcrCalls, 0, "Repeated virtualized full render must not call getBoundingClientRect()");
+
+  // Scroll within the same row range -> no-op (zero innerHTML writes)
+  const writesBeforeSmallScroll = grid._innerHTMLWrites;
+  grid.scrollTop = 10;
+  grid.dispatchEvent({ type: "scroll" });
+  assert.equal(
+    grid._innerHTMLWrites,
+    writesBeforeSmallScroll,
+    "Small scroll within the same [startRow, endRow] must not re-render grid"
+  );
+
+  // Scroll down to ~row 100 -> window slides cleanly with exact total height
+  grid.scrollTop = 4100;
+  grid.dispatchEvent({ type: "scroll" });
+  assert.equal(
+    grid._innerHTMLWrites,
+    writesBeforeSmallScroll + 1,
+    "Scrolling to a new row range must re-render the virtualized window"
+  );
+  const firstGotoAfterScroll = Number(grid.children[0].dataset.goto);
+  assert.ok(firstGotoAfterScroll > 400, `Expected scrolled window to start past index 400, got ${firstGotoAfterScroll}`);
+  assertExactGeometry("After scrolling to scrollTop=4100");
+
+  // Off-window onlyCurrent jump (index 1500) -> re-windows without recomputing stats or calling getBoundingClientRect()
+  const statsBeforeJump = h.perfCounts.updateRightSheetStats;
+  h.hooks.state.index = 1500;
+  h.hooks.renderRightSheet(h.hooks.state.list, { onlyCurrent: true });
+  assert.equal(bcrCalls, 0, "Off-window onlyCurrent jump must make zero getBoundingClientRect() calls");
+  assert.equal(
+    h.perfCounts.updateRightSheetStats,
+    statsBeforeJump,
+    "Off-window onlyCurrent jump must not recompute right-sheet stats"
+  );
+  const cell1500 = grid.children.find(c => c.dataset.goto === "1500");
+  assert.ok(cell1500, "Off-window onlyCurrent jump must render target cell 1500");
+  assert.equal(cell1500.classList.contains("current"), true, "Target cell 1500 must have .current");
+  assert.equal(cell1500.getAttribute("aria-current"), "step", "Target cell 1500 must have aria-current=step");
+  assert.ok(grid.scrollTop > 10000, `Expected arithmetic scrollTop > 10000 for index 1500, got ${grid.scrollTop}`);
+  assertExactGeometry("After off-window jump to index 1500");
+
+  // In-window onlyCurrent move (1500 -> 1501) -> O(1) DOM preservation (zero innerHTML writes)
+  const writesBeforeInWindowMove = grid._innerHTMLWrites;
+  h.hooks.state.index = 1501;
+  h.hooks.renderRightSheet(h.hooks.state.list, { onlyCurrent: true });
+  assert.equal(
+    grid._innerHTMLWrites,
+    writesBeforeInWindowMove,
+    "In-window onlyCurrent move must preserve button nodes without rewriting innerHTML"
+  );
+  const cell1501 = grid.children.find(c => c.dataset.goto === "1501");
+  assert.equal(cell1500.classList.contains("current"), false, "Previous cell 1500 must lose .current");
+  assert.equal(cell1501.classList.contains("current"), true, "Next cell 1501 must gain .current");
+  assert.equal(bcrCalls, 0, "In-window onlyCurrent move must not call getBoundingClientRect()");
+
+  // Off-window updatedIndex (index 10 while window is around 1500) -> updates stats, skips DOM write, reflects when scrolled back
+  const writesBeforeOffWindowUpdate = grid._innerHTMLWrites;
+  const rec10 = h.hooks.ensureRec(largeQuestions[10].id);
+  rec10.status = "correct";
+  rec10.attempts = 1;
+  rec10.correct = 1;
+  h.hooks.renderRightSheet(h.hooks.state.list, {
+    updatedIndex: 10,
+    statsDelta: { done: 1, good: 1, bad: 0 },
+  });
+  assert.equal(
+    grid._innerHTMLWrites,
+    writesBeforeOffWindowUpdate,
+    "Off-window updatedIndex must not rewrite grid.innerHTML"
+  );
+  assert.equal(h.$("statDone").textContent, 1, "Off-window updatedIndex must update statDone");
+  assert.equal(h.$("statGood").textContent, 1, "Off-window updatedIndex must update statGood");
+  assert.equal(h.$("statAcc").textContent, "100%", "Off-window updatedIndex must update statAcc");
+
+  // Scroll back to top -> cell 10 now renders with updated .good class and aria-label
+  grid.scrollTop = 0;
+  grid.dispatchEvent({ type: "scroll" });
+  const cell10 = grid.children.find(c => c.dataset.goto === "10");
+  assert.ok(cell10, "Scrolling to top must render cell 10");
+  assert.equal(cell10.classList.contains("good"), true, "Off-window updated cell 10 must render with .good when scrolled into view");
+  assert.match(cell10.getAttribute("aria-label"), /已掌握/, "Off-window updated cell 10 must have updated aria-label");
+
+  // Window resize recomputes virtualized window when viewport height expands
+  const countAt600 = grid.children.length;
+  grid.clientHeight = 1000;
+  h.window.dispatchEvent({ type: "resize" });
+  assert.ok(
+    grid.children.length > countAt600,
+    `Window resize with taller grid (${grid.clientHeight}px) must expand rendered window (${grid.children.length} > ${countAt600})`
+  );
+  assertExactGeometry("After window resize to clientHeight=1000");
+
+  // Fallback when grid.clientHeight === 0 (e.g., initial mobile drawer transition)
+  grid.clientHeight = 0;
+  h.hooks.state.index = 500;
+  h.hooks.renderRightSheet(h.hooks.state.list);
+  assert.ok(grid.children.length > 0 && grid.children.length < 200, "clientHeight=0 fallback must still populate a bounded window");
+  const cell500 = grid.children.find(c => c.dataset.goto === "500");
+  assert.ok(cell500, "clientHeight=0 fallback must include active cell 500");
+  assert.equal(bcrCalls, 0, "clientHeight=0 virtualized render must not call getBoundingClientRect()");
+
+  // Switching to small chapter (100 items <= 150) resets virtual spacers
+  grid.clientHeight = 600;
+  h.hooks.renderRightSheet(largeQuestions.slice(0, 100));
+  assert.equal(grid.children.length, 100, "Small list (<=150) must render all 100 buttons directly");
+  assert.equal(grid.getAttribute("data-virtual-top"), null, "Small list must clear data-virtual-top");
+  assert.equal(grid.getAttribute("data-virtual-bottom"), null, "Small list must clear data-virtual-bottom");
+  assert.equal(grid.style["--sheet-virtual-top"], undefined, "Small list must clear --sheet-virtual-top");
+  assert.equal(grid.style["--sheet-virtual-bottom"], undefined, "Small list must clear --sheet-virtual-bottom");
+  assert.equal(bcrCalls, 0, "Small list with clientHeight > 0 must use arithmetic scroll without getBoundingClientRect()");
+
+  // Switching from virtualized list to empty list resets virtual spacers
+  h.hooks.renderRightSheet(largeQuestions);
+  assert.equal(grid.getAttribute("data-virtual-bottom"), "1", "Virtualized list must set data-virtual-bottom");
+  h.hooks.renderRightSheet([]);
+  assert.equal(grid.children.length, 0, "Empty list must render 0 buttons");
+  assert.equal(grid.getAttribute("data-virtual-top"), null, "Empty list must clear data-virtual-top");
+  assert.equal(grid.getAttribute("data-virtual-bottom"), null, "Empty list must clear data-virtual-bottom");
+  assert.equal(grid.style["--sheet-virtual-top"], undefined, "Empty list must clear --sheet-virtual-top");
+  assert.equal(grid.style["--sheet-virtual-bottom"], undefined, "Empty list must clear --sheet-virtual-bottom");
+}
+
+console.log("OK: incremental right-sheet, virtualized large-bank grid, exam-scoped answer sheet, unified confirmation modal, view-aware right sidebar, outer ring clearance, and hot-path counter/chapter DOM updates verified");
