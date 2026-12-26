@@ -6,7 +6,7 @@
   "use strict";
 
   const STORAGE_KEY = "portal_theme";
-  const DARK_DEFAULT_MIGRATION_FLAG = "medical_quiz_theme_dark_default_v2";
+  const SYSTEM_THEME_ID = "system";
   const COURSE_MEM_KEYS = [
     "biochem_quiz_memory_v1",
     "histology_quiz_memory_v1",
@@ -239,8 +239,36 @@
   const THEME_MAP = Object.create(null);
   THEMES.forEach(t => { THEME_MAP[t.id] = t; });
 
+  function getSystemMediaQuery() {
+    try {
+      if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+        return window.matchMedia("(prefers-color-scheme: dark)");
+      }
+    } catch {}
+    return null;
+  }
+
+  function resolveSystemTheme() {
+    const mql = getSystemMediaQuery();
+    return mql && mql.matches ? "dark" : "light";
+  }
+
+  function isValidPreference(id) {
+    return id === SYSTEM_THEME_ID || (typeof id === "string" && Boolean(THEME_MAP[id]));
+  }
+
+  function normalizeThemePreference(id) {
+    if (id === SYSTEM_THEME_ID) return SYSTEM_THEME_ID;
+    return typeof id === "string" && THEME_MAP[id] ? id : SYSTEM_THEME_ID;
+  }
+
+  function resolveTheme(id) {
+    if (id === SYSTEM_THEME_ID) return resolveSystemTheme();
+    return typeof id === "string" && THEME_MAP[id] ? id : resolveSystemTheme();
+  }
+
   function normalizeTheme(id) {
-    return typeof id === "string" && THEME_MAP[id] ? id : "dark";
+    return resolveTheme(id);
   }
 
   function getThemeMeta(id) {
@@ -249,6 +277,10 @@
 
   function isDarkTheme(id) {
     return getThemeMeta(id).scheme === "dark";
+  }
+
+  function getResolvedSchemeLabel(id) {
+    return isDarkTheme(id) ? "深色" : "浅色";
   }
 
   function readStorage(key) {
@@ -276,7 +308,7 @@
       try {
         const parsed = JSON.parse(raw);
         const candidate = parsed && parsed.prefs && parsed.prefs.theme;
-        if (typeof candidate === "string" && THEME_MAP[candidate]) {
+        if (isValidPreference(candidate)) {
           return candidate;
         }
       } catch {}
@@ -301,16 +333,9 @@
     }
   }
 
-  function detectInitialTheme() {
-    if (readStorage(DARK_DEFAULT_MIGRATION_FLAG) !== "1") {
-      writeStorage(STORAGE_KEY, "dark");
-      writeStorage(DARK_DEFAULT_MIGRATION_FLAG, "1");
-      propagateToCourseMemories("dark");
-      return "dark";
-    }
-
+  function detectInitialPreference() {
     const saved = readStorage(STORAGE_KEY);
-    if (saved && THEME_MAP[saved]) return saved;
+    if (isValidPreference(saved)) return saved;
 
     const legacy = readLegacyCourseTheme();
     if (legacy) {
@@ -318,41 +343,60 @@
       return legacy;
     }
 
-    return "dark";
+    return SYSTEM_THEME_ID;
   }
 
-  let currentTheme = detectInitialTheme();
+  let currentPreference = detectInitialPreference();
+  let currentTheme = resolveTheme(currentPreference);
   const listeners = new Set();
   const mountedPickers = [];
   let activeMenuCloser = null;
 
-  function applyDomTheme(id) {
-    const meta = getThemeMeta(id);
+  function applyDomTheme(prefId) {
+    const pref = normalizeThemePreference(prefId);
+    const resolved = resolveTheme(pref);
+    const meta = getThemeMeta(resolved);
     const root = document.documentElement;
     root.setAttribute("data-theme", meta.id);
     root.style.colorScheme = meta.scheme;
+    currentPreference = pref;
     currentTheme = meta.id;
+    return meta.id;
   }
 
   // Apply synchronously before first paint to prevent theme flash.
-  applyDomTheme(currentTheme);
+  applyDomTheme(currentPreference);
 
   function syncPickerStates() {
     const meta = getThemeMeta(currentTheme);
+    const isSystem = currentPreference === SYSTEM_THEME_ID;
+    const systemResolvedLabel = getResolvedSchemeLabel(resolveSystemTheme());
     mountedPickers.forEach(p => {
       if (p.dot) {
-        const dotAccent = meta.swatchDotAccent || meta.swatchAccent;
-        p.dot.style.background = `linear-gradient(135deg, ${meta.swatchBg} 48%, ${dotAccent} 52%)`;
+        if (isSystem) {
+          p.dot.style.background = "linear-gradient(135deg, #F4F5F8 49%, #0C1018 51%)";
+        } else {
+          const dotAccent = meta.swatchDotAccent || meta.swatchAccent;
+          p.dot.style.background = `linear-gradient(135deg, ${meta.swatchBg} 48%, ${dotAccent} 52%)`;
+        }
       }
       if (p.label) {
-        p.label.textContent = meta.name;
+        p.label.textContent = isSystem ? "跟随系统" : meta.name;
       }
       if (p.trigger) {
-        p.trigger.title = `切换外观主题（当前：${meta.name}）`;
-        p.trigger.setAttribute("aria-label", `切换外观主题，当前：${meta.name}`);
+        if (isSystem) {
+          p.trigger.title = `切换外观主题（当前：跟随系统 · ${systemResolvedLabel}）`;
+          p.trigger.setAttribute("aria-label", `切换外观主题，当前：跟随系统，${systemResolvedLabel}`);
+        } else {
+          p.trigger.title = `切换外观主题（当前：${meta.name}）`;
+          p.trigger.setAttribute("aria-label", `切换外观主题，当前：${meta.name}`);
+        }
+      }
+      if (p.systemDesc) {
+        p.systemDesc.textContent = `自动切换 · 当前${systemResolvedLabel}`;
       }
       p.items.forEach(item => {
-        const checked = item.dataset.themeId === meta.id;
+        const checked = item.dataset.themeId === currentPreference;
         item.setAttribute("aria-checked", checked ? "true" : "false");
         item.classList.toggle("is-active", checked);
       });
@@ -360,7 +404,12 @@
   }
 
   function notifyListeners(source) {
-    const detail = { theme: currentTheme, meta: getThemeMeta(currentTheme), source: source || "api" };
+    const detail = {
+      theme: currentTheme,
+      preference: currentPreference,
+      meta: getThemeMeta(currentTheme),
+      source: source || "api",
+    };
     listeners.forEach(fn => {
       try { fn(detail.theme, detail); } catch {}
     });
@@ -371,21 +420,76 @@
 
   function setTheme(id, options) {
     const opts = options || {};
-    const next = normalizeTheme(id);
-    const changed = next !== currentTheme || document.documentElement.getAttribute("data-theme") !== next;
+    const prevPref = currentPreference;
+    const prevTheme = currentTheme;
+    const nextPref = normalizeThemePreference(id);
+    const nextTheme = resolveTheme(nextPref);
+    const domChanged = document.documentElement.getAttribute("data-theme") !== nextTheme;
+    const prefChanged = nextPref !== prevPref;
+    const themeChanged = nextTheme !== prevTheme || domChanged;
 
-    applyDomTheme(next);
+    applyDomTheme(nextPref);
     if (opts.persist !== false) {
-      writeStorage(STORAGE_KEY, next);
+      writeStorage(STORAGE_KEY, nextPref);
       if (opts.propagateCourses !== false && opts.source !== "storage") {
-        propagateToCourseMemories(next);
+        propagateToCourseMemories(nextPref);
       }
     }
     syncPickerStates();
-    if (changed && !opts.silent) {
+    if ((themeChanged || prefChanged) && !opts.silent) {
       notifyListeners(opts.source || "user");
     }
-    return next;
+    return nextTheme;
+  }
+
+  const systemMediaQuery = getSystemMediaQuery();
+
+  function handleSystemSchemeChange() {
+    if (currentPreference !== SYSTEM_THEME_ID) {
+      syncPickerStates();
+      return;
+    }
+    const prevTheme = currentTheme;
+    const nextTheme = resolveSystemTheme();
+    const domChanged = document.documentElement.getAttribute("data-theme") !== nextTheme;
+    applyDomTheme(SYSTEM_THEME_ID);
+    syncPickerStates();
+    if (nextTheme !== prevTheme || domChanged) {
+      notifyListeners("system");
+    }
+  }
+
+  if (systemMediaQuery) {
+    if (typeof systemMediaQuery.addEventListener === "function") {
+      systemMediaQuery.addEventListener("change", handleSystemSchemeChange);
+    } else if (typeof systemMediaQuery.addListener === "function") {
+      systemMediaQuery.addListener(handleSystemSchemeChange);
+    }
+  }
+
+  function buildSystemSwatchEl() {
+    const sw = document.createElement("span");
+    sw.className = "theme-option-swatch theme-option-swatch--system";
+    sw.setAttribute("aria-hidden", "true");
+    sw.style.background = "linear-gradient(135deg, #F4F5F8 0% 50%, #0C1018 50% 100%)";
+    sw.style.borderColor = "#7B879B";
+    sw.style.borderRadius = "10px";
+
+    const icon = document.createElement("span");
+    icon.className = "theme-option-swatch-system-icon";
+    icon.innerHTML =
+      `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">` +
+        `<circle cx="12" cy="12" r="8" fill="#F4F5F8" stroke="#64748B" stroke-width="1.6"/>` +
+        `<path d="M12 4a8 8 0 0 1 0 16V4z" fill="#0C1018"/>` +
+      `</svg>`;
+    sw.appendChild(icon);
+
+    const bar = document.createElement("span");
+    bar.className = "theme-option-swatch-bar";
+    bar.style.background = "linear-gradient(90deg, #1E3A8A 0% 50%, #93B4F8 50% 100%)";
+    sw.appendChild(bar);
+
+    return sw;
   }
 
   function buildSwatchEl(theme) {
@@ -485,12 +589,59 @@
       const next = setTheme(themeId, { source: "picker" });
       const meta = getThemeMeta(next);
       if (window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
-        window.LiveAnnouncer.announce(`已切换至${meta.name}主题`, "polite");
+        const msg = themeId === SYSTEM_THEME_ID
+          ? `已切换至跟随系统主题（当前${getResolvedSchemeLabel(next)}）`
+          : `已切换至${meta.name}主题`;
+        window.LiveAnnouncer.announce(msg, "polite");
       }
       closeMenu(restoreFocus);
     }
 
-    const items = THEMES.map(theme => {
+    function buildCheckEl() {
+      const check = document.createElement("span");
+      check.className = "theme-option-check";
+      check.setAttribute("aria-hidden", "true");
+      check.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+      return check;
+    }
+
+    const systemBtn = document.createElement("button");
+    systemBtn.type = "button";
+    systemBtn.className = "theme-option theme-option--system";
+    systemBtn.setAttribute("role", "menuitemradio");
+    systemBtn.setAttribute("aria-checked", "false");
+    systemBtn.setAttribute("tabindex", "-1");
+    systemBtn.dataset.themeId = SYSTEM_THEME_ID;
+    systemBtn.appendChild(buildSystemSwatchEl());
+
+    const systemTextWrap = document.createElement("span");
+    systemTextWrap.className = "theme-option-text";
+    const systemNameEl = document.createElement("span");
+    systemNameEl.className = "theme-option-name";
+    systemNameEl.textContent = "跟随系统";
+    const systemDescEl = document.createElement("span");
+    systemDescEl.className = "theme-option-desc";
+    systemDescEl.textContent = `自动切换 · 当前${getResolvedSchemeLabel(resolveSystemTheme())}`;
+    systemTextWrap.appendChild(systemNameEl);
+    systemTextWrap.appendChild(systemDescEl);
+    systemBtn.appendChild(systemTextWrap);
+    systemBtn.appendChild(buildCheckEl());
+
+    systemBtn.addEventListener("click", e => {
+      const inOpenOverflow = Boolean(wrapper.closest(".header-overflow-menu.is-open"));
+      if (!inOpenOverflow) {
+        e.stopPropagation();
+      }
+      selectTheme(SYSTEM_THEME_ID, { restoreFocus: !inOpenOverflow });
+    });
+    menuList.appendChild(systemBtn);
+
+    const divider = document.createElement("div");
+    divider.className = "theme-menu-divider";
+    divider.setAttribute("role", "separator");
+    menuList.appendChild(divider);
+
+    const manualItems = THEMES.map(theme => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "theme-option";
@@ -512,12 +663,7 @@
       textWrap.appendChild(nameEl);
       textWrap.appendChild(descEl);
       btn.appendChild(textWrap);
-
-      const check = document.createElement("span");
-      check.className = "theme-option-check";
-      check.setAttribute("aria-hidden", "true");
-      check.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
-      btn.appendChild(check);
+      btn.appendChild(buildCheckEl());
 
       btn.addEventListener("click", e => {
         const inOpenOverflow = Boolean(wrapper.closest(".header-overflow-menu.is-open"));
@@ -531,9 +677,40 @@
       return btn;
     });
 
+    const items = [systemBtn].concat(manualItems);
+
     wrapper.appendChild(menu);
 
     let isOpen = false;
+    let scrollCueRaf = 0;
+
+    function updateScrollCue() {
+      if (!isOpen) {
+        menu.classList.remove("has-scroll-bottom");
+        return;
+      }
+      const scrollHeight = Number(menuList.scrollHeight) || 0;
+      const clientHeight = Number(menuList.clientHeight) || 0;
+      const scrollTop = Number(menuList.scrollTop) || 0;
+      const maxScroll = scrollHeight - clientHeight;
+      const hasMoreBelow = maxScroll > 2 && scrollTop < maxScroll - 2;
+      menu.classList.toggle("has-scroll-bottom", hasMoreBelow);
+    }
+
+    function scheduleScrollCue() {
+      updateScrollCue();
+      if (typeof requestAnimationFrame === "function") {
+        if (scrollCueRaf && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(scrollCueRaf);
+        }
+        scrollCueRaf = requestAnimationFrame(() => {
+          scrollCueRaf = 0;
+          updateScrollCue();
+        });
+      }
+    }
+
+    menuList.addEventListener("scroll", updateScrollCue, { passive: true });
 
     function clampMenuPosition() {
       const setShiftX = val => {
@@ -542,7 +719,8 @@
         }
       };
       setShiftX("0px");
-      if (window.getComputedStyle(menu).position === "static") return;
+      const pos = window.getComputedStyle(menu).position;
+      if (pos !== "absolute" && pos !== "fixed") return;
       const rect = menu.getBoundingClientRect();
       const width = menu.offsetWidth || rect.width;
       const right = rect.right;
@@ -567,6 +745,7 @@
       menu.classList.remove("hidden");
       triggerEl.setAttribute("aria-expanded", "true");
       activeMenuCloser = closeMenu;
+      menuList.scrollTop = 0;
       clampMenuPosition();
 
       if (focusTarget === "first") {
@@ -574,14 +753,20 @@
       } else if (focusTarget === "last") {
         items[items.length - 1].focus();
       } else if (focusTarget === "active") {
-        const active = items.find(i => i.dataset.themeId === currentTheme) || items[0];
+        const active = items.find(i => i.dataset.themeId === currentPreference) || items[0];
         active.focus();
       }
+      scheduleScrollCue();
     }
 
     function closeMenu(restoreFocus) {
       if (!isOpen) return;
       isOpen = false;
+      if (scrollCueRaf && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(scrollCueRaf);
+        scrollCueRaf = 0;
+      }
+      menu.classList.remove("has-scroll-bottom");
       menu.classList.add("hidden");
       triggerEl.setAttribute("aria-expanded", "false");
       if (activeMenuCloser === closeMenu) {
@@ -656,13 +841,27 @@
         e.preventDefault();
         e.stopPropagation();
         const cols = getColumnCount();
-        const nextIdx = idx < 0 ? 0 : ((idx + cols) % len + len) % len;
+        let nextIdx;
+        if (idx < 0) {
+          nextIdx = 0;
+        } else if (idx === 0) {
+          nextIdx = len > 1 ? 1 : 0;
+        } else {
+          nextIdx = idx + cols < len ? idx + cols : 0;
+        }
         items[nextIdx].focus();
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         e.stopPropagation();
         const cols = getColumnCount();
-        const nextIdx = idx < 0 ? len - 1 : ((idx - cols) % len + len) % len;
+        let nextIdx;
+        if (idx < 0 || idx === 0) {
+          nextIdx = len - 1;
+        } else if (idx <= cols) {
+          nextIdx = 0;
+        } else {
+          nextIdx = idx - cols;
+        }
         items[nextIdx].focus();
       } else if (e.key === "Home") {
         e.preventDefault();
@@ -683,7 +882,7 @@
       }
     });
 
-    const record = { wrapper, trigger: triggerEl, dot: dotEl, label: labelEl, menu, menuList, items, closeMenu };
+    const record = { wrapper, trigger: triggerEl, dot: dotEl, label: labelEl, menu, menuList, items, systemDesc: systemDescEl, closeMenu };
     mountedPickers.push(record);
     syncPickerStates();
     return record;
@@ -723,8 +922,8 @@
   window.addEventListener("storage", e => {
     if (e.key !== STORAGE_KEY || !e.newValue) return;
     const latest = readStorage(STORAGE_KEY);
-    const next = latest && THEME_MAP[latest] ? latest : e.newValue;
-    if (THEME_MAP[next] && next !== currentTheme) {
+    const next = isValidPreference(latest) ? latest : e.newValue;
+    if (isValidPreference(next) && next !== currentPreference) {
       setTheme(next, { persist: false, propagateCourses: false, source: "storage" });
     }
   });
@@ -737,12 +936,15 @@
 
   window.MedicalQuizTheme = {
     STORAGE_KEY,
-    MIGRATION_KEY: DARK_DEFAULT_MIGRATION_FLAG,
+    SYSTEM_THEME_ID,
     THEMES: THEMES.slice(),
     normalizeTheme,
+    normalizeThemePreference,
+    resolveTheme,
     getThemeMeta,
     isDarkTheme,
     getTheme: () => currentTheme,
+    getThemePreference: () => currentPreference,
     setTheme,
     mountPickers,
     closeMenus,

@@ -25,6 +25,10 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
     window: win,
     document: documentImpl,
     URL: urlImpl || URL,
+    AbortController,
+    ReadableStream,
+    Blob,
+    Uint8Array,
     Date,
     console,
     fetch: fetchImpl || (async () => { throw new Error("unexpected fetch"); }),
@@ -55,7 +59,6 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
     assert.equal(src.basePath, id);
     assert.equal(src.fullPath, id);
     assert.equal(src.apiUrl, `https://api.github.com/repos/Wintlin776/med-quiz-materials/contents/${id}?ref=main`);
-    assert.equal(src.treeUrl, `https://github.com/Wintlin776/med-quiz-materials/tree/main/${id}`);
     assert.ok(src.description.length > 0, `Missing materials description for ${id}`);
   }
 }
@@ -410,7 +413,70 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   );
 }
 
-// 9. Verify downloadFileViaBlob uses aria-disabled + aria-busy (never native disabled), blocks duplicates, and cleans up on success/error
+// 9. Verify format capabilities (inline-viewable vs download-only) and streaming threshold
+{
+  const { api } = createHarness();
+  const { getFileCapabilities, getFileExtension, BLOB_STREAM_MAX_BYTES } = api._internals;
+
+  assert.equal(BLOB_STREAM_MAX_BYTES, 25 * 1024 * 1024);
+  assert.equal(getFileExtension("lecture.PDF"), "pdf");
+  assert.equal(getFileExtension("README"), "");
+  assert.equal(getFileExtension(".gitignore"), "");
+
+  for (const name of [
+    "ch1.pdf",
+    "fig.PNG",
+    "slide.jpg",
+    "slide.jpeg",
+    "anim.gif",
+    "photo.webp",
+    "diagram.svg",
+    "notes.md",
+    "readme.txt",
+    "table.csv",
+  ]) {
+    assert.equal(
+      getFileCapabilities(name).canInlinePreview,
+      true,
+      `Expected ${name} to support inline preview`,
+    );
+  }
+
+  for (const name of [
+    "slides.ppt",
+    "slides.pptx",
+    "outline.doc",
+    "outline.docx",
+    "sheet.xls",
+    "sheet.xlsx",
+    "archive.zip",
+    "cards.apkg",
+    "bundle.7z",
+    "noext",
+  ]) {
+    assert.equal(
+      getFileCapabilities(name).canInlinePreview,
+      false,
+      `Expected ${name} to be download-only`,
+    );
+  }
+}
+
+// 10. Verify Histology entry and microscopy status copy omit GitHub infrastructure strings
+{
+  const subjectHtml = readFileSync(new URL("../histology/subject.html", import.meta.url), "utf8");
+  const microscopyJs = readFileSync(new URL("../histology/microscopy/microscopy.js", import.meta.url), "utf8");
+
+  assert.ok(subjectHtml.includes("<p>课件、图谱与复习资料</p>"));
+  assert.equal(subjectHtml.includes("GitHub"), false);
+  assert.equal(subjectHtml.includes("直链"), false);
+
+  assert.ok(microscopyJs.includes("正在加载标本图片…"));
+  assert.ok(microscopyJs.includes("无法加载标本图片。"));
+  assert.equal(microscopyJs.includes("从 GitHub"), false);
+}
+
+// 11. Verify downloadFileViaBlob uses aria-disabled + aria-busy (never native disabled), blocks duplicates, avoids window.open on error, and cleans up on success/error
 {
   function createMockButton(initialText = "下载") {
     const attrs = new Map();
@@ -429,6 +495,31 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
     };
   }
 
+  function makeStreamResponse(bytes = new Uint8Array([1, 2, 3, 4])) {
+    let sent = false;
+    return {
+      ok: true,
+      status: 200,
+      headers: {
+        get: name => (name.toLowerCase() === "content-length" ? String(bytes.byteLength) : "application/pdf"),
+      },
+      body: {
+        getReader() {
+          return {
+            async read() {
+              if (!sent) {
+                sent = true;
+                return { done: false, value: bytes };
+              }
+              return { done: true, value: undefined };
+            },
+            async cancel() {},
+          };
+        },
+      },
+    };
+  }
+
   let resolveFetch = null;
   let fetchCalls = 0;
   let clickedAnchors = [];
@@ -438,6 +529,7 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   let throwCreateObjectUrl = false;
 
   const mockDocument = {
+    activeElement: null,
     body: {
       appendChild(el) { this._last = el; },
     },
@@ -494,7 +586,7 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   assert.equal(fetchCalls, 1, "Duplicate click while downloading must not trigger a second fetch");
 
   // Resolve first download
-  resolveFetch.resolve({ ok: true, status: 200, blob: async () => ({ size: 12 }) });
+  resolveFetch.resolve(makeStreamResponse());
   await p1;
 
   assert.equal(btn._disabledMutated, false, "finally must not mutate native btn.disabled");
@@ -513,7 +605,7 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   assert.equal(fetchCalls, 1, "aria-disabled=\"true\" alone must block download");
   btn.removeAttribute("aria-disabled");
 
-  // Failure path (fetch rejects): falls back to window.open and cleans up attributes
+  // Failure path (fetch rejects): never opens a tab automatically, announces failure assertively, and cleans up attributes
   const pFail = downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/fail.pdf", "fail.pdf", btn);
   assert.equal(fetchCalls, 2);
   assert.equal(btn.getAttribute("aria-disabled"), "true");
@@ -526,13 +618,14 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   assert.equal(btn.getAttribute("aria-busy"), null);
   assert.equal(btn.dataset.downloading, undefined);
   assert.equal(btn._span.textContent, "下载");
-  assert.equal(openedUrls.length, 1);
-  assert.equal(announcements[1].msg, "已在新标签打开 fail.pdf");
+  assert.equal(openedUrls.length, 0, "download failure must not call window.open automatically");
+  assert.equal(announcements[1].politeness, "assertive");
+  assert.ok(announcements[1].msg.includes("fail.pdf") && announcements[1].msg.includes("下载失败"));
 
-  // Failure path (URL.createObjectURL throws): cleans up attributes
+  // Failure path (URL.createObjectURL throws): cleans up attributes without calling window.open
   throwCreateObjectUrl = true;
   const pBlobFail = downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/blobfail.pdf", "blobfail.pdf", btn);
-  resolveFetch.resolve({ ok: true, status: 200, blob: async () => ({ size: 12 }) });
+  resolveFetch.resolve(makeStreamResponse());
   await pBlobFail;
 
   assert.equal(btn._disabledMutated, false);
@@ -540,10 +633,10 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   assert.equal(btn.getAttribute("aria-busy"), null);
   assert.equal(btn.dataset.downloading, undefined);
   assert.equal(btn._span.textContent, "下载");
-  assert.equal(openedUrls.length, 2);
+  assert.equal(openedUrls.length, 0, "blob failure must not call window.open automatically");
 }
 
-// 10. Verify createBrowser renders escaped file-specific aria-label on .materials-dl-btn and .materials-preview-btn
+// 12. Verify createBrowser renders escaped file-specific aria-label on .materials-dl-btn and .materials-preview-btn (and omits preview on download-only files)
 {
   class MiniEl {
     constructor(tag) {
@@ -593,6 +686,7 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   };
 
   const specialName = `第1章 "重点" & <测试>'notes'.pdf`;
+  const binaryName = `课件 "精选" & <复习>.pptx`;
   const { api } = createHarness({
     documentImpl: mockDoc,
     fetchImpl: async (url) => {
@@ -617,6 +711,14 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
                     dir: "",
                     size: 2048,
                   },
+                  {
+                    name: binaryName,
+                    type: "file",
+                    path: `biochem/${binaryName}`,
+                    relPath: binaryName,
+                    dir: "",
+                    size: 4096,
+                  },
                 ],
               },
             },
@@ -634,6 +736,12 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
             path: `biochem/${specialName}`,
             size: 2048,
           },
+          {
+            name: binaryName,
+            type: "file",
+            path: `biochem/${binaryName}`,
+            size: 4096,
+          },
         ],
       };
     },
@@ -643,17 +751,29 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   const browser = api.createBrowser(container, { mode: "single", courseId: "biochem" });
   await browser.load("biochem", "");
 
-  assert.equal(createdLis.length, 1, "Expected one file row <li> to be rendered");
-  const rowHtml = createdLis[0].innerHTML;
-  const escaped = api._internals.escapeHtml(specialName);
+  assert.equal(createdLis.length, 2, "Expected two file row <li>s to be rendered");
+  const pdfRowHtml = createdLis.find(li => li.innerHTML.includes(".pdf")).innerHTML;
+  const escapedPdf = api._internals.escapeHtml(specialName);
   assert.ok(
-    rowHtml.includes(`<button type="button" class="materials-dl-btn" aria-label="下载 ${escaped}">`),
-    `Expected escaped aria-label on .materials-dl-btn, got: ${rowHtml}`,
+    pdfRowHtml.includes(`<button type="button" class="materials-dl-btn" aria-label="下载 ${escapedPdf}">`),
+    `Expected escaped aria-label on .materials-dl-btn, got: ${pdfRowHtml}`,
   );
   assert.ok(
-    rowHtml.includes(`class="materials-preview-btn"`) && rowHtml.includes(`aria-label="预览 ${escaped}"`),
-    `Expected escaped aria-label on .materials-preview-btn, got: ${rowHtml}`,
+    pdfRowHtml.includes(`class="materials-preview-btn"`) && pdfRowHtml.includes(`aria-label="预览 ${escapedPdf}"`),
+    `Expected escaped aria-label on .materials-preview-btn, got: ${pdfRowHtml}`,
+  );
+
+  const pptxRowHtml = createdLis.find(li => li.innerHTML.includes(".pptx")).innerHTML;
+  const escapedPptx = api._internals.escapeHtml(binaryName);
+  assert.ok(
+    pptxRowHtml.includes(`<button type="button" class="materials-dl-btn" aria-label="下载 ${escapedPptx}">`),
+    `Expected escaped aria-label on download-only .materials-dl-btn, got: ${pptxRowHtml}`,
+  );
+  assert.equal(
+    pptxRowHtml.includes(`class="materials-preview-btn"`) || pptxRowHtml.includes(`class="materials-gh-btn"`),
+    false,
+    "Download-only .pptx row must not render preview action button",
   );
 }
 
-console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, tree index, search, chapter matching, API fallbacks, aria-disabled download focus, and row aria-labels");
+console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, tree index, search, chapter matching, format capabilities, API fallbacks, aria-disabled download focus, and row aria-labels");

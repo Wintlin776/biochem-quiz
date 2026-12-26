@@ -240,6 +240,7 @@
   const modal = document.getElementById("portalSyncModal");
   const keyInput = document.getElementById("portalSyncInput");
   const visBtn = document.getElementById("btnPortalSyncVis");
+  const syncTabsEl = modal.querySelector(".sync-mode-tabs");
   const tabSyncLogin = document.getElementById("tabSyncLogin");
   const tabSyncApply = document.getElementById("tabSyncApply");
   const loginPanel = document.getElementById("syncTabLoginPanel");
@@ -250,22 +251,47 @@
     if (visBtn) visBtn.setAttribute("aria-pressed", visible ? "true" : "false");
   }
 
+  let syncTablist = null;
+
   function setSyncTab(mode) {
     const isApply = mode === "apply";
-    tabSyncLogin.setAttribute("aria-selected", String(!isApply));
-    tabSyncApply.setAttribute("aria-selected", String(isApply));
+    const activeTab = isApply ? tabSyncApply : tabSyncLogin;
+    if (syncTablist) {
+      syncTablist.setActiveTab(activeTab);
+    } else {
+      tabSyncLogin.setAttribute("aria-selected", String(!isApply));
+      tabSyncApply.setAttribute("aria-selected", String(isApply));
+      tabSyncLogin.setAttribute("tabindex", isApply ? "-1" : "0");
+      tabSyncApply.setAttribute("tabindex", isApply ? "0" : "-1");
+    }
     loginPanel.classList.toggle("hidden", isApply);
     applyPanel.classList.toggle("hidden", !isApply);
   }
 
-  tabSyncLogin.addEventListener("click", () => {
-    setSyncTab("login");
-    keyInput.focus();
-  });
-  tabSyncApply.addEventListener("click", () => {
-    setSyncTab("apply");
-    document.getElementById("applyLabelInput").focus();
-  });
+  if (syncTabsEl && window.FocusManager && typeof window.FocusManager.initTablist === "function") {
+    syncTablist = window.FocusManager.initTablist(syncTabsEl, {
+      onSelect(tab, { source }) {
+        const mode = tab === tabSyncApply ? "apply" : "login";
+        setSyncTab(mode);
+        if (source === "click") {
+          if (mode === "apply") {
+            document.getElementById("applyLabelInput")?.focus();
+          } else {
+            keyInput.focus();
+          }
+        }
+      },
+    });
+  } else {
+    tabSyncLogin.addEventListener("click", () => {
+      setSyncTab("login");
+      keyInput.focus();
+    });
+    tabSyncApply.addEventListener("click", () => {
+      setSyncTab("apply");
+      document.getElementById("applyLabelInput")?.focus();
+    });
+  }
 
   function openSyncModal(trigger) {
     activeSharedKey = resolveSharedKey();
@@ -327,7 +353,8 @@
     setSyncStatus("正在校验云端同步口令…", "mid");
     try {
       const checks = await Promise.all(COURSES.map(async c => {
-        const res = await fetch(c.api, {
+        const summaryUrl = c.api + (c.api.includes("?") ? "&" : "?") + "summary=1";
+        const res = await fetch(summaryUrl, {
           method: "GET",
           headers: { "X-Sync-Key": key },
           cache: "no-store"
@@ -337,7 +364,9 @@
           throw new Error(err.error || (c.label + " HTTP " + res.status));
         }
         const json = await res.json();
-        const count = json && json.data && json.data.records ? Object.keys(json.data.records).length : 0;
+        const count = typeof json?.recordCount === "number" && Number.isFinite(json.recordCount)
+          ? json.recordCount
+          : (json && json.data && json.data.records ? Object.keys(json.data.records).length : 0);
         return c.shortLabel.split("与")[0] + "云端 " + count + " 题";
       }));
       try { localStorage.setItem(SHARED_SYNC_KEY, key); } catch (e) {}
