@@ -119,9 +119,17 @@ button, a { font: inherit; }
   font-weight: 660;
   text-decoration: none;
   white-space: nowrap;
-  transition: background 140ms var(--ease), transform 140ms var(--ease);
+  transition: background var(--motion-fast) var(--ease);
 }
-.resume-btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
+.resume-btn:hover { background: var(--accent-hover); }
+@media (prefers-reduced-motion: no-preference) {
+  .resume-btn {
+    transition: background var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
+  }
+  .resume-btn:hover {
+    transform: translateY(-1px);
+  }
+}
 .resume-btn svg { width: 17px; height: 17px; flex-shrink: 0; }
 .resume-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -305,16 +313,23 @@ button, a { font: inherit; }
   display: flex;
   flex-direction: column;
   gap: 14px;
-  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease), transform 160ms var(--ease);
+  transition: border-color var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease);
 }
 .course-card:has(.course-card-link) {
   cursor: pointer;
 }
 .course-card:hover {
   box-shadow: var(--card-shadow-hover, var(--shadow-md));
-  transform: var(--card-hover-transform, translateY(-2px));
+  border-color: var(--accent-border);
 }
-.course-card:hover { border-color: var(--accent-border); }
+@media (prefers-reduced-motion: no-preference) {
+  .course-card {
+    transition: border-color var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
+  }
+  .course-card:hover {
+    transform: var(--card-hover-transform, translateY(-2px));
+  }
+}
 .course-card-link {
   color: inherit;
   text-decoration: none;
@@ -914,7 +929,11 @@ kbd {
   border: 1.5px solid var(--mid);
   color: #FFFFFF;
   border-radius: 99px;
-  animation: portalSyncPulse 1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sync-pill-btn[data-state="syncing"] .sync-dot {
+    animation: portalSyncPulse 1s ease-in-out 4;
+  }
 }
 .sync-pill-btn[data-state="syncing"] .sync-dot::after { content: "↻"; }
 .sync-pill-btn[data-state="error"] .sync-dot {
@@ -2127,8 +2146,12 @@ html[data-theme="brutalist"] .resume-btn {
   font-weight: 850;
 }
 html[data-theme="brutalist"] .resume-btn:hover {
-  transform: translate(-2px, -2px);
   box-shadow: 6px 6px 0 #09090B;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme="brutalist"] .resume-btn:hover {
+    transform: translate(-2px, -2px);
+  }
 }
 html[data-theme="brutalist"] .portal-side-btn.active,
 html[data-theme="brutalist"] .portal-side-course-btn.active {
