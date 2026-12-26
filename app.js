@@ -148,14 +148,7 @@
     return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   }
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   // Allowlist HTML sanitizer for rich textbook content (tables, sub/sup, fractions)
   function sanitizeRichHtml(input) {
@@ -1022,6 +1015,7 @@
     searchQuery: "",
     sharedSet: null, // { title, ids, missingCount, active }
     tagPopoverOpen: false,
+    mobileFiltersOpen: false,
     list: [],
     index: 0,
     revealed: false,
@@ -1042,11 +1036,15 @@
       timerHandle: null,
       sourceMode: "preset", // "preset" | "chapters"
       scope: "all",
+      scopeLabel: "",
       size: 50,
       customSize: "",
       chapters: new Set(),
       types: null, // null = initialize to objective (auto-graded) types on first setup
+      activeTypes: null, // selected type keys captured when the exam starts
     },
+    examReviewFilter: "all", // all | wrong | blank | fuzzy | pending
+    examReplayMode: false,
     lastExamSummary: null,
     showAllExamHistory: false,
   };
@@ -1890,20 +1888,129 @@
     state.exam.active = false;
   }
 
+  function getExamProgressCounts() {
+    const questions = state.exam.questions || [];
+    let objective = 0;
+    let answered = 0;
+    let subjective = 0;
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i];
+      if (q.type === "mcq") {
+        objective++;
+        if (state.exam.answers[q.id]) answered++;
+      } else {
+        subjective++;
+      }
+    }
+    return {
+      total: questions.length,
+      objective,
+      answered,
+      unansweredObjective: Math.max(0, objective - answered),
+      subjective,
+    };
+  }
+
   function updateExamLeaveModalMeta() {
+    const { objective, answered, subjective } = getExamProgressCounts();
+    const dialog = $("examLeaveModal");
     const ansEl = $("examLeaveAnswered");
     const elapsedEl = $("examLeaveElapsed");
+    const summaryEl = dialog?.querySelector?.(".exam-leave-summary");
     if (ansEl) {
-      ansEl.textContent = `${Object.keys(state.exam.answers).length} / ${state.exam.questions.length}`;
+      ansEl.textContent = `${answered} / ${objective}`;
+      const ansWrap = ansEl.parentNode;
+      if (ansWrap && ansWrap !== summaryEl) {
+        ansWrap.classList?.toggle("hidden", objective === 0 && subjective > 0);
+        if (ansWrap.firstChild && ansWrap.firstChild.nodeType === 3) {
+          ansWrap.firstChild.textContent = subjective > 0 ? "客观题已答 " : "已作答 ";
+        }
+      }
     }
     if (elapsedEl) {
       elapsedEl.textContent = formatDuration(state.exam.elapsedSec);
+    }
+    let subjEl = $("examLeaveSubjective");
+    if (!subjEl && summaryEl && typeof document.createElement === "function") {
+      subjEl = document.createElement("span");
+      subjEl.id = "examLeaveSubjective";
+      subjEl.className = "exam-leave-subjective hidden";
+      summaryEl.appendChild(subjEl);
+    }
+    if (subjEl) {
+      if (subjective > 0) {
+        subjEl.classList.remove("hidden");
+        subjEl.classList.toggle("is-full-row", objective > 0);
+        subjEl.innerHTML = `主观题 <strong>${subjective}</strong> 题（交卷后自评）`;
+      } else {
+        subjEl.classList.add("hidden");
+        subjEl.classList.remove("is-full-row");
+        subjEl.textContent = "";
+      }
+    }
+  }
+
+  function configureExamConfirmModal(mode) {
+    const dialog = $("examLeaveModal");
+    const titleEl = $("examLeaveModalTitle");
+    const descEl = dialog?.querySelector?.(".exam-leave-desc");
+    const abandonBtn = $("btnExamLeaveAbandon");
+    const submitBtn = $("btnExamLeaveSubmit");
+    const continueBtn = $("btnExamLeaveContinue");
+    if (mode === "submit") {
+      const { objective, unansweredObjective, subjective } = getExamProgressCounts();
+      if (titleEl) titleEl.textContent = "确认现在交卷评分？";
+      if (descEl) {
+        if (objective === 0 && subjective > 0) {
+          descEl.textContent = `本卷包含 ${subjective} 道主观题，交卷后将在「逐题查看解析」中对照参考答案自评。确定现在交卷吗？`;
+        } else if (unansweredObjective > 0 && subjective > 0) {
+          descEl.textContent = `还有 ${unansweredObjective} 道客观题未作答（另有 ${subjective} 道主观题待交卷后自评），确定现在交卷评分吗？`;
+        } else if (unansweredObjective > 0) {
+          descEl.textContent = `还有 ${unansweredObjective} 道客观题未作答，未作答题目将计为未答并收入错题本，确定现在交卷评分吗？`;
+        } else {
+          descEl.textContent = "确定现在交卷评分吗？";
+        }
+      }
+      if (abandonBtn) abandonBtn.classList.add("hidden");
+      if (submitBtn) {
+        submitBtn.textContent = "确认交卷";
+        submitBtn.className = "btn-primary";
+      }
+      if (continueBtn) {
+        continueBtn.textContent = "继续作答";
+        continueBtn.className = "btn-secondary";
+      }
+    } else {
+      if (titleEl) titleEl.textContent = "离开当前模拟自测？";
+      if (descEl) {
+        descEl.textContent = "直接离开将清空本次未交卷的作答记录，你可以继续作答或立即交卷评分。";
+      }
+      if (abandonBtn) abandonBtn.classList.remove("hidden");
+      if (submitBtn) {
+        submitBtn.textContent = "交卷评分";
+        submitBtn.className = "btn-secondary";
+      }
+      if (continueBtn) {
+        continueBtn.textContent = "继续作答";
+        continueBtn.className = "btn-primary";
+      }
     }
   }
 
   function openExamLeaveModal(trigger) {
     const dialog = $("examLeaveModal");
     if (!dialog) return;
+    configureExamConfirmModal("leave");
+    updateExamLeaveModalMeta();
+    const opener = trigger instanceof HTMLElement ? trigger : undefined;
+    window.FocusManager.openModalDialog(dialog, opener, $("btnExamLeaveContinue"));
+  }
+
+  function openExamSubmitModal(trigger) {
+    const dialog = $("examLeaveModal");
+    if (!dialog) return;
+    pendingExamLeaveAction = null;
+    configureExamConfirmModal("submit");
     updateExamLeaveModalMeta();
     const opener = trigger instanceof HTMLElement ? trigger : undefined;
     window.FocusManager.openModalDialog(dialog, opener, $("btnExamLeaveContinue"));
@@ -2140,7 +2247,7 @@
       renderRightSheet([]);
     } else if (state.view === "examResult") {
       renderExamResult();
-      renderRightSheet(state.exam.questions);
+      renderRightSheet(state.examReplayMode ? [] : state.exam.questions);
     } else if (state.view === "materials") {
       if (typeof renderMaterials === "function") renderMaterials();
       renderRightSheet([]);
@@ -2186,7 +2293,7 @@
           </button>
           <div class="home-ch-tags">
             <button type="button" class="ch-tag-btn tag-oos${ct.outOfScope ? " active" : ""}" data-ch-tag-oos="${c.chapter}" aria-pressed="${ct.outOfScope}">超纲</button>
-            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-pressed="${ct.poop}">💩</button>
+            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-label="将「${escapeHtml(c.title)}」标为排除章节（刷题与组卷自动跳过）" aria-pressed="${ct.poop}"><span aria-hidden="true">💩</span></button>
           </div>
         </div>`;
       });
@@ -2206,10 +2313,11 @@
     const forecastBarsHtml = forecast.days.map(d => {
       const pct = forecast.max > 0 ? Math.round((d.count / forecast.max) * 100) : 0;
       const barClass = d.count > 0 ? "forecast-bar" : "forecast-bar is-zero";
-      return `<div class="forecast-col" title="${escapeHtml(d.label)}待复习 ${d.count} 题">
-        <span class="forecast-val">${d.count}</span>
-        <div class="forecast-track"><div class="${barClass}" style="height:${d.count > 0 ? Math.max(pct, 8) : 3}%"></div></div>
-        <span class="forecast-day">${escapeHtml(d.label)}</span>
+      return `<div class="forecast-col" role="listitem" title="${escapeHtml(d.label)}待复习 ${d.count} 题">
+        <span class="sr-only">${escapeHtml(d.label)}待复习 ${d.count} 题</span>
+        <span class="forecast-val" aria-hidden="true">${d.count}</span>
+        <div class="forecast-track" aria-hidden="true"><div class="${barClass}" style="height:${d.count > 0 ? Math.max(pct, 8) : 3}%"></div></div>
+        <span class="forecast-day" aria-hidden="true">${escapeHtml(d.label)}</span>
       </div>`;
     }).join("");
 
@@ -2241,11 +2349,15 @@
         }).join("")}</ul>`
       : `<p class="analytics-empty">暂无已作答章节，开始刷题后将自动识别薄弱章节。</p>`;
 
+    const examTrendHtml = typeof renderExamScoreTrendSvg === "function"
+      ? renderExamScoreTrendSvg(examHistory)
+      : "";
+
     const examHistoryHtml = visibleExams.length
-      ? `<div class="analytics-table-wrap"><table class="analytics-table">
+      ? `${examTrendHtml}<div class="analytics-table-wrap"><table class="analytics-table exam-history-table">
           <thead>
             <tr>
-              <th>日期</th>
+              <th>日期与范围</th>
               <th>得分</th>
               <th>对/错</th>
               <th>用时</th>
@@ -2255,6 +2367,9 @@
           <tbody>
             ${visibleExams.map((item, idx) => {
               const dt = formatExamDate(item.date);
+              const scopeLabel = typeof item.scopeLabel === "string" && item.scopeLabel.trim()
+                ? item.scopeLabel.trim()
+                : "模拟试卷";
               const hasScore = typeof item.score === "number" && Number.isFinite(item.score);
               const scoreCls = !hasScore ? "" : item.score >= 80 ? "good" : item.score < 60 ? "bad" : "";
               const scoreText = hasScore ? `${item.score}分` : "—";
@@ -2262,22 +2377,29 @@
               const wrongNum = Number(item.wrong) || 0;
               const durationText = Number.isFinite(Number(item.elapsedSec)) ? formatDuration(Number(item.elapsedSec)) : "—";
               const hasMissedField = Array.isArray(item.missedIds);
-              let actionHtml = `<span class="analytics-muted">—</span>`;
+              const actions = [
+                `<button type="button" class="analytics-link-btn" data-replay-exam="${idx}">查看成绩单</button>`,
+              ];
               if (hasMissedField) {
                 if (item.missedIds.length > 0) {
-                  actionHtml = `<button type="button" class="analytics-link-btn" data-retake-exam="${idx}">重做错题</button>`;
+                  actions.push(`<button type="button" class="analytics-link-btn is-secondary" data-retake-exam="${idx}">重做错题</button>`);
                 } else if ((Number(item.pendingSelfGrade) || 0) > 0) {
-                  actionHtml = `<span class="analytics-muted">待自评</span>`;
+                  actions.push(`<span class="analytics-muted">待自评</span>`);
                 } else {
-                  actionHtml = `<span class="analytics-muted good">全对</span>`;
+                  actions.push(`<span class="analytics-muted good">全对</span>`);
                 }
               }
               return `<tr>
-                <td class="col-date" title="${escapeHtml(dt.full)}">${escapeHtml(dt.short)}</td>
+                <td class="col-date" title="${escapeHtml(`${dt.full} · ${scopeLabel}`)}">
+                  <div class="exam-date-cell">
+                    <span class="exam-date-main">${escapeHtml(dt.short)}</span>
+                    <span class="exam-scope-sub">${escapeHtml(scopeLabel)}</span>
+                  </div>
+                </td>
                 <td class="col-score ${scoreCls}">${scoreText}</td>
                 <td class="col-ratio">${correctNum}/${wrongNum}</td>
                 <td class="col-time">${durationText}</td>
-                <td class="col-action">${actionHtml}</td>
+                <td class="col-action"><span class="exam-row-actions">${actions.join("")}</span></td>
               </tr>`;
             }).join("")}
           </tbody>
@@ -2319,7 +2441,7 @@
             <h2>未来 7 天复习预测</h2>
             <span class="analytics-panel-meta">总计 ${forecast.total} 题</span>
           </div>
-          <div class="forecast-chart" role="img" aria-label="未来7天复习预测，总计${forecast.total}题">${forecastBarsHtml}</div>
+          <div class="forecast-chart" role="list" aria-label="未来7天复习预测，总计${forecast.total}题">${forecastBarsHtml}</div>
         </div>
 
         <div class="analytics-panel">
@@ -2390,6 +2512,15 @@
           rebuildListAndRender(true);
         });
       });
+      homeEl.querySelectorAll("[data-replay-exam]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = parseInt(btn.dataset.replayExam, 10);
+          const item = visibleExams[idx];
+          if (item && typeof openExamHistoryScorecard === "function") {
+            openExamHistoryScorecard(item);
+          }
+        });
+      });
       homeEl.querySelectorAll("[data-retake-exam]").forEach(btn => {
         btn.addEventListener("click", () => {
           const idx = parseInt(btn.dataset.retakeExam, 10);
@@ -2399,6 +2530,20 @@
           }
         });
       });
+      const trendReadout = homeEl.querySelector?.(".exam-trend-readout");
+      if (trendReadout) {
+        const defaultTip = trendReadout.dataset.defaultTip || trendReadout.textContent;
+        const points = homeEl.querySelectorAll(".exam-trend-point");
+        const setActiveTip = tip => {
+          trendReadout.textContent = tip || defaultTip;
+        };
+        points.forEach(pt => {
+          pt.addEventListener("mouseenter", () => setActiveTip(pt.dataset.trendTip));
+          pt.addEventListener("focus", () => setActiveTip(pt.dataset.trendTip));
+          pt.addEventListener("mouseleave", () => setActiveTip(defaultTip));
+          pt.addEventListener("blur", () => setActiveTip(defaultTip));
+        });
+      }
       homeEl.querySelectorAll("[data-home-ch]").forEach(btn => {
         btn.addEventListener("click", () => {
           state.mode = "practice";
@@ -2419,6 +2564,100 @@
     });
   }
 
+  function renderExamScoreTrendSvg(examHistory) {
+    if (!Array.isArray(examHistory)) return "";
+    const scored = [];
+    for (let i = 0; i < examHistory.length && scored.length < 10; i++) {
+      const it = examHistory[i];
+      if (it && typeof it.score === "number" && Number.isFinite(it.score)) {
+        scored.push(it);
+      }
+    }
+    if (scored.length < 2) return "";
+    const chrono = scored.reverse();
+    const width = 400;
+    const height = 104;
+    const padLeft = 30;
+    const padRight = 16;
+    const padTop = 14;
+    const padBottom = 14;
+    const plotW = width - padLeft - padRight;
+    const plotH = height - padTop - padBottom;
+
+    let minScore = 100;
+    let maxScore = 0;
+    for (let i = 0; i < chrono.length; i++) {
+      const sc = Math.max(0, Math.min(100, chrono[i].score));
+      if (sc < minScore) minScore = sc;
+      if (sc > maxScore) maxScore = sc;
+    }
+    const yMin = Math.max(0, Math.min(50, Math.floor((minScore - 5) / 5) * 5));
+    const yMax = Math.min(100, Math.max(90, Math.ceil((maxScore + 5) / 5) * 5));
+    const ySpan = Math.max(10, yMax - yMin);
+    const yFor = val => {
+      const clamped = Math.max(yMin, Math.min(yMax, val));
+      return Number((padTop + ((yMax - clamped) / ySpan) * plotH).toFixed(1));
+    };
+    const xFor = idx => {
+      if (chrono.length === 1) return padLeft + plotW / 2;
+      return Number((padLeft + (idx / (chrono.length - 1)) * plotW).toFixed(1));
+    };
+
+    const y80 = yFor(80);
+    const y60 = yFor(60);
+    const pts = chrono.map((it, idx) => {
+      const sc = Math.max(0, Math.min(100, it.score));
+      const dt = formatExamDate(it.date);
+      const scope = typeof it.scopeLabel === "string" && it.scopeLabel.trim()
+        ? it.scopeLabel.trim()
+        : "模拟试卷";
+      const tip = `${dt.short} · ${scope} · ${it.score}分`;
+      return {
+        x: xFor(idx),
+        y: yFor(sc),
+        score: it.score,
+        tip,
+        isLatest: idx === chrono.length - 1,
+      };
+    });
+    const polylinePoints = pts.map(p => `${p.x},${p.y}`).join(" ");
+    const latest = pts[pts.length - 1];
+    const ariaSummary = `模拟自测成绩趋势图，共 ${pts.length} 次已评分自测，最近一次 ${latest.tip}`;
+
+    return `<div class="exam-trend-wrap">
+      <div class="exam-trend-header">
+        <span class="exam-trend-caption">成绩趋势（共 ${pts.length} 次）</span>
+        <span class="exam-trend-readout" data-default-tip="${escapeHtml(latest.tip)}">${escapeHtml(latest.tip)}</span>
+      </div>
+      <svg class="exam-trend-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(ariaSummary)}">
+        <line class="exam-trend-ref-line" x1="${padLeft}" x2="${width - padRight}" y1="${y80}" y2="${y80}"></line>
+        <text class="exam-trend-ref-label" x="4" y="${Number((y80 + 3).toFixed(1))}">80</text>
+        <line class="exam-trend-ref-line" x1="${padLeft}" x2="${width - padRight}" y1="${y60}" y2="${y60}"></line>
+        <text class="exam-trend-ref-label" x="4" y="${Number((y60 + 3).toFixed(1))}">60</text>
+        <polyline class="exam-trend-line" fill="none" points="${polylinePoints}"></polyline>
+        ${pts.map(p => `
+          <g class="exam-trend-point${p.isLatest ? " is-latest" : ""}" tabindex="0" role="img" aria-label="${escapeHtml(p.tip)}" data-trend-tip="${escapeHtml(p.tip)}">
+            <title>${escapeHtml(p.tip)}</title>
+            <circle class="exam-trend-hit" cx="${p.x}" cy="${p.y}" r="10"></circle>
+            <circle class="exam-trend-dot" cx="${p.x}" cy="${p.y}" r="${p.isLatest ? 4 : 3.2}"></circle>
+          </g>
+        `).join("")}
+      </svg>
+    </div>`;
+  }
+
+  function openExamHistoryScorecard(item) {
+    if (!item || typeof item !== "object") return;
+    cancelAutoNext();
+    stopExamTimer();
+    state.lastExamSummary = item;
+    state.examReplayMode = true;
+    state.mode = "exam";
+    state.view = "examResult";
+    closeMobileDrawers();
+    render();
+  }
+
   // Render Exam Setup
   function openExamSetup() {
     guardExamLeave(() => {
@@ -2429,6 +2668,7 @@
         return;
       }
       stopExamTimer();
+      state.examReplayMode = false;
       state.mode = "exam";
       state.view = "examSetup";
       render();
@@ -2913,7 +3153,7 @@
     if (picks) picks.scrollTop = prevPicksScroll;
   }
 
-  function startExamWithQuestions(picked, toastMessage) {
+  function startExamWithQuestions(picked, toastMessage, meta = {}) {
     cancelAutoNext();
     state.exam.questions = picked;
     state.exam.answers = {};
@@ -2923,6 +3163,14 @@
     state.exam.submitted = false;
     state.exam.elapsedSec = 0;
     state.exam.startTime = Date.now();
+    state.exam.scopeLabel = typeof meta.scopeLabel === "string" && meta.scopeLabel.trim()
+      ? meta.scopeLabel.trim().slice(0, 60)
+      : getExamSourceSummary();
+    state.exam.activeTypes = Array.isArray(meta.types) && meta.types.length
+      ? meta.types.filter(t => typeof t === "string" && t.trim()).slice(0, 12)
+      : Array.from(new Set(picked.map(q => q.subType).filter(Boolean))).slice(0, 12);
+    state.examReviewFilter = "all";
+    state.examReplayMode = false;
     state.mode = "exam";
     state.view = "quiz";
     state.list = picked;
@@ -2958,7 +3206,14 @@
       showToast("该试卷的错题均已排除或不在当前题库中");
       return;
     }
-    startExamWithQuestions(picked, `已载入本卷 ${picked.length} 道错题，开始重测`);
+    startExamWithQuestions(
+      picked,
+      `已载入本卷 ${picked.length} 道错题，开始重测`,
+      {
+        scopeLabel: "错题重测",
+        types: Array.from(new Set(picked.map(q => q.subType).filter(Boolean))),
+      }
+    );
   }
 
   function startExam() {
@@ -2984,9 +3239,16 @@
         for (let k = 0; k < unit.length; k++) picked.push(unit[k]);
       }
     }
+    const selectedTypes = state.exam.types && state.exam.types.size
+      ? Array.from(state.exam.types)
+      : Array.from(new Set(picked.map(q => q.subType).filter(Boolean)));
     startExamWithQuestions(
       picked,
-      `已生成 ${picked.length} 题试卷，开始作答${picked.length < pool.length ? `（当前条件共 ${pool.length} 题）` : ""}`
+      `已生成 ${picked.length} 题试卷，开始作答${picked.length < pool.length ? `（当前条件共 ${pool.length} 题）` : ""}`,
+      {
+        scopeLabel: getExamSourceSummary(),
+        types: selectedTypes,
+      }
     );
   }
 
@@ -3084,8 +3346,16 @@
     const total = questions.length;
     const graded = total - pendingSelfGrade;
     const score = graded > 0 ? Math.round((correct / graded) * 100) : null;
+    const scopeLabel = typeof meta.scopeLabel === "string" && meta.scopeLabel.trim()
+      ? meta.scopeLabel.trim().slice(0, 60)
+      : "模拟试卷";
+    const types = Array.isArray(meta.types)
+      ? meta.types.filter(t => typeof t === "string" && t.trim()).slice(0, 12)
+      : [];
     return {
       date: meta.date ?? Date.now(),
+      scopeLabel,
+      types,
       total,
       correct,
       wrong,
@@ -3103,6 +3373,101 @@
     };
   }
 
+  function classifyExamItem(q, answers = state.exam.answers, selfGrades = state.exam.selfGrades) {
+    if (!q) return "blank";
+    if (q.type !== "mcq") {
+      const grade = selfGrades[q.id];
+      if (grade === "mastered") return "correct";
+      if (grade === "unmastered") return "wrong";
+      if (grade === "fuzzy") return "fuzzy";
+      return "pending";
+    }
+    const choice = answers[q.id];
+    if (!choice) return "blank";
+    return choice === q.answer ? "correct" : "wrong";
+  }
+
+  function computeExamReviewCounts(
+    questions = state.exam.questions,
+    answers = state.exam.answers,
+    selfGrades = state.exam.selfGrades
+  ) {
+    const counts = { all: questions.length, correct: 0, wrong: 0, blank: 0, fuzzy: 0, pending: 0 };
+    for (let i = 0; i < questions.length; i++) {
+      const cls = classifyExamItem(questions[i], answers, selfGrades);
+      if (Object.hasOwn(counts, cls)) counts[cls]++;
+    }
+    return counts;
+  }
+
+  function filterExamReviewQuestions(
+    questions = state.exam.questions,
+    filter = state.examReviewFilter,
+    answers = state.exam.answers,
+    selfGrades = state.exam.selfGrades
+  ) {
+    if (!filter || filter === "all") return questions.slice();
+    return questions.filter(q => classifyExamItem(q, answers, selfGrades) === filter);
+  }
+
+  function applyExamReviewFilter(filter = "all", opts = {}) {
+    const valid = new Set(["all", "wrong", "blank", "fuzzy", "pending"]);
+    const nextFilter = valid.has(filter) ? filter : "all";
+    const currentId = opts.preserveCurrent && state.list[state.index] ? state.list[state.index].id : null;
+    state.examReviewFilter = nextFilter;
+    const filtered = filterExamReviewQuestions(state.exam.questions, nextFilter);
+    state.list = filtered;
+    if (currentId) {
+      const foundIdx = filtered.findIndex(q => q.id === currentId);
+      state.index = foundIdx >= 0 ? foundIdx : 0;
+    } else if (opts.clampIndex) {
+      state.index = filtered.length ? Math.min(state.index, filtered.length - 1) : 0;
+    } else {
+      state.index = 0;
+    }
+    state.view = "quiz";
+    render();
+  }
+
+  function syncExamReviewFilterBar() {
+    const bar = $("filterBar");
+    if (!bar) return;
+    const inExamReview = state.mode === "exam" && state.exam.submitted;
+    bar.classList.toggle("is-exam-review", inExamReview);
+    let reviewGroup = $("examReviewFilters");
+    if (!inExamReview) {
+      if (reviewGroup) reviewGroup.classList.add("hidden");
+      return;
+    }
+    if (!reviewGroup) {
+      reviewGroup = document.createElement("div");
+      reviewGroup.id = "examReviewFilters";
+      reviewGroup.className = "filter-group exam-review-filters";
+      reviewGroup.setAttribute("role", "group");
+      reviewGroup.setAttribute("aria-label", "试卷复盘筛选");
+      reviewGroup.addEventListener("click", e => {
+        const btn = e.target.closest("[data-exam-filter]");
+        if (!btn) return;
+        applyExamReviewFilter(btn.dataset.examFilter);
+      });
+      bar.appendChild(reviewGroup);
+    }
+    reviewGroup.classList.remove("hidden");
+    const counts = computeExamReviewCounts();
+    const chips = [
+      { key: "all", label: "全部题目", count: counts.all },
+      { key: "wrong", label: "答错 / 未掌握", count: counts.wrong },
+      { key: "blank", label: "未作答", count: counts.blank },
+      { key: "fuzzy", label: "模糊", count: counts.fuzzy },
+      { key: "pending", label: "待自评", count: counts.pending },
+    ];
+    reviewGroup.innerHTML = chips.map(ch => {
+      const active = state.examReviewFilter === ch.key;
+      const zeroCls = ch.key !== "all" && ch.count === 0 ? " is-zero" : "";
+      return `<button type="button" class="chip${active ? " active" : ""}${zeroCls}" data-exam-filter="${ch.key}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(ch.label)}<span class="chip-count">${ch.count}</span></button>`;
+    }).join("");
+  }
+
   function submitExam() {
     if (!state.exam.active || state.exam.submitted) return;
     stopExamTimer();
@@ -3110,6 +3475,8 @@
     state.exam.active = false;
     state.exam.selfGrades = {};
     state.exam.selfGradeBaseline.clear();
+    state.examReviewFilter = "all";
+    state.examReplayMode = false;
     state.exam.questions.forEach(q => {
       if (q.type !== "mcq") return;
       const choice = state.exam.answers[q.id];
@@ -3131,7 +3498,12 @@
       state.exam.questions,
       state.exam.answers,
       state.exam.selfGrades,
-      { date: Date.now(), elapsedSec: state.exam.elapsedSec }
+      {
+        date: Date.now(),
+        elapsedSec: state.exam.elapsedSec,
+        scopeLabel: state.exam.scopeLabel || getExamSourceSummary(),
+        types: state.exam.activeTypes || Array.from(state.exam.types || []),
+      }
     );
     state.lastExamSummary = summary;
     memory.examHistory.unshift(summary);
@@ -3147,6 +3519,11 @@
       openExamSetup();
       return;
     }
+    const isReplay = !!state.examReplayMode;
+    const canReviewLivePaper = !isReplay && state.exam.submitted && Array.isArray(state.exam.questions) && state.exam.questions.length > 0;
+    const liveCounts = canReviewLivePaper ? computeExamReviewCounts() : null;
+    const wrongCount = liveCounts ? liveCounts.wrong : (Number(s.wrong) || 0);
+    const pendingCount = liveCounts ? liveCounts.pending : (Number(s.pendingSelfGrade) || 0);
     const missedIds = Array.isArray(s.missedIds) ? s.missedIds : null;
     const hasRetakeMissed = !!(missedIds && missedIds.length > 0);
     const chStats = s.chapterStats && typeof s.chapterStats === "object" ? s.chapterStats : null;
@@ -3188,18 +3565,30 @@
         </table></div>`
       : `<p class="analytics-empty">分章节统计：—</p>`;
 
-    const fuzzy = s.fuzzy || 0;
-    const subjectiveTotal = s.subjectiveTotal ?? (s.pendingSelfGrade || 0);
-    const subjectiveGraded = s.subjectiveGraded ?? Math.max(0, subjectiveTotal - (s.pendingSelfGrade || 0));
-    const objectiveTotal = s.objectiveTotal ?? Math.max(0, (s.total || 0) - subjectiveTotal);
+    const scopeLabel = typeof s.scopeLabel === "string" && s.scopeLabel.trim() ? s.scopeLabel.trim() : "模拟试卷";
+    const dt = formatExamDate(s.date);
+    const correctVal = Number(s.correct) || 0;
+    const wrongVal = Number(s.wrong) || 0;
+    const blankVal = Number(s.blank) || 0;
+    const fuzzy = Number(s.fuzzy) || 0;
+    const pendingVal = Number(s.pendingSelfGrade) || 0;
+    const totalVal = Number(s.total) || (correctVal + wrongVal + fuzzy + blankVal + pendingVal);
+    const subjectiveTotal = s.subjectiveTotal ?? pendingVal;
+    const subjectiveGraded = s.subjectiveGraded ?? Math.max(0, subjectiveTotal - pendingVal);
+    const objectiveTotal = s.objectiveTotal ?? Math.max(0, totalVal - subjectiveTotal);
     const objectiveCorrect = s.objectiveCorrect ?? 0;
     const scoreText = s.score === null || s.score === undefined ? "待自评" : `${s.score} 分`;
     const scoreLabel = s.score === null || s.score === undefined ? "综合得分（待自评）" : "综合得分";
-    const descParts = [`用时 ${formatDuration(s.elapsedSec)}`];
+    const descParts = [];
+    if (isReplay && dt.full) descParts.push(`交卷时间 ${dt.full}`);
+    descParts.push(`范围：${scopeLabel}`);
+    descParts.push(`用时 ${formatDuration(Number(s.elapsedSec) || 0)}`);
     if (objectiveTotal > 0) descParts.push(`客观题答对 ${objectiveCorrect} / ${objectiveTotal} 题`);
     if (subjectiveTotal > 0) descParts.push(`主观题已自评 ${subjectiveGraded} / ${subjectiveTotal} 题`);
-    if (s.pendingSelfGrade > 0) {
-      descParts.push(`另有 ${s.pendingSelfGrade} 道主观题待自评，请在「逐题查看解析」中对照参考答案标记掌握程度`);
+    if (pendingVal > 0 && !isReplay) {
+      descParts.push(`另有 ${pendingVal} 道主观题待自评，请在「继续自评」或「逐题查看解析」中对照参考答案标记掌握程度`);
+    } else if (isReplay) {
+      descParts.push("当前为历史成绩单只读回看，可重做本卷错题或重新组卷");
     } else {
       descParts.push("所有答错或未掌握题目已自动收入错题本，便于后续巩固复习");
     }
@@ -3217,24 +3606,43 @@
       </div>
     ` : "";
 
-    $("examResultView").innerHTML = `
-      <div class="panel-card">
-        <h1>模拟自测成绩单</h1>
-        <p class="panel-desc">${descParts.join(" · ")}。</p>
-        ${progressHtml}
-        <div class="exam-score-grid">
-          <div class="metric-box accent"><strong>${scoreText}</strong><span>${scoreLabel}</span></div>
-          <div class="metric-box"><strong>${s.correct}</strong><span>${subjectiveTotal > 0 ? "答对 / 掌握" : "答对题数"}</span></div>
-          <div class="metric-box bad"><strong>${s.wrong}</strong><span>${subjectiveTotal > 0 ? "答错 / 未掌握" : "答错题数"}</span></div>
-          ${fuzzy > 0 ? `<div class="metric-box mid"><strong>${fuzzy}</strong><span>模糊</span></div>` : ""}
-          <div class="metric-box"><strong>${s.blank}</strong><span>未作答</span></div>
-          ${s.pendingSelfGrade > 0 ? `<div class="metric-box"><strong>${s.pendingSelfGrade}</strong><span>待自评</span></div>` : ""}
-        </div>
-        <div class="home-cta-row">
-          <button id="btnReviewPaper" class="btn-primary">逐题查看解析</button>
+    const ctaHtml = isReplay
+      ? `
+          <button id="btnBackToHomeFromReplay" class="btn-primary">返回首页</button>
           ${hasRetakeMissed ? `<button id="btnRetakeMissed" class="btn-secondary">重做本卷错题（${missedIds.length}）</button>` : ""}
           <button id="btnRetakeExam" class="btn-secondary">重新组卷</button>
           <button id="btnGotoWrongFromExam" class="btn-secondary">打开错题本</button>
+        `
+      : `
+          ${canReviewLivePaper ? `<button id="btnReviewPaper" class="btn-primary">逐题查看解析</button>` : ""}
+          ${canReviewLivePaper && wrongCount > 0 ? `<button id="btnReviewWrong" class="btn-secondary">只看错题（${wrongCount}）</button>` : ""}
+          ${canReviewLivePaper && pendingCount > 0 ? `<button id="btnReviewPending" class="btn-secondary">继续自评（${pendingCount}）</button>` : ""}
+          ${hasRetakeMissed ? `<button id="btnRetakeMissed" class="btn-secondary">重做本卷错题（${missedIds.length}）</button>` : ""}
+          <button id="btnRetakeExam" class="btn-secondary">重新组卷</button>
+          <button id="btnGotoWrongFromExam" class="btn-secondary">打开错题本</button>
+        `;
+
+    $("examResultView").innerHTML = `
+      <div class="panel-card">
+        <div class="exam-result-head">
+          <h1>${isReplay ? "历史模拟成绩单" : "模拟自测成绩单"}</h1>
+          <div class="exam-result-badges">
+            <span class="exam-scope-pill">${escapeHtml(scopeLabel)}</span>
+            ${isReplay ? `<span class="exam-replay-badge">历史回看</span>` : ""}
+          </div>
+        </div>
+        <p class="panel-desc">${escapeHtml(descParts.join(" · "))}。</p>
+        ${progressHtml}
+        <div class="exam-score-grid">
+          <div class="metric-box accent"><strong>${scoreText}</strong><span>${scoreLabel}</span></div>
+          <div class="metric-box"><strong>${correctVal}</strong><span>${subjectiveTotal > 0 ? "答对 / 掌握" : "答对题数"}</span></div>
+          <div class="metric-box bad"><strong>${wrongVal}</strong><span>${subjectiveTotal > 0 ? "答错 / 未掌握" : "答错题数"}</span></div>
+          ${fuzzy > 0 ? `<div class="metric-box mid"><strong>${fuzzy}</strong><span>模糊</span></div>` : ""}
+          <div class="metric-box"><strong>${blankVal}</strong><span>未作答</span></div>
+          ${pendingVal > 0 ? `<div class="metric-box"><strong>${pendingVal}</strong><span>待自评</span></div>` : ""}
+        </div>
+        <div class="home-cta-row">
+          ${ctaHtml}
         </div>
         <div class="exam-chapter-breakdown">
           <h2 class="home-section-title">分章节正确率统计</h2>
@@ -3242,12 +3650,14 @@
         </div>
       </div>
     `;
-    $("btnReviewPaper").addEventListener("click", () => {
-      state.view = "quiz";
-      state.list = state.exam.questions;
-      state.index = 0;
+    $("btnBackToHomeFromReplay")?.addEventListener("click", () => {
+      state.examReplayMode = false;
+      state.view = "home";
       render();
     });
+    $("btnReviewPaper")?.addEventListener("click", () => applyExamReviewFilter("all"));
+    $("btnReviewWrong")?.addEventListener("click", () => applyExamReviewFilter("wrong"));
+    $("btnReviewPending")?.addEventListener("click", () => applyExamReviewFilter("pending"));
     $("btnRetakeMissed")?.addEventListener("click", () => startMissedRetake(missedIds));
     $("btnRetakeExam").addEventListener("click", openExamSetup);
     $("btnGotoWrongFromExam").addEventListener("click", () => switchMode("wrong", 0));
@@ -3318,9 +3728,18 @@
   function setTagPopoverOpen(open, { focus = false } = {}) {
     const pop = $("tagPopover");
     const btn = $("btnTagPopover");
-    state.tagPopoverOpen = !!open;
+    const row = $("qCustomTagsRow");
+    const isActiveExam = state.mode === "exam" && state.exam.active;
+    state.tagPopoverOpen = !isActiveExam && !!open;
     if (pop) pop.classList.toggle("hidden", !state.tagPopoverOpen);
     if (btn) setExpandedState(btn, state.tagPopoverOpen, "tagPopover");
+    if (row) {
+      const q = state.list[state.index];
+      const rec = q ? getRec(q.id) : null;
+      const hasTags = Array.isArray(rec && rec.tags) && rec.tags.length > 0;
+      row.classList.toggle("hidden", isActiveExam || !q || (!hasTags && !state.tagPopoverOpen));
+      row.classList.toggle("is-empty", !hasTags);
+    }
     if (state.tagPopoverOpen) {
       renderTagSuggestions();
       if (focus) {
@@ -3363,18 +3782,18 @@
     if (!row || !listEl) return;
     if (isActiveExam || !q) {
       row.classList.add("hidden");
+      row.classList.remove("is-empty");
       setTagPopoverOpen(false);
       return;
     }
-    row.classList.remove("hidden");
     const tags = Array.isArray(rec && rec.tags) ? rec.tags : [];
     const pillsHtml = tags
       .map(t => `<span class="custom-tag-pill"><span>${escapeHtml(t)}</span><button type="button" class="custom-tag-remove" data-remove-tag="${escapeHtml(t)}" aria-label="移除标签 ${escapeHtml(t)}">×</button></span>`)
       .join("");
-    const addBtnHtml = tags.length < MAX_TAGS_PER_QUESTION
-      ? `<button type="button" id="btnAddTagInline" class="custom-tag-add-btn">+ 添加标签</button>`
-      : "";
-    listEl.innerHTML = pillsHtml + addBtnHtml;
+    listEl.innerHTML = pillsHtml;
+    const showRow = tags.length > 0 || state.tagPopoverOpen;
+    row.classList.toggle("hidden", !showRow);
+    row.classList.toggle("is-empty", tags.length === 0);
     const hint = $("tagPopoverHint");
     if (hint) {
       hint.textContent = `已添加 ${tags.length} / ${MAX_TAGS_PER_QUESTION} 个标签，单个不超过 ${MAX_TAG_LENGTH} 字`;
@@ -3711,6 +4130,68 @@
     rebuildListAndRender(true);
   }
 
+  const MOBILE_STATUS_LABELS = {
+    unseen: "未作答",
+    wrong: "答错",
+    fuzzy: "模糊",
+    mastered: "已掌握",
+    due: "待复习",
+  };
+  const MOBILE_EXCLUDED_LABELS = {
+    outOfScope: "仅超纲",
+    poop: "仅 💩",
+  };
+
+  function getActiveMobileFilterParts() {
+    const parts = [];
+    if (state.typeFilter && state.typeFilter !== "all") {
+      const sel = $("typeSelect");
+      const opt = sel && sel.options ? Array.from(sel.options).find(o => o.value === state.typeFilter) : null;
+      const label = opt ? opt.textContent.replace(/^题型[:：]\s*/, "").trim() : state.typeFilter;
+      parts.push(label || state.typeFilter);
+    }
+    if (state.statusFilter && state.statusFilter !== "all") {
+      parts.push(MOBILE_STATUS_LABELS[state.statusFilter] || state.statusFilter);
+    }
+    if (state.tagFilter) {
+      parts.push(`#${state.tagFilter}`);
+    }
+    if (state.mode === "excluded" && state.excludedFilter && state.excludedFilter !== "all") {
+      parts.push(MOBILE_EXCLUDED_LABELS[state.excludedFilter] || state.excludedFilter);
+    }
+    return parts;
+  }
+
+  function syncMobileFilterDisclosureUI() {
+    const quizView = $("quizView");
+    const toggleBtn = $("btnMobileFiltersToggle");
+    const summaryEl = $("mobileFilterSummary");
+    const badgeEl = $("mobileFilterCountBadge");
+    const isExam = state.mode === "exam";
+    const isOpen = !isExam && !!state.mobileFiltersOpen;
+    if (quizView) quizView.classList.toggle("mobile-filters-open", isOpen);
+    if (!toggleBtn) return;
+    toggleBtn.classList.toggle("hidden", isExam);
+    setExpandedState(toggleBtn, isOpen, "filterBar chapterTagBar");
+    const activeParts = getActiveMobileFilterParts();
+    const hasActive = activeParts.length > 0;
+    toggleBtn.classList.toggle("has-active-filters", hasActive);
+    if (summaryEl) {
+      summaryEl.textContent = hasActive ? activeParts.join(" · ") : "";
+      summaryEl.classList.toggle("hidden", !hasActive);
+    }
+    if (badgeEl) {
+      badgeEl.textContent = hasActive ? String(activeParts.length) : "0";
+      badgeEl.classList.toggle("hidden", !hasActive);
+    }
+    toggleBtn.title = hasActive ? `筛选条件：${activeParts.join("、")}` : "展开或收起筛选栏";
+  }
+
+  function setMobileFiltersOpen(open) {
+    state.mobileFiltersOpen = !!open;
+    syncMobileFilterDisclosureUI();
+  }
+
   function syncFilterUI() {
     document.querySelectorAll("#typeFilters .chip").forEach(btn => {
       setPressedState(btn, btn.dataset.type === state.typeFilter);
@@ -3732,6 +4213,7 @@
     }
     syncShuffleUI();
     syncResumeHintUI();
+    if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
   }
 
   function syncNoteToggleUI(isOpen) {
@@ -3754,8 +4236,9 @@
     $("navProgress").setAttribute("aria-label", `第 ${state.index + 1} 题，共 ${total} 题，打开答题卡`);
     $("stageProgressFill").style.width = total ? `${Math.round(((state.index + 1) / total) * 100)}%` : "0%";
 
-    // Hide filters during active exam
-    $("filterBar").classList.toggle("hidden", state.mode === "exam");
+    // Hide filters during active exam; show exam-review filter bar after submission
+    $("filterBar").classList.toggle("hidden", state.mode === "exam" && !state.exam.submitted);
+    if (typeof syncExamReviewFilterBar === "function") syncExamReviewFilterBar();
     $("examTimerWrap").classList.toggle("hidden", state.mode !== "exam" || !state.exam.active);
     const showScorecardBtn = state.mode === "exam" && state.exam.submitted && !!state.lastExamSummary;
     let backScorecardBtn = $("btnBackToScorecard");
@@ -3766,6 +4249,7 @@
       backScorecardBtn.className = "btn-secondary btn-sm";
       backScorecardBtn.textContent = "查看成绩单";
       backScorecardBtn.addEventListener("click", () => {
+        state.examReplayMode = false;
         state.view = "examResult";
         render();
       });
@@ -3797,6 +4281,7 @@
     }
 
     syncFilterUI();
+    if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
     if (typeof renderSharedSetBanner === "function") renderSharedSetBanner();
 
     if (!total) {
@@ -3807,7 +4292,16 @@
       const resetBtn = $("btnEmptyReset");
       resetBtn.classList.remove("hidden");
       resetBtn.textContent = "重置筛选条件";
-      if (state.mode === "excluded") {
+      if (state.mode === "exam" && state.exam.submitted) {
+        if (state.examReviewFilter === "pending") {
+          $("emptyTitle").textContent = "待自评题目已全部完成";
+          $("emptyDesc").textContent = "本卷所有主观题均已完成自评，综合得分与成绩单已实时更新。";
+        } else {
+          $("emptyTitle").textContent = "当前复盘筛选下暂无题目";
+          $("emptyDesc").textContent = "可切换其他复盘筛选标签，或返回查看本卷全部题目。";
+        }
+        resetBtn.textContent = "查看全部题目";
+      } else if (state.mode === "excluded") {
         $("emptyTitle").textContent = "暂无「超纲 / 💩」题目";
         $("emptyDesc").textContent = "刷题时点击题目右上角「超纲」或「💩」，或在章节栏标记整章，被排除的题目都会集中收录在这里。";
         resetBtn.classList.add("hidden");
@@ -4288,13 +4782,19 @@
     scheduleNextReview(rec, grade);
     touchRec(rec, q.id);
     const afterFlags = captureQuestionStatsFlags(q, Date.now());
+    let examListChanged = false;
     if (isExamGrade) {
       state.exam.selfGrades[q.id] = grade;
       const nextSummary = computeExamSummary(
         state.exam.questions,
         state.exam.answers,
         state.exam.selfGrades,
-        { date: state.lastExamSummary.date, elapsedSec: state.lastExamSummary.elapsedSec }
+        {
+          date: state.lastExamSummary.date,
+          elapsedSec: state.lastExamSummary.elapsedSec,
+          scopeLabel: state.lastExamSummary.scopeLabel,
+          types: state.lastExamSummary.types,
+        }
       );
       state.lastExamSummary = nextSummary;
       const historyIdx = memory.examHistory.findIndex(it => it && it.date === nextSummary.date);
@@ -4302,6 +4802,11 @@
         memory.examHistory[historyIdx] = nextSummary;
       }
       saveMemory(true, { sync: "scheduled" });
+      if (state.examReviewFilter === "pending") {
+        state.list = filterExamReviewQuestions(state.exam.questions, "pending");
+        state.index = state.list.length ? Math.min(state.index, state.list.length - 1) : 0;
+        examListChanged = true;
+      }
       renderExamResult();
     } else {
       saveMemory(false, { sync: "scheduled" });
@@ -4309,10 +4814,23 @@
     applyGlobalStatsDelta(beforeFlags, afterFlags);
     applyChapterStatsDelta(q.chapter, beforeFlags, afterFlags);
     renderQuizView();
-    renderRightSheet(state.list, {
-      updatedIndex: state.index,
-      statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
-    });
+    if (examListChanged) {
+      $("navFooter")?.classList.toggle("hidden", state.view !== "quiz" || !state.list.length);
+      renderRightSheet(state.list);
+    } else {
+      const sheetStatsDelta = isExamGrade
+        ? {
+            done: previousGrade ? 0 : 1,
+            good: Number(grade === "mastered") - Number(previousGrade === "mastered"),
+            bad: Number(grade === "unmastered" || grade === "fuzzy") - Number(previousGrade === "unmastered" || previousGrade === "fuzzy"),
+            graded: previousGrade ? 0 : 1,
+          }
+        : computeSheetStatsDelta(beforeFlags, afterFlags);
+      renderRightSheet(state.list, {
+        updatedIndex: state.index,
+        statsDelta: sheetStatsDelta,
+      });
+    }
     const label = grade === "mastered" ? "已标记为掌握" : grade === "fuzzy" ? "已标记为模糊（1 天后复习）" : "已加入错题本并安排立即复习";
     showToast(label);
     if (grade === "mastered" && !inExamReview) {
@@ -4321,7 +4839,7 @@
   }
 
   function isRightSheetAvailableForView(view = state.view) {
-    return view === "quiz" || view === "examResult";
+    return view === "quiz" || (view === "examResult" && !state.examReplayMode);
   }
 
   function isRightSheetVisible() {
@@ -4332,10 +4850,27 @@
     return !ws.classList.contains("right-collapsed");
   }
 
+  function isExamReviewMode() {
+    return state.mode === "exam" && state.exam.submitted;
+  }
+
   function getSheetCellStatus(q, examActive) {
     if (examActive) {
       if (state.exam.answers[q.id]) return { statusClass: "selected", statusLabel: "已作答" };
       return { statusClass: "", statusLabel: "未作答" };
+    }
+    if (isExamReviewMode()) {
+      if (q.type === "mcq") {
+        const choice = state.exam.answers[q.id];
+        if (!choice) return { statusClass: "", statusLabel: "未作答" };
+        if (choice === q.answer) return { statusClass: "good", statusLabel: "回答正确" };
+        return { statusClass: "bad", statusLabel: "错题" };
+      }
+      const grade = state.exam.selfGrades[q.id];
+      if (grade === "mastered") return { statusClass: "good", statusLabel: "已掌握" };
+      if (grade === "unmastered") return { statusClass: "bad", statusLabel: "错题" };
+      if (grade === "fuzzy") return { statusClass: "mid", statusLabel: "有点模糊" };
+      return { statusClass: "pending", statusLabel: "待自评" };
     }
     const r = getRec(q.id);
     if (isMastered(r)) return { statusClass: "good", statusLabel: "已掌握" };
@@ -4375,34 +4910,49 @@
     };
   }
 
-  function applyRightSheetStatsDom(done, good, bad, examActive) {
+  function applyRightSheetStatsDom(done, good, bad, examActive, examReview = false, graded = 0) {
     $("statDone").textContent = done;
     $("statGood").textContent = examActive ? "—" : good;
     $("statBad").textContent = examActive ? "—" : bad;
-    $("statAcc").textContent = (!examActive && (good + bad) > 0) ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+    if (examActive) {
+      $("statAcc").textContent = "—";
+    } else if (examReview) {
+      $("statAcc").textContent = graded > 0 ? Math.round((good / graded) * 100) + "%" : "—";
+    } else {
+      $("statAcc").textContent = (good + bad) > 0 ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+    }
   }
 
   function updateRightSheetStats(list, examActive) {
-    let done = 0, good = 0, bad = 0;
-    for (let i = 0; i < list.length; i++) {
-      const q = list[i];
-      if (examActive) {
-        if (state.exam.answers[q.id]) done++;
-      } else {
-        const r = getRec(q.id);
-        if (isDone(r)) done++;
-        if (isMastered(r)) good++;
-        if (isBad(r) || isFuzzy(r)) bad++;
+    const examReview = !examActive && isExamReviewMode();
+    let done = 0, good = 0, bad = 0, graded = 0;
+    if (examReview) {
+      const summary = computeExamSummary(list, state.exam.answers, state.exam.selfGrades);
+      done = summary.correct + summary.wrong + summary.fuzzy;
+      good = summary.correct;
+      bad = summary.wrong + summary.fuzzy;
+      graded = summary.total - summary.pendingSelfGrade;
+    } else {
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i];
+        if (examActive) {
+          if (state.exam.answers[q.id]) done++;
+        } else {
+          const r = getRec(q.id);
+          if (isDone(r)) done++;
+          if (isMastered(r)) good++;
+          if (isBad(r) || isFuzzy(r)) bad++;
+        }
       }
     }
-    renderedSheetStats = { done, good, bad, examActive };
-    applyRightSheetStatsDom(done, good, bad, examActive);
+    renderedSheetStats = { done, good, bad, graded, examActive, examReview };
+    applyRightSheetStatsDom(done, good, bad, examActive, examReview, graded);
   }
 
   function flushRightSheetIfDirty() {
     if (!rightSheetDirty) return;
     const list = state.view === "examResult"
-      ? state.exam.questions
+      ? (state.examReplayMode ? [] : state.exam.questions)
       : (state.view === "quiz" ? state.list : []);
     renderRightSheet(list);
   }
@@ -4425,7 +4975,8 @@
     const options = opts || {};
     const total = list.length;
     const examActive = state.mode === "exam" && state.exam.active;
-    const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${state.mode}:${state.view}`;
+    const examReview = !examActive && isExamReviewMode();
+    const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${state.exam.submitted ? 1 : 0}:${state.mode}:${state.view}`;
     const grid = $("questionGrid");
 
     if (
@@ -4459,16 +5010,22 @@
       if (
         options.statsDelta &&
         renderedSheetStats &&
-        renderedSheetStats.examActive === examActive
+        renderedSheetStats.examActive === examActive &&
+        renderedSheetStats.examReview === examReview
       ) {
         renderedSheetStats.done += options.statsDelta.done || 0;
         renderedSheetStats.good += options.statsDelta.good || 0;
         renderedSheetStats.bad += options.statsDelta.bad || 0;
+        if (examReview) {
+          renderedSheetStats.graded += options.statsDelta.graded || 0;
+        }
         applyRightSheetStatsDom(
           renderedSheetStats.done,
           renderedSheetStats.good,
           renderedSheetStats.bad,
-          examActive
+          examActive,
+          examReview,
+          renderedSheetStats.graded
         );
       } else {
         updateRightSheetStats(list, examActive);
@@ -4477,6 +5034,9 @@
       renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
       return;
     }
+
+    const hasSubjective = examReview && list.some(q => q.type !== "mcq");
+    $("sheetLegendPending")?.classList.toggle("hidden", !hasSubjective);
 
     $("sheetCount").textContent = `${total} 题`;
     updateRightSheetStats(list, examActive);
@@ -5160,6 +5720,9 @@
         rebuildListAndRender(true);
       });
     });
+    $("btnMobileFiltersToggle")?.addEventListener("click", () => {
+      setMobileFiltersOpen(!state.mobileFiltersOpen);
+    });
     $("btnChOutOfScope").addEventListener("click", () => {
       if (state.chapter > 0) toggleChapterTag(state.chapter, "outOfScope");
     });
@@ -5167,6 +5730,10 @@
       if (state.chapter > 0) toggleChapterTag(state.chapter, "poop");
     });
     $("btnEmptyReset").addEventListener("click", () => {
+      if (state.mode === "exam" && state.exam.submitted) {
+        applyExamReviewFilter("all");
+        return;
+      }
       if (state.mode !== "excluded" && state.chapter > 0 && isChapterExcluded(state.chapter)) {
         switchMode("excluded", state.chapter);
         return;
@@ -5220,11 +5787,6 @@
       const rmBtn = e.target.closest?.("button[data-remove-tag]");
       if (rmBtn) {
         removeQuestionTag(state.list[state.index], rmBtn.dataset.removeTag);
-        return;
-      }
-      if (e.target.closest?.("#btnAddTagInline")) {
-        e.stopPropagation();
-        setTagPopoverOpen(true, { focus: true });
       }
     });
     $("tagInput")?.addEventListener("input", () => {
@@ -5266,10 +5828,8 @@
       if (!state.tagPopoverOpen) return;
       const pop = $("tagPopover");
       const trigger = $("btnTagPopover");
-      const addInline = $("btnAddTagInline");
       if (pop && pop.contains(e.target)) return;
       if (trigger && trigger.contains(e.target)) return;
-      if (addInline && addInline.contains(e.target)) return;
       setTagPopoverOpen(false);
     });
 
@@ -5404,15 +5964,14 @@
       }
     });
 
-    $("btnSubmitExam").addEventListener("click", () => {
-      const total = state.exam.questions.length;
-      const subjective = state.exam.questions.filter(q => q.type !== "mcq").length;
-      const objective = total - subjective;
-      const answered = Object.keys(state.exam.answers).length;
-      const ok = answered === objective || window.confirm(
-        `还有 ${objective - answered} 道客观题未作答${subjective ? `（另有 ${subjective} 道主观题待交卷后自评）` : ""}，确定现在交卷评分吗？`
-      );
-      if (ok) submitExam();
+    $("btnSubmitExam").addEventListener("click", e => {
+      if (!state.exam.active || state.exam.submitted) return;
+      const { objective, unansweredObjective } = getExamProgressCounts();
+      if (objective > 0 && unansweredObjective === 0) {
+        submitExam();
+        return;
+      }
+      openExamSubmitModal(e?.currentTarget || $("btnSubmitExam"));
     });
 
     // Backup & Study Export helpers

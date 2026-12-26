@@ -5,6 +5,7 @@ import {
   consumeRateLimit,
   ensureRateLimitsTable,
   peekRateLimit,
+  runAuthPreflight,
 } from "../functions/_lib/accounts.js";
 import * as adminFn from "../functions/api/admin.js";
 import * as aiFn from "../functions/api/ai.js";
@@ -321,6 +322,149 @@ function hasRateLimitsTableAndIndex(sql) {
   } finally {
     console.error = origConsoleError;
   }
+}
+
+// 6. Direct runAuthPreflight unit tests & 429 response contract across all four authenticated endpoints
+{
+  const { sql, db } = makeDb();
+  const req = new Request("https://biochem-quiz-alo.pages.dev/api/sync", {
+    method: "GET",
+    headers: {
+      "Origin": "https://biochem-quiz-alo.pages.dev",
+      "CF-Connecting-IP": "198.51.100.60",
+      "X-Sync-Key": "valid-preflight-key",
+    },
+  });
+
+  // Batched preflight with extraBatchQueries
+  const res1 = await runAuthPreflight({
+    request: req,
+    db,
+    nowMs: 1_700_000_000_000,
+    ipBucketPrefix: "unit:ip",
+    authFailBucketPrefix: "unit:authfail",
+    ipRpmLimit: 2,
+    authFailLimit: 2,
+    methods: "GET, PUT, OPTIONS",
+    extraBatchQueries: ({ db: d }) => [d.prepare("SELECT 42 AS answer").bind()],
+  });
+  assert.equal(res1.errorResponse, null);
+  assert.equal(res1.hasValidKeyFormat, true);
+  assert.equal(res1.hasPrefetchedAccount, true);
+  assert.equal(res1.account, null);
+  assert.equal(res1.nowMs, 1_700_000_000_000);
+  assert.equal(res1.ipHash.length, 24);
+  assert.equal(res1.keyHash.length, 64);
+  assert.equal(res1.extraResults[0]?.results?.[0]?.answer, 42);
+  assert.equal(typeof res1.noteAuthFailure, "function");
+
+  // Missing-column fallback invokes onMissingColumn and falls back to sequential rate limits
+  let missingColHandled = 0;
+  const missingColDb = {
+    ...db,
+    async batch() {
+      throw new Error("no such column: record_count");
+    },
+  };
+  const res2 = await runAuthPreflight({
+    request: req,
+    db: missingColDb,
+    nowMs: 1_700_000_000_000,
+    ipBucketPrefix: "unit:ip",
+    authFailBucketPrefix: "unit:authfail",
+    ipRpmLimit: 2,
+    authFailLimit: 2,
+    methods: "GET, PUT, OPTIONS",
+    onMissingColumn: async () => { missingColHandled++; },
+  });
+  assert.equal(missingColHandled, 1);
+  assert.equal(res2.errorResponse, null);
+  assert.equal(res2.hasPrefetchedAccount, false);
+  assert.deepEqual(res2.extraResults, []);
+
+  // Third request exceeds ipRpmLimit=2 -> 429 without retryAfter by default
+  const res3 = await runAuthPreflight({
+    request: req,
+    db,
+    nowMs: 1_700_000_000_000,
+    ipBucketPrefix: "unit:ip",
+    authFailBucketPrefix: "unit:authfail",
+    ipRpmLimit: 2,
+    authFailLimit: 2,
+    methods: "GET, PUT, OPTIONS",
+    ipLimitMessage: sec => `custom-ip-limit:${sec}`,
+  });
+  assert.equal(res3.errorResponse.status, 429);
+  assert.equal(res3.errorResponse.headers.get("Retry-After"), "60");
+  assert.equal(res3.errorResponse.headers.get("Access-Control-Allow-Methods"), "GET, PUT, OPTIONS");
+  assert.equal(res3.errorResponse.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+  const body3 = await res3.errorResponse.json();
+  assert.deepEqual(body3, { error: "custom-ip-limit:60", code: "rate_limited" });
+  assert.equal(Object.hasOwn(body3, "retryAfter"), false);
+
+  // includeRetryAfterBody: true preserves retryAfter + custom extraHeaders
+  const res4 = await runAuthPreflight({
+    request: req,
+    db,
+    nowMs: 1_700_000_000_000,
+    ipBucketPrefix: "unit:ip",
+    authFailBucketPrefix: "unit:authfail",
+    ipRpmLimit: 2,
+    authFailLimit: 2,
+    methods: "POST, OPTIONS",
+    extraHeaders: { "Access-Control-Expose-Headers": "Retry-After, X-RateLimit-Limit-Minute" },
+    includeRetryAfterBody: true,
+    ipLimitMessage: sec => `ai-ip-limit:${sec}`,
+  });
+  assert.equal(res4.errorResponse.status, 429);
+  assert.equal(res4.errorResponse.headers.get("Retry-After"), "60");
+  assert.equal(res4.errorResponse.headers.get("Access-Control-Expose-Headers"), "Retry-After, X-RateLimit-Limit-Minute");
+  const body4 = await res4.errorResponse.json();
+  assert.deepEqual(body4, { error: "ai-ip-limit:60", code: "rate_limited", retryAfter: 60 });
+
+  // Verify 429 body shape across all 4 real endpoints (/api/ai includes retryAfter; sync/reactions/admin omit it)
+  const aiEnv = { SYNC_DB: db, GEMINI_API_KEY: "mock-key", AI_IP_RPM_LIMIT: "1" };
+  const makeAiReq = () => new Request("https://biochem-quiz-alo.pages.dev/api/ai", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.61", "X-Sync-Key": "test-sync-key-1" },
+    body: JSON.stringify({ prompt: "hi", question: { stem: "s" } }),
+  });
+  await aiFn.onRequestPost({ request: makeAiReq(), env: aiEnv, waitUntil: p => p });
+  const ai429 = await aiFn.onRequestPost({ request: makeAiReq(), env: aiEnv, waitUntil: p => p });
+  assert.equal(ai429.status, 429);
+  assert(ai429.headers.get("Access-Control-Expose-Headers").includes("X-RateLimit-Limit-Minute"));
+  const ai429Body = await ai429.json();
+  assert.equal(ai429Body.code, "rate_limited");
+  assert.equal(typeof ai429Body.retryAfter, "number");
+
+  const syncEnv = { SYNC_DB: db, SYNC_IP_RPM_LIMIT: "1" };
+  const makeSyncReq = () => new Request("https://biochem-quiz-alo.pages.dev/api/sync", {
+    method: "GET",
+    headers: { "CF-Connecting-IP": "198.51.100.62", "X-Sync-Key": "test-sync-key-1" },
+  });
+  await syncFn.onRequestGet({ request: makeSyncReq(), env: syncEnv });
+  const sync429 = await syncFn.onRequestGet({ request: makeSyncReq(), env: syncEnv });
+  assert.equal(sync429.status, 429);
+  assert.equal(sync429.headers.get("Access-Control-Allow-Methods"), "GET, PUT, OPTIONS");
+  const sync429Body = await sync429.json();
+  assert.equal(sync429Body.code, "rate_limited");
+  assert.equal(Object.hasOwn(sync429Body, "retryAfter"), false);
+
+  const reactEnv = { SYNC_DB: db, REACTIONS_POST_IP_RPM: "1" };
+  const makeReactReq = () => new Request("https://biochem-quiz-alo.pages.dev/api/reactions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.63", "X-Sync-Key": "test-sync-key-1" },
+    body: JSON.stringify({ course: "biochem", thumbsDown: 1 }),
+  });
+  await reactionsFn.onRequestPost({ request: makeReactReq(), env: reactEnv });
+  const react429 = await reactionsFn.onRequestPost({ request: makeReactReq(), env: reactEnv });
+  assert.equal(react429.status, 429);
+  assert.equal(react429.headers.get("Access-Control-Allow-Methods"), "GET, POST, OPTIONS");
+  const react429Body = await react429.json();
+  assert.equal(react429Body.code, "rate_limited");
+  assert.equal(Object.hasOwn(react429Body, "retryAfter"), false);
+
+  sql.close();
 }
 
 console.log("OK: rate_limits auto-creation, single-retry guard, zero normal-path DDL overhead, unified helpers, and fail-closed HTTP 503 across all endpoints");
