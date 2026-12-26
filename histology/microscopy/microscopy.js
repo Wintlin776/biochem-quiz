@@ -23,7 +23,7 @@
     holder.setAttribute("data-loading", "");
     if (inQuestion) {
       $("stage").disabled = true;
-      $("image-status").textContent = "正在从 GitHub 加载图片…";
+      $("image-status").textContent = "正在加载标本图片…";
       $("retry-image").hidden = true;
     }
     img.onload = () => {
@@ -36,7 +36,7 @@
     };
     img.onerror = () => {
       if (!holder.contains(img) || !inQuestion) return;
-      $("image-status").textContent = "无法从 GitHub 加载图片。";
+      $("image-status").textContent = "无法加载标本图片。";
       $("retry-image").hidden = false;
     };
     img.src = url;

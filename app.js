@@ -771,7 +771,10 @@
     applyPrefs();
 
     // Keep the current question, revealed answer and cursor during background sync.
-    if (state.view === "home") {
+    if (state.view === "loading") {
+      updateSidebarCounters();
+      renderChapterTree();
+    } else if (state.view === "home") {
       render();
     } else if (state.view === "quiz" && !current) {
       state.list = buildFilteredList();
@@ -1007,7 +1010,7 @@
 
   // Application runtime state
   const state = {
-    view: "quiz", // "home" | "quiz" | "examSetup" | "examResult"
+    view: "quiz", // "home" | "quiz" | "examSetup" | "examResult" | "materials" | "loading"
     mode: memory.lastSession.mode || "practice", // practice | study | review | wrong | bookmark | exam
     chapter: memory.lastSession.chapter ?? 1, // 0 = all chapters
     typeFilter: memory.lastSession.typeFilter || "all", // all | mcq | A1 | A2 | B1 | X | term | short | essay
@@ -1388,87 +1391,6 @@
     };
   }
 
-  function computeReviewForecast(days = 7) {
-    const count = Math.max(1, Number(days) || 7);
-    const now = Date.now();
-    const todayStart = new Date(now);
-    todayStart.setHours(0, 0, 0, 0);
-    const startMs = todayStart.getTime();
-    const todayEnd = startMs + DAY_MS;
-
-    const buckets = Array.from({ length: count }, (_, i) => ({
-      offset: i,
-      label: i === 0 ? "今天" : i === 1 ? "明天" : `第${i + 1}天`,
-      count: 0,
-    }));
-
-    for (let i = 0; i < QUESTIONS.length; i++) {
-      const q = QUESTIONS[i];
-      if (isExcluded(q)) continue;
-      const r = getRec(q.id);
-      if (r.status === "unseen" || !(r.nextReviewAt > 0)) continue;
-      if (r.nextReviewAt < todayEnd) {
-        buckets[0].count++;
-      } else {
-        const offset = Math.floor((r.nextReviewAt - startMs) / DAY_MS);
-        if (offset >= 1 && offset < count) {
-          buckets[offset].count++;
-        }
-      }
-    }
-
-    let total = 0;
-    let max = 0;
-    for (let i = 0; i < buckets.length; i++) {
-      total += buckets[i].count;
-      if (buckets[i].count > max) max = buckets[i].count;
-    }
-    return { days: buckets, total, max };
-  }
-
-  function computeTypeAccuracy() {
-    const entries = Object.entries(course.filters || {});
-    const hasGranularMcq = entries.some(([key]) => key !== "mcq" && QUESTIONS.some(q => q.type === "mcq" && q.subType === key));
-    const activeEntries = hasGranularMcq ? entries.filter(([key]) => key !== "mcq") : entries;
-    const stats = activeEntries.map(([key, label]) => ({
-      key,
-      label: key === label && /^[AB]\d$/.test(key) ? `${label} 型题` : label,
-      total: 0,
-      done: 0,
-      good: 0,
-      bad: 0,
-      fuzzy: 0,
-      acc: null,
-    }));
-
-    for (let i = 0; i < QUESTIONS.length; i++) {
-      const q = QUESTIONS[i];
-      if (isExcluded(q)) continue;
-      const r = getRec(q.id);
-      for (let j = 0; j < stats.length; j++) {
-        const item = stats[j];
-        if (q.type === item.key || q.subType === item.key) {
-          item.total++;
-          if (isDone(r)) item.done++;
-          if (isMastered(r)) item.good++;
-          if (isBad(r)) item.bad++;
-          if (isFuzzy(r)) item.fuzzy++;
-          break;
-        }
-      }
-    }
-
-    return stats
-      .filter(item => item.total > 0)
-      .map(item => {
-        const attempted = item.good + item.bad + item.fuzzy;
-        return {
-          ...item,
-          acc: attempted > 0 ? Math.round((item.good / attempted) * 100) : null,
-        };
-      });
-  }
-
   function computeWeakChapters(limit = 5) {
     const maxItems = Math.max(1, Number(limit) || 5);
     const shortTitleFn = course.chapterShortTitle || (c => c.title);
@@ -1828,20 +1750,22 @@
     if (globalStats) cachedGlobalStats = { ...globalStats };
     syncSidebarCounterBadges(st);
     const isMaterials = state.view === "materials";
+    const isLoading = state.view === "loading";
     document.querySelectorAll(".mode-btn").forEach(btn => {
       if (!btn.dataset.mode) return;
       const active = isMaterials
         ? btn.dataset.mode === "materials"
-        : (state.view !== "home" && btn.dataset.mode === state.mode);
+        : (state.view !== "home" && !isLoading && btn.dataset.mode === state.mode);
       setCurrentState(btn, active, "page", "active");
     });
-    $("btnAllChapters").classList.toggle("active", !isMaterials && state.chapter === 0);
+    $("btnAllChapters").classList.toggle("active", !isMaterials && !isLoading && state.chapter === 0);
   }
 
   const openChapterParts = new Set();
 
   let preSearchContext = null;
   let pendingExamLeaveAction = null;
+  let deepLinkToken = 0;
 
   function capturePreSearchContext() {
     const cur = state.list[state.index];
@@ -2240,6 +2164,7 @@
     $("examSetupView").classList.toggle("hidden", state.view !== "examSetup");
     $("examResultView").classList.toggle("hidden", state.view !== "examResult");
     $("materialsView")?.classList.toggle("hidden", state.view !== "materials");
+    $("deepLinkLoadingView")?.classList.toggle("hidden", state.view !== "loading");
     $("quizView").classList.toggle("hidden", state.view !== "quiz");
     $("navFooter").classList.toggle("hidden", state.view !== "quiz" || !state.list.length);
     if (typeof syncViewChrome === "function") syncViewChrome();
@@ -2255,6 +2180,8 @@
       renderRightSheet(state.examReplayMode ? [] : state.exam.questions);
     } else if (state.view === "materials") {
       if (typeof renderMaterials === "function") renderMaterials();
+      renderRightSheet([]);
+    } else if (state.view === "loading") {
       renderRightSheet([]);
     } else {
       renderQuizView(persist);
@@ -4121,17 +4048,27 @@
       : `该题单题目均已包含标签「${tag}」${suffix}`);
   }
 
-  function dismissSharedSet() {
-    state.sharedSet = null;
+  function clearQueryParams(keys) {
     try {
       if (typeof history !== "undefined" && typeof history.replaceState === "function" && typeof URL === "function") {
         const url = new URL(location.href);
-        if (url.searchParams.has("set")) {
-          url.searchParams.delete("set");
+        let changed = false;
+        for (let i = 0; i < keys.length; i++) {
+          if (url.searchParams.has(keys[i])) {
+            url.searchParams.delete(keys[i]);
+            changed = true;
+          }
+        }
+        if (changed) {
           history.replaceState(null, "", url.toString());
         }
       }
     } catch {}
+  }
+
+  function dismissSharedSet() {
+    state.sharedSet = null;
+    clearQueryParams(["set"]);
     rebuildListAndRender(true);
   }
 
@@ -4480,11 +4417,6 @@
     const optMap = q.type === "mcq" ? getDisplayOptionMap(q) : null;
     const mcqWrap = $("mcqOptions");
     if (q.type === "mcq") {
-      const prevMcqEl = $("mcqOptions");
-      const activeOptBtn = typeof document !== "undefined"
-        ? document.activeElement?.closest?.("#mcqOptions [data-opt]")
-        : null;
-      const focusedOptKey = activeOptBtn && prevMcqEl.dataset.qid === String(q.id) ? activeOptBtn.dataset.opt : null;
       $("subjectiveArea").classList.add("hidden");
       mcqWrap.classList.remove("hidden");
       const entries = optMap.entries;
@@ -5441,10 +5373,20 @@
       guardExamLeave(() => {
         cancelAutoNext();
         closeMobileDrawers();
+        deepLinkToken++;
         state.view = "home";
         render();
         $("mainStage").scrollTop = 0;
       }, e.currentTarget);
+    });
+
+    $("btnDeepLinkHome")?.addEventListener("click", () => {
+      deepLinkToken++;
+      clearQueryParams(["q", "ch"]);
+      closeMobileDrawers();
+      state.view = "home";
+      render();
+      $("mainStage").scrollTop = 0;
     });
 
     document.querySelectorAll(".portal-back").forEach(link => {
@@ -7146,7 +7088,16 @@
       }
     }
 
-    async function openDeepLinkQuestion(qid, chHint) {
+    function enterDeepLinkLoading(message) {
+      const token = ++deepLinkToken;
+      const statusEl = $("deepLinkLoadingStatus");
+      if (statusEl && message) statusEl.textContent = message;
+      state.view = "loading";
+      render(false);
+      return token;
+    }
+
+    async function openDeepLinkQuestion(qid, chHint, token = deepLinkToken) {
       let target = QUESTION_MAP.get(qid);
       if (!target && loader) {
         let candCh = null;
@@ -7164,14 +7115,19 @@
         }
         if (candCh && typeof loader.ensureChapter === "function" && !loader.isChapterLoaded(candCh)) {
           try { await loader.ensureChapter(candCh); } catch {}
+          if (token !== deepLinkToken || state.view !== "loading") return;
           target = QUESTION_MAP.get(qid);
         }
         if (!target && typeof loader.ensureAll === "function" && !loader.isAllLoaded()) {
-          showToast("正在载入题库以定位目标题目…");
+          const statusEl = $("deepLinkLoadingStatus");
+          if (statusEl) statusEl.textContent = "正在载入题库以定位目标题目…";
           try { await loader.ensureAll(); } catch {}
+          if (token !== deepLinkToken || state.view !== "loading") return;
           target = QUESTION_MAP.get(qid);
         }
       }
+      if (token !== deepLinkToken || state.view !== "loading") return;
+      clearQueryParams(["q", "ch"]);
       if (!target) {
         runDefaultStartup();
         showToast("未找到指定题目（链接 ID 无效或不属于当前学科），已返回正常视图");
@@ -7189,18 +7145,23 @@
       rebuildListAndRender(false, target.id);
     }
 
-    async function openDeepLinkStudySet(rawPayload) {
+    async function openDeepLinkStudySet(rawPayload, token = deepLinkToken) {
       let decoded;
       try {
         decoded = await decodeStudySetPayload(rawPayload);
       } catch {
+        if (token !== deepLinkToken || state.view !== "loading") return;
+        clearQueryParams(["set"]);
         runDefaultStartup();
         showToast("分享题单链接无效或已损坏，已返回正常视图");
         return;
       }
+      if (token !== deepLinkToken || state.view !== "loading") return;
       if (loader && typeof loader.ensureAll === "function" && !loader.isAllLoaded()) {
-        showToast("正在载入题库以打开分享题单…");
+        const statusEl = $("deepLinkLoadingStatus");
+        if (statusEl) statusEl.textContent = "正在载入分享题单…";
         try { await loader.ensureAll(); } catch {}
+        if (token !== deepLinkToken || state.view !== "loading") return;
       }
       const validIds = [];
       let missingCount = 0;
@@ -7210,6 +7171,7 @@
         else missingCount++;
       }
       if (!validIds.length) {
+        clearQueryParams(["set"]);
         runDefaultStartup();
         showToast("该分享题单中没有当前学科的可用题目，已返回正常视图");
         return;
@@ -7247,10 +7209,16 @@
       }
     })();
 
-    if (startupQuery.setPayload) {
-      openDeepLinkStudySet(startupQuery.setPayload);
+    if (preBootCancelDeepLink) {
+      clearQueryParams(["q", "ch"]);
+      state.view = "home";
+      render();
+    } else if (startupQuery.setPayload) {
+      const token = enterDeepLinkLoading("正在载入分享题单…");
+      openDeepLinkStudySet(startupQuery.setPayload, token);
     } else if (startupQuery.qid) {
-      openDeepLinkQuestion(startupQuery.qid, startupQuery.ch);
+      const token = enterDeepLinkLoading("正在载入目标题目…");
+      openDeepLinkQuestion(startupQuery.qid, startupQuery.ch, token);
     } else if (startupQuery.wantsMaterials) {
       state.view = "materials";
       render();
@@ -7405,7 +7373,29 @@
   }
   } // end boot()
 
+  let preBootCancelDeepLink = false;
+
+  function showPreBootDeepLinkLoading() {
+    try {
+      if (typeof location === "undefined" || typeof URLSearchParams !== "function" || typeof document === "undefined") return;
+      const params = new URLSearchParams(location.search || "");
+      const hasSet = !!(params.get("set") || "").trim();
+      const hasQid = !!(params.get("q") || "").trim();
+      if (!hasSet && !hasQid) return;
+      const statusEl = document.getElementById("deepLinkLoadingStatus");
+      if (statusEl) {
+        statusEl.textContent = hasSet ? "正在载入分享题单…" : "正在载入目标题目…";
+      }
+      document.getElementById("deepLinkLoadingView")?.classList.remove("hidden");
+      document.querySelector(".workspace")?.classList.add("right-hidden-by-view");
+      document.getElementById("btnDeepLinkHome")?.addEventListener("click", () => {
+        preBootCancelDeepLink = true;
+      }, { once: true });
+    } catch {}
+  }
+
   if (window.CourseLoader && typeof window.CourseLoader.createLoader === "function") {
+    showPreBootDeepLinkLoading();
     const loader = window.CourseLoader.createLoader({
       storageKey: STORAGE_KEY,
       sessionKey: SESSION_STORAGE_KEY,

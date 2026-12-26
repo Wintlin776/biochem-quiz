@@ -693,4 +693,46 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   }
 }
 
-console.log("OK: theme menu ARIA roles, aria-labelledby, keyboard announcements, 2D grid navigation, nested Escape, and overflow close synchronization verified");
+// 6. Scroll-fade cue (.has-scroll-bottom) tracks vertical overflow and clears at bottom or on close
+{
+  const { doc, btnTheme, flushRaf } = createEnv({ narrowViewport: false });
+  const menuOuter = doc.getElementById("btnThemeMenu");
+  const menuList = menuOuter.querySelector(".theme-menu-list");
+
+  // Simulate vertical overflow (e.g. 667x375 landscape)
+  menuList.scrollHeight = 373;
+  menuList.clientHeight = 200;
+  menuList.scrollTop = 0;
+
+  doc.dispatchEvent(btnTheme, "click");
+  flushRaf();
+  assert.ok(menuOuter.classList.contains("has-scroll-bottom"), "Overflowing menu should enable .has-scroll-bottom");
+
+  // Scroll partway down -> cue stays visible
+  menuList.scrollTop = 80;
+  doc.dispatchEvent(menuList, "scroll");
+  assert.ok(menuOuter.classList.contains("has-scroll-bottom"), "Mid-scroll menu should keep .has-scroll-bottom");
+
+  // Scroll to bottom -> cue clears
+  menuList.scrollTop = 173;
+  doc.dispatchEvent(menuList, "scroll");
+  assert.ok(!menuOuter.classList.contains("has-scroll-bottom"), "Bottom-scrolled menu should clear .has-scroll-bottom");
+
+  // Scroll back up -> cue returns
+  menuList.scrollTop = 40;
+  doc.dispatchEvent(menuList, "scroll");
+  assert.ok(menuOuter.classList.contains("has-scroll-bottom"), "Scrolling back up should restore .has-scroll-bottom");
+
+  // Close menu -> cue clears
+  doc.dispatchEvent(btnTheme, "click");
+  assert.ok(!menuOuter.classList.contains("has-scroll-bottom"), "Closing menu should clear .has-scroll-bottom");
+
+  // Simulate desktop where all 12 items fit without scrolling
+  menuList.scrollHeight = 360;
+  menuList.clientHeight = 360;
+  doc.dispatchEvent(btnTheme, "click");
+  flushRaf();
+  assert.ok(!menuOuter.classList.contains("has-scroll-bottom"), "Non-overflowing menu should not set .has-scroll-bottom");
+}
+
+console.log("OK: theme menu ARIA roles, aria-labelledby, keyboard announcements, 2D grid navigation, nested Escape, overflow close sync, and scroll cue verified");
