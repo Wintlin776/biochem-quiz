@@ -512,9 +512,7 @@
   }
   updateResumePrimaryBtn(null);
 
-  let siteStatusMap = {
-    anatomy: { isOpen: false, maintenanceMessage: "人体解剖学题库正在维护中，请稍后再来访问。" },
-  };
+  let siteStatusMap = {};
   let inFlightSiteStatusPromise = null;
 
   function applySiteStatuses(map) {

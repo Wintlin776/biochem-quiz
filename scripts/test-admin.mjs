@@ -1053,25 +1053,25 @@ try {
       assert.equal(noBatchRes.status, 201);
       assert.equal((await noBatchRes.json()).created.length, 2);
 
-      // Site status management: default anatomy closed, admin can toggle & customize message, public /api/site-status reflects it
+      // Site status management: all courses open by default, admin can toggle & customize message, public /api/site-status reflects it
       {
         const pubBefore = await siteStatusFn.onRequestGet(ctxFor("/api/site-status", "GET", {
           envOverrides: { SYNC_DB: perfMock.db },
         }));
         assert.equal(pubBefore.status, 200);
         const pubBeforeData = await pubBefore.json();
-        assert.equal(pubBeforeData.courses.anatomy.isOpen, false);
+        assert.equal(pubBeforeData.courses.anatomy.isOpen, true);
         assert.equal(pubBeforeData.courses.biochem.isOpen, true);
 
-        const openAna = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+        const closeAna = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
           key: perfAdminKey,
-          body: { action: "site_status", course: "anatomy", isOpen: true, maintenanceMessage: "临时维护通知" },
+          body: { action: "site_status", course: "anatomy", isOpen: false, maintenanceMessage: "临时维护通知" },
           envOverrides: { SYNC_DB: perfMock.db },
         }));
-        assert.equal(openAna.status, 200);
-        const openAnaData = await openAna.json();
-        assert.equal(openAnaData.siteStatus.isOpen, true);
-        assert.equal(openAnaData.siteStatuses.anatomy.isOpen, true);
+        assert.equal(closeAna.status, 200);
+        const closeAnaData = await closeAna.json();
+        assert.equal(closeAnaData.siteStatus.isOpen, false);
+        assert.equal(closeAnaData.siteStatuses.anatomy.isOpen, false);
 
         const closeBio = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
           key: perfAdminKey,
@@ -1082,7 +1082,8 @@ try {
         const pubAfter = await (await siteStatusFn.onRequestGet(ctxFor("/api/site-status", "GET", {
           envOverrides: { SYNC_DB: perfMock.db },
         }))).json();
-        assert.equal(pubAfter.courses.anatomy.isOpen, true);
+        assert.equal(pubAfter.courses.anatomy.isOpen, false);
+        assert.equal(pubAfter.courses.anatomy.maintenanceMessage, "临时维护通知");
         assert.equal(pubAfter.courses.biochem.isOpen, false);
         assert.equal(pubAfter.courses.biochem.maintenanceMessage, "生化维护中");
 
