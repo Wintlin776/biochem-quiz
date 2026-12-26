@@ -104,14 +104,7 @@
       }));
   }
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   // Convert rich quiz HTML (tables, fractions, sub/sup) into clean readable text/Markdown for Gemini
   function htmlToReadableText(html) {
