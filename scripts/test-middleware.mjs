@@ -152,23 +152,22 @@ for (const path of [
   await assertAllowed(path);
 }
 
-// 4. Course maintenance interception: anatomy is closed by default, controlled via D1
+// 4. Course maintenance interception: all courses open by default, controlled via D1
 {
   const { response, nextCalled } = await invoke("/anatomy/");
-  assert.equal(response.status, 503, "Anatomy should return 503 maintenance page by default");
-  assert.equal(nextCalled, false);
-  const body = await response.text();
-  assert.ok(body.includes("正在维护中"), "Maintenance page should show maintenance notice");
-  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal(response.status, 200, "Anatomy should be open by default");
+  assert.equal(nextCalled, true);
 
   const { db } = createMockD1();
-  // Open anatomy via D1
+  // Close anatomy via D1 with custom message
   await db.prepare(
-    "INSERT INTO course_site_status (course, is_open, maintenance_message, updated_at) VALUES ('anatomy', 1, '', ?)"
+    "INSERT INTO course_site_status (course, is_open, maintenance_message, updated_at) VALUES ('anatomy', 0, '解剖题库升级中', ?)"
   ).bind(Date.now()).run();
-  const opened = await invoke("/anatomy/", { SYNC_DB: db });
-  assert.equal(opened.response.status, 200, "Anatomy should open when D1 is_open = 1");
-  assert.equal(opened.nextCalled, true);
+  const closedAna = await invoke("/anatomy/", { SYNC_DB: db });
+  assert.equal(closedAna.response.status, 503);
+  assert.equal(closedAna.nextCalled, false);
+  assert.ok((await closedAna.response.text()).includes("解剖题库升级中"));
+  assert.equal(closedAna.response.headers.get("Cache-Control"), "no-store");
 
   // Close biochem via D1 with custom message
   await db.prepare(

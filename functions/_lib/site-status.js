@@ -14,13 +14,12 @@ export const COURSE_SITE_LABELS = Object.freeze({
 });
 
 // Default site availability when no override row exists in D1.
-// Anatomy is closed for maintenance by default until opened from the admin console.
 export const DEFAULT_COURSE_SITE_STATUS = Object.freeze({
   biochem: Object.freeze({ isOpen: true, maintenanceMessage: "" }),
   histology: Object.freeze({ isOpen: true, maintenanceMessage: "" }),
   immunology: Object.freeze({ isOpen: true, maintenanceMessage: "" }),
   mayuan: Object.freeze({ isOpen: true, maintenanceMessage: "" }),
-  anatomy: Object.freeze({ isOpen: false, maintenanceMessage: "人体解剖学题库正在维护中，请稍后再来访问。" }),
+  anatomy: Object.freeze({ isOpen: true, maintenanceMessage: "" }),
 });
 
 export const CREATE_SITE_STATUS_TABLE_SQL = `
