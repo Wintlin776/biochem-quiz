@@ -9,12 +9,16 @@
   let adminKey = "";
   let latestAccounts = [];
   let latestMemberLimit = 10;
+  let latestSiteStatuses = {};
+  let latestNotices = [];
   let toastTimer = null;
   let copyResetTimer = null;
   let isLoggingIn = false;
   let isRenaming = false;
   let renameTarget = null;
   const pendingKeyHashes = new Set();
+  const pendingSiteCourses = new Set();
+  const pendingNoticeIds = new Set();
 
   const $ = id => document.getElementById(id);
 
@@ -222,6 +226,86 @@
     setRenameError("");
     window.FocusManager.openModalDialog($("renameModal"), trigger, input);
     input.select();
+  }
+
+  function renderSiteStatuses(siteStatuses) {
+    latestSiteStatuses = siteStatuses && typeof siteStatuses === "object" ? siteStatuses : {};
+    const wrap = $("siteStatusList");
+    if (!wrap) return;
+    wrap.innerHTML = COURSE_ENTRIES.map(([id, cfg]) => {
+      const st = latestSiteStatuses[id] || { isOpen: id !== "anatomy", maintenanceMessage: "" };
+      const isOpen = st.isOpen !== false;
+      const msg = typeof st.maintenanceMessage === "string" ? st.maintenanceMessage : "";
+      const name = cfg.name || cfg.portalTitle || id;
+      const badge = isOpen
+        ? `<span class="admin-badge good">开放中</span>`
+        : `<span class="admin-badge warn">维护中</span>`;
+      const checked = isOpen ? "checked" : "";
+      return `
+        <div class="admin-site-row${isOpen ? "" : " is-closed"}" data-site-course="${escapeHtml(id)}">
+          <div class="admin-site-meta">
+            <div class="admin-site-title">
+              <strong>${escapeHtml(name)}</strong>
+              ${badge}
+            </div>
+            <label class="admin-switch" title="${isOpen ? "点击关闭该站点进入维护" : "点击重新开放该站点"}">
+              <span class="sr-only">${escapeHtml(name)} 站点开放开关</span>
+              <input type="checkbox" data-toggle-site="${escapeHtml(id)}" ${checked} />
+              <span class="admin-slider"></span>
+            </label>
+          </div>
+          <div class="admin-site-msg-row">
+            <input
+              type="text"
+              maxlength="120"
+              class="sync-input admin-site-msg-input"
+              data-site-msg-input="${escapeHtml(id)}"
+              value="${escapeHtml(msg)}"
+              placeholder="维护提示语（留空显示：正在维护中，请稍后再来访问。）"
+              aria-label="${escapeHtml(name)} 维护提示语"
+            />
+            <button type="button" class="admin-mini-btn admin-site-save-btn" data-site-msg-save="${escapeHtml(id)}">保存提示</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderNotices(notices) {
+    latestNotices = Array.isArray(notices) ? notices : [];
+    const wrap = $("noticeList");
+    if (!wrap) return;
+    if (!latestNotices.length) {
+      wrap.innerHTML = `<div class="admin-empty">暂无已发布的弹窗通知。</div>`;
+      return;
+    }
+    wrap.innerHTML = latestNotices.map(n => {
+      const active = n.isActive !== false;
+      const badge = active
+        ? `<span class="admin-badge good">展示中</span>`
+        : `<span class="admin-badge">已下线</span>`;
+      const checked = active ? "checked" : "";
+      return `
+        <div class="admin-notice-item${active ? "" : " is-inactive"}" data-notice-id="${escapeHtml(n.id)}">
+          <div class="admin-notice-item-head">
+            <div class="admin-notice-item-title">
+              <strong>${escapeHtml(n.title || "管理员通知")}</strong>
+              ${badge}
+              <span class="admin-muted" title="${escapeHtml(formatExactTime(n.updatedAt || n.createdAt))}">${escapeHtml(formatRelTime(n.updatedAt || n.createdAt))}</span>
+            </div>
+            <div class="admin-notice-item-ops">
+              <label class="admin-switch" title="${active ? "点击下线该通知" : "点击重新展示该通知"}">
+                <span class="sr-only">${escapeHtml(n.title || "通知")} 展示开关</span>
+                <input type="checkbox" data-toggle-notice="${escapeHtml(n.id)}" ${checked} />
+                <span class="admin-slider"></span>
+              </label>
+              <button type="button" class="admin-mini-btn danger" data-delete-notice="${escapeHtml(n.id)}">删除</button>
+            </div>
+          </div>
+          <div class="admin-notice-item-body">${escapeHtml(n.content)}</div>
+        </div>
+      `;
+    }).join("");
   }
 
   function renderPending(accounts) {
@@ -662,6 +746,8 @@
       renderSummary(s);
 
       renderPending(data.accounts || []);
+      renderSiteStatuses(data.siteStatuses || {});
+      renderNotices(data.notices || []);
       renderAccounts(data.accounts || []);
       renderActivities(data.activities || []);
       restorePending?.();
@@ -682,6 +768,77 @@
         showToast(err.message || "加载失败", true);
       }
       return false;
+    }
+  }
+
+  async function patchSiteStatus(course, patch, successMsg, control) {
+    if (!course || pendingSiteCourses.has(course)) return false;
+    pendingSiteCourses.add(course);
+    setControlBusy(control, true);
+    try {
+      const res = await apiFetch("PATCH", "/api/admin", { action: "site_status", course, ...patch });
+      if (res && res.siteStatuses) {
+        renderSiteStatuses(res.siteStatuses);
+      } else {
+        await loadDashboard({ preserveFocus: false });
+      }
+      if (successMsg) showToast(successMsg);
+      return true;
+    } catch (err) {
+      showToast(err.message || "更新站点状态失败", true);
+      renderSiteStatuses(latestSiteStatuses);
+      return false;
+    } finally {
+      pendingSiteCourses.delete(course);
+      setControlBusy(control, false);
+    }
+  }
+
+  async function patchNotice(id, patch, successMsg, control) {
+    const key = String(id || "");
+    if (!key || pendingNoticeIds.has(key)) return false;
+    pendingNoticeIds.add(key);
+    setControlBusy(control, true);
+    try {
+      const res = await apiFetch("PATCH", "/api/admin", { action: "notice_update", id: Number(id), ...patch });
+      if (res && Array.isArray(res.notices)) {
+        renderNotices(res.notices);
+      } else {
+        await loadDashboard({ preserveFocus: false });
+      }
+      if (successMsg) showToast(successMsg);
+      return true;
+    } catch (err) {
+      showToast(err.message || "更新通知失败", true);
+      renderNotices(latestNotices);
+      return false;
+    } finally {
+      pendingNoticeIds.delete(key);
+      setControlBusy(control, false);
+    }
+  }
+
+  async function removeNotice(id, title, control) {
+    const key = String(id || "");
+    if (!key || pendingNoticeIds.has(key)) return false;
+    if (!window.confirm(`确定删除通知「${title || "管理员通知"}」吗？删除后成员将不再收到该弹窗。`)) return false;
+    pendingNoticeIds.add(key);
+    setControlBusy(control, true);
+    try {
+      const res = await apiFetch("DELETE", "/api/admin", { action: "notice_delete", id: Number(id) });
+      if (res && Array.isArray(res.notices)) {
+        renderNotices(res.notices);
+      } else {
+        await loadDashboard({ preserveFocus: false });
+      }
+      showToast("已删除通知");
+      return true;
+    } catch (err) {
+      showToast(err.message || "删除通知失败", true);
+      return false;
+    } finally {
+      pendingNoticeIds.delete(key);
+      setControlBusy(control, false);
     }
   }
 
@@ -893,6 +1050,107 @@
         setControlBusy(btn, false);
       }
     });
+
+    const siteStatusList = $("siteStatusList");
+    if (siteStatusList) {
+      siteStatusList.addEventListener("change", e => {
+        const siteChk = e.target.closest("[data-toggle-site]");
+        if (!siteChk) return;
+        const course = siteChk.dataset.toggleSite;
+        if (isControlBusy(siteChk) || pendingSiteCourses.has(course)) {
+          siteChk.checked = !siteChk.checked;
+          return;
+        }
+        const label = COURSE_SHORT_NAMES.get(course) || course;
+        const isOpen = siteChk.checked;
+        patchSiteStatus(
+          course,
+          { isOpen },
+          isOpen ? `已开放「${label}」站点` : `已关闭「${label}」站点（维护中）`,
+          siteChk
+        );
+      });
+      siteStatusList.addEventListener("click", e => {
+        const saveBtn = e.target.closest("[data-site-msg-save]");
+        if (!saveBtn) return;
+        const course = saveBtn.dataset.siteMsgSave;
+        if (isControlBusy(saveBtn) || pendingSiteCourses.has(course)) return;
+        const row = saveBtn.closest("[data-site-course]");
+        const input = row ? row.querySelector("[data-site-msg-input]") : null;
+        const msg = input ? input.value.trim() : "";
+        const label = COURSE_SHORT_NAMES.get(course) || course;
+        patchSiteStatus(course, { maintenanceMessage: msg }, `已保存「${label}」维护提示语`, saveBtn);
+      });
+      siteStatusList.addEventListener("keydown", e => {
+        if (e.key !== "Enter") return;
+        const input = e.target.closest("[data-site-msg-input]");
+        if (!input) return;
+        e.preventDefault();
+        const course = input.dataset.siteMsgInput;
+        const row = input.closest("[data-site-course]");
+        const saveBtn = row ? row.querySelector("[data-site-msg-save]") : null;
+        if (saveBtn) saveBtn.click();
+      });
+    }
+
+    const btnPublishNotice = $("btnPublishNotice");
+    if (btnPublishNotice) {
+      btnPublishNotice.addEventListener("click", async () => {
+        if (isControlBusy(btnPublishNotice)) return;
+        const titleEl = $("noticeTitleInput");
+        const contentEl = $("noticeContentInput");
+        const title = titleEl ? titleEl.value.trim() : "";
+        const content = contentEl ? contentEl.value.trim() : "";
+        if (!content) {
+          showToast("请先输入通知内容", true);
+          if (contentEl) contentEl.focus();
+          return;
+        }
+        setControlBusy(btnPublishNotice, true);
+        try {
+          const res = await apiFetch("POST", "/api/admin", {
+            action: "notice_create",
+            title,
+            content,
+            isActive: true,
+          });
+          if (titleEl) titleEl.value = "";
+          if (contentEl) contentEl.value = "";
+          if (res && Array.isArray(res.notices)) {
+            renderNotices(res.notices);
+          } else {
+            await loadDashboard({ preserveFocus: false });
+          }
+          showToast("弹窗通知已发布，有口令成员访问时将收到提示");
+        } catch (err) {
+          showToast(err.message || "发布通知失败", true);
+        } finally {
+          setControlBusy(btnPublishNotice, false);
+        }
+      });
+    }
+
+    const noticeList = $("noticeList");
+    if (noticeList) {
+      noticeList.addEventListener("change", e => {
+        const chk = e.target.closest("[data-toggle-notice]");
+        if (!chk) return;
+        const id = chk.dataset.toggleNotice;
+        if (isControlBusy(chk) || pendingNoticeIds.has(String(id))) {
+          chk.checked = !chk.checked;
+          return;
+        }
+        patchNotice(id, { isActive: chk.checked }, chk.checked ? "通知已上线展示" : "通知已下线隐藏", chk);
+      });
+      noticeList.addEventListener("click", e => {
+        const delBtn = e.target.closest("[data-delete-notice]");
+        if (!delBtn) return;
+        const id = delBtn.dataset.deleteNotice;
+        if (isControlBusy(delBtn) || pendingNoticeIds.has(String(id))) return;
+        const item = latestNotices.find(n => String(n.id) === String(id));
+        removeNotice(id, item ? item.title : "", delBtn);
+      });
+    }
 
     $("pendingList").addEventListener("click", e => {
       const approveSync = e.target.closest("[data-approve-sync]");

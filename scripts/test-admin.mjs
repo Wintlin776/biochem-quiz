@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createMockD1, sha256 } from "./_lib/mock-d1.mjs";
 import * as adminFn from "../functions/api/admin.js";
+import * as siteStatusFn from "../functions/api/site-status.js";
+import * as noticesFn from "../functions/api/notices.js";
 import {
   COURSE_IDS,
   COURSE_ID_SET,
@@ -954,7 +956,7 @@ try {
       assert.equal(roundTrips[0].kind, "batch");
       assert.equal(roundTrips[0].detail, 3, "Round trip 1 should be the 3-statement auth batch");
       assert.equal(roundTrips[1].kind, "batch");
-      assert.equal(roundTrips[1].detail, 5, "Round trip 2 should be the 5-statement dashboard data batch");
+      assert.equal(roundTrips[1].detail, 7, "Round trip 2 should be the 7-statement dashboard data batch");
 
       const syncUserQueries = batchQueryLog.filter(q => /\bFROM\s+sync_users\b/i.test(q));
       assert.equal(syncUserQueries.length, 1, "sync_users should be queried once via indexed subquery");
@@ -1050,6 +1052,102 @@ try {
       }));
       assert.equal(noBatchRes.status, 201);
       assert.equal((await noBatchRes.json()).created.length, 2);
+
+      // Site status management: default anatomy closed, admin can toggle & customize message, public /api/site-status reflects it
+      {
+        const pubBefore = await siteStatusFn.onRequestGet(ctxFor("/api/site-status", "GET", {
+          envOverrides: { SYNC_DB: perfMock.db },
+        }));
+        assert.equal(pubBefore.status, 200);
+        const pubBeforeData = await pubBefore.json();
+        assert.equal(pubBeforeData.courses.anatomy.isOpen, false);
+        assert.equal(pubBeforeData.courses.biochem.isOpen, true);
+
+        const openAna = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+          key: perfAdminKey,
+          body: { action: "site_status", course: "anatomy", isOpen: true, maintenanceMessage: "临时维护通知" },
+          envOverrides: { SYNC_DB: perfMock.db },
+        }));
+        assert.equal(openAna.status, 200);
+        const openAnaData = await openAna.json();
+        assert.equal(openAnaData.siteStatus.isOpen, true);
+        assert.equal(openAnaData.siteStatuses.anatomy.isOpen, true);
+
+        const closeBio = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+          key: perfAdminKey,
+          body: { action: "site_status", course: "biochem", isOpen: false, maintenanceMessage: "生化维护中" },
+          envOverrides: { SYNC_DB: perfMock.db },
+        }));
+        assert.equal(closeBio.status, 200);
+        const pubAfter = await (await siteStatusFn.onRequestGet(ctxFor("/api/site-status", "GET", {
+          envOverrides: { SYNC_DB: perfMock.db },
+        }))).json();
+        assert.equal(pubAfter.courses.anatomy.isOpen, true);
+        assert.equal(pubAfter.courses.biochem.isOpen, false);
+        assert.equal(pubAfter.courses.biochem.maintenanceMessage, "生化维护中");
+
+        const badCourse = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+          key: perfAdminKey,
+          body: { action: "site_status", course: "unknown", isOpen: false },
+          envOverrides: { SYNC_DB: perfMock.db },
+        }));
+        assert.equal(badCourse.status, 400);
+      }
+
+      // Admin notices: only valid passphrase holders can fetch active notices; admin can create, toggle, delete
+      {
+        const anonRes = await noticesFn.onRequestGet(ctxFor("/api/notices", "GET", {
+          envOverrides: { SYNC_DB: perfMock.db },
+        }));
+        assert.equal(anonRes.status, 401);
+
+        const badKeyRes = await noticesFn.onRequestGet(ctxFor("/api/notices", "GET", {
+          key: "invalid-passphrase-000",
+          envOverrides: { SYNC_DB: perfMock.db },
+        }));
+        assert.equal(badKeyRes.status, 403);
+
+        const createRes = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
+          key: perfAdminKey,
+          body: { action: "notice_create", title: "维护通知", content: "解剖站正在升级题库，请稍候。" },
+          envOverrides: { SYNC_DB: perfMock.db },
+        }));
+        assert.equal(createRes.status, 201);
+        const createdNotice = (await createRes.json()).notice;
+        assert.equal(createdNotice.title, "维护通知");
+        assert.equal(createdNotice.isActive, true);
+
+        const holderRes = await noticesFn.onRequestGet(ctxFor("/api/notices", "GET", {
+          key: perfAdminKey,
+          envOverrides: { SYNC_DB: perfMock.db },
+        }));
+        assert.equal(holderRes.status, 200);
+        const holderData = await holderRes.json();
+        assert.equal(holderData.notices.length, 1);
+        assert.equal(holderData.notices[0].id, createdNotice.id);
+
+        const hideRes = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+          key: perfAdminKey,
+          body: { action: "notice_update", id: createdNotice.id, isActive: false },
+          envOverrides: { SYNC_DB: perfMock.db },
+        }));
+        assert.equal(hideRes.status, 200);
+        assert.equal((await hideRes.json()).notice.isActive, false);
+
+        const afterHide = await (await noticesFn.onRequestGet(ctxFor("/api/notices", "GET", {
+          key: perfAdminKey,
+          envOverrides: { SYNC_DB: perfMock.db },
+        }))).json();
+        assert.equal(afterHide.notices.length, 0);
+
+        const delNoticeRes = await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
+          key: perfAdminKey,
+          body: { action: "notice_delete", id: createdNotice.id },
+          envOverrides: { SYNC_DB: perfMock.db },
+        }));
+        assert.equal(delNoticeRes.status, 200);
+        assert.equal((await delNoticeRes.json()).notices.length, 0);
+      }
 
       // Fallback when rate_limits table is missing on fresh DB (authorizeAdmin auto-creates table)
       const freshNoRateMock = createMockD1({
