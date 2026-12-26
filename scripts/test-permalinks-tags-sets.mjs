@@ -507,7 +507,207 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
   assert.equal(dlCtx.state.view, "home", "Cancelled deep link must not hijack view after user returns home");
 }
 
-// 7. Verify renderQuestionTags hides #qCustomTagsRow when empty and omits #btnAddTagInline
+// 7. Verify tag button wrap protection CSS & viewport-aware tag popover placement
+{
+  const cssSrc = readFileSync(path.join(repoRoot, "styles.css"), "utf8");
+  assert(
+    /\.tag-popover-input-row\s+#btnTagAddConfirm\s*\{[^}]*white-space:\s*nowrap/s.test(cssSrc),
+    "styles.css must set white-space: nowrap on .tag-popover-input-row #btnTagAddConfirm"
+  );
+  assert(
+    /\.tag-popover-input-row\s+#btnTagAddConfirm\s*\{[^}]*flex-shrink:\s*0/s.test(cssSrc),
+    "styles.css must set flex-shrink: 0 on .tag-popover-input-row #btnTagAddConfirm"
+  );
+  assert(
+    /\.tag-popover-input-row\s+#btnTagAddConfirm\s*\{[^}]*min-width:\s*fit-content/s.test(cssSrc),
+    "styles.css must set min-width: fit-content on .tag-popover-input-row #btnTagAddConfirm"
+  );
+  assert(
+    /@media\s*\(max-width:\s*820px\)[\s\S]*\.tag-popover-input-row\s+#btnTagAddConfirm\s*\{[^}]*height:\s*40px/s.test(cssSrc),
+    "styles.css must raise #btnTagAddConfirm height to 40px inside @media (max-width: 820px)"
+  );
+  assert(
+    /\.tag-popover\.tag-popover--above\s*\{[^}]*bottom:\s*calc\(100%\s*\+\s*8px\)/s.test(cssSrc),
+    "styles.css must define .tag-popover.tag-popover--above"
+  );
+  assert(
+    /\.tag-popover\.tag-popover--fixed-bottom\s*\{[^}]*position:\s*fixed/s.test(cssSrc),
+    "styles.css must define .tag-popover.tag-popover--fixed-bottom with position: fixed"
+  );
+
+  function createClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+      add(...cls) { for (const c of cls) set.add(c); },
+      remove(...cls) { for (const c of cls) set.delete(c); },
+      contains(c) { return set.has(c); },
+      toggle(c, force) {
+        const next = force === undefined ? !set.has(c) : !!force;
+        if (next) set.add(c);
+        else set.delete(c);
+        return next;
+      },
+      values() { return Array.from(set); },
+    };
+  }
+
+  let rects = {
+    topbar: { top: 0, bottom: 52, height: 52 },
+    navFooter: { top: 502, bottom: 568, height: 66 },
+    mainStage: { top: 52, bottom: 502, height: 450 },
+    row: { top: 380, bottom: 410, height: 30 },
+    pop: { top: 418, bottom: 588, height: 170 },
+  };
+  let listenerCounts = { winResize: 0, vvResize: 0, vvScroll: 0, stageScroll: 0 };
+
+  const popEl = {
+    classList: createClassList(["tag-popover", "hidden"]),
+    style: {
+      bottom: "",
+      maxHeight: "",
+      removeProperty(prop) { this[prop] = ""; },
+    },
+    getBoundingClientRect: () => rects.pop,
+  };
+  const rowEl = {
+    classList: createClassList(["q-custom-tags-row"]),
+    getBoundingClientRect: () => rects.row,
+  };
+  const btnEl = {};
+  const inputEl = { value: "", focused: false, selected: false, focus() { this.focused = true; }, select() { this.selected = true; } };
+  const suggestionsEl = { innerHTML: "" };
+  const navFooterEl = { classList: createClassList([]), getBoundingClientRect: () => rects.navFooter };
+  const topbarEl = { getBoundingClientRect: () => rects.topbar };
+  const mainStageEl = {
+    getBoundingClientRect: () => rects.mainStage,
+    addEventListener(type) { if (type === "scroll") listenerCounts.stageScroll++; },
+    removeEventListener(type) { if (type === "scroll") listenerCounts.stageScroll--; },
+  };
+
+  const elementsById = {
+    tagPopover: popEl,
+    qCustomTagsRow: rowEl,
+    btnTagPopover: btnEl,
+    tagInput: inputEl,
+    tagSuggestions: suggestionsEl,
+    navFooter: navFooterEl,
+  };
+
+  const popCtx = {
+    state: { mode: "practice", exam: { active: false }, tagPopoverOpen: false, list: [{ id: "q1" }], index: 0 },
+    window: {
+      innerHeight: 568,
+      visualViewport: {
+        height: 568,
+        offsetTop: 0,
+        addEventListener(type) {
+          if (type === "resize") listenerCounts.vvResize++;
+          if (type === "scroll") listenerCounts.vvScroll++;
+        },
+        removeEventListener(type) {
+          if (type === "resize") listenerCounts.vvResize--;
+          if (type === "scroll") listenerCounts.vvScroll--;
+        },
+      },
+      addEventListener(type) { if (type === "resize") listenerCounts.winResize++; },
+      removeEventListener(type) { if (type === "resize") listenerCounts.winResize--; },
+    },
+    document: {
+      querySelector(sel) {
+        if (sel === ".topbar") return topbarEl;
+        if (sel === ".nav-footer") return navFooterEl;
+        if (sel === ".main-stage") return mainStageEl;
+        return null;
+      },
+    },
+    $: id => elementsById[id] || null,
+    setExpandedState() {},
+    getRec: () => ({ tags: [] }),
+    collectAllUserTags: () => [{ tag: "高频", count: 3 }],
+    escapeHtml: s => String(s),
+    normalizeTagName: s => String(s).trim(),
+    Array,
+    Number,
+    Math,
+    Set,
+  };
+  vm.createContext(popCtx);
+  vm.runInContext(
+    [
+      "let tagPopoverListenersAttached = false;",
+      "let tagPopoverScrollTarget = null;",
+      extractFunctionSource(appSrc, "resetTagPopoverPlacement"),
+      extractFunctionSource(appSrc, "handleTagPopoverViewportChange"),
+      extractFunctionSource(appSrc, "syncTagPopoverListeners"),
+      extractFunctionSource(appSrc, "positionTagPopover"),
+      extractFunctionSource(appSrc, "setTagPopoverOpen"),
+      extractFunctionSource(appSrc, "renderTagSuggestions"),
+    ].join("\n"),
+    popCtx,
+    { filename: "tag-popover-placement.js" }
+  );
+
+  // Case A: Downward fits (desktop 1440x900)
+  popCtx.window.innerHeight = 900;
+  popCtx.window.visualViewport.height = 900;
+  rects = {
+    topbar: { top: 0, bottom: 56, height: 56 },
+    navFooter: { top: 830, bottom: 900, height: 70 },
+    mainStage: { top: 56, bottom: 830, height: 774 },
+    row: { top: 200, bottom: 230, height: 30 },
+    pop: { top: 238, bottom: 408, height: 170 },
+  };
+  popCtx.setTagPopoverOpen(true, { focus: true });
+  assert.equal(popEl.classList.contains("hidden"), false);
+  assert.equal(popEl.classList.contains("tag-popover--above"), false, "Should stay downward when room exists below");
+  assert.equal(popEl.classList.contains("tag-popover--fixed-bottom"), false);
+  assert.equal(listenerCounts.winResize, 1);
+  assert.equal(listenerCounts.stageScroll, 1);
+
+  // Case B: Flips upward when below is tight but space above fits (320x568 with row near bottom)
+  popCtx.window.innerHeight = 568;
+  popCtx.window.visualViewport.height = 568;
+  rects = {
+    topbar: { top: 0, bottom: 52, height: 52 },
+    navFooter: { top: 502, bottom: 568, height: 66 },
+    mainStage: { top: 52, bottom: 502, height: 450 },
+    row: { top: 430, bottom: 460, height: 30 },
+    pop: { top: 468, bottom: 638, height: 170 },
+  };
+  popCtx.positionTagPopover();
+  assert.equal(popEl.classList.contains("tag-popover--above"), true, "Should flip upward when space above fits");
+  assert.equal(popEl.classList.contains("tag-popover--fixed-bottom"), false);
+
+  // Case C: Fixed-bottom fallback when neither below nor above fits (667x375 landscape phone)
+  popCtx.window.innerHeight = 375;
+  popCtx.window.visualViewport.height = 375;
+  rects = {
+    topbar: { top: 0, bottom: 48, height: 48 },
+    navFooter: { top: 320, bottom: 375, height: 55 },
+    mainStage: { top: 48, bottom: 320, height: 272 },
+    row: { top: 180, bottom: 210, height: 30 },
+    pop: { top: 218, bottom: 398, height: 180 },
+  };
+  popCtx.positionTagPopover();
+  assert.equal(popEl.classList.contains("tag-popover--fixed-bottom"), true, "Should use fixed-bottom when neither direction fits");
+  assert.equal(popEl.classList.contains("tag-popover--above"), false);
+  assert.equal(popEl.style.bottom, "67px", "Fixed bottom offset must sit 12px above navFooter (375 - 320 + 12)");
+  assert.equal(popEl.style.maxHeight, "248px", "Fixed maxHeight must clamp between topbar and navFooter (320 - 12 - (48 + 12))");
+
+  // Case D: Closing cleans up classes, inline styles, and listeners
+  popCtx.setTagPopoverOpen(false);
+  assert.equal(popEl.classList.contains("hidden"), true);
+  assert.equal(popEl.classList.contains("tag-popover--above"), false);
+  assert.equal(popEl.classList.contains("tag-popover--fixed-bottom"), false);
+  assert.equal(popEl.style.bottom, "");
+  assert.equal(popEl.style.maxHeight, "");
+  assert.equal(listenerCounts.winResize, 0);
+  assert.equal(listenerCounts.vvResize, 0);
+  assert.equal(listenerCounts.vvScroll, 0);
+  assert.equal(listenerCounts.stageScroll, 0);
+}
+
+// 8. Verify renderQuestionTags hides #qCustomTagsRow when empty and omits #btnAddTagInline
 {
   function makeEl() {
     const classes = new Set();
@@ -575,6 +775,9 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
     escapeHtml: s => String(s || ""),
     getRec: id => recs[id] || { tags: [] },
     renderTagSuggestions() {},
+    positionTagPopover() {},
+    syncTagPopoverListeners() {},
+    resetTagPopoverPlacement() {},
     Object,
     Array,
     String,
@@ -637,4 +840,4 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
   assert.equal(els.quizView.classList.contains("mobile-filters-open"), false, "Exam mode must keep mobile-filters-open off");
 }
 
-console.log("OK: course HTML IDs, hidden quizView, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, cloud sync loading guard, deep-link URL cleanup, and mobile filter/tag UI");
+console.log("OK: course HTML IDs, hidden quizView, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, cloud sync loading guard, deep-link URL cleanup, tag popover placement/button nowrap, and mobile filter/tag UI");
