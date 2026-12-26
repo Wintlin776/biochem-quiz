@@ -131,13 +131,9 @@
     const fullPath = [basePath, safeSubPath].filter(Boolean).join("/");
     const encOwner = encodeURIComponent(owner);
     const encRepo = encodeURIComponent(repo);
-    const encBranchPath = encodeGitHubPath(branch);
     const encFullPath = encodeGitHubPath(fullPath);
     const apiPathPart = encFullPath ? `/${encFullPath}` : "";
     const apiUrl = `https://api.github.com/repos/${encOwner}/${encRepo}/contents${apiPathPart}?ref=${encodeURIComponent(branch)}`;
-    const treeUrl = encFullPath
-      ? `https://github.com/${encOwner}/${encRepo}/tree/${encBranchPath}/${encFullPath}`
-      : `https://github.com/${encOwner}/${encRepo}/tree/${encBranchPath}`;
 
     return {
       courseId,
@@ -150,7 +146,6 @@
       subPath: safeSubPath,
       fullPath,
       apiUrl,
-      treeUrl,
     };
   }
 
