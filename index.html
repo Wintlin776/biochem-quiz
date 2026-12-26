@@ -47,6 +47,21 @@
   <div id="portalShell" class="portal-shell">
     <div id="portalDrawerBackdrop" class="portal-drawer-backdrop hidden"></div>
     <aside id="portalSidebar" class="portal-sidebar" aria-label="站点导航">
+      <div class="portal-sidebar-header">
+        <div class="portal-sidebar-title">
+          <span class="portal-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+              <path d="M9 7h7M9 11h5"/>
+            </svg>
+          </span>
+          <span class="portal-sidebar-title-text">站点导航</span>
+        </div>
+        <button id="btnPortalSidebarClose" class="icon-btn portal-sidebar-close" type="button" title="关闭导航" aria-label="关闭导航">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
       <nav class="portal-side-nav" aria-label="主导航">
         <button id="navPortalCourses" class="portal-side-btn active" type="button" data-portal-view="courses" aria-current="page">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -163,10 +178,10 @@
           <div class="mini-stat"><b id="bioWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
+        <div class="course-vent-bar hidden" role="group" aria-label="全站科目情绪累计">
           <div class="course-vent-counts">
-            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="bioVentDown">0</b></span>
-            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="bioVentPoop">0</b></span>
+            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><span class="sr-only">倒赞 </span><b id="bioVentDown">0</b></span>
+            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><span class="sr-only">拉完了 </span><b id="bioVentPoop">0</b></span>
           </div>
         </div>
       </article>
@@ -196,10 +211,10 @@
           <div class="mini-stat"><b id="histoWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
+        <div class="course-vent-bar hidden" role="group" aria-label="全站科目情绪累计">
           <div class="course-vent-counts">
-            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="histoVentDown">0</b></span>
-            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="histoVentPoop">0</b></span>
+            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><span class="sr-only">倒赞 </span><b id="histoVentDown">0</b></span>
+            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><span class="sr-only">拉完了 </span><b id="histoVentPoop">0</b></span>
           </div>
         </div>
       </article>
@@ -229,10 +244,10 @@
           <div class="mini-stat"><b id="immunoWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
+        <div class="course-vent-bar hidden" role="group" aria-label="全站科目情绪累计">
           <div class="course-vent-counts">
-            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="immunoVentDown">0</b></span>
-            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="immunoVentPoop">0</b></span>
+            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><span class="sr-only">倒赞 </span><b id="immunoVentDown">0</b></span>
+            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><span class="sr-only">拉完了 </span><b id="immunoVentPoop">0</b></span>
           </div>
         </div>
       </article>
@@ -262,10 +277,10 @@
           <div class="mini-stat"><b id="mayuanWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
+        <div class="course-vent-bar hidden" role="group" aria-label="全站科目情绪累计">
           <div class="course-vent-counts">
-            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="mayuanVentDown">0</b></span>
-            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="mayuanVentPoop">0</b></span>
+            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><span class="sr-only">倒赞 </span><b id="mayuanVentDown">0</b></span>
+            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><span class="sr-only">拉完了 </span><b id="mayuanVentPoop">0</b></span>
           </div>
         </div>
       </article>
@@ -295,10 +310,10 @@
           <div class="mini-stat"><b id="anaWrong">0</b><span>错题本</span></div>
         </div>
 
-        <div class="course-vent-bar hidden" aria-label="全站科目情绪累计">
+        <div class="course-vent-bar hidden" role="group" aria-label="全站科目情绪累计">
           <div class="course-vent-counts">
-            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><b id="anaVentDown">0</b></span>
-            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><b id="anaVentPoop">0</b></span>
+            <span class="course-vent-pill vent-down" title="全站注册用户累计倒赞"><span aria-hidden="true">👎</span><span class="sr-only">倒赞 </span><b id="anaVentDown">0</b></span>
+            <span class="course-vent-pill vent-poop" title="全站注册用户累计 💩"><span aria-hidden="true">💩</span><span class="sr-only">拉完了 </span><b id="anaVentPoop">0</b></span>
           </div>
         </div>
       </article>
@@ -370,6 +385,7 @@
     </div>
   </dialog>
 
+  <script src="utils.js"></script>
   <script src="live-announcer.js"></script>
   <script src="focus-manager.js"></script>
   <script src="course-config.js"></script>

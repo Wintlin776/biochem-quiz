@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
+const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
 
 function createClassList(el) {
@@ -359,11 +360,33 @@ function createHarness(opts = {}) {
     "navWrongCount", "navBookmarkCount", "navExcludedCount", "emptyState", "questionCard",
     "examTimerVal", "toast", "syncDot", "courseSwitcher", "mobileChapterBar",
     "typeFilters", "excludedTagFilters", "chapterActionBar", "examCount", "examScope",
-    "examDuration", "examIncludeSubj", "mcqArea", "multiHint"
+    "examDuration", "examIncludeSubj", "mcqArea", "multiHint", "sheetLegendPending",
+    "examLeaveModal", "examLeaveModalTitle", "examLeaveAnswered", "examLeaveElapsed",
+    "btnCloseExamLeaveModal", "btnExamLeaveAbandon", "btnExamLeaveSubmit", "btnExamLeaveContinue"
   ]) {
     ensureEl(id);
   }
   ensureEl("btnBookmark").appendChild(createElement("span"));
+
+  const examLeaveModal = ensureEl("examLeaveModal", "dialog");
+  const examLeaveSummary = createElement("div");
+  examLeaveSummary.className = "exam-leave-summary";
+  const examLeaveAnsWrap = createElement("span");
+  const examLeaveAnsLabel = { nodeType: 3, textContent: "已作答 " };
+  examLeaveAnsWrap.firstChild = examLeaveAnsLabel;
+  examLeaveAnsWrap.appendChild(ensureEl("examLeaveAnswered", "strong"));
+  examLeaveSummary.appendChild(examLeaveAnsWrap);
+  const examLeaveElapsedWrap = createElement("span");
+  examLeaveElapsedWrap.appendChild(ensureEl("examLeaveElapsed", "strong"));
+  examLeaveSummary.appendChild(examLeaveElapsedWrap);
+  const examLeaveDesc = createElement("p");
+  examLeaveDesc.className = "exam-leave-desc";
+  examLeaveModal.appendChild(ensureEl("examLeaveModalTitle", "h2"));
+  examLeaveModal.appendChild(examLeaveSummary);
+  examLeaveModal.appendChild(examLeaveDesc);
+  examLeaveModal.appendChild(ensureEl("btnExamLeaveAbandon", "button"));
+  examLeaveModal.appendChild(ensureEl("btnExamLeaveSubmit", "button"));
+  examLeaveModal.appendChild(ensureEl("btnExamLeaveContinue", "button"));
 
   const selfGradeBar = ensureEl("selfGradeBar");
   for (const grade of ["mastered", "fuzzy", "unmastered"]) {
@@ -414,6 +437,7 @@ function createHarness(opts = {}) {
     documentElement,
     body: createElement("body"),
     getElementById(id) {
+      if (id === "examLeaveSubjective") return byId.get(id) || examLeaveSummary.querySelector("#examLeaveSubjective");
       return ensureEl(id);
     },
     querySelector(sel) {
@@ -511,12 +535,22 @@ function createHarness(opts = {}) {
     TEST_DATA: data,
     CourseLoader: opts.courseLoader || undefined,
     FocusManager: {
+      modalOpens: [],
       setOverlayDrawerState() {},
-      openModalDialog() {},
-      closeModalDialog() {},
+      openModalDialog(dialog, opener, initialFocus) {
+        if (dialog) dialog.open = true;
+        this.modalOpens.push({ dialog, opener, initialFocus });
+      },
+      closeModalDialog(dialog) {
+        if (dialog) dialog.open = false;
+      },
     },
     getSelection: () => ({ toString: () => "" }),
-    confirm: () => true,
+    confirmCalls: 0,
+    confirm() {
+      this.confirmCalls++;
+      return true;
+    },
     addEventListener() {},
     removeEventListener() {},
     matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -577,6 +611,7 @@ function createHarness(opts = {}) {
     context.__perfCounts = perfCounts;
   }
 
+  vm.runInContext(utilsSource, context, { filename: "utils.js" });
   vm.runInContext(sourceToRun, context, { filename: "app.js" });
   if (!opts.skipInitialAllChapters) {
     document.getElementById("btnAllChapters").click();
@@ -939,6 +974,8 @@ const multiChapterFixture = {
   h.hooks.state.exam.types.add("short");
   h.$("btnStartExam").click();
   h.$("btnSubmitExam").click();
+  assert.equal(h.$("examLeaveModal").open, true, "Incomplete exam submit should open #examLeaveModal");
+  h.$("btnExamLeaveSubmit").click();
 
   const grid = h.$("questionGrid");
   const subjIdx = h.hooks.state.exam.questions.findIndex(q => q.type !== "mcq");
@@ -1181,8 +1218,182 @@ const multiChapterFixture = {
 }
 
 // ---------------------------------------------------------------------------
-// Test: View-aware right sidebar & toggle collapse preserves user preference,
-//       sets inert state, and preserves mobile drawer behavior on quiz views
+// Test 10: Exam review answer sheet scopes to current exam answers & selfGrades,
+//          keeps blank previously-mastered MCQs neutral, marks ungraded
+//          previously-mastered subjective items as pending, and matches
+//          computeExamSummary scorecard
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ ...multiChapterFixture, instrument: true });
+
+  // Pre-master all questions in practice history before starting the mock exam
+  const { ensureRec, state } = h.hooks;
+  for (const q of multiChapterFixture.questions) {
+    const rec = ensureRec(q.id);
+    rec.attempts = 2;
+    rec.status = q.type === "mcq" ? "correct" : "mastered";
+    rec.correctStreak = 2;
+    rec.lastReviewedAt = Date.now();
+  }
+
+  // Start mixed exam containing both MCQs (3) and subjective questions (2)
+  const examModeBtn = h.modeBtns.find(b => b.dataset.mode === "exam");
+  examModeBtn.click();
+  state.exam.types.add("short");
+  h.$("btnStartExam").click();
+
+  const grid = h.$("questionGrid");
+  const examQs = state.exam.questions;
+  const mcqIndices = [];
+  const subjIndices = [];
+  examQs.forEach((q, idx) => {
+    if (q.type === "mcq") mcqIndices.push(idx);
+    else subjIndices.push(idx);
+  });
+  assert.equal(mcqIndices.length, 3, "Mixed exam should contain 3 MCQs");
+  assert.equal(subjIndices.length, 2, "Mixed exam should contain 2 subjective questions");
+
+  // Answer 1 MCQ correctly, 1 MCQ wrongly, leave 1 MCQ blank
+  const correctIdx = mcqIndices[0];
+  const wrongIdx = mcqIndices[1];
+  const blankIdx = mcqIndices[2];
+
+  grid.children[correctIdx].click();
+  const correctOptIdx = ["A", "B", "C", "D"].indexOf(examQs[correctIdx].answer);
+  h.$("mcqOptions").children[correctOptIdx].click();
+
+  grid.children[wrongIdx].click();
+  const wrongOptIdx = (["A", "B", "C", "D"].indexOf(examQs[wrongIdx].answer) + 1) % 4;
+  h.$("mcqOptions").children[wrongOptIdx].click();
+
+  // Clicking submit with 1 unanswered MCQ must open #examLeaveModal in submit mode (never window.confirm)
+  h.$("btnSubmitExam").click();
+  assert.equal(h.window.confirmCalls, 0, "btnSubmitExam must never call window.confirm");
+  assert.equal(h.$("examLeaveModal").open, true, "Incomplete mixed exam submit must open #examLeaveModal");
+  assert.equal(h.$("examLeaveModalTitle").textContent, "确认现在交卷评分？");
+  assert.equal(h.$("btnExamLeaveAbandon").classList.contains("hidden"), true, "Submit mode must hide abandon button");
+  assert.equal(h.$("examLeaveAnswered").textContent, "2 / 3", "Modal must show answered MCQs over total MCQs");
+  const subjNote = h.$("examLeaveSubjective");
+  assert.ok(subjNote && !subjNote.classList.contains("hidden"), "Modal must display subjective count separately");
+  assert.ok(subjNote.innerHTML.includes("2"), "Modal subjective note should list 2 subjective questions");
+
+  // Confirm submit
+  h.$("btnExamLeaveSubmit").click();
+  assert.equal(h.$("examLeaveModal").open, false, "Modal should close after confirming submit");
+  assert.equal(state.exam.submitted, true, "Exam should be submitted");
+
+  // Pending legend item must be visible for mixed exam review
+  assert.equal(h.$("sheetLegendPending").classList.contains("hidden"), false, "待自评 legend item must be visible in mixed exam review");
+
+  // Blank previously-mastered MCQ must be neutral (neither .good nor .bad nor .pending),
+  // and its practice record must remain untouched ("correct")
+  const blankCell = grid.children[blankIdx];
+  assert.equal(blankCell.classList.contains("good"), false, "Blank previously-mastered MCQ must NOT render green");
+  assert.equal(blankCell.classList.contains("bad"), false, "Blank MCQ must NOT render red");
+  assert.equal(blankCell.classList.contains("pending"), false, "Blank MCQ must NOT render pending");
+  assert.ok(blankCell.getAttribute("aria-label").includes("未作答"), "Blank MCQ aria-label must say 未作答");
+  assert.equal(h.hooks.getRec(examQs[blankIdx].id).status, "correct", "Practice history for blank MCQ must remain untouched");
+
+  // Correct and wrong MCQs render .good and .bad respectively
+  assert.equal(grid.children[correctIdx].classList.contains("good"), true, "Correct MCQ cell must have .good");
+  assert.equal(grid.children[wrongIdx].classList.contains("bad"), true, "Wrong MCQ cell must have .bad");
+
+  // Previously-mastered subjective items must render .pending until self-graded in review
+  for (const sIdx of subjIndices) {
+    assert.equal(grid.children[sIdx].classList.contains("pending"), true, "Ungraded subjective item must have .pending");
+    assert.equal(grid.children[sIdx].classList.contains("good"), false, "Ungraded subjective item must NOT inherit practice .good");
+    assert.ok(grid.children[sIdx].getAttribute("aria-label").includes("待自评"), "Ungraded subjective aria-label must say 待自评");
+  }
+
+  // Right sidebar stats must match computeExamSummary:
+  // 1 correct, 1 wrong, 1 blank, 2 pending -> done=2, good=1, bad=1, graded=3, acc=round(1/3*100)=33%
+  assert.equal(String(h.$("statDone").textContent), "2", "statDone should count only answered MCQs + graded subjective");
+  assert.equal(String(h.$("statGood").textContent), "1", "statGood should exclude blank pre-mastered MCQs and ungraded subjective");
+  assert.equal(String(h.$("statBad").textContent), "1", "statBad should count only exam wrong + fuzzy");
+  assert.equal(String(h.$("statAcc").textContent), `${state.lastExamSummary.score}%`, "statAcc must match scorecard score");
+
+  // Self-grading a previously-mastered subjective item as mastered updates BOTH scorecard and sidebar cell/stats in O(1)
+  grid.children[subjIndices[0]].click();
+  const [btnMastered] = h.$("selfGradeBar").children;
+  resetPerfCounts(h);
+  btnMastered.click();
+  assert.deepEqual(h.perfCounts, { computeGlobalStats: 0, computeChapterStats: 0, updateRightSheetStats: 0 });
+  assert.equal(grid.children[subjIndices[0]].classList.contains("good"), true, "Self-graded subjective cell must switch to .good");
+  assert.equal(grid.children[subjIndices[0]].classList.contains("pending"), false, "Self-graded subjective cell must drop .pending");
+  assert.equal(String(h.$("statDone").textContent), "3", "statDone should increment to 3");
+  assert.equal(String(h.$("statGood").textContent), "2", "statGood should increment to 2");
+  assert.equal(String(h.$("statAcc").textContent), `${state.lastExamSummary.score}%`, "statAcc must stay synced with scorecard (50%)");
+}
+
+// ---------------------------------------------------------------------------
+// Test 11: Leave modal on mixed exam with all MCQs answered shows complete
+//          objective progress and notes subjective items separately
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ ...multiChapterFixture, instrument: true });
+  const { state } = h.hooks;
+  const examModeBtn = h.modeBtns.find(b => b.dataset.mode === "exam");
+  examModeBtn.click();
+  state.exam.types.add("short");
+  h.$("btnStartExam").click();
+
+  const grid = h.$("questionGrid");
+  state.exam.questions.forEach((q, idx) => {
+    if (q.type === "mcq") {
+      grid.children[idx].click();
+      h.$("mcqOptions").children[0].click();
+    }
+  });
+
+  // Attempt to leave active exam by clicking practice mode button
+  const practiceBtn = h.modeBtns.find(b => b.dataset.mode === "practice");
+  practiceBtn.click();
+  assert.equal(h.$("examLeaveModal").open, true, "Leaving active exam must open #examLeaveModal");
+  assert.equal(h.$("examLeaveModalTitle").textContent, "离开当前模拟自测？");
+  assert.equal(h.$("btnExamLeaveAbandon").classList.contains("hidden"), false, "Leave mode must show abandon button");
+  assert.equal(h.$("examLeaveAnswered").textContent, "3 / 3", "Leave modal must report complete objective progress (3 / 3)");
+  const subjNote = h.$("examLeaveSubjective");
+  assert.ok(subjNote && !subjNote.classList.contains("hidden"), "Leave modal must show subjective items separately");
+  assert.ok(subjNote.innerHTML.includes("2"), "Leave modal should mention 2 subjective items");
+}
+
+// ---------------------------------------------------------------------------
+// Test 12: Subjective-only exam prompts via #examLeaveModal on submit instead
+//          of auto-submitting or calling window.confirm
+// ---------------------------------------------------------------------------
+{
+  const h = createHarness({ ...multiChapterFixture, instrument: true });
+  const { state } = h.hooks;
+  const examModeBtn = h.modeBtns.find(b => b.dataset.mode === "exam");
+  examModeBtn.click();
+  state.exam.types = new Set(["short"]);
+  h.$("btnStartExam").click();
+
+  assert.equal(state.exam.questions.length, 2, "Subjective-only exam should have 2 subjective questions");
+
+  const opensBefore = h.window.FocusManager.modalOpens.length;
+  h.$("btnSubmitExam").click();
+  assert.equal(h.window.confirmCalls, 0, "Subjective-only submit must never call window.confirm");
+  assert.equal(state.exam.submitted, false, "Subjective-only exam must NOT auto-submit without confirmation");
+  assert.equal(h.$("examLeaveModal").open, true, "Subjective-only submit must open #examLeaveModal");
+  assert.equal(h.window.FocusManager.modalOpens.length, opensBefore + 1, "Modal must open through FocusManager");
+  assert.equal(h.$("examLeaveModalTitle").textContent, "确认现在交卷评分？");
+  assert.equal(h.$("btnExamLeaveAbandon").classList.contains("hidden"), true);
+  assert.equal(h.$("examLeaveAnswered").parentNode.classList.contains("hidden"), true, "Objective counter should be hidden when objective === 0");
+  assert.equal(h.$("examLeaveSubjective").classList.contains("hidden"), false, "Subjective count should be shown");
+
+  // Confirm submit -> scorecard and right sheet both show pending state
+  h.$("btnExamLeaveSubmit").click();
+  assert.equal(state.exam.submitted, true, "Confirming modal should submit subjective-only exam");
+  assert.equal(String(h.$("statDone").textContent), "0");
+  assert.equal(String(h.$("statGood").textContent), "0");
+  assert.equal(String(h.$("statBad").textContent), "0");
+  assert.equal(String(h.$("statAcc").textContent), "—", "Subjective-only exam before grading should show — accuracy");
+}
+
+// ---------------------------------------------------------------------------
+// Test 13: View-aware right sidebar & toggle collapse preserves user preference,
+//          sets inert state, and preserves mobile drawer behavior on quiz views
 // ---------------------------------------------------------------------------
 {
   const h = createHarness({ instrument: true });
@@ -1234,8 +1445,10 @@ const multiChapterFixture = {
   assert.equal(toggleBtn.classList.contains("hidden"), false, "Quiz view must restore #btnToggleSheet");
   assert.equal(rightSidebar.inert, false, "Quiz view must un-inert #rightSidebar when rightCollapsed is false");
 
-  // 5. Submit exam -> examResult view keeps right sidebar available
+  // 5. Submit exam -> confirm submit modal -> examResult view keeps right sidebar available
   h.$("btnSubmitExam").click();
+  assert.equal(h.$("examLeaveModal").open, true, "Incomplete exam submit opens confirmation modal");
+  h.$("btnExamLeaveSubmit").click();
   assert.equal(h.hooks.state.view, "examResult");
   assert.equal(ws.classList.contains("right-hidden-by-view"), false, "ExamResult view must keep right sidebar available");
   assert.equal(toggleBtn.classList.contains("hidden"), false, "ExamResult view must keep #btnToggleSheet visible");
@@ -1317,4 +1530,4 @@ const multiChapterFixture = {
   assert.ok(grid.scrollTop > 100, "scrollGridCellIntoView must scroll down to leave bottom ring clearance");
 }
 
-console.log("OK: incremental right-sheet and hot-path counter/chapter DOM updates verified across practice, self-grade, exam review, excluded items, zero-allocation lookups, and chunk refresh cache sync");
+console.log("OK: incremental right-sheet, exam-scoped answer sheet, unified confirmation modal, view-aware right sidebar, and outer ring clearance verified");
