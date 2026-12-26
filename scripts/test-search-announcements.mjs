@@ -258,7 +258,7 @@ function createEnv({ fetchImpl } = {}) {
     fetch: fetchImpl || (async () => { throw new Error("unexpected fetch"); }),
   };
   const ctx = vm.createContext(sandbox);
-  for (const file of ["live-announcer.js", "course-config.js", "materials.js"]) {
+  for (const file of ["utils.js", "live-announcer.js", "course-config.js", "materials.js"]) {
     const code = fs.readFileSync(path.join(ROOT, file), "utf8");
     vm.runInContext(code, ctx, { filename: file });
   }
