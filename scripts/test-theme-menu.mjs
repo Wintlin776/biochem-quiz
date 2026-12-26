@@ -321,6 +321,13 @@ function createEnv({ narrowViewport = true } = {}) {
       if (type === "change") mediaListeners.push(fn);
     },
   };
+  const darkMediaListeners = [];
+  const darkMediaQuery = {
+    matches: false,
+    addEventListener(type, fn) {
+      if (type === "change") darkMediaListeners.push(fn);
+    },
+  };
   const winListeners = new Map();
   const rafQueue = [];
 
@@ -340,7 +347,7 @@ function createEnv({ narrowViewport = true } = {}) {
       getItem: k => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, String(v)),
     },
-    matchMedia: () => mediaQuery,
+    matchMedia: q => (q === "(prefers-color-scheme: dark)" ? darkMediaQuery : mediaQuery),
     getComputedStyle: el => ({
       display: el.classList.contains("hidden") ? "none" : "block",
       visibility: "visible",
@@ -426,12 +433,17 @@ function createEnv({ narrowViewport = true } = {}) {
     (winListeners.get("resize") || []).forEach(fn => fn({}));
   }
 
-  return { doc, win, btnOverflow, overflowMenu, btnTheme, outsideBtn, flushRaf, setNarrow };
+  function setPrefersDark(matches) {
+    darkMediaQuery.matches = Boolean(matches);
+    darkMediaListeners.forEach(fn => fn({ matches: darkMediaQuery.matches }));
+  }
+
+  return { doc, win, btnOverflow, overflowMenu, btnTheme, outsideBtn, flushRaf, setNarrow, setPrefersDark };
 }
 
-// 1. ARIA structure: role="menu" only has role="menuitemradio" direct children and valid aria-labelledby
+// 1. ARIA structure: role="menu" only has role="menuitemradio" and role="separator" direct children, with "跟随系统" at top
 {
-  const { doc } = createEnv({ narrowViewport: false });
+  const { doc, setPrefersDark } = createEnv({ narrowViewport: false });
   const menuOuter = doc.getElementById("btnThemeMenu");
   assert.ok(menuOuter, "#btnThemeMenu should exist");
   assert.equal(menuOuter.getAttribute("role"), null, "Outer .theme-menu container should not have role='menu'");
@@ -444,10 +456,20 @@ function createEnv({ narrowViewport = true } = {}) {
   assert.ok(roleMenu, "Inner role='menu' container should exist");
   assert.equal(roleMenu.getAttribute("aria-labelledby"), head.id, "role='menu' should reference heading via aria-labelledby");
   assert.ok(!roleMenu.contains(head), "div.theme-menu-head must not be inside role='menu'");
-  assert.equal(roleMenu.children.length, 12, "role='menu' should contain all 12 theme options");
-  for (const child of roleMenu.children) {
-    assert.equal(child.getAttribute("role"), "menuitemradio", "Every direct child of role='menu' must have role='menuitemradio'");
-  }
+
+  const radioItems = roleMenu.children.filter(c => c.getAttribute("role") === "menuitemradio");
+  const separators = roleMenu.children.filter(c => c.getAttribute("role") === "separator");
+  assert.equal(radioItems.length, 13, "role='menu' should contain 'system' plus all 12 manual theme options");
+  assert.equal(separators.length, 1, "role='menu' should contain 1 separator between 'system' and manual themes");
+  assert.equal(roleMenu.children.length, 14, "Every direct child of role='menu' must be menuitemradio or separator");
+  assert.equal(roleMenu.children[0].dataset.themeId, "system", "First option must be 'system'");
+  assert.equal(roleMenu.children[0].getAttribute("aria-checked"), "true", "'system' must be checked by default");
+  assert.equal(roleMenu.children[1].getAttribute("role"), "separator", "Second child must be the divider separator");
+
+  const systemDesc = roleMenu.children[0].querySelector(".theme-option-desc");
+  assert.ok(systemDesc && systemDesc.textContent.includes("浅色"), "System option should indicate current light appearance");
+  setPrefersDark(true);
+  assert.ok(systemDesc.textContent.includes("深色"), "System option should update live to dark appearance when OS switches");
 }
 
 // 2. Keyboard Enter and Space selection updates theme, announces politely in #srLivePolite, closes menu, restores focus
@@ -455,20 +477,25 @@ function createEnv({ narrowViewport = true } = {}) {
   const { doc, win, btnTheme, flushRaf } = createEnv({ narrowViewport: false });
   const menuOuter = doc.getElementById("btnThemeMenu");
   const roleMenu = menuOuter.querySelector('[role="menu"]');
-  const options = roleMenu.children;
+  const options = roleMenu.children.filter(c => c.getAttribute("role") === "menuitemradio");
 
   // Open via Enter on trigger
   btnTheme.focus();
   doc.dispatchEvent(btnTheme, "keydown", { key: "Enter" });
   assert.equal(btnTheme.getAttribute("aria-expanded"), "true");
   assert.ok(!menuOuter.classList.contains("hidden"));
+  assert.equal(doc.activeElement, options[0], "Opening active should focus 'system' by default");
 
-  // Focus first option ("light") and press Enter
-  options[0].focus();
-  doc.dispatchEvent(options[0], "keydown", { key: "Enter" });
+  // Navigate with ArrowDown from "system" to "light" (skipping separator) and press Enter
+  doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[1], "ArrowDown from 'system' should focus 'light'");
+  doc.dispatchEvent(options[1], "keydown", { key: "Enter" });
   flushRaf();
 
   assert.equal(win.MedicalQuizTheme.getTheme(), "light");
+  assert.equal(win.MedicalQuizTheme.getThemePreference(), "light");
+  assert.equal(options[1].getAttribute("aria-checked"), "true");
+  assert.equal(options[0].getAttribute("aria-checked"), "false");
   assert.ok(menuOuter.classList.contains("hidden"), "#btnThemeMenu should close after Enter selection");
   assert.equal(btnTheme.getAttribute("aria-expanded"), "false");
   assert.equal(doc.activeElement, btnTheme, "Focus should restore to #btnTheme after Enter selection");
@@ -480,8 +507,8 @@ function createEnv({ narrowViewport = true } = {}) {
 
   // Reopen and select "paper" via Space
   doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
-  options[1].focus();
-  doc.dispatchEvent(options[1], "keydown", { key: " " });
+  options[2].focus();
+  doc.dispatchEvent(options[2], "keydown", { key: " " });
   flushRaf();
 
   assert.equal(win.MedicalQuizTheme.getTheme(), "paper");
@@ -490,15 +517,27 @@ function createEnv({ narrowViewport = true } = {}) {
   assert.equal(doc.activeElement, btnTheme, "Focus should restore to #btnTheme after Space selection");
   assert.equal(polite.textContent, "已切换至护眼暖纸主题");
 
-  // 2b. ArrowRight / ArrowLeft grid navigation and selecting a radical theme ("cyberpunk", "brutalist", "swiss")
+  // 2b. ArrowRight / ArrowLeft / Home / End navigation and selecting radical & system themes
   doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
-  options[5].focus(); // cyberpunk
-  assert.equal(options[5].dataset.themeId, "cyberpunk");
-  doc.dispatchEvent(options[5], "keydown", { key: "ArrowRight" });
-  assert.equal(doc.activeElement, options[6], "ArrowRight should move to next theme option ('brutalist')");
-  doc.dispatchEvent(options[6], "keydown", { key: "ArrowLeft" });
-  assert.equal(doc.activeElement, options[5], "ArrowLeft should move back to previous theme option ('cyberpunk')");
-  doc.dispatchEvent(options[5], "keydown", { key: "Enter" });
+  options[6].focus(); // cyberpunk
+  assert.equal(options[6].dataset.themeId, "cyberpunk");
+  doc.dispatchEvent(options[6], "keydown", { key: "ArrowRight" });
+  assert.equal(doc.activeElement, options[7], "ArrowRight should move to next theme option ('brutalist')");
+  doc.dispatchEvent(options[7], "keydown", { key: "ArrowLeft" });
+  assert.equal(doc.activeElement, options[6], "ArrowLeft should move back to previous theme option ('cyberpunk')");
+  doc.dispatchEvent(options[6], "keydown", { key: "End" });
+  assert.equal(doc.activeElement, options[12], "End should focus last option ('swiss')");
+  doc.dispatchEvent(options[12], "keydown", { key: "Home" });
+  assert.equal(doc.activeElement, options[0], "Home should focus first option ('system')");
+  doc.dispatchEvent(options[0], "keydown", { key: "Enter" });
+  flushRaf();
+  assert.equal(win.MedicalQuizTheme.getThemePreference(), "system");
+  assert.equal(win.MedicalQuizTheme.getTheme(), "light");
+  assert.equal(polite.textContent, "已切换至跟随系统主题（当前浅色）");
+
+  doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
+  options[6].focus();
+  doc.dispatchEvent(options[6], "keydown", { key: "Enter" });
   flushRaf();
   assert.equal(win.MedicalQuizTheme.getTheme(), "cyberpunk");
   assert.equal(win.MedicalQuizTheme.isDarkTheme("cyberpunk"), true);

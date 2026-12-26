@@ -1420,6 +1420,15 @@ dialog.modal-dialog[open]::backdrop {
   background: var(--accent-soft);
   border-color: var(--accent-border);
 }
+.theme-option--system {
+  grid-column: 1 / -1;
+}
+.theme-menu-divider {
+  grid-column: 1 / -1;
+  height: 1px;
+  background: var(--border);
+  margin: 2px 2px 3px;
+}
 .theme-option-swatch {
   position: relative;
   display: inline-flex;
@@ -1439,6 +1448,18 @@ dialog.modal-dialog[open]::backdrop {
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.02em;
+}
+.theme-option-swatch-system-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+.theme-option-swatch-system-icon svg {
+  width: 16px;
+  height: 16px;
+  display: block;
 }
 .theme-option-swatch-bar {
   position: absolute;
@@ -1580,6 +1601,19 @@ dialog.modal-dialog[open]::backdrop {
   .header-overflow-menu .theme-option.is-active {
     background: var(--accent-soft);
     border-color: var(--accent-border);
+  }
+  .header-overflow-menu .theme-option--system {
+    grid-column: 1 / -1;
+  }
+  .header-overflow-menu .theme-option--system .theme-option-desc {
+    display: block;
+    font-size: 0.67rem;
+  }
+  .header-overflow-menu .theme-menu-divider {
+    grid-column: 1 / -1;
+    height: 1px;
+    background: var(--border);
+    margin: 1px 0;
   }
   .header-overflow-menu .theme-option-swatch {
     width: 26px;

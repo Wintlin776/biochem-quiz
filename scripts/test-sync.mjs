@@ -744,5 +744,39 @@ for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all(
   }
 }
 
+// Theme preference sync round-trip ("system", "paper") & app.js applyPrefs non-silent prefs event dispatch
+{
+  const themeKey = "theme-sync-test";
+  const putSystem = await openApi(themeKey, "/api/sync", {
+    records: {},
+    prefs: { theme: "system", fontSize: "md" },
+    prefsUpdatedAt: 1000,
+  });
+  assert.equal(putSystem.data.prefs.theme, "system", "Server sync must preserve 'system' theme preference");
+  const getSystem = await api(themeKey, "/api/sync");
+  assert.equal(getSystem.data.prefs.theme, "system");
+
+  const putPaper = await api(themeKey, `/api/sync?since=${getSystem.rev}`, {
+    records: {},
+    prefs: { theme: "paper", fontSize: "lg" },
+    prefsUpdatedAt: 2000,
+  });
+  assert.equal(putPaper.data.prefs.theme, "paper", "Server sync must preserve 'paper' theme preference");
+
+  // Verify app.js applyPrefs emits non-silent source:'prefs' event while guarding against sync write loops
+  const fs = await import("node:fs");
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(
+    appSource,
+    /window\.MedicalQuizTheme\.setTheme\(theme,\s*\{\s*persist:\s*true,\s*silent:\s*false,\s*source:\s*"prefs"\s*\}\)/,
+    "applyPrefs must call MedicalQuizTheme.setTheme with silent: false and source: 'prefs'"
+  );
+  assert.match(
+    appSource,
+    /detail\.source\s*===\s*"prefs"/,
+    "app.js MedicalQuizTheme.onChange listener must guard against detail.source === 'prefs' to avoid sync write loops"
+  );
+}
+
 sql.close();
 console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, custom tags LWW merge & tombstones, examHistory analytics sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback, pre-read auth & 2 MB streaming limit");
