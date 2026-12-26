@@ -133,16 +133,25 @@ try {
   }
   assert.equal(verifyDist(realOut).ok, true);
 
-  // 2b. Verify verifyDist() rejects an HTML entry page missing christmas-skater.js
+  // 2b. Verify verifyDist() rejects an HTML entry page missing holiday-gate.js or eagerly loading christmas-skater.js
   {
-    const htmlWithoutSkater = path.join(realOut, "extra-page.html");
-    writeFileSync(htmlWithoutSkater, "<!doctype html><html><head></head><body></body></html>");
+    const htmlWithoutGate = path.join(realOut, "extra-page.html");
+    writeFileSync(htmlWithoutGate, "<!doctype html><html><head></head><body></body></html>");
     assert.throws(
       () => verifyDist(realOut),
-      /HTML entry page missing christmas-skater\.js/,
-      "verifyDist must reject HTML entry pages missing christmas-skater.js",
+      /HTML entry page missing holiday-gate\.js/,
+      "verifyDist must reject HTML entry pages missing holiday-gate.js",
     );
-    rmSync(htmlWithoutSkater, { force: true });
+    writeFileSync(
+      htmlWithoutGate,
+      '<!doctype html><html><head><script defer src="christmas-skater.js"></script><script defer src="holiday-gate.js"></script></head><body></body></html>',
+    );
+    assert.throws(
+      () => verifyDist(realOut),
+      /must not eagerly load christmas-skater\.js/,
+      "verifyDist must reject HTML entry pages eagerly loading christmas-skater.js",
+    );
+    rmSync(htmlWithoutGate, { force: true });
     assert.equal(verifyDist(realOut).ok, true);
   }
 
@@ -197,7 +206,7 @@ try {
     }
     if (rel.endsWith(".html")) {
       const depth = rel.split("/").length - 1;
-      const src = `${"../".repeat(depth)}christmas-skater.js`;
+      const src = `${"../".repeat(depth)}holiday-gate.js`;
       return `<!doctype html><html><head><script defer src="${src}"></script></head><body>${rel}</body></html>`;
     }
     return `fixture:${rel}`;

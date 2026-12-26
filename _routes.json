@@ -32,6 +32,8 @@
     "/sync-merge.js",
     "/theme.js",
     "/utils.js",
+    "/script-loader.js",
+    "/holiday-gate.js",
     "/christmas-skater.js",
     "/data/manifest.json",
     "/data/questions.js",

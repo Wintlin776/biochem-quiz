@@ -48,15 +48,17 @@ for (const [name, html, expectedBank, forbiddenBank] of [
   const scripts = extractScriptSrcs(html);
   const bankIdx = scripts.findIndex((s) => s.src === expectedBank);
   const viewerIdx = scripts.findIndex((s) => s.src === "microscopy.js");
+  const gateIdx = scripts.findIndex((s) => s.src === "../../holiday-gate.js");
   const skaterIdx = scripts.findIndex((s) => s.src === "../../christmas-skater.js");
   const forbiddenIdx = scripts.findIndex((s) => s.src === forbiddenBank);
 
   assert.ok(bankIdx >= 0, `${name} must declare static bank script ${expectedBank}`);
   assert.equal(scripts[bankIdx].defer, true, `${name} must defer ${expectedBank}`);
   assert.equal(forbiddenIdx, -1, `${name} must not declare ${forbiddenBank}`);
+  assert.equal(skaterIdx, -1, `${name} must not eagerly declare christmas-skater.js`);
   assert.ok(viewerIdx > bankIdx, `${name} must load ${expectedBank} before microscopy.js`);
   assert.equal(scripts[viewerIdx].defer, true, `${name} must defer microscopy.js`);
-  assert.ok(skaterIdx > viewerIdx, `${name} must place ${expectedBank} and microscopy.js ahead of christmas-skater.js`);
+  assert.ok(gateIdx > viewerIdx, `${name} must place ${expectedBank} and microscopy.js ahead of holiday-gate.js`);
 }
 
 // 2. Minimal DOM harness to test microscopy.js runtime behavior
