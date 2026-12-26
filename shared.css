@@ -65,6 +65,16 @@
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
 
+  --option-border: 0;
+  --option-border-bottom: var(--border-width) solid var(--border);
+  --option-shadow: none;
+  --option-padding-x: 6px;
+  --option-hover-border: var(--accent-border);
+  --option-hover-bg: var(--accent-soft);
+  --option-hover-shadow: var(--option-shadow);
+  --option-hover-transform: none;
+  --modal-backdrop-filter: none;
+
   --radius: var(--card-radius);
   --radius-sm: var(--control-radius);
 
@@ -522,6 +532,7 @@ html[data-theme="brutalist"] {
   --card-shadow: 4px 4px 0 #09090B;
   --card-shadow-hover: 6px 6px 0 #09090B;
   --card-hover-transform: translate(-2px, -2px);
+  --modal-shadow: 6px 6px 0 #09090B;
 }
 
 /* ===== Radical Theme 3: Retro Terminal / CRT Phosphor ===== */
@@ -711,6 +722,7 @@ html[data-theme="synthwave"] {
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
+  --modal-backdrop-filter: blur(14px);
 }
 
 /* ===== Radical Theme 6: Bioluminescent / Deep Lab ===== */
@@ -774,6 +786,7 @@ html[data-theme="biolum"] {
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
+  --modal-backdrop-filter: blur(14px);
 }
 
 /* ===== Radical Theme 7: Monochrome Ink / Swiss Minimal ===== */
@@ -891,8 +904,7 @@ html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
     transform: translate(2px, 2px);
   }
 }
-html[data-theme="brutalist"] .theme-menu,
-html[data-theme="brutalist"] dialog.modal-dialog {
+html[data-theme="brutalist"] .theme-menu {
   border: 2.5px solid #09090B;
   box-shadow: 6px 6px 0 #09090B;
 }
@@ -940,8 +952,7 @@ html[data-theme="synthwave"] body {
     radial-gradient(ellipse 75% 50% at 85% 15%, rgba(56, 232, 255, 0.16), transparent 60%),
     radial-gradient(ellipse 90% 55% at 50% 105%, rgba(255, 184, 77, 0.12), transparent 65%);
 }
-html[data-theme="synthwave"] .theme-menu,
-html[data-theme="synthwave"] dialog.modal-dialog {
+html[data-theme="synthwave"] .theme-menu {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -961,8 +972,7 @@ html[data-theme="biolum"] body {
     radial-gradient(ellipse 70% 50% at 15% 5%, rgba(34, 230, 184, 0.14), transparent 60%),
     radial-gradient(ellipse 65% 55% at 88% 90%, rgba(14, 165, 233, 0.14), transparent 62%);
 }
-html[data-theme="biolum"] .theme-menu,
-html[data-theme="biolum"] dialog.modal-dialog {
+html[data-theme="biolum"] .theme-menu {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -1184,7 +1194,9 @@ dialog.modal-dialog[open]::backdrop {
   background: var(--surface);
   border: var(--border-width) solid var(--border);
   border-radius: var(--card-radius);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--modal-shadow, var(--shadow-md));
+  backdrop-filter: var(--modal-backdrop-filter);
+  -webkit-backdrop-filter: var(--modal-backdrop-filter);
   overflow: hidden;
 }
 .modal-header {
