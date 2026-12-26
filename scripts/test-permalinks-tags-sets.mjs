@@ -112,12 +112,19 @@ function extractAsyncFunctionSource(src, name) {
     "tagInput",
     "btnTagAddConfirm",
     "tagSuggestions",
+    "deepLinkLoadingView",
+    "deepLinkLoadingStatus",
+    "btnDeepLinkHome",
     "btnMobileFiltersToggle",
     "mobileFilterSummary",
     "mobileFilterCountBadge",
   ];
   for (const page of coursePages) {
     const html = readFileSync(path.join(repoRoot, page), "utf8");
+    assert(
+      html.includes('<section id="quizView" class="quiz-view hidden">'),
+      `${page} must render #quizView hidden by default`
+    );
     for (const id of requiredIds) {
       assert(html.includes(`id="${id}"`), `${page} must include id="${id}"`);
     }
@@ -331,7 +338,149 @@ function extractAsyncFunctionSource(src, name) {
   }
 }
 
-// 5. Verify renderQuestionTags hides #qCustomTagsRow when empty and omits #btnAddTagInline
+// 5. Verify applyCloudData() skips buildFilteredList()/render() during state.view === "loading"
+{
+  let buildCalls = 0;
+  let renderCalls = 0;
+  let counterCalls = 0;
+  let treeCalls = 0;
+  let mergedRemote = false;
+  const cloudCtx = {
+    state: { view: "loading", list: [], index: 0, multiDrafts: {}, sessionAnswers: {} },
+    memory: { records: {}, examHistory: [], lastSession: {} },
+    dirtyIds: new Map(),
+    document: { activeElement: null },
+    Object,
+    getRec: () => null,
+    recTs: () => 0,
+    mergeMemories: (local, remote) => {
+      mergedRemote = true;
+      return { ...local, records: { ...local.records, ...(remote.records || {}) } };
+    },
+    saveMemory: () => {},
+    saveSession: () => {},
+    applyPrefs: () => {},
+    buildFilteredList: () => { buildCalls++; return []; },
+    render: () => { renderCalls++; },
+    renderQuizView: () => { renderCalls++; },
+    renderRightSheet: () => {},
+    updateSidebarCounters: () => { counterCalls++; },
+    renderChapterTree: () => { treeCalls++; },
+    $: () => ({ open: false }),
+    computeGlobalStats: () => ({ done: 0, total: 0, good: 0, wrongBook: 0, bookmarks: 0, notes: 0 }),
+  };
+  vm.createContext(cloudCtx);
+  vm.runInContext(extractFunctionSource(appSrc, "applyCloudData"), cloudCtx, { filename: "apply-cloud-subset.js" });
+
+  cloudCtx.applyCloudData({ records: { "ch15-term-001": { updatedAt: 1000, status: "good" } } }, false, 0, new Set());
+  assert.equal(mergedRemote, true, "applyCloudData must still merge remote records during loading");
+  assert.equal(counterCalls, 1, "applyCloudData must update sidebar counters during loading");
+  assert.equal(treeCalls, 1, "applyCloudData must refresh chapter tree during loading");
+  assert.equal(buildCalls, 0, "applyCloudData must not call buildFilteredList() during loading");
+  assert.equal(renderCalls, 0, "applyCloudData must not render Chapter 1 during loading");
+}
+
+// 6. Verify clearQueryParams() and deep-link URL cleanup + cancellation guards
+{
+  const replacedUrls = [];
+  let currentHref = "https://example.test/biochem.html?q=ch15-term-001&ch=15&keep=1";
+  const statusEl = { textContent: "" };
+  const toasts = [];
+  let defaultStartupCalls = 0;
+  let rebuildArgs = null;
+
+  const dlCtx = {
+    URL,
+    Number,
+    Map,
+    Array,
+    location: { get href() { return currentHref; } },
+    history: {
+      replaceState(_state, _title, nextUrl) {
+        replacedUrls.push(nextUrl);
+        currentHref = nextUrl;
+      },
+    },
+    QUESTION_MAP: new Map(),
+    state: { view: "loading", sharedSet: null, mode: "practice", chapter: 1 },
+    deepLinkToken: 1,
+    loader: {
+      isChapterLoaded: () => false,
+      ensureChapter: async () => {
+        dlCtx.QUESTION_MAP.set("ch15-term-001", { id: "ch15-term-001", chapter: 15 });
+      },
+      isAllLoaded: () => true,
+      ensureAll: async () => {},
+    },
+    isExcluded: () => false,
+    $: id => (id === "deepLinkLoadingStatus" ? statusEl : null),
+    showToast: msg => toasts.push(msg),
+    runDefaultStartup: () => { defaultStartupCalls++; },
+    rebuildListAndRender: (...args) => { rebuildArgs = args; },
+    decodeStudySetPayload: async raw => {
+      if (raw === "bad") throw new Error("corrupt");
+      if (raw === "empty") return { title: "空题单", ids: ["other-course-1"] };
+      return { title: "测试题单", ids: ["ch15-term-001"] };
+    },
+  };
+  vm.createContext(dlCtx);
+  vm.runInContext(
+    [
+      extractFunctionSource(appSrc, "clearQueryParams"),
+      extractAsyncFunctionSource(appSrc, "openDeepLinkQuestion"),
+      extractAsyncFunctionSource(appSrc, "openDeepLinkStudySet"),
+    ].join("\n"),
+    dlCtx,
+    { filename: "deep-link-subset.js" }
+  );
+
+  // 6a. Question permalink success clears ?q and ?ch via replaceState while keeping other params
+  await dlCtx.openDeepLinkQuestion("ch15-term-001", "15", 1);
+  assert.equal(currentHref, "https://example.test/biochem.html?keep=1");
+  assert.equal(dlCtx.state.view, "quiz");
+  assert.equal(dlCtx.state.chapter, 15);
+  assert.deepEqual(Array.from(rebuildArgs), [false, "ch15-term-001"]);
+
+  // 6b. Question permalink fallback also clears ?q and ?ch and runs default startup
+  currentHref = "https://example.test/biochem.html?q=missing-id&ch=99";
+  dlCtx.state.view = "loading";
+  dlCtx.deepLinkToken = 2;
+  await dlCtx.openDeepLinkQuestion("missing-id", "99", 2);
+  assert.equal(currentHref, "https://example.test/biochem.html");
+  assert.equal(defaultStartupCalls, 1);
+  assert(toasts.length >= 1, "Invalid permalink fallback must show a toast");
+
+  // 6c. Valid shared study set keeps ?set= in URL
+  currentHref = "https://example.test/biochem.html?set=valid";
+  dlCtx.state.view = "loading";
+  dlCtx.deepLinkToken = 3;
+  await dlCtx.openDeepLinkStudySet("valid", 3);
+  assert.equal(currentHref, "https://example.test/biochem.html?set=valid", "Valid ?set= must remain in URL until dismissed");
+  assert.equal(dlCtx.state.view, "quiz");
+
+  // 6d. Invalid shared study set clears ?set= and falls back
+  currentHref = "https://example.test/biochem.html?set=bad";
+  dlCtx.state.view = "loading";
+  dlCtx.deepLinkToken = 4;
+  await dlCtx.openDeepLinkStudySet("bad", 4);
+  assert.equal(currentHref, "https://example.test/biochem.html", "Corrupt ?set= must be cleared on fallback");
+  assert.equal(defaultStartupCalls, 2);
+
+  // 6e. Cancellation guard: navigating away while awaiting shard prevents hijacking
+  currentHref = "https://example.test/biochem.html?q=ch16-a1-01&ch=16";
+  dlCtx.state.view = "loading";
+  dlCtx.deepLinkToken = 5;
+  dlCtx.loader.ensureChapter = async () => {
+    // Simulate user clicking "返回首页" while shard is in flight
+    dlCtx.deepLinkToken++;
+    dlCtx.state.view = "home";
+    dlCtx.QUESTION_MAP.set("ch16-a1-01", { id: "ch16-a1-01", chapter: 16 });
+  };
+  await dlCtx.openDeepLinkQuestion("ch16-a1-01", "16", 5);
+  assert.equal(dlCtx.state.view, "home", "Cancelled deep link must not hijack view after user returns home");
+}
+
+// 7. Verify renderQuestionTags hides #qCustomTagsRow when empty and omits #btnAddTagInline
 {
   function makeEl() {
     const classes = new Set();
@@ -461,4 +610,4 @@ function extractAsyncFunctionSource(src, name) {
   assert.equal(els.quizView.classList.contains("mobile-filters-open"), false, "Exam mode must keep mobile-filters-open off");
 }
 
-console.log("OK: course HTML IDs, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, and mobile filter/tag UI");
+console.log("OK: course HTML IDs, hidden quizView, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, cloud sync loading guard, deep-link URL cleanup, and mobile filter/tag UI");
