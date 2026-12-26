@@ -47,6 +47,21 @@
   <div id="portalShell" class="portal-shell">
     <div id="portalDrawerBackdrop" class="portal-drawer-backdrop hidden"></div>
     <aside id="portalSidebar" class="portal-sidebar" aria-label="站点导航">
+      <div class="portal-sidebar-header">
+        <div class="portal-sidebar-title">
+          <span class="portal-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+              <path d="M9 7h7M9 11h5"/>
+            </svg>
+          </span>
+          <span class="portal-sidebar-title-text">站点导航</span>
+        </div>
+        <button id="btnPortalSidebarClose" class="icon-btn portal-sidebar-close" type="button" title="关闭导航" aria-label="关闭导航">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
       <nav class="portal-side-nav" aria-label="主导航">
         <button id="navPortalCourses" class="portal-side-btn active" type="button" data-portal-view="courses" aria-current="page">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -324,8 +339,8 @@
       </div>
       <div class="modal-body">
         <div class="sync-mode-tabs" role="tablist" aria-label="云同步口令模式">
-          <button id="tabSyncLogin" class="sync-mode-tab" type="button" role="tab" aria-selected="true" aria-controls="syncTabLoginPanel">已有口令登录</button>
-          <button id="tabSyncApply" class="sync-mode-tab" type="button" role="tab" aria-selected="false" aria-controls="syncTabApplyPanel">申请新口令</button>
+          <button id="tabSyncLogin" class="sync-mode-tab" type="button" role="tab" aria-selected="true" aria-controls="syncTabLoginPanel" tabindex="0">已有口令登录</button>
+          <button id="tabSyncApply" class="sync-mode-tab" type="button" role="tab" aria-selected="false" aria-controls="syncTabApplyPanel" tabindex="-1">申请新口令</button>
         </div>
 
         <div id="syncTabLoginPanel" class="sync-tab-panel" role="tabpanel" aria-labelledby="tabSyncLogin">
