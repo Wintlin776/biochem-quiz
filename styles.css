@@ -1586,9 +1586,10 @@ kbd {
 
 .sheet-legend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: flex-start;
+  gap: 6px 10px;
   font-size: 0.73rem;
   color: var(--muted);
   margin-bottom: 10px;
@@ -1628,6 +1629,12 @@ kbd {
   color: var(--bad);
 }
 .dot.bad::after { content: "×"; }
+.dot.pending {
+  background: var(--accent-soft);
+  border: 1.5px dashed var(--accent-border);
+  color: var(--accent-ink);
+}
+.dot.pending::after { content: "•"; }
 
 .sheet-title-row {
   display: flex;
@@ -1710,6 +1717,12 @@ kbd {
   font-weight: 680;
 }
 .grid-cell.selected::after { content: "•"; }
+.grid-cell.pending {
+  background: var(--accent-soft);
+  border: 1.5px dashed var(--accent-border);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
 .grid-cell.current {
   box-shadow: 0 0 0 2px var(--accent);
   border-color: var(--accent);
@@ -2268,9 +2281,10 @@ fieldset.form-row {
 .exam-leave-card { max-width: 440px; }
 .exam-leave-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 12px 14px;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -2282,6 +2296,13 @@ fieldset.form-row {
 .exam-leave-summary strong {
   color: var(--ink);
   font-weight: 650;
+}
+.exam-leave-subjective.is-full-row {
+  flex: 1 0 100%;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.83rem;
+  color: var(--muted);
 }
 .exam-leave-desc {
   margin: 14px 0 0;
