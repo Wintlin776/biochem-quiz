@@ -1898,9 +1898,15 @@ dialog.modal-dialog[open]::backdrop {
   color: var(--on-accent);
   font-weight: 660;
 }
-.materials-dl-btn:hover {
+.materials-dl-btn:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
+}
+.materials-dl-btn:disabled,
+.materials-dl-btn[aria-disabled="true"],
+.materials-dl-btn[aria-busy="true"] {
+  opacity: 0.65;
+  cursor: wait;
 }
 .materials-toolbar {
   display: flex;

@@ -2248,6 +2248,7 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
   padding-top: 8px;
 }
 .portal-downloads-view .materials-dl-btn:disabled,
+.portal-downloads-view .materials-dl-btn[aria-disabled="true"],
 .portal-downloads-view .materials-dl-btn[aria-busy="true"] {
   opacity: 0.65;
   cursor: wait;
