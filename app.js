@@ -1286,6 +1286,7 @@
     sharedSet: null, // { title, ids, missingCount, active }
     tagPopoverOpen: false,
     mobileFiltersOpen: false,
+    desktopToolbarTier: "expanded",
     list: [],
     uncappedTotal: 0,
     randomOrderMap: new Map(),
@@ -1397,6 +1398,7 @@
     if (!btn) return;
     const on = !!memory.prefs.autoNext;
     btn.setAttribute("aria-checked", String(on));
+    if (typeof syncDesktopToolbarUI === "function") syncDesktopToolbarUI();
   }
 
   // Deterministic PRNG & B1-safe shuffle / option remapping helpers
@@ -1564,6 +1566,7 @@
       const showReshuffle = (qOn && state.mode !== "study") || optOn;
       reshuffleBtn.classList.toggle("hidden", !showReshuffle);
     }
+    if (typeof syncDesktopToolbarUI === "function") syncDesktopToolbarUI();
   }
 
   function syncKeyboardShortcutsUI() {
@@ -5031,6 +5034,182 @@
     syncMobileFilterDisclosureUI();
   }
 
+  const DESKTOP_TOOLBAR_TIER_KEY = "quiz_desktop_toolbar_tier_v1";
+  const DESKTOP_TOOLBAR_TIERS = ["collapsed", "compact", "expanded"];
+
+  function normalizeDesktopToolbarTier(tier) {
+    return DESKTOP_TOOLBAR_TIERS.includes(tier) ? tier : "expanded";
+  }
+
+  function loadDesktopToolbarTier() {
+    try {
+      return normalizeDesktopToolbarTier(localStorage.getItem(DESKTOP_TOOLBAR_TIER_KEY));
+    } catch (e) {
+      return "expanded";
+    }
+  }
+
+  function saveDesktopToolbarTier(tier) {
+    try {
+      localStorage.setItem(DESKTOP_TOOLBAR_TIER_KEY, normalizeDesktopToolbarTier(tier));
+    } catch (e) {}
+  }
+
+  function getDesktopToolbarTier1Parts() {
+    const parts = [];
+    if (state.typeFilter && state.typeFilter !== "all") {
+      const sel = $("typeSelect");
+      const opt = sel && sel.options ? Array.from(sel.options).find(o => o.value === state.typeFilter) : null;
+      const label = opt ? opt.textContent.replace(/^题型[:：]\s*/, "").trim() : state.typeFilter;
+      parts.push(label || state.typeFilter);
+    }
+    if (state.statusFilter && state.statusFilter !== "all") {
+      parts.push(MOBILE_STATUS_LABELS[state.statusFilter] || state.statusFilter);
+    }
+    if (state.tagFilter) {
+      parts.push(`#${state.tagFilter}`);
+    }
+    if (state.mode === "excluded" && state.excludedFilter && state.excludedFilter !== "all") {
+      parts.push(MOBILE_EXCLUDED_LABELS[state.excludedFilter] || state.excludedFilter);
+    }
+    return parts;
+  }
+
+  function getDesktopToolbarTier2Parts() {
+    const parts = [];
+    if (state.chapter > 0 && state.mode !== "exam" && !(state.sharedSet && state.sharedSet.active) && typeof getChapterSubtopicFilter === "function") {
+      const stFilter = getChapterSubtopicFilter(state.chapter);
+      if (stFilter.include.length) parts.push(`仅练${stFilter.include.length}主题`);
+      if (stFilter.exclude.length) parts.push(`排${stFilter.exclude.length}主题`);
+    }
+    const prefs = (typeof memory !== "undefined" && memory && memory.prefs) ? memory.prefs : null;
+    if (prefs && prefs.autoNext) parts.push("自动下一题");
+    if (prefs && prefs.shuffleQuestions && state.mode !== "study") parts.push("题目乱序");
+    if (prefs && prefs.shuffleOptions) parts.push("选项乱序");
+    if (state.chapter > 0 && state.mode !== "exam" && typeof getChapterTag === "function") {
+      const ct = getChapterTag(state.chapter);
+      if (ct && ct.outOfScope) parts.push("整章超纲");
+      if (ct && ct.poop) parts.push("整章 💩");
+    }
+    return parts;
+  }
+
+  function getDesktopToolbarHiddenActiveParts(tier) {
+    const normalized = normalizeDesktopToolbarTier(tier);
+    if (normalized === "expanded") return [];
+    const tier2 = getDesktopToolbarTier2Parts();
+    if (normalized === "compact") return tier2;
+    return getDesktopToolbarTier1Parts().concat(tier2);
+  }
+
+  function isElementHiddenByDesktopTier(el, tier) {
+    if (!el) return false;
+    const normalized = normalizeDesktopToolbarTier(tier);
+    if (normalized === "expanded") return false;
+    const chTagBar = $("chapterTagBar");
+    if (chTagBar && typeof chTagBar.contains === "function" && chTagBar.contains(el)) return true;
+    const filterBar = $("filterBar");
+    if (normalized === "collapsed") {
+      return !!(filterBar && typeof filterBar.contains === "function" && filterBar.contains(el));
+    }
+    const subtopicBar = $("subtopicFilterBar");
+    if (subtopicBar && typeof subtopicBar.contains === "function" && subtopicBar.contains(el)) return true;
+    const tier2Ids = ["btnShareSet", "btnAutoNext", "btnShuffleQuestions", "btnShuffleOptions", "btnReshuffle"];
+    for (const id of tier2Ids) {
+      const ctrl = $(id);
+      if (ctrl && (ctrl === el || (typeof ctrl.contains === "function" && ctrl.contains(el)))) return true;
+    }
+    return false;
+  }
+
+  function syncDesktopToolbarUI() {
+    const quizView = $("quizView");
+    const control = $("desktopToolbarControl");
+    const summaryBtn = $("btnDesktopFilterSummary");
+    const summaryEl = $("desktopFilterSummary");
+    const badgeEl = $("desktopFilterCountBadge");
+    const isExam = state.mode === "exam";
+    const tier = normalizeDesktopToolbarTier(state.desktopToolbarTier);
+    state.desktopToolbarTier = tier;
+
+    if (quizView) {
+      if (isExam) {
+        if (typeof quizView.removeAttribute === "function") quizView.removeAttribute("data-desktop-toolbar-tier");
+      } else {
+        quizView.setAttribute("data-desktop-toolbar-tier", tier);
+      }
+    }
+    if (control) {
+      control.classList.toggle("hidden", isExam);
+    }
+
+    const tierBtnMap = [
+      { id: "btnDesktopTierCollapsed", key: "collapsed", expanded: tier !== "collapsed" },
+      { id: "btnDesktopTierCompact", key: "compact", expanded: tier !== "collapsed" },
+      { id: "btnDesktopTierExpanded", key: "expanded", expanded: tier === "expanded" },
+    ];
+    for (const item of tierBtnMap) {
+      const btn = $(item.id);
+      if (!btn) continue;
+      const isActive = !isExam && tier === item.key;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+      btn.setAttribute("aria-expanded", !isExam && item.expanded ? "true" : "false");
+    }
+
+    if (summaryBtn) {
+      const hiddenParts = isExam ? [] : getDesktopToolbarHiddenActiveParts(tier);
+      const hasHidden = hiddenParts.length > 0;
+      summaryBtn.classList.toggle("hidden", !hasHidden);
+      summaryBtn.setAttribute("aria-expanded", "false");
+      if (summaryEl) {
+        summaryEl.textContent = hasHidden ? hiddenParts.join(" · ") : "";
+      }
+      if (badgeEl) {
+        badgeEl.textContent = hasHidden ? String(hiddenParts.length) : "0";
+      }
+      const nextHint = tier === "collapsed" ? "点击展开筛选栏" : "点击展开全部筛选与开关";
+      summaryBtn.title = hasHidden ? `已折叠的生效条件：${hiddenParts.join("、")}（${nextHint}）` : "";
+      summaryBtn.setAttribute("aria-label", hasHidden ? `已折叠的生效条件：${hiddenParts.join("、")}，${nextHint}` : "展开筛选栏");
+    }
+  }
+
+  function setDesktopToolbarTier(tier, options = {}) {
+    const normalized = normalizeDesktopToolbarTier(tier);
+    state.desktopToolbarTier = normalized;
+    if (options.persist !== false) {
+      saveDesktopToolbarTier(normalized);
+    }
+    syncDesktopToolbarUI();
+    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+    if (activeEl && isElementHiddenByDesktopTier(activeEl, normalized)) {
+      const targetId = normalized === "collapsed"
+        ? "btnDesktopTierCollapsed"
+        : normalized === "compact"
+          ? "btnDesktopTierCompact"
+          : "btnDesktopTierExpanded";
+      const targetBtn = $(targetId);
+      if (targetBtn && typeof targetBtn.focus === "function") {
+        targetBtn.focus();
+      }
+    }
+    return normalized;
+  }
+
+  function expandDesktopToolbarFromSummary() {
+    const tier = normalizeDesktopToolbarTier(state.desktopToolbarTier);
+    if (tier === "compact") {
+      return setDesktopToolbarTier("expanded");
+    }
+    if (tier === "collapsed") {
+      const hasTier1 = getDesktopToolbarTier1Parts().length > 0;
+      return setDesktopToolbarTier(hasTier1 ? "compact" : "expanded");
+    }
+    return tier;
+  }
+
+  state.desktopToolbarTier = loadDesktopToolbarTier();
+
   function syncFilterUI() {
     document.querySelectorAll("#typeFilters .chip").forEach(btn => {
       setPressedState(btn, btn.dataset.type === state.typeFilter);
@@ -5055,6 +5234,7 @@
     syncShuffleUI();
     syncResumeHintUI();
     if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
+    if (typeof syncDesktopToolbarUI === "function") syncDesktopToolbarUI();
   }
 
   function syncNoteToggleUI(isOpen) {
@@ -5321,6 +5501,7 @@
 
     syncFilterUI();
     if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
+    if (typeof syncDesktopToolbarUI === "function") syncDesktopToolbarUI();
     if (typeof renderSharedSetBanner === "function") renderSharedSetBanner();
 
     if (!total) {
@@ -7437,6 +7618,33 @@
     $("btnMobileFiltersToggle")?.addEventListener("click", () => {
       setMobileFiltersOpen(!state.mobileFiltersOpen);
     });
+    $("btnDesktopFilterSummary")?.addEventListener("click", () => {
+      expandDesktopToolbarFromSummary();
+    });
+    const desktopTierControl = $("desktopToolbarControl");
+    if (desktopTierControl) {
+      desktopTierControl.addEventListener("click", e => {
+        const tierBtn = e.target.closest("button[data-desktop-tier]");
+        if (!tierBtn) return;
+        setDesktopToolbarTier(tierBtn.dataset.desktopTier);
+      });
+      desktopTierControl.addEventListener("keydown", e => {
+        const tierBtn = e.target.closest("button[data-desktop-tier]");
+        if (!tierBtn) return;
+        const buttons = Array.from(desktopTierControl.querySelectorAll("button[data-desktop-tier]"));
+        const idx = buttons.indexOf(tierBtn);
+        if (idx < 0 || !buttons.length) return;
+        let nextIdx = -1;
+        if (e.key === "ArrowRight") nextIdx = (idx + 1) % buttons.length;
+        else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + buttons.length) % buttons.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = buttons.length - 1;
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          buttons[nextIdx].focus();
+        }
+      });
+    }
     $("subtopicFilterBar")?.addEventListener("click", e => {
       if (!(state.chapter > 0)) return;
       const modeBtn = e.target.closest("button[data-subtopic-mode]");
