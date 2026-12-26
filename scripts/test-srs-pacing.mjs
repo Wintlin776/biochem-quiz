@@ -382,6 +382,11 @@ const forecastBefore = ctx.computeDashboardSnapshot(7).forecast;
 assert.equal(forecastBefore.days[0].count, 50);
 assert.equal(forecastBefore.days[1].count, 0);
 
+ctx.confirm = () => false;
+const beforeCancel = JSON.stringify(ctx.memory.records);
+assert.equal(ctx.postponeReviewBacklog(), 0);
+assert.equal(JSON.stringify(ctx.memory.records), beforeCancel);
+ctx.confirm = () => true;
 const postponedCount = ctx.postponeReviewBacklog();
 assert.equal(postponedCount, 20);
 const forecastAfter = ctx.computeDashboardSnapshot(7).forecast;
@@ -446,6 +451,11 @@ ctx.handleMcqConfidenceOverride("wrong");
 assert.equal(ctx.memory.records.q1.status, "wrong");
 assert.equal(ctx.memory.records.q1.wrongCount, 1);
 assert.equal(ctx.memory.records.q1.nextReviewAt, fixedNow);
+ctx.handleMcqConfidenceOverride("fuzzy");
+assert.equal(ctx.memory.records.q1.wrongCount, 0);
+ctx.handleMcqConfidenceOverride("wrong");
+assert.equal(ctx.memory.records.q1.wrongCount, 1);
+assert.equal(ctx.memory.records.q1.attempts, 1);
 
 // ---------------------------------------------------------------------------
 // 8. Test /api/sync round-trip preserves new SRS memory.prefs with zero schema changes

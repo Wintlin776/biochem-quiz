@@ -4612,6 +4612,7 @@
     if (daysUntilExam !== null && daysUntilExam >= 1) {
       spreadDays = Math.max(1, Math.min(3, daysUntilExam - 1));
     }
+    if (!confirm(`将本科目 ${excess.length} 道到期题顺延至未来 ${spreadDays} 天，今天保留 ${keepToday} 道。确定顺延吗？`)) return 0;
     const todayStart = new Date(now);
     todayStart.setHours(0, 0, 0, 0);
     const baseMs = todayStart.getTime() + 9 * 3600 * 1000;
@@ -5480,6 +5481,7 @@
     const rec = ensureRec(q.id);
     if (rec.status === overrideStatus) return;
     const beforeFlags = captureQuestionStatsFlags(q, Date.now());
+    if (rec.status === "wrong") rec.wrongCount = Math.max(0, (rec.wrongCount || 0) - 1);
     rec.status = overrideStatus;
     if (overrideStatus === "wrong") {
       rec.wrongCount = (rec.wrongCount || 0) + 1;
