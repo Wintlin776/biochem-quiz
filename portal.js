@@ -534,9 +534,19 @@
 
   let activePortalView = "courses";
   let activeMaterialsCourse = COURSES[0] ? COURSES[0].key : "";
+  let activeMaterialsPath = "";
   let materialsBrowser = null;
   let mobileSidebarOpen = false;
   let desktopSidebarCollapsed = false;
+
+  function normalizePortalSubPath(rawPath) {
+    const fn = window.QuizMaterials && window.QuizMaterials._internals && window.QuizMaterials._internals.normalizeRelPath;
+    if (typeof fn === "function") {
+      const normalized = fn(rawPath);
+      return normalized === null ? "" : normalized;
+    }
+    return typeof rawPath === "string" ? rawPath.trim().replace(/^\/+|\/+$/g, "") : "";
+  }
 
   if (portalSideMaterials) {
     portalSideMaterials.innerHTML = "";
@@ -621,7 +631,7 @@
     }
   }
 
-  function updatePortalHistory(view, courseId) {
+  function updatePortalHistory(view, courseId, subPath = "") {
     if (isFileProto) return;
     try {
       const url = new URL(location.href);
@@ -629,13 +639,16 @@
         url.searchParams.set("view", "downloads");
         if (courseId) url.searchParams.set("course", courseId);
         else url.searchParams.delete("course");
+        if (subPath) url.searchParams.set("path", subPath);
+        else url.searchParams.delete("path");
       } else {
         url.searchParams.delete("view");
         url.searchParams.delete("course");
+        url.searchParams.delete("path");
       }
       const next = url.pathname + url.search + url.hash;
       const cur = location.pathname + location.search + location.hash;
-      if (next !== cur) history.pushState({ view, course: courseId }, "", next);
+      if (next !== cur) history.pushState({ view, course: courseId, path: subPath }, "", next);
     } catch {}
   }
 
@@ -649,19 +662,30 @@
         courseId,
         onCourseChange(nextId) {
           activeMaterialsCourse = nextId;
+          activeMaterialsPath = "";
           syncSidebarNavUI();
-          updatePortalHistory("downloads", nextId);
+          updatePortalHistory("downloads", nextId, "");
+        },
+        onNavigate({ courseId: nextId, subPath: nextPath }) {
+          activeMaterialsCourse = nextId;
+          activeMaterialsPath = normalizePortalSubPath(nextPath);
+          syncSidebarNavUI();
+          updatePortalHistory("downloads", nextId, activeMaterialsPath);
         },
       });
     }
     return materialsBrowser;
   }
 
-  function setPortalView(view, courseId, { pushHistory = true } = {}) {
+  function setPortalView(view, courseId, { subPath, pushHistory = true } = {}) {
     const isDownloads = view === "downloads";
+    const wasDownloads = activePortalView === "downloads";
+    const prevCourse = activeMaterialsCourse;
     const validCourse = courseId && COURSES.some(c => c.key === courseId)
       ? courseId
       : (activeMaterialsCourse || (COURSES[0] ? COURSES[0].key : ""));
+    const sameCourse = wasDownloads && validCourse === prevCourse;
+
     activePortalView = isDownloads ? "downloads" : "courses";
     if (isDownloads) activeMaterialsCourse = validCourse;
 
@@ -670,12 +694,35 @@
     syncSidebarNavUI();
 
     if (isDownloads) {
+      const hadBrowser = Boolean(materialsBrowser);
       const browser = ensureMaterialsBrowser(validCourse);
-      if (browser) browser.load(validCourse, "", { resetQuery: true });
-      if (portalMain) window.scrollTo({ top: 0, behavior: "auto" });
+      let nextPath = "";
+      if (subPath !== undefined) {
+        nextPath = normalizePortalSubPath(subPath);
+      } else if (sameCourse) {
+        nextPath = browser ? browser.getSubPath() : activeMaterialsPath;
+      } else if (!wasDownloads && validCourse === prevCourse) {
+        nextPath = activeMaterialsPath;
+      }
+      activeMaterialsPath = nextPath;
+
+      if (browser) {
+        const shouldSkipReload =
+          hadBrowser &&
+          sameCourse &&
+          subPath === undefined &&
+          browser.getActiveCourseId() === validCourse &&
+          browser.getSubPath() === nextPath;
+        if (!shouldSkipReload) {
+          browser.load(validCourse, nextPath, { resetQuery: true, notify: false });
+        }
+      }
+      if (portalMain && (!sameCourse || subPath !== undefined)) {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
     }
     if (pushHistory) {
-      updatePortalHistory(activePortalView, isDownloads ? validCourse : "");
+      updatePortalHistory(activePortalView, isDownloads ? validCourse : "", isDownloads ? activeMaterialsPath : "");
     }
   }
 
@@ -732,7 +779,10 @@
   function applyUrlPortalView({ pushHistory = false } = {}) {
     const params = new URLSearchParams(location.search);
     if (params.get("view") === "downloads") {
-      setPortalView("downloads", params.get("course") || activeMaterialsCourse, { pushHistory });
+      setPortalView("downloads", params.get("course") || activeMaterialsCourse, {
+        subPath: params.get("path") || "",
+        pushHistory,
+      });
     } else {
       setPortalView("courses", "", { pushHistory });
     }

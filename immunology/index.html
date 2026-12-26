@@ -41,7 +41,7 @@
         <div class="search-wrap">
           <label for="globalSearch" class="sr-only">搜索题目</label>
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="globalSearch" type="search" placeholder="搜索题干、选项、答案或笔记" autocomplete="off" />
+          <input id="globalSearch" type="search" placeholder="搜索题干、选项、答案或解析" autocomplete="off" />
           <button id="btnClearSearch" class="search-clear hidden" title="清除搜索" aria-label="清除搜索">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
@@ -343,7 +343,7 @@
                 <div id="refAnswerContent" class="rich-content"></div>
               </div>
               <div id="explanationBlock" class="explanation-block">
-                <div class="section-subtitle">校对说明</div>
+                <div class="section-subtitle">考点解析</div>
                 <div id="explanationContent" class="rich-content"></div>
               </div>
               <div id="selfGradeBar" class="self-grade-bar hidden">
@@ -555,6 +555,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
+  <script defer src="../utils.js"></script>
   <script defer src="../live-announcer.js"></script>
   <script defer src="../course-loader.js"></script>
   <script defer src="../focus-manager.js"></script>

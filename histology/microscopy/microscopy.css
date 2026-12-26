@@ -1,5 +1,33 @@
 [hidden] { display: none !important; }
 
+.microscopy-header-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.microscopy-portal-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-control-strong);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.82rem;
+  font-weight: 560;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background var(--motion-fast, 150ms) var(--ease-standard, ease), border-color var(--motion-fast, 150ms) var(--ease-standard, ease), color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.microscopy-portal-link:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
 .microscopy-intro p {
   margin: 4px 0 0;
   color: var(--muted);

@@ -27,14 +27,7 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><circle cx="12" cy="16" r="0.6" fill="currentColor" stroke="none"/></svg>',
   };
 
-  function escapeHtml(str) {
-    return String(str == null ? "" : str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   function normalizeRelPath(rawPath) {
     if (rawPath === undefined || rawPath === null) return "";
@@ -296,7 +289,7 @@
       return {
         status: "error",
         items: [],
-        message: "资料目录配置无效，请检查 course-config.js。",
+        message: "当前科目暂未开放资料目录，请稍后再试。",
       };
     }
 
@@ -324,7 +317,7 @@
         return {
           status: "rate_limited",
           items: [],
-          message: "GitHub 公共接口请求已达当前限额，可直接前往 GitHub 目录查看并下载，或稍后重试。",
+          message: "当前访问人数较多，请求已达限额，请稍后重试。",
         };
       }
 
@@ -332,7 +325,7 @@
         return {
           status: "error",
           items: [],
-          message: `无法连接 GitHub 读取目录（HTTP ${res.status}），请检查网络或直接前往 GitHub 打开目录。`,
+          message: `暂时无法加载资料目录（HTTP ${res.status}），请检查网络后重试。`,
         };
       }
 
@@ -341,7 +334,7 @@
         return {
           status: "error",
           items: [],
-          message: "GitHub 返回了非目录数据，请直接前往 GitHub 查看该路径。",
+          message: "资料目录数据异常，请稍后重试。",
         };
       }
 
@@ -352,7 +345,7 @@
       return {
         status: "error",
         items: [],
-        message: "无法连接 GitHub 读取目录，请检查网络或直接前往 GitHub 打开目录。",
+        message: "无法连接资料服务，请检查网络后重试。",
       };
     }
   }
@@ -363,12 +356,75 @@
     }
   }
 
+  async function downloadFileViaBlob(url, filename, btn) {
+    if (!url) return;
+    if (btn && (btn.disabled || btn.dataset.downloading === "1")) return;
+
+    const labelEl = btn ? btn.querySelector("span") : null;
+    const prevLabel = labelEl ? labelEl.textContent : "";
+    if (btn) {
+      btn.dataset.downloading = "1";
+      btn.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+      if (labelEl) labelEl.textContent = "下载中…";
+    }
+
+    let objectUrl = "";
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+        throw new Error("Blob URL unavailable");
+      }
+      objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = filename || "download";
+      a.rel = "noopener noreferrer";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      const urlToRevoke = objectUrl;
+      objectUrl = "";
+      window.setTimeout(() => {
+        try {
+          URL.revokeObjectURL(urlToRevoke);
+        } catch {
+          // ignore revoke errors
+        }
+      }, 1000);
+      announce(`开始下载 ${filename || "文件"}`);
+    } catch {
+      if (objectUrl) {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch {
+          // ignore revoke errors
+        }
+      }
+      window.open(url, "_blank", "noopener,noreferrer");
+      announce(`已在新标签打开 ${filename || "文件"}`);
+    } finally {
+      if (btn) {
+        delete btn.dataset.downloading;
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
+        if (labelEl) labelEl.textContent = prevLabel || "下载";
+      }
+    }
+  }
+
   function createBrowser(container, options = {}) {
     if (!container) return null;
     const courses = window.QuizCourses || {};
     const courseIds = Object.keys(courses);
     const mode = options.mode === "hub" ? "hub" : "single";
     const onCourseChange = typeof options.onCourseChange === "function" ? options.onCourseChange : null;
+    const onNavigate = typeof options.onNavigate === "function" ? options.onNavigate : null;
 
     let activeCourseId = options.courseId && courses[options.courseId]
       ? options.courseId
@@ -389,7 +445,7 @@
       heading.className = "materials-hub-head";
       heading.innerHTML = `
         <h1>下载中心</h1>
-        <p class="materials-hub-sub">各科课件、讲义与复习资料托管于 GitHub，点击文件即可通过 GitHub Raw 直链下载。</p>
+        <p class="materials-hub-sub">按学科浏览和下载各科课件、讲义与复习资料。</p>
       `;
       container.appendChild(heading);
 
@@ -427,11 +483,9 @@
         <div class="materials-title-block">
           <h2 class="materials-course-title"></h2>
           <p class="materials-course-desc"></p>
-          <span class="materials-repo-badge"></span>
         </div>
         <div class="materials-actions">
           <button type="button" class="materials-refresh-btn">${ICONS.refresh}<span>刷新</span></button>
-          <a class="materials-open-gh-btn" target="_blank" rel="noopener noreferrer">${ICONS.external}<span>在 GitHub 查看目录</span></a>
         </div>
       </div>
       <div class="materials-toolbar">
@@ -451,9 +505,7 @@
 
     const titleEl = panel.querySelector(".materials-course-title");
     const descEl = panel.querySelector(".materials-course-desc");
-    const repoBadgeEl = panel.querySelector(".materials-repo-badge");
     const refreshBtn = panel.querySelector(".materials-refresh-btn");
-    const openGhLink = panel.querySelector(".materials-open-gh-btn");
     const breadcrumbsEl = panel.querySelector(".materials-breadcrumbs");
     const countEl = panel.querySelector(".materials-count");
     const searchInput = panel.querySelector(".materials-search-input");
@@ -482,30 +534,27 @@
 
     function updateHeader(source) {
       if (!source) {
-        titleEl.textContent = "未找到科目配置";
+        titleEl.textContent = "暂未找到该科目";
         descEl.textContent = "";
-        repoBadgeEl.textContent = "";
-        openGhLink.removeAttribute("href");
+        descEl.classList.add("hidden");
         return;
       }
       titleEl.textContent = source.courseName;
       descEl.textContent = source.description || "";
       descEl.classList.toggle("hidden", !source.description);
-      const displayPath = source.fullPath ? `${source.owner}/${source.repo}/${source.fullPath}` : `${source.owner}/${source.repo}`;
-      repoBadgeEl.textContent = displayPath;
-      openGhLink.href = source.treeUrl;
     }
 
     function updateBreadcrumbs(source) {
       breadcrumbsEl.innerHTML = "";
       if (!source) return;
       const parts = source.subPath ? source.subPath.split("/").filter(Boolean) : [];
+      const rootLabel = source.courseName || source.basePath;
 
       if (parts.length === 0) {
         const span = document.createElement("span");
         span.className = "materials-crumb-current";
         span.setAttribute("aria-current", "location");
-        span.textContent = source.basePath || source.courseName;
+        span.textContent = rootLabel;
         breadcrumbsEl.appendChild(span);
         return;
       }
@@ -514,7 +563,7 @@
       rootBtn.type = "button";
       rootBtn.className = "materials-crumb-btn";
       rootBtn.dataset.crumbPath = "";
-      rootBtn.textContent = source.basePath || source.courseName;
+      rootBtn.textContent = rootLabel;
       rootBtn.addEventListener("click", () => load(activeCourseId, "", { resetQuery: true }));
       breadcrumbsEl.appendChild(rootBtn);
 
@@ -577,8 +626,8 @@
         bodyEl.innerHTML = `
           <div class="materials-state">
             <span class="materials-state-icon">${ICONS.warn}</span>
-            <h3>未找到资料目录配置</h3>
-            <p>请确认当前科目已在 course-config.js 中配置 GitHub 资料路径。</p>
+            <h3>暂未找到该科目的资料目录</h3>
+            <p>当前科目的资料目录尚未开放，请稍后再试。</p>
           </div>
         `;
         return;
@@ -589,7 +638,7 @@
         bodyEl.innerHTML = `
           <div class="materials-state materials-loading" role="status" aria-live="polite">
             <span class="materials-spinner" aria-hidden="true"></span>
-            <p>正在从 GitHub 读取资料目录…</p>
+            <p>正在加载资料目录…</p>
           </div>
         `;
         return;
@@ -598,7 +647,7 @@
       if (lastResult.status === "rate_limited" || lastResult.status === "error") {
         countEl.textContent = "";
         const heading = lastResult.status === "rate_limited"
-          ? "暂时无法读取目录列表"
+          ? "请求过于频繁，请稍后再试"
           : "目录加载失败";
         const box = document.createElement("div");
         box.className = "materials-state materials-error";
@@ -606,14 +655,13 @@
         box.innerHTML = `
           <span class="materials-state-icon">${ICONS.warn}</span>
           <h3>${escapeHtml(heading)}</h3>
-          <p>${escapeHtml(lastResult.message || "请稍后重试或直接前往 GitHub 打开目录。")}</p>
+          <p>${escapeHtml(lastResult.message || "请检查网络连接后点击重试。")}</p>
           <div class="materials-state-actions">
             <button type="button" class="materials-retry-btn">${ICONS.refresh}<span>重试</span></button>
-            <a class="materials-dl-btn" href="${escapeHtml(source.treeUrl)}" target="_blank" rel="noopener noreferrer">${ICONS.external}<span>在 GitHub 打开目录</span></a>
           </div>
         `;
         box.querySelector(".materials-retry-btn")?.addEventListener("click", () => {
-          load(activeCourseId, subPath, { force: true });
+          load(activeCourseId, subPath, { force: true, notify: false });
         });
         bodyEl.appendChild(box);
         return;
@@ -622,17 +670,24 @@
       const items = Array.isArray(lastResult.items) ? lastResult.items : [];
       if (lastResult.status === "empty" || items.length === 0) {
         countEl.textContent = "暂无文件";
-        const displayPath = source.fullPath ? `${source.owner}/${source.repo}/${source.fullPath}` : `${source.owner}/${source.repo}`;
-        bodyEl.innerHTML = `
-          <div class="materials-state materials-empty">
-            <span class="materials-state-icon">${ICONS.inbox}</span>
-            <h3>该科目暂未上传资料</h3>
-            <p>将课件或讲义上传至 GitHub 目录 <code>${escapeHtml(displayPath)}</code> 后，文件会自动出现在这里（隐藏文件如 <code>.gitkeep</code> 会自动过滤）。</p>
-            <div class="materials-state-actions">
-              <a class="materials-dl-btn" href="${escapeHtml(source.treeUrl)}" target="_blank" rel="noopener noreferrer">${ICONS.external}<span>在 GitHub 查看目录</span></a>
-            </div>
+        const emptyHeading = subPath ? "当前文件夹暂无文件" : "该科目暂未上传资料";
+        const emptyDesc = subPath
+          ? "该文件夹中目前没有可下载的资料，可点击刷新或返回上一级目录。"
+          : "相关课件与复习资料整理完成后将在此开放下载。";
+        const box = document.createElement("div");
+        box.className = "materials-state materials-empty";
+        box.innerHTML = `
+          <span class="materials-state-icon">${ICONS.inbox}</span>
+          <h3>${escapeHtml(emptyHeading)}</h3>
+          <p>${escapeHtml(emptyDesc)}</p>
+          <div class="materials-state-actions">
+            <button type="button" class="materials-retry-btn">${ICONS.refresh}<span>刷新</span></button>
           </div>
         `;
+        box.querySelector(".materials-retry-btn")?.addEventListener("click", () => {
+          load(activeCourseId, subPath, { force: true, notify: false });
+        });
+        bodyEl.appendChild(box);
         return;
       }
 
@@ -693,19 +748,26 @@
         } else {
           const badge = getFileBadge(item.name);
           const sizeText = formatBytes(item.size);
+          const previewUrl = urls.rawUrl || urls.blobUrl;
           li.innerHTML = `
             <div class="materials-file-info">
               <span class="materials-badge materials-badge-${escapeHtml(badge.category)}">${escapeHtml(badge.label)}</span>
               <div class="materials-item-main">
-                <a class="materials-item-name materials-file-link" href="${escapeHtml(urls.rawUrl)}" target="_blank" rel="noopener noreferrer" download="${escapeHtml(item.name)}">${escapeHtml(item.name)}</a>
+                <a class="materials-item-name materials-file-link" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener noreferrer" title="在新标签预览文件">${escapeHtml(item.name)}</a>
                 <span class="materials-item-meta">${escapeHtml(sizeText)}</span>
               </div>
             </div>
             <div class="materials-row-actions">
-              <a class="materials-dl-btn" href="${escapeHtml(urls.rawUrl)}" target="_blank" rel="noopener noreferrer" download="${escapeHtml(item.name)}">${ICONS.download}<span>直链下载</span></a>
-              <a class="materials-gh-btn" href="${escapeHtml(urls.blobUrl)}" target="_blank" rel="noopener noreferrer" title="在 GitHub 预览文件">${ICONS.external}<span>查看</span></a>
+              <button type="button" class="materials-dl-btn">${ICONS.download}<span>下载</span></button>
+              <a class="materials-gh-btn" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener noreferrer" title="在新标签预览文件">${ICONS.external}<span>新标签预览</span></a>
             </div>
           `;
+          const dlBtn = li.querySelector(".materials-dl-btn");
+          if (dlBtn) {
+            dlBtn.addEventListener("click", () => {
+              downloadFileViaBlob(urls.rawUrl || previewUrl, item.name, dlBtn);
+            });
+          }
         }
         list.appendChild(li);
       });
@@ -743,6 +805,9 @@
         query = "";
         searchInput.value = "";
       }
+      if (opts.notify !== false) {
+        onNavigate?.({ courseId: activeCourseId, subPath });
+      }
 
       const source = resolveSource(activeCourseId, subPath);
       updateTabs();
@@ -750,7 +815,7 @@
       updateBreadcrumbs(source);
 
       if (!source) {
-        lastResult = { status: "error", items: [], message: "资料目录配置无效。" };
+        lastResult = { status: "error", items: [], message: "当前科目暂未开放资料目录，请稍后再试。" };
         renderBody(null);
         if (pendingFocusRestore === restoreFocus) pendingFocusRestore = null;
         restoreFocus?.();
@@ -779,7 +844,7 @@
       } else if (res.status === "empty") {
         announce(`${source.courseName} 暂未上传资料`);
       } else if (res.status === "rate_limited") {
-        announce("GitHub 接口已达限额，请直接前往 GitHub 打开目录");
+        announce("当前请求已达限额，请稍后重试");
       } else {
         announce("资料目录加载失败");
       }
@@ -787,7 +852,7 @@
 
     refreshBtn.addEventListener("click", () => {
       if (isLoading || refreshBtn.getAttribute("aria-disabled") === "true") return;
-      load(activeCourseId, subPath, { force: true });
+      load(activeCourseId, subPath, { force: true, notify: false });
     });
 
     searchInput.addEventListener("input", () => {

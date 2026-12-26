@@ -388,8 +388,11 @@ function createSandbox({
     "Course memory prefs.theme should also migrate to 'dark'",
   );
 
-  // 0c. Post-migration manual switching across all 5 themes persists and is respected on reload
-  for (const id of ["light", "paper", "mint", "dark", "midnight"]) {
+  // 0c. Post-migration manual switching across all 12 themes persists and is respected on reload
+  for (const id of [
+    "light", "paper", "mint", "dark", "midnight",
+    "cyberpunk", "brutalist", "terminal", "editorial", "synthwave", "biolum", "swiss",
+  ]) {
     legacy.themeApi.setTheme(id);
     assert.equal(legacy.themeApi.getTheme(), id);
     assert.equal(legacy.getAttrTheme(), id);
@@ -655,11 +658,14 @@ function createSandbox({
   assert.equal(activeEnv.doc.body.children.find(el => el.tagName === "CANVAS"), undefined, "Mid-session sunset must remove canvas");
 }
 
-// 4. All 5 themes have distinct palettes and update dynamically on theme change
+// 4. All 12 themes have distinct palettes and update dynamically on theme change
 {
   const env = createSandbox({ initialTheme: "dark" });
   const api = env.win.MedicalQuizHoliday;
-  const themes = ["light", "paper", "mint", "dark", "midnight"];
+  const themes = [
+    "light", "paper", "mint", "dark", "midnight",
+    "cyberpunk", "brutalist", "terminal", "editorial", "synthwave", "biolum", "swiss",
+  ];
   for (const themeId of themes) {
     const pal = api.getPalette(themeId);
     assert.ok(
@@ -674,7 +680,14 @@ function createSandbox({
   }
   assert.equal(api.getPalette("dark").scheme, "dark");
   assert.equal(api.getPalette("midnight").scheme, "dark");
+  assert.equal(api.getPalette("cyberpunk").scheme, "dark");
+  assert.equal(api.getPalette("terminal").scheme, "dark");
+  assert.equal(api.getPalette("synthwave").scheme, "dark");
+  assert.equal(api.getPalette("biolum").scheme, "dark");
   assert.equal(api.getPalette("light").scheme, "light");
+  assert.equal(api.getPalette("brutalist").scheme, "light");
+  assert.equal(api.getPalette("editorial").scheme, "light");
+  assert.equal(api.getPalette("swiss").scheme, "light");
   api.destroy();
 }
 

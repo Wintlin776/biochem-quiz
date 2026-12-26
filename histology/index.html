@@ -19,9 +19,9 @@
         <button id="btnToggleNav" class="icon-btn" title="展开/收起章节目录" aria-label="章节目录">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
         </button>
-        <a class="portal-back" href="subject.html" title="返回组胚学科" aria-label="返回组胚学科">
+        <a class="portal-back" href="../index.html" title="返回题库首页" aria-label="返回题库首页">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
-          <span>学科</span>
+          <span>首页</span>
         </a>
         <button id="btnGoHome" class="brand" type="button" title="返回学习总览" aria-label="返回学习总览">
           <svg class="brand-overview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -126,7 +126,11 @@
             <span>超纲 / 💩</span>
             <span id="navExcludedCount" class="nav-count">0</span>
           </button>
-          <button class="mode-btn mode-btn-full" data-mode="materials">
+          <a class="mode-btn" href="microscopy/index.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-4 4-2-2-5 5"/></svg>
+            <span>标本识图</span>
+          </a>
+          <button class="mode-btn" data-mode="materials">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span>资料下载</span>
           </button>
@@ -556,6 +560,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
+  <script defer src="../utils.js"></script>
   <script defer src="../live-announcer.js"></script>
   <script defer src="../course-loader.js"></script>
   <script defer src="../focus-manager.js"></script>

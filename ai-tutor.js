@@ -104,14 +104,7 @@
       }));
   }
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   // Convert rich quiz HTML (tables, fractions, sub/sup) into clean readable text/Markdown for Gemini
   function htmlToReadableText(html) {
@@ -976,9 +969,7 @@
       }
 
       container.querySelector("#aiCloseBtn").addEventListener("click", () => {
-        resetClearConfirm();
-        open = false;
-        renderVisibility();
+        close({ restoreFocus: true });
       });
 
       container.querySelector("#aiClearBtn").addEventListener("click", () => {
@@ -991,6 +982,7 @@
         if (!clearConfirmArmed) {
           clearConfirmArmed = true;
           updateClearButton();
+          window.LiveAnnouncer?.announce("再次点击确认清空本题对话", "polite");
           clearConfirmTimer = setTimeout(() => {
             clearConfirmTimer = null;
             clearConfirmArmed = false;
@@ -1009,6 +1001,8 @@
         }
         lastRenderedMsgState = null;
         renderContent();
+        focusPanelEntry();
+        window.LiveAnnouncer?.announce("已清空本题对话", "polite");
       });
 
       container.querySelector("#aiAttachBtn").addEventListener("click", () => {
@@ -1080,12 +1074,66 @@
       renderAttachments();
     }
 
-    function renderAttachments() {
+    function focusElement(el) {
+      if (!el) return false;
+      if (window.FocusManager && typeof window.FocusManager.focusSafely === "function") {
+        return window.FocusManager.focusSafely(el);
+      }
+      if (el.disabled || typeof el.focus !== "function") return false;
+      el.focus({ preventScroll: true });
+      return true;
+    }
+
+    function focusPanelEntry() {
+      const preferred = () => {
+        const inputEl = container.querySelector("#aiPromptInput");
+        if (inputEl && !inputEl.disabled) return inputEl;
+        return container.querySelector("#aiCloseBtn") || container;
+      };
+      if (window.FocusManager && typeof window.FocusManager.focusInitialTarget === "function") {
+        window.FocusManager.focusInitialTarget(container, preferred);
+        return;
+      }
+      const target = preferred();
+      if (target && typeof target.focus === "function") {
+        if (target === container && !container.hasAttribute?.("tabindex")) {
+          container.setAttribute("tabindex", "-1");
+        }
+        target.focus({ preventScroll: true });
+      }
+    }
+
+    function focusComposerAfterAction() {
+      const sendBtn = container.querySelector("#aiSendBtn");
+      if (sendBtn && !sendBtn.disabled && focusElement(sendBtn)) return;
+      const inputEl = container.querySelector("#aiPromptInput");
+      if (inputEl && !inputEl.disabled && focusElement(inputEl)) return;
+      focusPanelEntry();
+    }
+
+    function focusAttachmentFallback() {
+      const attachBtn = container.querySelector("#aiAttachBtn");
+      if (attachBtn && !attachBtn.disabled && focusElement(attachBtn)) return;
+      focusPanelEntry();
+    }
+
+    function renderAttachments(opts) {
       const wrap = container.querySelector("#aiAttachmentPreview");
       if (!wrap) return;
+      const activeEl = document.activeElement;
+      const activeInWrap = Boolean(activeEl && typeof wrap.contains === "function" && wrap.contains(activeEl));
+      const hasExplicitIdx = Boolean(opts && typeof opts.focusAfterRemove === "number");
+      const shouldRecoverFocus = hasExplicitIdx || activeInWrap;
+      const targetIdx = hasExplicitIdx
+        ? opts.focusAfterRemove
+        : (activeEl && activeEl.dataset && activeEl.dataset.rmAtt !== undefined ? Number(activeEl.dataset.rmAtt) : 0);
+
       if (!pendingAttachments.length) {
         wrap.classList.add("hidden");
         wrap.innerHTML = "";
+        if (shouldRecoverFocus) {
+          focusAttachmentFallback();
+        }
         return;
       }
       wrap.classList.remove("hidden");
@@ -1095,15 +1143,24 @@
           <button type="button" class="ai-att-remove" data-rm-att="${idx}" aria-label="移除图片">×</button>
         </div>
       `).join("");
-      wrap.querySelectorAll("[data-rm-att]").forEach(btn => {
+      const removeBtns = Array.from(wrap.querySelectorAll("[data-rm-att]"));
+      removeBtns.forEach(btn => {
         btn.addEventListener("click", () => {
-          pendingAttachments.splice(Number(btn.dataset.rmAtt), 1);
+          const rmIdx = Number(btn.dataset.rmAtt);
+          pendingAttachments.splice(rmIdx, 1);
           if (currentCtx?.q?.id) {
             saveDraftForQuestion(currentCtx.q.id);
           }
-          renderAttachments();
+          renderAttachments({ focusAfterRemove: rmIdx });
         });
       });
+      if (shouldRecoverFocus) {
+        const clampedIdx = Math.max(0, Math.min(targetIdx, removeBtns.length - 1));
+        const nextBtn = removeBtns[clampedIdx] || removeBtns[0];
+        if (!nextBtn || !focusElement(nextBtn)) {
+          focusAttachmentFallback();
+        }
+      }
     }
 
     function cancelPendingScroll() {
@@ -1364,6 +1421,40 @@
       config.showToast?.("已恢复到输入框");
     }
 
+    function classifyFailure(msg) {
+      const status = Number(msg?.errorStatus || 0);
+      const code = String(msg?.errorCode || "");
+      if (status === 401 || code === "invalid_key" || code === "unregistered_passphrase") {
+        return {
+          retryable: false,
+          showSetupLink: true,
+          guidance: "",
+        };
+      }
+      if (status === 403) {
+        let guidance = "当前口令暂无 AI 助教使用权限，请联系管理员核对授权状态后再试。";
+        if (code === "passphrase_pending") {
+          guidance = "无需重复重试，请等待管理员审核通过后再使用。";
+        } else if (code === "passphrase_disabled") {
+          guidance = "请联系管理员重新启用口令后再使用，无需重复重试。";
+        } else if (code === "ai_disabled") {
+          guidance = "请联系管理员在后台开启 AI 助教权限后再试，无需重复重试。";
+        } else if (code === "ai_not_authorized") {
+          guidance = "请联系管理员将口令加入成员名单并开通权限，无需重复重试。";
+        }
+        return {
+          retryable: false,
+          showSetupLink: false,
+          guidance,
+        };
+      }
+      return {
+        retryable: true,
+        showSetupLink: false,
+        guidance: "",
+      };
+    }
+
     function renderMessages() {
       cancelPendingScroll();
       resetStreamState();
@@ -1384,9 +1475,9 @@
       };
       if (!thread.messages.length) {
         if (state === "offline") {
-          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">当前为本地离线文件（<code>file://</code>），AI 助教仅在线上 Cloudflare 站点可用。请通过线上地址访问后再提问。</div>`;
+          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">当前处于离线浏览模式，AI 助教需要联网访问在线题库后才能使用。请通过在线网址打开页面后再提问。</div>`;
         } else if (state === "no_key") {
-          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">尚未设置已注册的云同步口令，AI 助教暂不可用。请先前往首页完成配置。<div class="ai-empty-actions"><a class="ai-empty-link" href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a></div></div>`;
+          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">尚未设置云同步口令，AI 助教暂不可用。请先前往首页完成配置。<div class="ai-empty-actions"><a class="ai-empty-link" href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a></div></div>`;
         } else {
           wrap.innerHTML = `<div class="ai-empty-hint">已准备就绪，点上方快捷按钮或直接输入关于本题的疑问即可开始对话。</div>`;
         }
@@ -1425,13 +1516,23 @@
         let statusHtml = "";
         if (!m.streaming && m.failed) {
           const errText = m.error || "请求失败，未收到完整回复";
-          const recoveryActions = m.retryPayload
-            ? `<div class="ai-recovery-actions">
-                 <button type="button" class="ai-recovery-btn is-primary" data-retry-idx="${idx}">重试</button>
-                 <button type="button" class="ai-recovery-btn" data-restore-idx="${idx}">恢复到输入框</button>
-               </div>`
+          const failure = classifyFailure(m);
+          const guidanceHtml = failure.guidance
+            ? `<p class="ai-recovery-hint">${escapeHtml(failure.guidance)}</p>`
             : "";
-          statusHtml = `<div class="ai-msg-recovery"><p class="ai-recovery-text">${escapeHtml(errText)}</p>${recoveryActions}</div>`;
+          const actionParts = [];
+          if (failure.retryable && m.retryPayload) {
+            actionParts.push(`<button type="button" class="ai-recovery-btn is-primary" data-retry-idx="${idx}">重试</button>`);
+          } else if (failure.showSetupLink) {
+            actionParts.push(`<a class="ai-recovery-btn is-primary" href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a>`);
+          }
+          if (m.retryPayload) {
+            actionParts.push(`<button type="button" class="ai-recovery-btn" data-restore-idx="${idx}">恢复到输入框</button>`);
+          }
+          const recoveryActions = actionParts.length
+            ? `<div class="ai-recovery-actions">${actionParts.join("")}</div>`
+            : "";
+          statusHtml = `<div class="ai-msg-recovery"><p class="ai-recovery-text">${escapeHtml(errText)}</p>${guidanceHtml}${recoveryActions}</div>`;
         } else if (!m.streaming && m.aborted) {
           const stoppedText = m.text ? "已停止生成" : "已停止生成，尚未收到回复内容";
           const primaryAction = m.text
@@ -1472,6 +1573,9 @@
             skipClearComposer: true,
             retryAssistantIdx: idx,
           });
+          if (streaming) {
+            focusComposerAfterAction();
+          }
         });
       });
 
@@ -1488,6 +1592,9 @@
           sendPrompt("请从刚才中断的位置继续说完，不要重复前文。", {
             skipClearComposer: true,
           });
+          if (streaming) {
+            focusComposerAfterAction();
+          }
         });
       });
 
@@ -1530,47 +1637,64 @@
       const chip = container.querySelector("#aiContextChip");
       if (chip) chip.textContent = chipParts.join(" · ");
 
+      const thread = getThread(q.id);
+      const availState = getAvailabilityState();
+      const unavailable = availState === "offline" || availState === "no_key";
+
       const notice = container.querySelector("#aiNoticeBanner");
-      const key = getSharedKey();
-      if (!cloudSupported) {
-        notice.classList.remove("hidden");
-        notice.innerHTML = "当前为本地离线文件（<code>file://</code>），Gemini AI 助教仅在线上 Cloudflare 站点可用。";
-      } else if (key.length < 6) {
-        notice.classList.remove("hidden");
-        notice.innerHTML = `请先在首页设置已注册的同步口令以启用 AI 助教。<a href="${escapeHtml(portalSyncHref)}">前往首页设置</a>`;
-      } else {
-        notice.classList.add("hidden");
-        notice.innerHTML = "";
-        lastNoticeText = "";
-      }
-      if (!notice.classList.contains("hidden")) {
-        const noticeText = (notice.textContent || "").replace(/\s+/g, " ").trim();
-        if (noticeText && noticeText !== lastNoticeText) {
-          lastNoticeText = noticeText;
-          window.LiveAnnouncer?.announce(noticeText, "assertive");
+      if (notice) {
+        if (unavailable && thread.messages.length > 0) {
+          notice.classList.remove("hidden");
+          if (availState === "offline") {
+            notice.innerHTML = "当前处于离线浏览模式，AI 助教需要联网访问在线题库后才能使用。";
+          } else {
+            notice.innerHTML = `尚未设置云同步口令，AI 助教暂不可用。<a href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a>`;
+          }
+          const noticeText = (notice.textContent || "").replace(/\s+/g, " ").trim();
+          if (noticeText && noticeText !== lastNoticeText) {
+            lastNoticeText = noticeText;
+            window.LiveAnnouncer?.announce(noticeText, "assertive");
+          }
+        } else {
+          notice.classList.add("hidden");
+          notice.innerHTML = "";
+          if (unavailable) {
+            const emptyNoticeText = availState === "offline"
+              ? "当前处于离线浏览模式，AI 助教需要联网访问在线题库后才能使用。"
+              : "尚未设置云同步口令，AI 助教暂不可用。请先前往首页完成配置。";
+            if (emptyNoticeText !== lastNoticeText) {
+              lastNoticeText = emptyNoticeText;
+              window.LiveAnnouncer?.announce(emptyNoticeText, "assertive");
+            }
+          } else {
+            lastNoticeText = "";
+          }
         }
       }
 
       const qp = container.querySelector("#aiQuickPrompts");
       if (qp) {
-        const prompts = quickPromptsFor(info);
-        qp.innerHTML = prompts.map((p, i) =>
-          `<button type="button" class="chip ai-qp-chip" data-qp-idx="${i}">${escapeHtml(p.label)}</button>`
-        ).join("");
-        qp.querySelectorAll("[data-qp-idx]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            const p = prompts[Number(btn.dataset.qpIdx)];
-            if (p) sendPrompt(p.prompt, { skipClearComposer: true });
+        qp.classList.toggle("hidden", unavailable);
+        if (unavailable) {
+          qp.innerHTML = "";
+        } else {
+          const prompts = quickPromptsFor(info);
+          qp.innerHTML = prompts.map((p, i) =>
+            `<button type="button" class="chip ai-qp-chip" data-qp-idx="${i}">${escapeHtml(p.label)}</button>`
+          ).join("");
+          qp.querySelectorAll("[data-qp-idx]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const p = prompts[Number(btn.dataset.qpIdx)];
+              if (p) sendPrompt(p.prompt, { skipClearComposer: true });
+            });
           });
-        });
+        }
       }
 
       renderAttachments();
-      const thread = getThread(q.id);
-      const availState = getAvailabilityState();
       const emptyState = thread.messages.length
         ? ""
-        : (availState === "offline" || availState === "no_key" ? availState : "ready");
+        : (unavailable ? availState : "ready");
       const messagesUnchanged = !!(
         lastRenderedMsgState &&
         lastRenderedMsgState.qid === q.id &&
@@ -1610,7 +1734,7 @@
       container.style.setProperty("--ai-covered-bottom", `${coveredBottom}px`);
     }
 
-    function reconcileOverlayModal(showPanel) {
+    function reconcileOverlayModal(showPanel, opts) {
       const next = showPanel && overlayLayout.matches;
       const promptInput = container.querySelector("#aiPromptInput");
       if (promptInput) {
@@ -1623,7 +1747,8 @@
         updateSheetViewport();
         return;
       }
-      const restoreFocus = overlayModalOpen && !showPanel;
+      const allowRestore = !(opts && opts.restoreFocus === false);
+      const restoreFocus = allowRestore && overlayModalOpen && !showPanel;
       overlayModalOpen = next;
       const getLauncher = () => (mobileSheetLayout.matches ? mobileToggle : toggleBtn);
       if (next) {
@@ -1635,9 +1760,7 @@
           trigger: getLauncher,
           initialFocus: () => container.querySelector("#aiCloseBtn"),
           onClose: () => {
-            if (!open) return;
-            open = false;
-            renderVisibility();
+            close({ restoreFocus: true });
           },
           label: "Gemini AI 助教",
         });
@@ -1681,7 +1804,7 @@
       }
       if (!showPanel) {
         setSheetExpanded(false);
-        reconcileOverlayModal(false);
+        reconcileOverlayModal(false, opts);
       }
       container.classList.toggle("hidden", !showPanel);
       container.inert = !showPanel;
@@ -1689,7 +1812,7 @@
       toggleBtn.setAttribute("aria-expanded", showPanel ? "true" : "false");
       if (ws) ws.classList.toggle("ai-open", showPanel);
       reconcileBackdrop(showPanel);
-      reconcileOverlayModal(showPanel);
+      reconcileOverlayModal(showPanel, opts);
       if (showPanel) {
         ensureKatexLoaded();
         renderContent(opts);
@@ -1711,7 +1834,7 @@
         return;
       }
       if (!cloudSupported) {
-        config.showToast?.("AI 助教仅在线上 Cloudflare 站点可用");
+        config.showToast?.("AI 助教需要联网访问在线题库后才能使用");
         return;
       }
       const key = getSharedKey();
@@ -1769,6 +1892,8 @@
         assistantMsg.failed = false;
         assistantMsg.aborted = false;
         assistantMsg.error = "";
+        assistantMsg.errorStatus = 0;
+        assistantMsg.errorCode = "";
         assistantMsg.retryPayload = retryPayload;
       } else {
         thread.messages.push({ role: "user", text: prompt, attachmentsCount: sentAttachments.length });
@@ -1781,6 +1906,8 @@
           failed: false,
           aborted: false,
           error: "",
+          errorStatus: 0,
+          errorCode: "",
           retryPayload,
         };
         assistantIdx = thread.messages.push(assistantMsg) - 1;
@@ -1821,6 +1948,7 @@
 
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}));
+          const errCode = typeof errJson.code === "string" ? errJson.code : "";
           if (res.status === 429) {
             const headerSec = Number(res.headers.get("Retry-After") || 0);
             const bodySec = Number(errJson.retryAfter || 0);
@@ -1828,9 +1956,15 @@
             const clampedSec = Math.min(Math.max(Math.ceil(rawSec), 2), 600);
             applyCooldown(clampedSec * 1000);
             const baseMsg = errJson.error || `请求过于频繁（429），请 ${clampedSec} 秒后再试`;
-            throw new Error(baseMsg.includes(String(clampedSec)) ? baseMsg : `${baseMsg}（建议等待约 ${clampedSec} 秒）`);
+            const rateErr = new Error(baseMsg.includes(String(clampedSec)) ? baseMsg : `${baseMsg}（建议等待约 ${clampedSec} 秒）`);
+            rateErr.status = 429;
+            rateErr.code = errCode || "rate_limited";
+            throw rateErr;
           }
-          throw new Error(errJson.error || `请求失败（HTTP ${res.status}）`);
+          const httpErr = new Error(errJson.error || `请求失败（HTTP ${res.status}）`);
+          httpErr.status = res.status;
+          httpErr.code = errCode;
+          throw httpErr;
         }
 
         if (!res.body) {
@@ -1888,10 +2022,14 @@
           assistantMsg.aborted = true;
           assistantMsg.failed = false;
           assistantMsg.error = "";
+          assistantMsg.errorStatus = 0;
+          assistantMsg.errorCode = "";
         } else {
           assistantMsg.failed = true;
           assistantMsg.aborted = false;
           assistantMsg.error = err?.message || "网络异常，请稍后重试";
+          assistantMsg.errorStatus = typeof err?.status === "number" ? err.status : 0;
+          assistantMsg.errorCode = typeof err?.code === "string" ? err.code : "";
         }
       } finally {
         clearPendingStreamRender();
@@ -1908,6 +2046,11 @@
         if (messagesEl) messagesEl.setAttribute("aria-busy", "false");
         if (assistantMsg.error) {
           window.LiveAnnouncer?.announce(assistantMsg.error, "assertive");
+        } else if (assistantMsg.aborted) {
+          window.LiveAnnouncer?.announce(
+            assistantMsg.text ? "已停止生成" : "已停止生成，尚未收到回复内容",
+            "polite"
+          );
         } else if (assistantMsg.text) {
           window.LiveAnnouncer?.announce("AI 助教已回复完成", "polite");
         }
@@ -1936,26 +2079,32 @@
       }
     });
 
+    function close(opts) {
+      if (!open) return;
+      const restoreFocus = Boolean(opts && opts.restoreFocus);
+      const wasOverlay = overlayModalOpen;
+      resetClearConfirm();
+      open = false;
+      renderVisibility({ restoreFocus });
+      if (restoreFocus && !wasOverlay && !overlayLayout.matches) {
+        if (window.FocusManager && typeof window.FocusManager.restoreTriggerFocus === "function") {
+          window.FocusManager.restoreTriggerFocus(toggleBtn);
+        } else if (toggleBtn && typeof toggleBtn.focus === "function") {
+          toggleBtn.focus({ preventScroll: true });
+        }
+      }
+    }
+
     return {
       toggle() {
         open = !open;
         if (!open) resetClearConfirm();
         renderVisibility();
-        if (open && !overlayLayout.matches) {
-          setTimeout(() => {
-            const inputEl = container.querySelector("#aiPromptInput");
-            if (inputEl && !inputEl.disabled) {
-              inputEl.focus({ preventScroll: true });
-            }
-          }, 40);
+        if (open && !container.classList.contains("hidden") && !overlayLayout.matches) {
+          focusPanelEntry();
         }
       },
-      close() {
-        if (!open) return;
-        resetClearConfirm();
-        open = false;
-        renderVisibility();
-      },
+      close,
       isOpen() {
         return open && !container.classList.contains("hidden");
       },
