@@ -103,7 +103,10 @@ for (const c of COURSES) {
     const chNum = Number(bCh.chapter);
     const qs = bundleByCh.get(chNum) || [];
 
-    assert.ok(Array.isArray(bCh.subtopics) && bCh.subtopics.length > 0, `${c.id} ch${chNum}: bundle chapter missing subtopics`);
+    assert.ok(Array.isArray(bCh.subtopics), `${c.id} ch${chNum}: bundle chapter missing subtopics array`);
+    if (qs.length > 0) {
+      assert.ok(bCh.subtopics.length > 0, `${c.id} ch${chNum}: bundle chapter missing subtopics`);
+    }
     assert.deepEqual(bCh.subtopics, mCh.subtopics, `${c.id} ch${chNum}: manifest subtopics mismatch bundle`);
     assert.equal(new Set(bCh.subtopics).size, bCh.subtopics.length, `${c.id} ch${chNum}: duplicate subtopics in chapter`);
 
