@@ -1503,6 +1503,9 @@ dialog.modal-dialog[open]::backdrop {
     max-height: min(72dvh, 460px);
     padding: 8px;
   }
+  .theme-menu-list {
+    grid-template-columns: 1fr;
+  }
   .theme-option {
     gap: 7px;
     padding: 6px 7px;
@@ -1521,6 +1524,9 @@ dialog.modal-dialog[open]::backdrop {
   }
   .theme-option-desc {
     font-size: 0.65rem;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
   }
 }
 
