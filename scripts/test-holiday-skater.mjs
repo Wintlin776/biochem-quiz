@@ -4,142 +4,139 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { ALLOWLISTED_ROOT_FILES } from "./build-dist.mjs";
+import { createMockElement as createBaseMockElement, matchesSelector } from "./_lib/mock-dom.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const ROOT_PATH = fileURLToPath(ROOT);
 const scriptSource = readFileSync(new URL("christmas-skater.js", ROOT), "utf8");
 const themeSource = readFileSync(new URL("theme.js", ROOT), "utf8");
 
-function matchesSimpleSelector(el, sel) {
-  const s = sel.trim();
-  if (!s) return false;
-  if (s.startsWith(".")) return el.classList.contains(s.slice(1));
-  if (s.startsWith("[") && s.endsWith("]")) {
-    const attr = s.slice(1, -1).split("=")[0].trim();
-    return el.getAttribute(attr) !== null;
-  }
-  return el.tagName === s.toUpperCase();
+function createMockElement(tagName) {
+  return createBaseMockElement(tagName, {
+    matchesSelector,
+    props: {
+      width: 0,
+      height: 0,
+      _rect: { left: 100, top: 120, width: 320, height: 200 },
+      getBoundingClientRect() {
+        return this._rect;
+      },
+      getContext() {
+        const calls = [];
+        const noop = (name) => (...args) => calls.push([name, args.length]);
+        return {
+          calls,
+          setTransform: noop("setTransform"),
+          clearRect: noop("clearRect"),
+          fillRect: noop("fillRect"),
+          strokeRect: noop("strokeRect"),
+          save: noop("save"),
+          restore: noop("restore"),
+          translate: noop("translate"),
+          rotate: noop("rotate"),
+          scale: noop("scale"),
+          beginPath: noop("beginPath"),
+          closePath: noop("closePath"),
+          moveTo: noop("moveTo"),
+          lineTo: noop("lineTo"),
+          quadraticCurveTo: noop("quadraticCurveTo"),
+          bezierCurveTo: noop("bezierCurveTo"),
+          arc: noop("arc"),
+          ellipse: noop("ellipse"),
+          rect: noop("rect"),
+          clip: noop("clip"),
+          drawImage: noop("drawImage"),
+          stroke: noop("stroke"),
+          fill: noop("fill"),
+          createLinearGradient() {
+            calls.push(["createLinearGradient", 4]);
+            return { addColorStop() {} };
+          },
+          createRadialGradient() {
+            calls.push(["createRadialGradient", 6]);
+            return { addColorStop() {} };
+          },
+        };
+      },
+    },
+  });
 }
 
-function createMockElement(tagName) {
-  const attrs = new Map();
-  const listeners = new Map();
-  const classes = new Set();
-  const el = {
-    tagName: tagName.toUpperCase(),
-    children: [],
-    parentNode: null,
-    innerHTML: "",
-    title: "",
-    type: "",
-    width: 0,
-    height: 0,
-    style: {},
-    _rect: { left: 100, top: 120, width: 320, height: 200 },
-    getBoundingClientRect() {
-      return el._rect;
+function createTrackedContext(canvasEl, isPrimary, { disableDrawImage = false } = {}) {
+  const counts = new Map();
+  const drawImageSources = [];
+  const compositeOps = [];
+  let currentComposite = "source-over";
+  let currentLineJoin = "miter";
+  const stateStack = [];
+  let trailStrokes = 0;
+  const record = (name) => (...args) => {
+    counts.set(name, (counts.get(name) || 0) + 1);
+    if (name === "save") stateStack.push({ composite: currentComposite, lineJoin: currentLineJoin });
+    if (name === "restore" && stateStack.length > 0) {
+      const prev = stateStack.pop();
+      currentComposite = prev.composite;
+      currentLineJoin = prev.lineJoin;
+    }
+    if (name === "drawImage") drawImageSources.push(args[0]);
+    if (name === "stroke" && currentLineJoin === "round") {
+      trailStrokes += 1;
+    }
+    if (name === "fill" && currentComposite === "destination-out") {
+      compositeOps.push("destination-out-fill");
+    }
+  };
+  const ctxObj = {
+    counts,
+    drawImageSources,
+    compositeOps,
+    get trailStrokes() { return trailStrokes; },
+    resetCounts() {
+      counts.clear();
+      drawImageSources.length = 0;
+      compositeOps.length = 0;
+      trailStrokes = 0;
     },
-    classList: {
-      add(...names) { names.forEach(n => classes.add(n)); },
-      remove(...names) { names.forEach(n => classes.delete(n)); },
-      toggle(name, force) {
-        if (force === undefined) {
-          if (classes.has(name)) { classes.delete(name); return false; }
-          classes.add(name); return true;
-        }
-        if (force) classes.add(name); else classes.delete(name);
-        return Boolean(force);
-      },
-      contains(name) { return classes.has(name); },
+    get globalCompositeOperation() { return currentComposite; },
+    set globalCompositeOperation(val) { currentComposite = String(val); },
+    get lineJoin() { return currentLineJoin; },
+    set lineJoin(val) { currentLineJoin = String(val); },
+    setTransform: record("setTransform"),
+    clearRect: record("clearRect"),
+    fillRect: record("fillRect"),
+    strokeRect: record("strokeRect"),
+    save: record("save"),
+    restore: record("restore"),
+    translate: record("translate"),
+    rotate: record("rotate"),
+    scale: record("scale"),
+    beginPath: record("beginPath"),
+    closePath: record("closePath"),
+    moveTo: record("moveTo"),
+    lineTo: record("lineTo"),
+    quadraticCurveTo: record("quadraticCurveTo"),
+    bezierCurveTo: record("bezierCurveTo"),
+    arc: record("arc"),
+    ellipse: record("ellipse"),
+    rect: record("rect"),
+    clip: record("clip"),
+    stroke: record("stroke"),
+    fill: record("fill"),
+    createLinearGradient() {
+      counts.set("createLinearGradient", (counts.get("createLinearGradient") || 0) + 1);
+      return { addColorStop() {} };
     },
-    get className() { return [...classes].join(" "); },
-    set className(val) {
-      classes.clear();
-      String(val || "").split(/\s+/).filter(Boolean).forEach(n => classes.add(n));
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    appendChild(child) {
-      if (child.parentNode) child.parentNode.removeChild(child);
-      child.parentNode = el;
-      el.children.push(child);
-      return child;
-    },
-    insertBefore(child, ref) {
-      if (child.parentNode) child.parentNode.removeChild(child);
-      child.parentNode = el;
-      const idx = el.children.indexOf(ref);
-      if (idx === -1) el.children.push(child);
-      else el.children.splice(idx, 0, child);
-      return child;
-    },
-    removeChild(child) {
-      const idx = el.children.indexOf(child);
-      if (idx >= 0) el.children.splice(idx, 1);
-      child.parentNode = null;
-      return child;
-    },
-    closest(selector) {
-      const parts = String(selector || "").split(",").map(s => s.trim()).filter(Boolean);
-      let curr = el;
-      while (curr) {
-        for (const part of parts) {
-          if (matchesSimpleSelector(curr, part)) return curr;
-        }
-        curr = curr.parentNode;
-      }
-      return null;
-    },
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, new Set());
-      listeners.get(type).add(fn);
-    },
-    removeEventListener(type, fn) {
-      if (listeners.has(type)) listeners.get(type).delete(fn);
-    },
-    click() {
-      const set = listeners.get("click");
-      if (set) set.forEach(fn => fn({ target: el }));
-    },
-    getContext() {
-      const calls = [];
-      const noop = (name) => (...args) => calls.push([name, args.length]);
-      return {
-        calls,
-        setTransform: noop("setTransform"),
-        clearRect: noop("clearRect"),
-        fillRect: noop("fillRect"),
-        strokeRect: noop("strokeRect"),
-        save: noop("save"),
-        restore: noop("restore"),
-        translate: noop("translate"),
-        rotate: noop("rotate"),
-        scale: noop("scale"),
-        beginPath: noop("beginPath"),
-        closePath: noop("closePath"),
-        moveTo: noop("moveTo"),
-        lineTo: noop("lineTo"),
-        quadraticCurveTo: noop("quadraticCurveTo"),
-        bezierCurveTo: noop("bezierCurveTo"),
-        arc: noop("arc"),
-        ellipse: noop("ellipse"),
-        rect: noop("rect"),
-        clip: noop("clip"),
-        drawImage: noop("drawImage"),
-        stroke: noop("stroke"),
-        fill: noop("fill"),
-        createLinearGradient() {
-          calls.push(["createLinearGradient", 4]);
-          return { addColorStop() {} };
-        },
-        createRadialGradient() {
-          calls.push(["createRadialGradient", 6]);
-          return { addColorStop() {} };
-        },
-      };
+    createRadialGradient() {
+      counts.set("createRadialGradient", (counts.get("createRadialGradient") || 0) + 1);
+      return { addColorStop() {} };
     },
   };
-  return el;
+  if (!disableDrawImage) {
+    ctxObj.drawImage = record("drawImage");
+  }
+  canvasEl._trackedCtx = ctxObj;
+  canvasEl._isPrimary = isPrimary;
+  return ctxObj;
 }
 
 function createSandbox({
@@ -152,6 +149,13 @@ function createSandbox({
   innerWidth = 1280,
   innerHeight = 800,
   nowMs = Date.parse("2026-12-25T12:00:00+08:00"),
+  instrumented = false,
+  disableDrawImage = false,
+  disableOffscreenContext = false,
+  withHeader = !instrumented,
+  imageWidth = instrumented ? 1024 : 0,
+  imageHeight = instrumented ? 256 : 0,
+  captureTimeouts = instrumented,
 } = {}) {
   let currentNowMs = nowMs;
   class MockDate extends Date {
@@ -164,22 +168,40 @@ function createSandbox({
   const storage = new Map();
   if (savedPref !== null) storage.set("medical_quiz_holiday_skater_v1", savedPref);
 
+  const createdCanvases = [];
+  const timeouts = [];
   const winListeners = new Map();
   const docListeners = new Map();
   let nextRafId = 1;
   const rafQueue = new Map();
   let now = 1000;
 
-  const body = createMockElement("body");
-  const headerContainer = createMockElement("div");
-  headerContainer.className = headerClass;
-  body.appendChild(headerContainer);
+  function createEl(tagName) {
+    const el = createMockElement(tagName);
+    if (instrumented && tagName.toLowerCase() === "canvas") {
+      createdCanvases.push(el);
+      el.getContext = () => {
+        const isPrimary = el.classList.contains("holiday-skater-canvas");
+        if (!isPrimary && disableOffscreenContext) return null;
+        if (!el._trackedCtx) createTrackedContext(el, isPrimary, { disableDrawImage });
+        return el._trackedCtx;
+      };
+    }
+    return el;
+  }
 
+  const body = createEl("body");
+  let headerContainer = null;
   let themeTrigger = null;
-  if (withThemePicker) {
-    themeTrigger = createMockElement("button");
-    themeTrigger.setAttribute("data-theme-picker", "icon");
-    headerContainer.appendChild(themeTrigger);
+  if (withHeader) {
+    headerContainer = createEl("div");
+    headerContainer.className = headerClass;
+    body.appendChild(headerContainer);
+    if (withThemePicker) {
+      themeTrigger = createEl("button");
+      themeTrigger.setAttribute("data-theme-picker", "icon");
+      headerContainer.appendChild(themeTrigger);
+    }
   }
 
   let activeTheme = initialTheme;
@@ -194,8 +216,9 @@ function createSandbox({
     documentElement: {
       getAttribute(name) { return name === "data-theme" ? activeTheme : null; },
     },
-    createElement: createMockElement,
+    createElement: createEl,
     querySelector(sel) {
+      if (!withHeader) return null;
       if (sel === "[data-theme-picker]") return themeTrigger;
       if (sel === "[data-holiday-toggle]" || sel === ".holiday-toggle-btn" || sel === ".holiday-toggle-fab") {
         const stack = [body];
@@ -227,10 +250,10 @@ function createSandbox({
   class MockImage {
     constructor() {
       this._src = "";
-      this.naturalWidth = 0;
-      this.naturalHeight = 0;
-      this.width = 0;
-      this.height = 0;
+      this.naturalWidth = imageWidth;
+      this.naturalHeight = imageHeight;
+      this.width = imageWidth;
+      this.height = imageHeight;
       this.onload = null;
       this.onerror = null;
       createdImages.push(this);
@@ -238,6 +261,20 @@ function createSandbox({
     get src() { return this._src; }
     set src(val) { this._src = String(val); }
   }
+
+  const sandboxSetTimeout = captureTimeouts
+    ? (fn) => {
+        const id = timeouts.length + 1;
+        timeouts.push({ id, fn, cleared: false });
+        return id;
+      }
+    : setTimeout;
+  const sandboxClearTimeout = captureTimeouts
+    ? (id) => {
+        const item = timeouts.find(t => t.id === id);
+        if (item) item.cleared = true;
+      }
+    : clearTimeout;
 
   const win = {
     innerWidth,
@@ -266,8 +303,8 @@ function createSandbox({
     cancelAnimationFrame(id) {
       rafQueue.delete(id);
     },
-    setTimeout,
-    clearTimeout,
+    setTimeout: sandboxSetTimeout,
+    clearTimeout: sandboxClearTimeout,
     addEventListener(type, fn) {
       if (!winListeners.has(type)) winListeners.set(type, new Set());
       winListeners.get(type).add(fn);
@@ -303,8 +340,8 @@ function createSandbox({
     performance: win.performance,
     Math,
     Date: MockDate,
-    setTimeout,
-    clearTimeout,
+    setTimeout: sandboxSetTimeout,
+    clearTimeout: sandboxClearTimeout,
   });
 
   vm.runInContext(scriptSource, context, { filename: "christmas-skater.js" });
@@ -316,8 +353,27 @@ function createSandbox({
     rafQueue,
     announcements,
     headerContainer,
+    createdCanvases,
     createdImages,
     setNowMs(nextMs) { currentNowMs = nextMs; },
+    resetAllCounts() {
+      for (const c of createdCanvases) {
+        if (c._trackedCtx) c._trackedCtx.resetCounts();
+      }
+    },
+    sumCalls(methodName) {
+      let total = 0;
+      for (const c of createdCanvases) {
+        if (c._trackedCtx) total += c._trackedCtx.counts.get(methodName) || 0;
+      }
+      return total;
+    },
+    flushTimeouts() {
+      const pending = timeouts.splice(0, timeouts.length);
+      for (const t of pending) {
+        if (!t.cleared) t.fn();
+      }
+    },
     stepFrame(deltaMs = 16.67) {
       now += deltaMs;
       const entries = [...rafQueue.entries()];
@@ -327,9 +383,9 @@ function createSandbox({
   };
 }
 
-// 0. Default theme in theme.js is "dark", one-time forced migration overrides legacy "light", and post-migration manual switching persists
+// 0. System theme default, preference preservation (no forced dark overwrite), OS fallback, live matchMedia switching, and prefs sync event dispatch
 {
-  function runThemeInSandbox(initialEntries = {}) {
+  function runThemeInSandbox(initialEntries = {}, { prefersDark = false, hasMatchMedia = true } = {}) {
     const storage = new Map(Object.entries(initialEntries));
     let attrTheme = "dark";
     const docEl = {
@@ -337,12 +393,20 @@ function createSandbox({
       setAttribute(k, v) { if (k === "data-theme") attrTheme = String(v); },
       getAttribute(k) { return k === "data-theme" ? attrTheme : null; },
     };
+    const mqlListeners = [];
+    const mql = {
+      matches: prefersDark,
+      addEventListener(type, fn) { if (type === "change") mqlListeners.push(fn); },
+    };
+    const dispatchedEvents = [];
     const win = {
-      matchMedia() { return { matches: false }; },
       addEventListener() {},
-      dispatchEvent() {},
+      dispatchEvent(ev) { dispatchedEvents.push(ev); },
       CustomEvent: class CustomEvent { constructor(name, init) { this.type = name; this.detail = init?.detail; } },
     };
+    if (hasMatchMedia) {
+      win.matchMedia = q => (q === "(prefers-color-scheme: dark)" ? mql : { matches: false });
+    }
     const doc = {
       readyState: "complete",
       documentElement: docEl,
@@ -353,61 +417,136 @@ function createSandbox({
       getItem(k) { return storage.has(k) ? storage.get(k) : null; },
       setItem(k, v) { storage.set(k, String(v)); },
     };
-    const ctx = vm.createContext({ window: win, document: doc, localStorage: ls });
+    const ctx = vm.createContext({ window: win, document: doc, localStorage: ls, CustomEvent: win.CustomEvent });
     vm.runInContext(themeSource, ctx, { filename: "theme.js" });
     return {
       themeApi: win.MedicalQuizTheme,
       storage,
       docEl,
+      dispatchedEvents,
       getAttrTheme: () => attrTheme,
+      setSystemDark(nextDark) {
+        mql.matches = Boolean(nextDark);
+        mqlListeners.forEach(fn => fn({ matches: mql.matches }));
+      },
     };
   }
 
-  // 0a. Fresh visit (empty localStorage) -> defaults to "dark" and sets migration flag
-  const fresh = runThemeInSandbox();
-  assert.ok(fresh.themeApi, "window.MedicalQuizTheme should be exposed");
-  assert.equal(fresh.themeApi.getTheme(), "dark", "Default theme must be 'dark' when localStorage is empty");
-  assert.equal(fresh.getAttrTheme(), "dark", "data-theme attribute must default to 'dark'");
-  assert.equal(fresh.docEl.style.colorScheme, "dark");
-  assert.equal(fresh.storage.get("portal_theme"), "dark");
-  assert.equal(fresh.storage.get(fresh.themeApi.MIGRATION_KEY), "1");
-  assert.equal(fresh.themeApi.normalizeTheme("unknown-theme"), "dark", "Unknown theme should fall back to 'dark'");
+  // 0a. Fresh visit (empty localStorage) -> defaults to "system", resolving to OS light or dark
+  const freshLight = runThemeInSandbox({}, { prefersDark: false });
+  assert.ok(freshLight.themeApi, "window.MedicalQuizTheme should be exposed");
+  assert.equal(freshLight.themeApi.getThemePreference(), "system", "Fresh visit preference must default to 'system'");
+  assert.equal(freshLight.themeApi.getTheme(), "light", "Fresh visit must resolve to 'light' when prefers-color-scheme: dark is false");
+  assert.equal(freshLight.getAttrTheme(), "light", "data-theme attribute must resolve to 'light'");
+  assert.equal(freshLight.docEl.style.colorScheme, "light");
+  assert.equal(freshLight.storage.has("medical_quiz_theme_dark_default_v2"), false, "Must not set obsolete forced-dark migration flag");
+  assert.equal(freshLight.themeApi.normalizeTheme("unknown-theme"), "light", "Unknown theme should resolve via OS preference ('light')");
 
-  // 0b. Returning visitor with legacy "light" in portal_theme & course memory (no migration flag yet) -> force-migrated to "dark" once
-  const legacy = runThemeInSandbox({
-    portal_theme: "light",
-    biochem_quiz_memory_v1: JSON.stringify({ prefs: { theme: "light" } }),
-  });
-  assert.equal(legacy.themeApi.getTheme(), "dark", "Legacy 'light' user must be force-migrated to 'dark' once");
-  assert.equal(legacy.getAttrTheme(), "dark");
-  assert.equal(legacy.storage.get("portal_theme"), "dark");
-  assert.equal(legacy.storage.get(legacy.themeApi.MIGRATION_KEY), "1");
-  assert.equal(
-    JSON.parse(legacy.storage.get("biochem_quiz_memory_v1")).prefs.theme,
-    "dark",
-    "Course memory prefs.theme should also migrate to 'dark'",
-  );
+  const freshDark = runThemeInSandbox({}, { prefersDark: true });
+  assert.equal(freshDark.themeApi.getThemePreference(), "system");
+  assert.equal(freshDark.themeApi.getTheme(), "dark", "Fresh visit must resolve to 'dark' when prefers-color-scheme: dark is true");
+  assert.equal(freshDark.getAttrTheme(), "dark");
+  assert.equal(freshDark.docEl.style.colorScheme, "dark");
+  assert.equal(freshDark.themeApi.normalizeTheme("unknown-theme"), "dark", "Unknown theme should resolve via OS preference ('dark')");
 
-  // 0c. Post-migration manual switching across all 12 themes persists and is respected on reload
-  for (const id of [
-    "light", "paper", "mint", "dark", "midnight",
-    "cyberpunk", "brutalist", "terminal", "editorial", "synthwave", "biolum", "swiss",
-  ]) {
-    legacy.themeApi.setTheme(id);
-    assert.equal(legacy.themeApi.getTheme(), id);
-    assert.equal(legacy.getAttrTheme(), id);
-    assert.equal(legacy.storage.get("portal_theme"), id);
+  // 0a-fallback. Environments without window.matchMedia safely fall back to "light"
+  const noMatchMedia = runThemeInSandbox({}, { hasMatchMedia: false });
+  assert.equal(noMatchMedia.themeApi.getThemePreference(), "system");
+  assert.equal(noMatchMedia.themeApi.getTheme(), "light", "Missing matchMedia must fall back safely to 'light'");
+  assert.equal(noMatchMedia.getAttrTheme(), "light");
+
+  // 0b. Returning visitors with saved "light", "paper", or "mint" and NO v2 migration flag keep their exact theme and untouched course memories
+  for (const savedTheme of ["light", "paper", "mint"]) {
+    const courseMemBefore = JSON.stringify({ prefs: { theme: savedTheme }, prefsUpdatedAt: 100 });
+    const returning = runThemeInSandbox({
+      portal_theme: savedTheme,
+      biochem_quiz_memory_v1: courseMemBefore,
+      histology_quiz_memory_v1: courseMemBefore,
+      immunology_quiz_memory_v1: courseMemBefore,
+      mayuan_quiz_memory_v1: courseMemBefore,
+      anatomy_quiz_memory_v1: courseMemBefore,
+    }, { prefersDark: true });
+    assert.equal(returning.themeApi.getThemePreference(), savedTheme, `Returning '${savedTheme}' preference must be preserved`);
+    assert.equal(returning.themeApi.getTheme(), savedTheme, `Returning '${savedTheme}' resolved theme must be preserved`);
+    assert.equal(returning.getAttrTheme(), savedTheme);
+    assert.equal(returning.storage.get("portal_theme"), savedTheme);
+    for (const key of [
+      "biochem_quiz_memory_v1",
+      "histology_quiz_memory_v1",
+      "immunology_quiz_memory_v1",
+      "mayuan_quiz_memory_v1",
+      "anatomy_quiz_memory_v1",
+    ]) {
+      assert.equal(returning.storage.get(key), courseMemBefore, `Course memory ${key} must not be overwritten`);
+    }
   }
 
-  // Simulate reload after user manually switched to "light" post-migration
-  legacy.themeApi.setTheme("light");
-  const reloaded = runThemeInSandbox(Object.fromEntries(legacy.storage.entries()));
-  assert.equal(
-    reloaded.themeApi.getTheme(),
-    "light",
-    "Post-migration manual choice ('light') must be respected on subsequent reloads",
-  );
+  // 0b-legacy. Returning visitor with no portal_theme but legacy course memory prefs.theme -> restores legacy theme
+  const legacyCourseOnly = runThemeInSandbox({
+    biochem_quiz_memory_v1: JSON.stringify({ prefs: { theme: "paper" } }),
+  }, { prefersDark: true });
+  assert.equal(legacyCourseOnly.themeApi.getThemePreference(), "paper");
+  assert.equal(legacyCourseOnly.themeApi.getTheme(), "paper");
+  assert.equal(legacyCourseOnly.storage.get("portal_theme"), "paper");
+
+  // 0c. Live matchMedia changes update data-theme, colorScheme, and listeners in "system" mode, but do not override manual themes
+  const liveEvents = [];
+  freshLight.themeApi.onChange((theme, detail) => liveEvents.push({ theme, detail }));
+  freshLight.setSystemDark(true);
+  assert.equal(freshLight.themeApi.getThemePreference(), "system");
+  assert.equal(freshLight.themeApi.getTheme(), "dark");
+  assert.equal(freshLight.getAttrTheme(), "dark");
+  assert.equal(freshLight.docEl.style.colorScheme, "dark");
+  assert.equal(liveEvents.length, 1);
+  assert.equal(liveEvents[0].theme, "dark");
+  assert.equal(liveEvents[0].detail.source, "system");
+  assert.equal(liveEvents[0].detail.preference, "system");
+  assert.equal(freshLight.dispatchedEvents.at(-1).type, "mq-theme-change");
+  assert.equal(freshLight.dispatchedEvents.at(-1).detail.source, "system");
+
+  freshLight.setSystemDark(false);
+  assert.equal(freshLight.themeApi.getTheme(), "light");
+  assert.equal(freshLight.getAttrTheme(), "light");
+  assert.equal(liveEvents.length, 2);
+
+  // Manual theme ignores OS transitions
+  freshLight.themeApi.setTheme("paper");
+  const countBeforeOsFlip = liveEvents.length;
+  freshLight.setSystemDark(true);
+  assert.equal(freshLight.themeApi.getTheme(), "paper");
+  assert.equal(liveEvents.length, countBeforeOsFlip, "OS switch must not override manual theme");
+
+  // 0d. Manual switching across "system" and all 12 themes persists and is respected on reload
+  for (const id of [
+    "system", "light", "paper", "mint", "dark", "midnight",
+    "cyberpunk", "brutalist", "terminal", "editorial", "synthwave", "biolum", "swiss",
+  ]) {
+    freshLight.themeApi.setTheme(id);
+    assert.equal(freshLight.themeApi.getThemePreference(), id);
+    const expectedResolved = id === "system" ? "dark" : id;
+    assert.equal(freshLight.themeApi.getTheme(), expectedResolved);
+    assert.equal(freshLight.getAttrTheme(), expectedResolved);
+    assert.equal(freshLight.storage.get("portal_theme"), id);
+  }
+
+  // Simulate reload after user manually switched to "light"
+  freshLight.themeApi.setTheme("light");
+  const reloaded = runThemeInSandbox(Object.fromEntries(freshLight.storage.entries()), { prefersDark: true });
+  assert.equal(reloaded.themeApi.getThemePreference(), "light");
+  assert.equal(reloaded.themeApi.getTheme(), "light");
   assert.equal(reloaded.getAttrTheme(), "light");
+
+  // 0e. Prefs sync / JSON import event dispatch (silent: false, source: "prefs") notifies listeners & mq-theme-change
+  const prefsEvents = [];
+  reloaded.themeApi.onChange((theme, detail) => prefsEvents.push({ theme, detail }));
+  reloaded.themeApi.setTheme("mint", { persist: true, silent: false, source: "prefs" });
+  assert.equal(reloaded.themeApi.getTheme(), "mint");
+  assert.equal(prefsEvents.length, 1);
+  assert.equal(prefsEvents[0].theme, "mint");
+  assert.equal(prefsEvents[0].detail.source, "prefs");
+  assert.equal(prefsEvents[0].detail.preference, "mint");
+  assert.equal(reloaded.dispatchedEvents.at(-1).type, "mq-theme-change");
+  assert.equal(reloaded.dispatchedEvents.at(-1).detail.source, "prefs");
 }
 
 // 1. Default enabled state, 6-8 concurrent desktop skaters, 100% full-screen fixed ice surface, full-viewport roaming, heavy snowfall, and bounded trails/sparkles
@@ -839,259 +978,8 @@ function createSandbox({
 
 // 7. Performance regressions: static ice cache, lazy offscreen melt compositing, batched trail strokes (<= 48), snowflake save/restore cap, and fallback rendering
 {
-  function createInstrumentedSandbox({
-    innerWidth = 1440,
-    innerHeight = 900,
-    disableDrawImage = false,
-    disableOffscreenContext = false,
-  } = {}) {
-    const createdCanvases = [];
-    const timeouts = [];
-    const storage = new Map();
-    const winListeners = new Map();
-    const docListeners = new Map();
-    const themeCallbacks = new Set();
-    let activeTheme = "dark";
-    let nextRafId = 1;
-    const rafQueue = new Map();
-    let now = 1000;
-
-    function createTrackedContext(canvasEl, isPrimary) {
-      const counts = new Map();
-      const drawImageSources = [];
-      const compositeOps = [];
-      let currentComposite = "source-over";
-      let currentLineJoin = "miter";
-      const stateStack = [];
-      let trailStrokes = 0;
-      const record = (name) => (...args) => {
-        counts.set(name, (counts.get(name) || 0) + 1);
-        if (name === "save") stateStack.push({ composite: currentComposite, lineJoin: currentLineJoin });
-        if (name === "restore" && stateStack.length > 0) {
-          const prev = stateStack.pop();
-          currentComposite = prev.composite;
-          currentLineJoin = prev.lineJoin;
-        }
-        if (name === "drawImage") drawImageSources.push(args[0]);
-        if (name === "stroke" && currentLineJoin === "round") {
-          trailStrokes += 1;
-        }
-        if (name === "fill" && currentComposite === "destination-out") {
-          compositeOps.push("destination-out-fill");
-        }
-      };
-      const ctxObj = {
-        counts,
-        drawImageSources,
-        compositeOps,
-        get trailStrokes() { return trailStrokes; },
-        resetCounts() {
-          counts.clear();
-          drawImageSources.length = 0;
-          compositeOps.length = 0;
-          trailStrokes = 0;
-        },
-        get globalCompositeOperation() { return currentComposite; },
-        set globalCompositeOperation(val) { currentComposite = String(val); },
-        get lineJoin() { return currentLineJoin; },
-        set lineJoin(val) { currentLineJoin = String(val); },
-        setTransform: record("setTransform"),
-        clearRect: record("clearRect"),
-        fillRect: record("fillRect"),
-        strokeRect: record("strokeRect"),
-        save: record("save"),
-        restore: record("restore"),
-        translate: record("translate"),
-        rotate: record("rotate"),
-        scale: record("scale"),
-        beginPath: record("beginPath"),
-        closePath: record("closePath"),
-        moveTo: record("moveTo"),
-        lineTo: record("lineTo"),
-        quadraticCurveTo: record("quadraticCurveTo"),
-        bezierCurveTo: record("bezierCurveTo"),
-        arc: record("arc"),
-        ellipse: record("ellipse"),
-        rect: record("rect"),
-        clip: record("clip"),
-        stroke: record("stroke"),
-        fill: record("fill"),
-        createLinearGradient() {
-          counts.set("createLinearGradient", (counts.get("createLinearGradient") || 0) + 1);
-          return { addColorStop() {} };
-        },
-        createRadialGradient() {
-          counts.set("createRadialGradient", (counts.get("createRadialGradient") || 0) + 1);
-          return { addColorStop() {} };
-        },
-      };
-      if (!disableDrawImage) {
-        ctxObj.drawImage = record("drawImage");
-      }
-      canvasEl._trackedCtx = ctxObj;
-      canvasEl._isPrimary = isPrimary;
-      return ctxObj;
-    }
-
-    function createEl(tagName) {
-      const el = createMockElement(tagName);
-      if (tagName.toLowerCase() === "canvas") {
-        createdCanvases.push(el);
-        el.getContext = () => {
-          const isPrimary = el.classList.contains("holiday-skater-canvas");
-          if (!isPrimary && disableOffscreenContext) return null;
-          if (!el._trackedCtx) createTrackedContext(el, isPrimary);
-          return el._trackedCtx;
-        };
-      }
-      return el;
-    }
-
-    const body = createEl("body");
-    const doc = {
-      readyState: "complete",
-      hidden: false,
-      body,
-      currentScript: null,
-      documentElement: {
-        getAttribute(name) { return name === "data-theme" ? activeTheme : null; },
-      },
-      createElement: createEl,
-      querySelector() { return null; },
-      addEventListener(type, fn) {
-        if (!docListeners.has(type)) docListeners.set(type, new Set());
-        docListeners.get(type).add(fn);
-      },
-      removeEventListener(type, fn) {
-        if (docListeners.has(type)) docListeners.get(type).delete(fn);
-      },
-      dispatchEvent(type, ev) {
-        const set = docListeners.get(type);
-        if (set) set.forEach(fn => fn(ev));
-      },
-    };
-
-    const createdImages = [];
-    class MockImage {
-      constructor() {
-        this._src = "";
-        this.naturalWidth = 1024;
-        this.naturalHeight = 256;
-        this.width = 1024;
-        this.height = 256;
-        this.onload = null;
-        this.onerror = null;
-        createdImages.push(this);
-      }
-      get src() { return this._src; }
-      set src(val) { this._src = String(val); }
-    }
-
-    const win = {
-      innerWidth,
-      innerHeight,
-      devicePixelRatio: 2,
-      document: doc,
-      Image: MockImage,
-      performance: { now: () => now },
-      getComputedStyle() { return { borderTopLeftRadius: "16px" }; },
-      localStorage: {
-        getItem(k) { return storage.has(k) ? storage.get(k) : null; },
-        setItem(k, v) { storage.set(k, String(v)); },
-      },
-      matchMedia() { return { matches: false }; },
-      requestAnimationFrame(cb) {
-        const id = nextRafId++;
-        rafQueue.set(id, cb);
-        return id;
-      },
-      cancelAnimationFrame(id) { rafQueue.delete(id); },
-      setTimeout(fn) {
-        const id = timeouts.length + 1;
-        timeouts.push({ id, fn, cleared: false });
-        return id;
-      },
-      clearTimeout(id) {
-        const item = timeouts.find(t => t.id === id);
-        if (item) item.cleared = true;
-      },
-      addEventListener(type, fn) {
-        if (!winListeners.has(type)) winListeners.set(type, new Set());
-        winListeners.get(type).add(fn);
-      },
-      removeEventListener(type, fn) {
-        if (winListeners.has(type)) winListeners.get(type).delete(fn);
-      },
-      dispatchEvent(type, ev) {
-        const set = winListeners.get(type);
-        if (set) set.forEach(fn => fn(ev));
-      },
-      MedicalQuizTheme: {
-        getTheme: () => activeTheme,
-        onChange(fn) {
-          themeCallbacks.add(fn);
-          return () => themeCallbacks.delete(fn);
-        },
-        emit(next) {
-          activeTheme = next;
-          themeCallbacks.forEach(fn => fn(next));
-        },
-      },
-    };
-
-    const nowMs = Date.parse("2026-12-25T12:00:00+08:00");
-    class MockDate extends Date {
-      constructor(...args) { super(...(args.length ? args : [nowMs])); }
-      static now() { return nowMs; }
-    }
-
-    const ctx = vm.createContext({
-      window: win,
-      document: doc,
-      Image: MockImage,
-      URL,
-      performance: win.performance,
-      Math,
-      Date: MockDate,
-      setTimeout: win.setTimeout,
-      clearTimeout: win.clearTimeout,
-    });
-    vm.runInContext(scriptSource, ctx, { filename: "christmas-skater.js" });
-
-    return {
-      win,
-      doc,
-      createdCanvases,
-      createdImages,
-      resetAllCounts() {
-        for (const c of createdCanvases) {
-          if (c._trackedCtx) c._trackedCtx.resetCounts();
-        }
-      },
-      sumCalls(methodName) {
-        let total = 0;
-        for (const c of createdCanvases) {
-          if (c._trackedCtx) total += c._trackedCtx.counts.get(methodName) || 0;
-        }
-        return total;
-      },
-      flushTimeouts() {
-        const pending = timeouts.splice(0, timeouts.length);
-        for (const t of pending) {
-          if (!t.cleared) t.fn();
-        }
-      },
-      stepFrame(deltaMs = 16.67) {
-        now += deltaMs;
-        const entries = [...rafQueue.entries()];
-        rafQueue.clear();
-        for (const [, cb] of entries) cb(now);
-      },
-    };
-  }
-
   // 7a. Steady-state idle rendering: 0 gradients, <= 1 static ice blit, no iceCanvas allocated, <= 48 trail strokes, reduced snowflake save/restore
-  const env = createInstrumentedSandbox({ innerWidth: 1440, innerHeight: 900 });
+  const env = createSandbox({ innerWidth: 1440, innerHeight: 900, instrumented: true });
   const api = env.win.MedicalQuizHoliday;
   // Load default sprite sheet so skater rendering reflects normal steady-state
   for (const img of env.createdImages) {
@@ -1227,11 +1115,11 @@ function createSandbox({
   api.destroy();
 
   // 7d. Fallback rendering without drawImage or without offscreen 2D contexts must not throw
-  const fallbackNoDrawImage = createInstrumentedSandbox({ disableDrawImage: true });
+  const fallbackNoDrawImage = createSandbox({ innerWidth: 1440, innerHeight: 900, instrumented: true, disableDrawImage: true });
   for (let i = 0; i < 5; i += 1) fallbackNoDrawImage.stepFrame(30);
   fallbackNoDrawImage.win.MedicalQuizHoliday.destroy();
 
-  const fallbackNoOffscreen = createInstrumentedSandbox({ disableOffscreenContext: true });
+  const fallbackNoOffscreen = createSandbox({ innerWidth: 1440, innerHeight: 900, instrumented: true, disableOffscreenContext: true });
   const fallbackCard = createMockElement("article");
   fallbackCard.className = "course-card";
   fallbackNoOffscreen.doc.body.appendChild(fallbackCard);

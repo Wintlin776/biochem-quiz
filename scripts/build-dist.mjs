@@ -44,6 +44,13 @@ export const ALLOWLISTED_DATA_FILES = [
   "data/questions.js",
 ];
 
+export const ALLOWLISTED_COURSE_DIRS = [
+  "histology",
+  "immunology",
+  "mayuan",
+  "anatomy",
+];
+
 export const ALLOWLISTED_PUBLIC_DIRS = [
   "assets",
   "vendor",
@@ -53,6 +60,16 @@ export const ALLOWLISTED_PUBLIC_DIRS = [
   "immunology",
   "mayuan",
 ];
+
+export const ALLOWLISTED_MICROSCOPY_ASSETS = [
+  "histology/microscopy/microscopy.css",
+  "histology/microscopy/microscopy.js",
+  "histology/microscopy/light.js",
+  "histology/microscopy/electron.js",
+];
+
+const CLOUDFLARE_CONFIG_FILES = new Set(["_headers", "_routes.json"]);
+export const MAX_ROUTES_RULES = 100;
 
 export const EXCLUDED_DIR_NAMES = new Set([
   "raw",
@@ -80,14 +97,161 @@ const BLOCKED_ROOT_FILENAMES = new Set([
   ".dev.vars",
 ]);
 
-const REQUIRED_COURSE_ENTRY_FILES = [
+export const REQUIRED_COURSE_ENTRY_FILES = [
   "anatomy/index.html",
   "histology/index.html",
   "histology/subject.html",
   "histology/microscopy/index.html",
+  "histology/microscopy/electron.html",
   "immunology/index.html",
   "mayuan/index.html",
 ];
+
+function htmlRouteAliases(relPath) {
+  if (relPath === "index.html") {
+    return ["/", "/index.html"];
+  }
+  if (relPath.endsWith("/index.html")) {
+    const dir = relPath.slice(0, -"/index.html".length);
+    return [`/${dir}/`, `/${relPath}`];
+  }
+  if (relPath.endsWith(".html")) {
+    const clean = relPath.slice(0, -".html".length);
+    return [`/${clean}`, `/${relPath}`];
+  }
+  return [`/${relPath}`];
+}
+
+export function getExpectedRoutesExclude({
+  rootFiles = ALLOWLISTED_ROOT_FILES,
+  dataFiles = ALLOWLISTED_DATA_FILES,
+  courseDirs = ALLOWLISTED_COURSE_DIRS,
+  courseEntryFiles = REQUIRED_COURSE_ENTRY_FILES,
+  microscopyAssets = ALLOWLISTED_MICROSCOPY_ASSETS,
+} = {}) {
+  const patterns = [
+    "/assets/*",
+    "/vendor/*",
+    "/data/shards/*",
+    ...courseDirs.map((course) => `/${course}/data/shards/*`),
+  ];
+
+  const htmlEntries = [
+    ...rootFiles.filter((file) => file.endsWith(".html")),
+    ...courseEntryFiles,
+  ];
+  for (const rel of htmlEntries) {
+    patterns.push(...htmlRouteAliases(rel));
+  }
+
+  for (const rel of rootFiles) {
+    if (CLOUDFLARE_CONFIG_FILES.has(rel) || rel.endsWith(".html")) continue;
+    patterns.push(`/${rel}`);
+  }
+
+  for (const rel of dataFiles) {
+    patterns.push(`/${rel}`);
+  }
+  for (const course of courseDirs) {
+    for (const rel of dataFiles) {
+      patterns.push(`/${course}/${rel}`);
+    }
+  }
+
+  for (const rel of microscopyAssets) {
+    patterns.push(`/${rel}`);
+  }
+
+  return [...new Set(patterns)];
+}
+
+export function matchesRoutesPattern(pattern, pathname) {
+  if (pattern.endsWith("*")) {
+    return pathname.startsWith(pattern.slice(0, -1));
+  }
+  return pathname === pattern;
+}
+
+export function validateRoutesConfig(routes, options = {}) {
+  const violations = [];
+  if (!routes || typeof routes !== "object") {
+    return ["_routes.json must be a JSON object"];
+  }
+  if (routes.version !== 1) {
+    violations.push(`_routes.json version must be 1, got ${routes.version}`);
+  }
+  if (!Array.isArray(routes.include) || !routes.include.includes("/*")) {
+    violations.push('_routes.json include must be an array containing "/*"');
+  }
+  if (!Array.isArray(routes.exclude)) {
+    violations.push("_routes.json exclude must be an array");
+    return violations;
+  }
+
+  const totalRules =
+    (Array.isArray(routes.include) ? routes.include.length : 0) +
+    routes.exclude.length;
+  if (totalRules > MAX_ROUTES_RULES) {
+    violations.push(
+      `_routes.json exceeds Cloudflare Pages ${MAX_ROUTES_RULES}-rule limit: ${totalRules}`,
+    );
+  }
+
+  const seen = new Set();
+  const courseDirs = options.courseDirs ?? ALLOWLISTED_COURSE_DIRS;
+  const blockedWildcards = new Set([
+    "/data/*",
+    ...courseDirs.map((course) => `/${course}/*`),
+  ]);
+
+  for (const pattern of routes.exclude) {
+    if (typeof pattern !== "string" || !pattern.startsWith("/")) {
+      violations.push(`_routes.json exclude pattern must start with /: ${pattern}`);
+      continue;
+    }
+    if (seen.has(pattern)) {
+      violations.push(`Duplicate _routes.json exclude pattern: ${pattern}`);
+    }
+    seen.add(pattern);
+
+    if (
+      pattern.startsWith("/scripts") ||
+      pattern.startsWith("/functions") ||
+      pattern.startsWith("/data/raw") ||
+      pattern.includes("/data/raw")
+    ) {
+      violations.push(`_routes.json must not exclude internal path: ${pattern}`);
+    }
+    if (blockedWildcards.has(pattern)) {
+      violations.push(
+        `_routes.json must not exclude wildcard parent prefix: ${pattern}`,
+      );
+    }
+    if (pattern.includes("/api/")) {
+      violations.push(`_routes.json must not exclude API route: ${pattern}`);
+    }
+  }
+
+  const expectedExclude = getExpectedRoutesExclude(options);
+  const expectedSet = new Set(expectedExclude);
+
+  for (const expected of expectedExclude) {
+    if (!seen.has(expected)) {
+      violations.push(
+        `_routes.json is missing allowlisted static exclusion: ${expected}`,
+      );
+    }
+  }
+  for (const actual of seen) {
+    if (!expectedSet.has(actual)) {
+      violations.push(
+        `_routes.json has unexpected exclusion not in build allowlist: ${actual}`,
+      );
+    }
+  }
+
+  return violations;
+}
 
 function expectedHolidaySkaterSrc(relPath) {
   const depth = relPath.split("/").length - 1;
@@ -178,6 +342,18 @@ export function verifyDist(outDir) {
     readdirSync(shardsDir).filter((f) => f.endsWith(".json")).length === 0
   ) {
     violations.push("Missing compiled question shards in data/shards/");
+  }
+
+  const routesFile = path.join(resolvedOut, "_routes.json");
+  if (existsSync(routesFile) && lstatSync(routesFile).isFile()) {
+    try {
+      const routesConfig = JSON.parse(readFileSync(routesFile, "utf8"));
+      violations.push(...validateRoutesConfig(routesConfig));
+    } catch (err) {
+      violations.push(
+        `Invalid _routes.json: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   let fileCount = 0;
