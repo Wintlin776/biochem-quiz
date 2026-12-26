@@ -3,12 +3,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import syncMergeEsm from "../sync-merge.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 
 const appSrc = readFileSync(path.join(repoRoot, "app.js"), "utf8");
-const syncSrc = readFileSync(path.join(repoRoot, "functions/_lib/sync.js"), "utf8");
+const syncMergeSrc = readFileSync(path.join(repoRoot, "sync-merge.js"), "utf8");
 const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
 
 function extractFnBySig(src, sig) {
@@ -166,58 +167,43 @@ function extractAsyncFunctionSource(src, name) {
   assert(urlsFallback.some(u => u.includes("ch05.json")), "Non-numeric ?q= without ch should fall back to saved chapter");
 }
 
-// 3. Verify client app.js and server sync.js mergeRecord produce identical deterministic tag merges
+// 3. Verify shared sync-merge.js in both browser-global (classic script) and ESM-import modes
 {
-  const clientCtx = {
-    MAX_TAGS_PER_QUESTION: 10,
-    MAX_TAG_LENGTH: 24,
+  const browserCtx = {
     Object,
     Array,
+    Map,
     Set,
     Number,
     Boolean,
     Math,
   };
-  vm.createContext(clientCtx);
-  vm.runInContext(
-    [
-      extractFunctionSource(appSrc, "recTs"),
-      extractFunctionSource(appSrc, "normalizeTagName"),
-      extractFunctionSource(appSrc, "extractTagMeta"),
-      extractFunctionSource(appSrc, "mergeTagMeta"),
-      extractFunctionSource(appSrc, "mergeRecord"),
-    ].join("\n"),
-    clientCtx,
-    { filename: "app-merge-subset.js" }
-  );
+  browserCtx.globalThis = browserCtx;
+  browserCtx.self = browserCtx;
+  vm.createContext(browserCtx);
+  vm.runInContext(syncMergeSrc, browserCtx, { filename: "sync-merge.js" });
 
-  const serverCtx = {
-    MAX_TAGS_PER_QUESTION: 10,
-    MAX_TAG_LENGTH: 24,
-    Object,
-    Array,
-    Set,
-    Number,
-    Boolean,
-    Math,
-  };
-  vm.createContext(serverCtx);
-  vm.runInContext(
-    [
-      extractFunctionSource(syncSrc, "tsOf"),
-      extractFunctionSource(syncSrc, "normalizeTagName"),
-      extractFunctionSource(syncSrc, "extractTagMeta"),
-      extractFunctionSource(syncSrc, "mergeTagMeta"),
-      extractFunctionSource(syncSrc, "mergeRecord"),
-    ].join("\n"),
-    serverCtx,
-    { filename: "sync-merge-subset.js" }
-  );
+  const browserApi = browserCtx.SyncMerge;
+  assert.ok(browserApi && typeof browserApi === "object", "Browser global SyncMerge must be registered");
+  assert.ok(syncMergeEsm && typeof syncMergeEsm === "object", "ESM default import of sync-merge.js must resolve");
+  assert.equal(browserApi.MAX_TAGS_PER_QUESTION, 10);
+  assert.equal(browserApi.MAX_TAG_LENGTH, 24);
+  assert.equal(syncMergeEsm.MAX_TAGS_PER_QUESTION, 10);
+  assert.equal(syncMergeEsm.MAX_TAG_LENGTH, 24);
+
+  // Tag normalization & prototype-pollution guard
+  for (const api of [browserApi, syncMergeEsm]) {
+    assert.equal(api.normalizeTagName("  Midterm   Review  "), "Midterm Review");
+    assert.equal(api.normalizeTagName("toString"), "");
+    assert.equal(api.normalizeTagName("constructor"), "");
+    assert.equal(api.normalizeTagName("a".repeat(40)).length, 24);
+  }
 
   const recA = {
     updatedAt: 1000,
     attempts: 2,
     wrongCount: 1,
+    note: "Keep this note on tie",
     tags: ["Midterm", "RemovedLater"],
     tagMeta: {
       Midterm: { active: true, ts: 1000 },
@@ -228,6 +214,7 @@ function extractAsyncFunctionSource(src, name) {
     updatedAt: 1500,
     attempts: 1,
     wrongCount: 2,
+    note: "Updated note",
     tags: ["Enzymes"],
     tagMeta: {
       Enzymes: { active: true, ts: 1500 },
@@ -236,25 +223,84 @@ function extractAsyncFunctionSource(src, name) {
   };
 
   const toPlain = x => JSON.parse(JSON.stringify(x));
-  const clientMerged = toPlain(clientCtx.mergeRecord(recA, recB));
-  const serverMerged = toPlain(serverCtx.mergeRecord(recA, recB));
-  assert.deepEqual(clientMerged.tags, ["Enzymes", "Midterm"]);
-  assert.deepEqual(serverMerged.tags, clientMerged.tags);
-  assert.deepEqual(serverMerged.tagMeta, clientMerged.tagMeta);
-  assert.equal(clientMerged.tagMeta.RemovedLater.active, false);
+  const browserMerged = toPlain(browserApi.mergeRecord(recA, recB));
+  const esmMerged = toPlain(syncMergeEsm.mergeRecord(recA, recB));
+  assert.deepEqual(browserMerged.tags, ["Enzymes", "Midterm"]);
+  assert.deepEqual(esmMerged, browserMerged);
+  assert.equal(browserMerged.tagMeta.RemovedLater.active, false);
+  assert.equal(browserMerged.attempts, 2);
+  assert.equal(browserMerged.wrongCount, 2);
 
   // Commutativity check
-  const clientRev = toPlain(clientCtx.mergeRecord(recB, recA));
-  assert.deepEqual(clientRev.tags, clientMerged.tags);
-  assert.deepEqual(clientRev.tagMeta, clientMerged.tagMeta);
+  const browserRev = toPlain(browserApi.mergeRecord(recB, recA));
+  assert.deepEqual(browserRev.tags, browserMerged.tags);
+  assert.deepEqual(browserRev.tagMeta, browserMerged.tagMeta);
+
+  // Note preservation when timestamps tie and newer side has empty note
+  const noteTie = toPlain(syncMergeEsm.mergeRecord(
+    { updatedAt: 1000, note: "Important enzyme note" },
+    { updatedAt: 1000, note: "   " }
+  ));
+  assert.equal(noteTie.note, "Important enzyme note");
 
   // 10-tag cap enforcement
   const manyA = { updatedAt: 100, tagMeta: {} };
   const manyB = { updatedAt: 200, tagMeta: {} };
   for (let i = 1; i <= 7; i++) manyA.tagMeta[`TagA${i}`] = { active: true, ts: 100 + i };
   for (let i = 1; i <= 7; i++) manyB.tagMeta[`TagB${i}`] = { active: true, ts: 200 + i };
-  const capped = clientCtx.mergeRecord(manyA, manyB);
-  assert.equal(capped.tags.length, 10, "Merged active tags must be capped at 10");
+  const cappedBrowser = toPlain(browserApi.mergeRecord(manyA, manyB));
+  const cappedEsm = toPlain(syncMergeEsm.mergeRecord(manyA, manyB));
+  assert.equal(cappedBrowser.tags.length, 10, "Merged active tags must be capped at 10");
+  assert.deepEqual(cappedEsm, cappedBrowser);
+
+  // mergeMemories & examHistory deduplication, pendingSelfGrade tie-break, 20-item cap
+  const memA = {
+    version: 1,
+    updatedAt: 2000,
+    prefsUpdatedAt: 1200,
+    sessionUpdatedAt: 1800,
+    records: { q1: recA },
+    prefs: { theme: "dark" },
+    lastSession: { chapter: 3 },
+    examHistory: [
+      { date: 5000, score: 80, pendingSelfGrade: 2 },
+      { date: 3000, score: 75, pendingSelfGrade: 0 },
+      ...Array.from({ length: 12 }, (_, i) => ({ date: 100 + i, score: 60 + i })),
+    ],
+  };
+  const memB = {
+    version: 1,
+    updatedAt: 2500,
+    prefsUpdatedAt: 1900,
+    sessionUpdatedAt: 1100,
+    records: { q1: recB, q2: { updatedAt: 2100, attempts: 1 } },
+    prefs: { theme: "light" },
+    lastSession: { chapter: 1 },
+    examHistory: [
+      { date: 5000, score: 92, pendingSelfGrade: 0, graded: true },
+      { date: 4000, score: 88, pendingSelfGrade: 0 },
+      ...Array.from({ length: 12 }, (_, i) => ({ date: 200 + i, score: 70 + i })),
+    ],
+  };
+
+  const mergedMemBrowser = toPlain(browserApi.mergeMemories(memA, memB));
+  const mergedMemEsm = toPlain(syncMergeEsm.mergeMemories(memA, memB));
+  assert.deepEqual(mergedMemEsm, mergedMemBrowser);
+  assert.equal(mergedMemEsm.updatedAt, 2500);
+  assert.deepEqual(mergedMemEsm.prefs, { theme: "light" });
+  assert.deepEqual(mergedMemEsm.lastSession, { chapter: 3 });
+  assert.deepEqual(mergedMemEsm.records.q1.tags, ["Enzymes", "Midterm"]);
+  assert.equal(mergedMemEsm.records.q2.attempts, 1);
+  assert.equal(mergedMemEsm.examHistory.length, 20, "Merged examHistory must be capped at 20");
+  assert.equal(mergedMemEsm.examHistory[0].date, 5000);
+  assert.equal(mergedMemEsm.examHistory[0].score, 92, "Lower pendingSelfGrade entry should win examHistory dedup");
+  assert.equal(mergedMemEsm.examHistory[0].pendingSelfGrade, 0);
+  assert.equal(mergedMemEsm.examHistory[1].date, 4000);
+  assert.equal(mergedMemEsm.examHistory[2].date, 3000);
+
+  // Server minUpdatedAt floor option
+  const floored = syncMergeEsm.mergeMemories(memA, memB, { minUpdatedAt: 9999 });
+  assert.equal(floored.updatedAt, 9999);
 }
 
 // 4. Verify study-set codec (deflate-raw compressed + uncompressed fallback + malformed guards)

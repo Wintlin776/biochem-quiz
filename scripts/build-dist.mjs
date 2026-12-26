@@ -32,6 +32,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "live-announcer.js",
   "focus-manager.js",
   "styles.css",
+  "sync-merge.js",
   "theme.js",
   "christmas-skater.js",
   "_headers",

@@ -447,85 +447,16 @@
     }
   }
 
-  const MAX_TAGS_PER_QUESTION = 10;
-  const MAX_TAG_LENGTH = 24;
+  const {
+    MAX_TAGS_PER_QUESTION,
+    MAX_TAG_LENGTH,
+    tsOf: recTs,
+    normalizeTagName,
+    mergeMemories: mergeRawMemories,
+  } = window.SyncMerge;
   const MAX_STUDY_SET_IDS = 150;
   const MAX_STUDY_SET_URL_CHARS = 4000;
   const MAX_DECOMPRESSED_SET_BYTES = 262144;
-
-  function normalizeTagName(raw) {
-    if (typeof raw !== "string") return "";
-    const cleaned = raw.trim().replace(/\s+/g, " ").slice(0, MAX_TAG_LENGTH);
-    if (!cleaned || Object.hasOwn(Object.prototype, cleaned)) return "";
-    return cleaned;
-  }
-
-  function extractTagMeta(rec) {
-    const out = Object.create(null);
-    if (!rec || typeof rec !== "object") return out;
-    const fallbackTs = recTs(rec);
-    if (rec.tagMeta && typeof rec.tagMeta === "object" && !Array.isArray(rec.tagMeta)) {
-      for (const [rawKey, val] of Object.entries(rec.tagMeta)) {
-        const tag = normalizeTagName(rawKey);
-        if (!tag || !val || typeof val !== "object") continue;
-        const ts = Number(val.ts) || 0;
-        const active = Boolean(val.active);
-        const prev = out[tag];
-        if (!prev || ts > prev.ts || (ts === prev.ts && active && !prev.active)) {
-          out[tag] = { active, ts };
-        }
-      }
-    }
-    if (Array.isArray(rec.tags)) {
-      for (const rawTag of rec.tags) {
-        const tag = normalizeTagName(rawTag);
-        if (!tag) continue;
-        if (!out[tag]) {
-          out[tag] = { active: true, ts: fallbackTs };
-        }
-      }
-    }
-    return out;
-  }
-
-  function mergeTagMeta(a, b) {
-    const ma = extractTagMeta(a);
-    const mb = extractTagMeta(b);
-    const keys = new Set([...Object.keys(ma), ...Object.keys(mb)]);
-    if (!keys.size) return { tags: null, tagMeta: null, maxTs: 0 };
-
-    const mergedMeta = Object.create(null);
-    let maxTs = 0;
-    for (const tag of [...keys].sort()) {
-      const ea = ma[tag];
-      const eb = mb[tag];
-      let chosen;
-      if (!ea) chosen = eb;
-      else if (!eb) chosen = ea;
-      else if (eb.ts > ea.ts) chosen = eb;
-      else if (ea.ts > eb.ts) chosen = ea;
-      else chosen = { active: Boolean(ea.active || eb.active), ts: ea.ts };
-      mergedMeta[tag] = { active: Boolean(chosen.active), ts: Number(chosen.ts) || 0 };
-      if (mergedMeta[tag].ts > maxTs) maxTs = mergedMeta[tag].ts;
-    }
-
-    let activeEntries = Object.entries(mergedMeta).filter(([, v]) => v.active);
-    if (activeEntries.length > MAX_TAGS_PER_QUESTION) {
-      activeEntries.sort((x, y) => (y[1].ts - x[1].ts) || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
-      const keep = new Set(activeEntries.slice(0, MAX_TAGS_PER_QUESTION).map(([k]) => k));
-      for (const [k, v] of activeEntries) {
-        if (!keep.has(k)) mergedMeta[k] = { active: false, ts: v.ts };
-      }
-      activeEntries = activeEntries.filter(([k]) => keep.has(k));
-    }
-
-    const tags = activeEntries.map(([k]) => k).sort();
-    const plainMeta = {};
-    for (const k of Object.keys(mergedMeta).sort()) {
-      plainMeta[k] = mergedMeta[k];
-    }
-    return { tags, tagMeta: plainMeta, maxTs };
-  }
 
   const DEFAULT_REC = Object.freeze({
     status: "unseen",
@@ -602,67 +533,12 @@
     memory.sessionUpdatedAt = Date.now();
   }
 
-  // Merge helpers matching functions/api/sync.js
-  function recTs(obj) {
-    if (!obj || typeof obj !== "object") return 0;
-    return Number(obj.updatedAt || obj.lastReviewedAt || 0) || 0;
-  }
-
-  function mergeRecord(a, b) {
-    if (!a) return b;
-    if (!b) return a;
-    const ta = recTs(a);
-    const tb = recTs(b);
-    const newer = tb >= ta ? b : a;
-    const older = tb >= ta ? a : b;
-    const merged = Object.assign({}, older, newer);
-    const newerNote = typeof newer.note === "string" ? newer.note : "";
-    const olderNote = typeof older.note === "string" ? older.note : "";
-    if (!newerNote.trim() && olderNote.trim() && (!newer.updatedAt || older.updatedAt === newer.updatedAt || tb === ta)) {
-      merged.note = olderNote;
-    }
-    const tagMerged = mergeTagMeta(a, b);
-    if (tagMerged.tagMeta) {
-      merged.tags = tagMerged.tags;
-      merged.tagMeta = tagMerged.tagMeta;
-    }
-    merged.attempts = Math.max(Number(a.attempts) || 0, Number(b.attempts) || 0);
-    merged.wrongCount = Math.max(Number(a.wrongCount) || 0, Number(b.wrongCount) || 0);
-    merged.updatedAt = Math.max(ta, tb, tagMerged.maxTs);
-    return merged;
-  }
-
   function mergeMemories(localMem, remoteMem) {
     const base = defaultMemory();
     const loc = Object.assign({}, base, localMem || {});
     const rem = Object.assign({}, base, remoteMem || {});
-    const mergedRecords = {};
-    const ids = new Set([
-      ...Object.keys(loc.records || {}),
-      ...Object.keys(rem.records || {}),
-    ]);
-    ids.forEach(id => {
-      mergedRecords[id] = mergeRecord((loc.records || {})[id], (rem.records || {})[id]);
-    });
-    const examMap = new Map();
-    [...(loc.examHistory || []), ...(rem.examHistory || [])].forEach(it => {
-      if (it && typeof it === "object" && it.date) {
-        const prev = examMap.get(it.date);
-        if (!prev) {
-          examMap.set(it.date, it);
-        } else {
-          const prevPending = Number(prev.pendingSelfGrade) || 0;
-          const nextPending = Number(it.pendingSelfGrade) || 0;
-          examMap.set(it.date, nextPending <= prevPending ? { ...prev, ...it } : { ...it, ...prev });
-        }
-      }
-    });
-    const examHistory = Array.from(examMap.values())
-      .sort((x, y) => (Number(y.date) || 0) - (Number(x.date) || 0))
-      .slice(0, 20);
-    const useRemPrefs = (Number(rem.prefsUpdatedAt) || 0) > (Number(loc.prefsUpdatedAt) || 0);
-    const useRemSession = (Number(rem.sessionUpdatedAt) || 0) > (Number(loc.sessionUpdatedAt) || 0);
-    const mergedPrefs = Object.assign({}, base.prefs, useRemPrefs ? rem.prefs : loc.prefs);
+    const merged = mergeRawMemories(loc, rem);
+    const mergedPrefs = Object.assign({}, base.prefs, merged.prefs);
     mergedPrefs.chapterTags = mergedPrefs.chapterTags && typeof mergedPrefs.chapterTags === "object" && !Array.isArray(mergedPrefs.chapterTags)
       ? mergedPrefs.chapterTags
       : {};
@@ -671,13 +547,13 @@
       : true;
     return {
       version: 1,
-      updatedAt: Math.max(Number(loc.updatedAt) || 0, Number(rem.updatedAt) || 0),
-      prefsUpdatedAt: Math.max(Number(loc.prefsUpdatedAt) || 0, Number(rem.prefsUpdatedAt) || 0),
-      sessionUpdatedAt: Math.max(Number(loc.sessionUpdatedAt) || 0, Number(rem.sessionUpdatedAt) || 0),
-      records: mergedRecords,
+      updatedAt: merged.updatedAt,
+      prefsUpdatedAt: merged.prefsUpdatedAt,
+      sessionUpdatedAt: merged.sessionUpdatedAt,
+      records: merged.records,
       prefs: mergedPrefs,
-      lastSession: Object.assign({}, base.lastSession, useRemSession ? rem.lastSession : loc.lastSession),
-      examHistory,
+      lastSession: Object.assign({}, base.lastSession, merged.lastSession),
+      examHistory: merged.examHistory,
     };
   }
 
