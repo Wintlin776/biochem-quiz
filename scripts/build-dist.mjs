@@ -33,6 +33,8 @@ export const ALLOWLISTED_ROOT_FILES = [
   "focus-manager.js",
   "styles.css",
   "theme.js",
+  "script-loader.js",
+  "holiday-gate.js",
   "christmas-skater.js",
   "_headers",
   "_routes.json",
@@ -88,13 +90,12 @@ const REQUIRED_COURSE_ENTRY_FILES = [
   "mayuan/index.html",
 ];
 
-function expectedHolidaySkaterSrc(relPath) {
+function expectedRootScriptSrc(relPath, scriptName) {
   const depth = relPath.split("/").length - 1;
-  return `${"../".repeat(depth)}christmas-skater.js`;
+  return `${"../".repeat(depth)}${scriptName}`;
 }
 
-function hasHolidaySkaterScript(html, relPath) {
-  const expectedSrc = expectedHolidaySkaterSrc(relPath);
+function hasScriptTag(html, expectedSrc) {
   const escaped = expectedSrc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = new RegExp(
     `<script\\b[^>]*\\bsrc=["']${escaped}(?:\\?[^"']*)?["'][^>]*>`,
@@ -102,6 +103,14 @@ function hasHolidaySkaterScript(html, relPath) {
   );
   return pattern.test(html);
 }
+
+const COURSE_HTML_FILES = new Set([
+  "biochem.html",
+  "anatomy/index.html",
+  "histology/index.html",
+  "immunology/index.html",
+  "mayuan/index.html",
+]);
 
 function isExcludedFileName(name) {
   const lower = name.toLowerCase();
@@ -227,10 +236,30 @@ export function verifyDist(outDir) {
         }
         if (lowerName.endsWith(".html")) {
           const html = readFileSync(path.join(currentDir, entry.name), "utf8");
-          if (!hasHolidaySkaterScript(html, relPath)) {
+          const expectedGate = expectedRootScriptSrc(relPath, "holiday-gate.js");
+          if (!hasScriptTag(html, expectedGate)) {
             violations.push(
-              `HTML entry page missing christmas-skater.js (${expectedHolidaySkaterSrc(relPath)}): ${relPath}`,
+              `HTML entry page missing holiday-gate.js (${expectedGate}): ${relPath}`,
             );
+          }
+          const forbiddenSkater = expectedRootScriptSrc(relPath, "christmas-skater.js");
+          if (hasScriptTag(html, forbiddenSkater)) {
+            violations.push(
+              `HTML entry page must not eagerly load christmas-skater.js (${forbiddenSkater}): ${relPath}`,
+            );
+          }
+          if (COURSE_HTML_FILES.has(relPath)) {
+            for (const optScript of ["materials.js", "ai-tutor.js"]) {
+              const forbiddenOpt = expectedRootScriptSrc(relPath, optScript);
+              if (hasScriptTag(html, forbiddenOpt)) {
+                violations.push(
+                  `Course page must not eagerly load ${optScript} (${forbiddenOpt}): ${relPath}`,
+                );
+              }
+            }
+          }
+          if (relPath === "index.html" && hasScriptTag(html, "materials.js")) {
+            violations.push("Portal index.html must not eagerly load materials.js");
           }
         }
         fileCount += 1;

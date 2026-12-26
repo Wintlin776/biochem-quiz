@@ -128,6 +128,8 @@ const STATIC_ASSETS = [
   "/course-config.js",
   "/course-loader.js",
   "/theme.js",
+  "/script-loader.js",
+  "/holiday-gate.js",
   "/christmas-skater.js",
 ];
 

@@ -958,6 +958,7 @@
     height: DEFAULT_SPRITE_HEIGHT,
     anchorY: DEFAULT_SPRITE_ANCHOR_Y,
     isDefaultSheet: false,
+    explicitlyCleared: false,
   };
 
   // Optional secondary elf sprite for occasional visual variety alongside the default 4-frame sheet
@@ -1011,8 +1012,11 @@
       customSprite.failed = false;
       customSprite.frames = 1;
       customSprite.isDefaultSheet = false;
+      customSprite.explicitlyCleared = true;
       return getSprite();
     }
+
+    customSprite.explicitlyCleared = false;
 
     const raw = url.trim();
     let nextUrl = raw;
@@ -3530,6 +3534,9 @@
     syncToggleButtons();
 
     if (enabled) {
+      if (!customSprite.url && !customSprite.explicitlyCleared) {
+        setSprite("default");
+      }
       startLoop();
     } else {
       stopLoop(true);
@@ -3742,9 +3749,8 @@
     }
     handleThemeChange(detectActiveTheme());
     mountToggleControl();
-    if (!customSprite.url) {
+    if (enabled && !customSprite.url && !customSprite.explicitlyCleared) {
       setSprite("default");
-      preloadSecondaryElfSprite();
     }
 
     if (window.MedicalQuizTheme && typeof window.MedicalQuizTheme.onChange === "function") {

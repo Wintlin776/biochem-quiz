@@ -122,6 +122,14 @@
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
 
+/script-loader.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  X-Content-Type-Options: nosniff
+
+/holiday-gate.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  X-Content-Type-Options: nosniff
+
 # HTML entry points: explicit paths (no /* catch-all) so static asset Cache-Control rules are never merged.
 /
   X-Frame-Options: DENY
