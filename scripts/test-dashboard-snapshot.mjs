@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { extractFunctionSource } from "./_lib/source-extract.mjs";
 
 const appSrc = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const loaderSrc = readFileSync(new URL("../course-loader.js", import.meta.url), "utf8");
@@ -19,50 +20,6 @@ function loadCourseConfig() {
   vm.createContext(ctx);
   vm.runInContext(courseConfigSrc, ctx, { filename: "course-config.js" });
   return ctx.window.QuizCourses;
-}
-
-function extractFunctionSource(src, name) {
-  const sig = `function ${name}(`;
-  const start = src.indexOf(sig);
-  assert(start >= 0, `Could not find ${sig} in source`);
-  const braceStart = src.indexOf("{", start);
-  let depth = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inTemplate = false;
-  let escaped = false;
-  for (let i = braceStart; i < src.length; i++) {
-    const ch = src[i];
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (ch === "\\" && (inSingle || inDouble || inTemplate)) {
-      escaped = true;
-      continue;
-    }
-    if (inSingle) {
-      if (ch === "'") inSingle = false;
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '"') inDouble = false;
-      continue;
-    }
-    if (inTemplate) {
-      if (ch === "`") inTemplate = false;
-      continue;
-    }
-    if (ch === "'") inSingle = true;
-    else if (ch === '"') inDouble = true;
-    else if (ch === "`") inTemplate = true;
-    else if (ch === "{") depth++;
-    else if (ch === "}") {
-      depth--;
-      if (depth === 0) return src.slice(start, i + 1);
-    }
-  }
-  throw new Error(`Unclosed function ${name}`);
 }
 
 const BIOCHEM_DATA = loadBiochemData();
