@@ -1190,6 +1190,15 @@
     return out;
   }
 
+  function extractOptionPlainText(value) {
+    if (value == null) return "";
+    const raw = String(value);
+    if (!raw.includes("<")) return raw.trim();
+    const tpl = document.createElement("template");
+    tpl.innerHTML = raw;
+    return (tpl.content.textContent || "").trim();
+  }
+
   function shouldLockOptionOrder(q) {
     if (!q || q.type !== "mcq" || !q.options || typeof q.options !== "object") return true;
     if (q.subType === "判断题") return true;
@@ -1197,8 +1206,8 @@
     if (keys.length < 2) return true;
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
-      const zh = q.options[k] != null ? String(q.options[k]).replace(/<[^>]+>/g, "").trim() : "";
-      const en = q.optionsEn && q.optionsEn[k] != null ? String(q.optionsEn[k]).replace(/<[^>]+>/g, "").trim() : "";
+      const zh = extractOptionPlainText(q.options[k]);
+      const en = q.optionsEn ? extractOptionPlainText(q.optionsEn[k]) : "";
       if (zh && (POSITION_DEPENDENT_OPTION_RE.test(zh) || POSITION_LETTER_PAIR_RE.test(zh))) return true;
       if (en && (POSITION_DEPENDENT_OPTION_RE.test(en) || POSITION_LETTER_PAIR_RE.test(en))) return true;
     }
