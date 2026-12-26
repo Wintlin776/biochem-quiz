@@ -329,6 +329,7 @@ function createTutorHarness(opts = {}) {
       innerHeight: 900,
       matchMedia: () => ({ matches: false }),
       addEventListener() {},
+      ...(Object.hasOwn(opts, "quizCourses") ? { QuizCourses: opts.quizCourses } : {}),
     },
     document: {
       currentScript: null,
@@ -819,7 +820,140 @@ async function runTutorTests() {
     assert(htmlNet.includes("data-restore-idx"), "Network error must retain restore-to-input button");
   }
 
-  console.log("OK: tutor syncContext deduplication, empty-list sync, metadata decoupling, renderMessages gating, completed HTML caching, Clear reset, onKatexReady cache invalidation, Markdown link URL isolation, consolidated unavailable notices, and auth error classification");
+  // 9. Course lookup via Object.hasOwn in mount() and buildQuestionPayload()
+  {
+    async function mountAndSend(quizCourses, mountCourse, afterMount) {
+      const hCourse = createTutorHarness({ quizCourses });
+      const tutorCourse = hCourse.ctx.window.QuizAiTutor.mount({
+        course: mountCourse,
+        getContext: () => ({
+          q: Q1,
+          chapterTitle: "第 3 章 酶",
+          language: "zh",
+          localChoice: "",
+          note: "",
+          showAnsPanel: false,
+          isExamActive: false,
+        }),
+      });
+      if (typeof afterMount === "function") afterMount(hCourse);
+      tutorCourse.toggle();
+      tutorCourse.syncContext();
+      hCourse.container.querySelector("#aiPromptInput").value = "测试课程解析";
+      hCourse.container.querySelector("#aiSendBtn").click();
+      await new Promise(r => setTimeout(r, 20));
+      assert.equal(hCourse.stats.fetchPayloads.length, 1, "Expected one /api/ai request");
+      return {
+        body: hCourse.stats.fetchPayloads[0],
+        hCourse,
+      };
+    }
+
+    // 9a. Valid course key in window.QuizCourses
+    {
+      const { body } = await mountAndSend(
+        {
+          biochem: { name: "生物化学", aiLabel: "生物化学与分子生物学" },
+          histology: { name: "组织学与胚胎学", aiLabel: "组织学与胚胎学（自定义）" },
+        },
+        "histology"
+      );
+      assert.equal(body.course, "histology", "Valid course key must be preserved by mount()");
+      assert.equal(body.question.courseLabel, "组织学与胚胎学（自定义）", "buildQuestionPayload() must resolve courseCfg.aiLabel");
+      assert.deepEqual(body.question.assetImages, ["histology/assets/enzyme-curve.png"], "Non-biochem course must prefix relative asset paths");
+    }
+
+    // 9b. Null-prototype window.QuizCourses map
+    {
+      const nullProtoCourses = Object.create(null);
+      nullProtoCourses.immunology = { name: "医学免疫学" };
+      const { body } = await mountAndSend(nullProtoCourses, "immunology");
+      assert.equal(body.course, "immunology", "Null-prototype QuizCourses must work with Object.hasOwn in mount()");
+      assert.equal(body.question.courseLabel, "医学免疫学", "Null-prototype QuizCourses must work with Object.hasOwn in buildQuestionPayload()");
+      assert.deepEqual(body.question.assetImages, ["immunology/assets/enzyme-curve.png"]);
+    }
+
+    // 9c. Unknown course key falls back to "biochem"
+    {
+      const { body } = await mountAndSend(
+        {
+          biochem: { name: "生物化学", aiLabel: "生化定制标签" },
+          histology: { name: "组织学与胚胎学" },
+        },
+        "unknown-course"
+      );
+      assert.equal(body.course, "biochem", "Unknown course key must fall back to biochem");
+      assert.equal(body.question.courseLabel, "生化定制标签", "Fallback biochem course must resolve its own QuizCourses entry");
+      assert.deepEqual(body.question.assetImages, ["assets/enzyme-curve.png"], "Fallback biochem course must not prefix asset paths");
+    }
+
+    // 9d. Inherited prototype keys (e.g. "toString") must NOT match in mount() or buildQuestionPayload()
+    {
+      const protoCourses = Object.create({
+        biochem: { name: "Inherited Biochem" },
+        histology: { name: "Inherited Histology" },
+      });
+      const { body } = await mountAndSend(protoCourses, "toString");
+      assert.equal(body.course, "biochem", "Inherited prototype key 'toString' must fall back to biochem");
+      assert.equal(
+        body.question.courseLabel,
+        "生物化学与分子生物学",
+        "Inherited 'biochem' on QuizCourses prototype must not be used by buildQuestionPayload()"
+      );
+
+      // Also verify inherited course key on QuizCourses prototype is ignored by mount()
+      const { body: bodyInheritedCourse } = await mountAndSend(protoCourses, "histology");
+      assert.equal(bodyInheritedCourse.course, "biochem", "Inherited course key on prototype must not match in mount()");
+      assert.equal(bodyInheritedCourse.question.courseLabel, "生物化学与分子生物学");
+
+      // And verify non-biochem portalSyncHref fallback when no_key state is rendered for inherited key
+      const hProtoNoKey = createTutorHarness({ syncKey: "", quizCourses: { histology: { name: "组织学与胚胎学" } } });
+      const tutorProtoNoKey = hProtoNoKey.ctx.window.QuizAiTutor.mount({
+        course: "toString",
+        getContext: () => ({
+          q: Q1,
+          chapterTitle: "第 3 章 酶",
+          language: "zh",
+          localChoice: "",
+          note: "",
+          showAnsPanel: false,
+          isExamActive: false,
+        }),
+      });
+      tutorProtoNoKey.toggle();
+      tutorProtoNoKey.syncContext();
+      assert(
+        hProtoNoKey.container.querySelector("#aiMessages").innerHTML.includes('href="index.html?sync=1"'),
+        "Inherited key 'toString' must fall back to biochem portalSyncHref"
+      );
+    }
+
+    // 9e. Missing window.QuizCourses (undefined at mount and/or at payload build time)
+    {
+      const { body } = await mountAndSend(undefined, "histology");
+      assert.equal(body.course, "biochem", "Missing window.QuizCourses must fall back to biochem");
+      assert.equal(
+        body.question.courseLabel,
+        "生物化学与分子生物学",
+        "Missing window.QuizCourses must fall back to default courseLabel"
+      );
+
+      // Present at mount, removed before buildQuestionPayload()
+      const { body: bodyRemovedAfterMount } = await mountAndSend(
+        { histology: { name: "组织学与胚胎学" } },
+        "histology",
+        hCourse => { hCourse.ctx.window.QuizCourses = undefined; }
+      );
+      assert.equal(bodyRemovedAfterMount.course, "histology");
+      assert.equal(
+        bodyRemovedAfterMount.question.courseLabel,
+        "生物化学与分子生物学",
+        "Removing window.QuizCourses before send must safely fall back to default courseLabel"
+      );
+    }
+  }
+
+  console.log("OK: tutor syncContext deduplication, empty-list sync, metadata decoupling, renderMessages gating, completed HTML caching, Clear reset, onKatexReady cache invalidation, Markdown link URL isolation, consolidated unavailable notices, auth error classification, and Object.hasOwn course lookups");
 }
 
 // ---------------------------------------------------------------------------
