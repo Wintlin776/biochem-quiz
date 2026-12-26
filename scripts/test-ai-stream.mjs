@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
+const utilsSrc = readFileSync(new URL("../utils.js", import.meta.url), "utf8");
 const aiTutorSrc = readFileSync(new URL("../ai-tutor.js", import.meta.url), "utf8");
 const katexSrc = readFileSync(new URL("../vendor/katex/katex.min.js", import.meta.url), "utf8");
 
@@ -39,6 +40,7 @@ function loadAiTutor({ withKatex = false, customKatex = null } = {}) {
   if (customKatex) {
     ctx.katex = customKatex;
   }
+  vm.runInContext(utilsSrc, ctx, { filename: "utils.js" });
   vm.runInContext(aiTutorSrc, ctx, { filename: "ai-tutor.js" });
   return ctx.window.QuizAiTutor;
 }

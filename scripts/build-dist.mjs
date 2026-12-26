@@ -33,6 +33,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "focus-manager.js",
   "styles.css",
   "theme.js",
+  "utils.js",
   "script-loader.js",
   "holiday-gate.js",
   "christmas-skater.js",
