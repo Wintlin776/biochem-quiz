@@ -788,6 +788,12 @@
         if (current && !editing && (reset || recTs(previous) !== recTs(getRec(current.id)))) {
           renderQuizView(false);
         }
+        if (document.activeElement !== $("tagFilterSelect")) {
+          syncTagFilterOptions();
+        }
+        if (state.tagPopoverOpen) {
+          renderTagSuggestions();
+        }
         renderRightSheet(state.list);
       }
     }
@@ -1764,6 +1770,7 @@
   const openChapterParts = new Set();
 
   let preSearchContext = null;
+  let preTagChapter = null;
   let pendingExamLeaveAction = null;
   let deepLinkToken = 0;
 
@@ -1965,6 +1972,8 @@
     guardExamLeave(() => {
       if (state.sharedSet) state.sharedSet.active = false;
       state.chapter = chapter;
+      state.tagFilter = "";
+      preTagChapter = null;
       if (state.mode === "exam") state.mode = "practice";
       state.view = "quiz";
       closeMobileDrawers();
@@ -3607,17 +3616,18 @@
       notes: "我的笔记 · ",
       excluded: "超纲 / 💩 · ",
     }[state.mode] || "";
+    const tagSuffix = state.tagFilter ? ` · 标签「${state.tagFilter}」` : "";
     if (state.searchQuery.trim()) {
-      return `${modeLabel}搜索：“${state.searchQuery.trim()}”`;
+      return `${modeLabel}搜索：“${state.searchQuery.trim()}”${tagSuffix}`;
     }
     if (state.sharedSet && state.sharedSet.active && (state.mode === "practice" || state.mode === "study")) {
-      return modeLabel + (state.sharedSet.title || "分享题单");
+      return modeLabel + (state.sharedSet.title || "分享题单") + tagSuffix;
     }
     if (state.chapter === 0) {
-      return modeLabel ? modeLabel.replace(/ · $/, "") + "（全书）" : "全书习题总览";
+      return (modeLabel ? modeLabel.replace(/ · $/, "") + "（全书）" : "全书习题总览") + tagSuffix;
     }
     const ch = CHAPTER_MAP.get(state.chapter);
-    return modeLabel + (ch ? ch.title : `第 ${state.chapter} 章`);
+    return modeLabel + (ch ? ch.title : `第 ${state.chapter} 章`) + tagSuffix;
   }
 
   // ---- Custom Tags, Permalinks & URL-Encoded Study Sets ----
@@ -4000,6 +4010,7 @@
     state.typeFilter = "all";
     state.statusFilter = "all";
     state.tagFilter = "";
+    preTagChapter = null;
     state.searchQuery = "";
     rebuildListAndRender(true);
   }
@@ -4261,7 +4272,7 @@
         $("emptyTitle").textContent = "收藏夹暂无题目";
         $("emptyDesc").textContent = "刷题时点击“收藏”或按 F 键，即可收藏高频难点题。";
       } else if (state.mode === "notes") {
-        const hasFilters = !!(state.searchQuery.trim() || state.typeFilter !== "all" || state.statusFilter !== "all" || state.chapter > 0);
+        const hasFilters = !!(state.searchQuery.trim() || state.typeFilter !== "all" || state.statusFilter !== "all" || state.chapter > 0 || Boolean(state.tagFilter));
         $("emptyTitle").textContent = hasFilters ? "当前筛选下暂无匹配的笔记题目" : "暂无个人笔记";
         $("emptyDesc").textContent = hasFilters
           ? "试试切换筛选条件、清空搜索关键词或查看全书笔记。"
@@ -5073,6 +5084,7 @@
         state.chapter = 0;
         state.typeFilter = "all";
         state.tagFilter = "";
+        preTagChapter = null;
         if (mode === "excluded") state.excludedFilter = "all";
       }
       state.statusFilter = "all";
@@ -5642,18 +5654,27 @@
     });
     $("tagFilterSelect")?.addEventListener("change", e => {
       const nextTag = e.target.value || "";
+      const applyTagFilter = () => {
+        if (nextTag) {
+          if (state.chapter > 0 && !state.sharedSet?.active) {
+            if (preTagChapter === null) preTagChapter = state.chapter;
+            state.chapter = 0;
+          }
+        } else if (preTagChapter !== null) {
+          if (!state.sharedSet?.active && state.chapter === 0) {
+            state.chapter = preTagChapter;
+          }
+          preTagChapter = null;
+        }
+        state.tagFilter = nextTag;
+        rebuildListAndRender(true);
+      };
       if (nextTag && loader && !loader.isAllLoaded()) {
         showToast("正在载入完整题库以按标签筛选…");
-        loader.ensureAll().then(() => {
-          state.tagFilter = nextTag;
-          if (state.chapter > 0 && !state.sharedSet?.active) state.chapter = 0;
-          rebuildListAndRender(true);
-        });
+        loader.ensureAll().then(applyTagFilter);
         return;
       }
-      state.tagFilter = nextTag;
-      if (nextTag && state.chapter > 0 && !state.sharedSet?.active) state.chapter = 0;
-      rebuildListAndRender(true);
+      applyTagFilter();
     });
     $("btnShareSet")?.addEventListener("click", () => {
       handleShareCurrentSet();
@@ -5696,7 +5717,10 @@
       state.searchQuery = "";
       if (state.mode === "wrong" || state.mode === "bookmark" || state.mode === "review" || state.mode === "excluded" || state.mode === "notes") {
         state.chapter = 0;
+      } else if (preTagChapter !== null && state.chapter === 0 && !state.sharedSet?.active) {
+        state.chapter = preTagChapter;
       }
+      preTagChapter = null;
       $("globalSearch").value = "";
       $("btnClearSearch").classList.add("hidden");
       syncSearchIndicator();
@@ -5734,6 +5758,7 @@
     $("qCustomTagsList")?.addEventListener("click", e => {
       const rmBtn = e.target.closest?.("button[data-remove-tag]");
       if (rmBtn) {
+        e.stopPropagation();
         removeQuestionTag(state.list[state.index], rmBtn.dataset.removeTag);
       }
     });
@@ -5766,18 +5791,23 @@
     $("tagSuggestions")?.addEventListener("click", e => {
       const item = e.target.closest?.("button[data-suggest-tag]");
       if (!item) return;
+      e.stopPropagation();
       if (addQuestionTag(state.list[state.index], item.dataset.suggestTag)) {
         const inp = $("tagInput");
         if (inp) inp.value = "";
         renderTagSuggestions();
+        if (inp) inp.focus();
       }
     });
     document.addEventListener("click", e => {
       if (!state.tagPopoverOpen) return;
       const pop = $("tagPopover");
+      const row = $("qCustomTagsRow");
       const trigger = $("btnTagPopover");
-      if (pop && pop.contains(e.target)) return;
-      if (trigger && trigger.contains(e.target)) return;
+      const path = typeof e.composedPath === "function" ? e.composedPath() : [];
+      if (pop && (path.includes(pop) || pop.contains(e.target))) return;
+      if (row && (path.includes(row) || row.contains(e.target))) return;
+      if (trigger && (path.includes(trigger) || trigger.contains(e.target))) return;
       setTagPopoverOpen(false);
     });
 
