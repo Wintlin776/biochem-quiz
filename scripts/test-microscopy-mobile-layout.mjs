@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -74,10 +74,44 @@ function findChromeBinary() {
   return null;
 }
 
+function buildStaticFileMap(rootDir) {
+  const fileMap = new Map();
+  const skipDirs = new Set([".git", "dist", "node_modules"]);
+
+  function walk(dir, urlPrefix) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (skipDirs.has(entry.name)) continue;
+        walk(path.join(dir, entry.name), `${urlPrefix}${entry.name}/`);
+      } else if (entry.isFile()) {
+        const fullPath = path.join(dir, entry.name);
+        fileMap.set(`${urlPrefix}${entry.name}`, fullPath);
+        if (entry.name === "index.html") {
+          fileMap.set(urlPrefix, fullPath);
+          if (urlPrefix.length > 1 && urlPrefix.endsWith("/")) {
+            fileMap.set(urlPrefix.slice(0, -1), fullPath);
+          }
+        }
+      }
+    }
+  }
+
+  walk(rootDir, "/");
+  return fileMap;
+}
+
 function startStaticServer() {
+  const staticFiles = buildStaticFileMap(ROOT_DIR);
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
-      const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+      let urlPath;
+      try {
+        urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+      } catch {
+        res.writeHead(400);
+        res.end("Bad Request");
+        return;
+      }
       if (urlPath === "/favicon.ico") {
         res.writeHead(204);
         res.end();
@@ -89,19 +123,8 @@ function startStaticServer() {
         return;
       }
 
-      const relPath = urlPath.replace(/^\/+/, "");
-      let filePath = path.resolve(ROOT_DIR, relPath);
-      const relCheck = path.relative(ROOT_DIR, filePath);
-      if (relCheck.startsWith("..") || path.isAbsolute(relCheck)) {
-        res.writeHead(403);
-        res.end("Forbidden");
-        return;
-      }
-
-      if (existsSync(filePath) && statSync(filePath).isDirectory()) {
-        filePath = path.join(filePath, "index.html");
-      }
-      if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+      const filePath = staticFiles.get(urlPath);
+      if (!filePath) {
         res.writeHead(404);
         res.end("Not Found");
         return;
