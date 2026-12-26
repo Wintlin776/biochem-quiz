@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { extractFunctionSource } from "./_lib/source-extract.mjs";
 import { createMockElement as createBaseMockElement } from "./_lib/mock-dom.mjs";
 
+const utilsSrc = readFileSync(new URL("../utils.js", import.meta.url), "utf8");
 const aiTutorSrc = readFileSync(new URL("../ai-tutor.js", import.meta.url), "utf8");
 const appSrc = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const katexSrc = readFileSync(new URL("../vendor/katex/katex.min.js", import.meta.url), "utf8");
@@ -235,6 +236,7 @@ function createTutorHarness(opts = {}) {
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
+  vm.runInContext(utilsSrc, ctx, { filename: "utils.js" });
   vm.runInContext(instrumentedSrc, ctx, { filename: "ai-tutor.js" });
 
   let nextReply = "默认回复";
@@ -1020,6 +1022,7 @@ async function runDesktopA11yTests() {
     };
     ctx.globalThis = ctx;
     vm.createContext(ctx);
+    vm.runInContext(utilsSrc, ctx, { filename: "utils.js" });
     vm.runInContext(focusManagerSrc, ctx, { filename: "focus-manager.js" });
     vm.runInContext(aiTutorSrc, ctx, { filename: "ai-tutor.js" });
 

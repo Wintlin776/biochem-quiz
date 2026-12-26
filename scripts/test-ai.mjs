@@ -1283,7 +1283,58 @@ try {
   await assetCheck2.text();
   assert.deepEqual(courseAssetLog, ["/anatomy/assets/a1.gif"]);
 
-  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging, missing rate_limits table auto-creation, 4 MB streaming body limit, post-auth asset gating, course fallback & derived asset prefixes");
+  // 25. SSE meta event emits once on fallback step.delta (without interaction.created) and once when both arrive
+  sql.exec("DELETE FROM rate_limits");
+  mockUpstreamResponder = async () => {
+    const enc = new TextEncoder();
+    const events = [
+      `event: step.delta\ndata: ${JSON.stringify({ index: 0, delta: { type: "text", text: "第一段" }, event_type: "step.delta" })}\n\n`,
+      `event: step.delta\ndata: ${JSON.stringify({ index: 0, delta: { type: "text", text: "第二段" }, event_type: "step.delta" })}\n\n`,
+      `event: interaction.completed\ndata: ${JSON.stringify({ interaction: { id: "inter_no_created_001", status: "completed" }, event_type: "interaction.completed" })}\n\n`,
+    ];
+    return new Response(new ReadableStream({
+      start(ctrl) { for (const e of events) ctrl.enqueue(enc.encode(e)); ctrl.close(); },
+    }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  };
+  const rFallbackMeta = await callAi({
+    prompt: "测试无 interaction.created 时的 meta 回退发射",
+    question: { stem: "s" },
+  }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.78" });
+  assert.equal(rFallbackMeta.status, 200);
+  const fallbackMetaEvents = parseSse(await rFallbackMeta.text());
+  const fallbackMetaOnly = fallbackMetaEvents.filter(e => e.event === "meta");
+  assert.equal(fallbackMetaOnly.length, 1, "should emit exactly one meta event when interaction.created is absent");
+  assert.equal(fallbackMetaEvents[0].event, "meta", "fallback meta must precede first delta");
+  assert.deepEqual(fallbackMetaOnly[0].data, {
+    interactionId: "",
+    model: "gemini-helium",
+    attachedImages: 0,
+    assetImages: 0,
+    userImages: 0,
+  });
+  assert.equal(fallbackMetaEvents.filter(e => e.event === "delta").map(e => e.data.text).join(""), "第一段第二段");
+  assert.equal(fallbackMetaEvents.at(-1)?.event, "done");
+  assert.equal(fallbackMetaEvents.at(-1)?.data?.interactionId, "inter_no_created_001");
+
+  mockUpstreamResponder = async () => new Response(makeGeminiSseStream(["甲", "乙"], "inter_single_meta_001"), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const rSingleMeta = await callAi({
+    prompt: "测试 interaction.created 与 step.delta 同时到达时仅发射一次 meta",
+    question: { stem: "s" },
+  }, { key: envAdminKey, env: adminEnv, ip: "198.51.100.78" });
+  assert.equal(rSingleMeta.status, 200);
+  const singleMetaEvents = parseSse(await rSingleMeta.text());
+  const singleMetaOnly = singleMetaEvents.filter(e => e.event === "meta");
+  assert.equal(singleMetaOnly.length, 1, "should emit exactly one meta event when both interaction.created and step.delta arrive");
+  assert.equal(singleMetaEvents[0].event, "meta");
+  assert.equal(singleMetaOnly[0].data.interactionId, "inter_single_meta_001");
+  assert.equal(singleMetaEvents.filter(e => e.event === "delta").map(e => e.data.text).join(""), "甲乙");
+  assert.equal(singleMetaEvents.at(-1)?.event, "done");
+  assert.equal(singleMetaEvents.at(-1)?.data?.interactionId, "inter_single_meta_001");
+
+  console.log("OK: AI auth, CORS allowlist, security headers, secret scrubbing, asset image base64, traversal block, spoiler-free, gemini-helium SSE streaming, token budget, incomplete/failed handling, multi-turn chaining, interaction ownership binding, 429 handling, RPM/daily/auth-fail rate limits, unmanaged-key default deny, immunology, mayuan & anatomy prompts, pre-flight D1 batching, parallel ordered assets, non-blocking activity logging, missing rate_limits table auto-creation, 4 MB streaming body limit, post-auth asset gating, course fallback, derived asset prefixes & single SSE meta emission");
 } finally {
   await Promise.allSettled(pendingWaitUntil);
   globalThis.fetch = origFetch;

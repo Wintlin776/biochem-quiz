@@ -3,7 +3,23 @@ import assert from "node:assert/strict";
 export function extractFnBySig(src, sig) {
   const start = src.indexOf(sig);
   assert(start >= 0, `Could not find ${sig}`);
-  const braceStart = src.indexOf("{", start);
+  const parenStart = src.indexOf("(", start);
+  let paramEnd = start;
+  if (parenStart >= 0) {
+    let parenDepth = 0;
+    paramEnd = parenStart;
+    for (let i = parenStart; i < src.length; i++) {
+      if (src[i] === "(") parenDepth++;
+      else if (src[i] === ")") {
+        parenDepth--;
+        if (parenDepth === 0) {
+          paramEnd = i;
+          break;
+        }
+      }
+    }
+  }
+  const braceStart = src.indexOf("{", paramEnd);
   let depth = 0;
   let inSingle = false;
   let inDouble = false;

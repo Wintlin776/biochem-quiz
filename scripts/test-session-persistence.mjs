@@ -9,6 +9,7 @@ import { createMockElement } from "./_lib/mock-dom.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 
+const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
 const courseConfigSource = readFileSync(path.join(repoRoot, "course-config.js"), "utf8");
 const courseLoaderSource = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
@@ -331,6 +332,7 @@ async function bootCourseEnv({
   sandbox.self = sandbox;
 
   const ctx = vm.createContext(sandbox);
+  vm.runInContext(utilsSource, ctx, { filename: "utils.js" });
   vm.runInContext(courseConfigSource, ctx, { filename: "course-config.js" });
 
   // Always preload globalKey for offline/fallback tests
