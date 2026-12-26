@@ -394,4 +394,325 @@ const histologyData = loadQuestionBundle("histology/data/questions.js");
   assert.equal(state.index, 0);
 }
 
-console.log("OK: B1 metadata normalization (423 biochem / 154 histology, 0 collisions), atomic exam sampling, sibling strip, comparison drawer, bilingual modes, and out-of-queue peeking verified");
+// 5. Verify option-shuffled B1 comparison drawer across multiple siblings & no premature answer reveal during answering
+{
+  function makeEl() {
+    const classes = new Set();
+    const attrs = new Map();
+    return {
+      innerHTML: "",
+      textContent: "",
+      scrollTop: 0,
+      classList: {
+        add(...ns) { ns.forEach(n => classes.add(n)); },
+        remove(...ns) { ns.forEach(n => classes.delete(n)); },
+        toggle(n, f) { const on = f === undefined ? !classes.has(n) : Boolean(f); if (on) classes.add(n); else classes.delete(n); return on; },
+        contains(n) { return classes.has(n); },
+      },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k); },
+    };
+  }
+
+  const dom = {
+    groupPromptBanner: makeEl(),
+    b1CompareDrawer: makeEl(),
+    mainStage: makeEl(),
+  };
+
+  const sharedOptions = {
+    A: "尿素溶解包涵体",
+    B: "电泳",
+    C: "离子交换层析",
+    D: "凝胶过滤",
+    E: "盐析",
+  };
+  const sharedOptionsEn = {
+    A: "Urea solubilization",
+    B: "Electrophoresis",
+    C: "Ion-exchange chromatography",
+    D: "Gel filtration",
+    E: "Salting out",
+  };
+  const sib1 = {
+    id: "ch01-b1-070",
+    chapter: 1,
+    num: 70,
+    type: "mcq",
+    subType: "B1",
+    groupId: "ch01-b1-g1",
+    groupPrompt: "（70～72题共用备选答案）",
+    stem: "根据蛋白质两性解离性质分离纯化的技术是",
+    stemEn: "Technique separating proteins by amphoteric dissociation and pI",
+    options: sharedOptions,
+    optionsEn: sharedOptionsEn,
+    answer: "C",
+  };
+  const sib2 = {
+    id: "ch01-b1-071",
+    chapter: 1,
+    num: 71,
+    type: "mcq",
+    subType: "B1",
+    groupId: "ch01-b1-g1",
+    groupPrompt: "（70～72题共用备选答案）",
+    stem: "利用蛋白质变性原理的技术是",
+    stemEn: "Technique based on protein denaturation",
+    options: sharedOptions,
+    optionsEn: sharedOptionsEn,
+    answer: "A",
+  };
+  const sib3 = {
+    id: "ch01-b1-072",
+    chapter: 1,
+    num: 72,
+    type: "mcq",
+    subType: "B1",
+    groupId: "ch01-b1-g1",
+    groupPrompt: "（70～72题共用备选答案）",
+    stem: "高浓度中性盐沉淀蛋白质的技术是",
+    stemEn: "Technique precipitating proteins with high neutral salt",
+    options: sharedOptions,
+    optionsEn: sharedOptionsEn,
+    answer: "E",
+  };
+  const siblings = [sib1, sib2, sib3];
+
+  const memory = { prefs: { shuffleOptions: true } };
+  const state = {
+    mode: "practice",
+    list: siblings.slice(),
+    index: 0,
+    revealed: false,
+    noteOpen: false,
+    shuffleSeed: 1,
+    sessionAnswers: {},
+    exam: { active: false, submitted: false, answers: {} },
+    b1CompareOpen: false,
+    b1LastGroupKey: "ch01-b1-g1",
+    b1PeekQuestion: null,
+  };
+
+  const ctx = vm.createContext({
+    Map,
+    Set,
+    Array,
+    Number,
+    String,
+    Object,
+    Boolean,
+    Math,
+    RegExp,
+    $: id => dom[id] || null,
+    course: { bilingual: true },
+    language: "zh",
+    memory,
+    state,
+    document: { createElement: () => ({ innerHTML: "", content: { textContent: "" } }) },
+    DISPLAY_OPTION_LETTERS: ["A", "B", "C", "D", "E", "F", "G", "H"],
+    POSITION_DEPENDENT_OPTION_RE: /(?:以上(?:全?都是|都不是|皆是|均是|均不是|均可|均不可|全对|全错|均不对|均不正确|均正确|均无|均非|均对|均错|各项|选项)|与以上无关|all of the above|none of the above|both\s+[A-H]\s+and\s+[A-H])/i,
+    POSITION_LETTER_PAIR_RE: /^[A-H]\s*[和与及]\s*[A-H]$/,
+    getRec: () => ({ status: "unseen" }),
+    isMastered: rec => rec.status === "correct",
+    isBad: rec => rec.status === "wrong",
+    escapeHtml: s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
+    bilingual: (zh, en) => (ctx.language === "en" ? en : ctx.language === "both" ? `${zh} / ${en}` : zh),
+  });
+
+  const shuffleAndDrawerCode = [
+    extractFn(appSrc, "hashString32"),
+    extractFn(appSrc, "createSeededRng"),
+    extractFn(appSrc, "getB1GroupKey"),
+    extractFn(appSrc, "extractOptionPlainText"),
+    extractFn(appSrc, "shouldLockOptionOrder"),
+    extractFn(appSrc, "getDisplayOptionOrder"),
+    extractFn(appSrc, "getDisplayOptionMap"),
+    extractFn(appSrc, "formatAnswerForDisplay"),
+    extractFn(appSrc, "formatB1PromptText"),
+    extractFn(appSrc, "getB1SiblingStatus"),
+    extractFn(appSrc, "renderB1SiblingStrip"),
+    extractFn(appSrc, "renderB1CompareDrawer"),
+  ].join("\n");
+  vm.runInContext(shuffleAndDrawerCode, ctx, { filename: "b1-shuffle-compare.js" });
+
+  // Pick a deterministic seed where all 3 canonical answers (C, A, E) move to different display letters
+  let chosenSeed = 0;
+  for (let seed = 1; seed <= 500; seed++) {
+    state.shuffleSeed = seed;
+    const m = ctx.getDisplayOptionMap(sib1, seed);
+    if (
+      m.canonicalToDisplay.C !== "C" &&
+      m.canonicalToDisplay.A !== "A" &&
+      m.canonicalToDisplay.E !== "E"
+    ) {
+      chosenSeed = seed;
+      break;
+    }
+  }
+  assert(chosenSeed > 0, "Should find a shuffle seed that remaps all three sibling answers");
+  state.shuffleSeed = chosenSeed;
+
+  // All siblings in the same B1 group must share the exact same display option mapping
+  const map1 = ctx.getDisplayOptionMap(sib1);
+  const map2 = ctx.getDisplayOptionMap(sib2);
+  const map3 = ctx.getDisplayOptionMap(sib3);
+  assert.equal(map1.orderSignature, map2.orderSignature, "B1 siblings must share identical shuffled option order");
+  assert.equal(map1.orderSignature, map3.orderSignature, "B1 siblings must share identical shuffled option order");
+
+  // 5a. Answering in progress (unanswered practice mode) must NOT reveal compare toggle or answers
+  function computeCanCompare(q) {
+    const examActive = state.mode === "exam" && state.exam.active;
+    const examReview = state.mode === "exam" && state.exam.submitted;
+    const localChoice = state.mode === "exam" ? state.exam.answers[q.id] : state.sessionAnswers[q.id];
+    const isStudy = state.mode === "study";
+    const showAnsPanel = isStudy || examReview || (!examActive && (state.revealed || (q.type === "mcq" && !!localChoice)));
+    return { examActive, examReview, canCompare: !examActive && showAnsPanel && siblings.length >= 2 };
+  }
+
+  state.mode = "practice";
+  state.sessionAnswers = {};
+  state.revealed = false;
+  state.b1CompareOpen = true; // Even if previously toggled open, must be gated off while unanswered
+  let gate = computeCanCompare(sib1);
+  assert.equal(gate.canCompare, false, "Unanswered practice question must not allow B1 compare drawer");
+  ctx.renderB1SiblingStrip(sib1, siblings, gate);
+  ctx.renderB1CompareDrawer(sib1, siblings, gate.canCompare);
+  assert(!dom.groupPromptBanner.innerHTML.includes("data-b1-compare-toggle"), "Unanswered practice must not show compare toggle");
+  assert(dom.b1CompareDrawer.classList.contains("hidden"), "Unanswered practice must keep comparison drawer hidden");
+  assert.equal(dom.b1CompareDrawer.innerHTML, "", "Unanswered practice must not populate comparison drawer HTML");
+
+  // 5b. Active unsubmitted mock exam (even after answering sib1) must NOT reveal answers or correctness
+  state.mode = "exam";
+  state.exam = { active: true, submitted: false, answers: { [sib1.id]: "C" } };
+  state.b1CompareOpen = true;
+  gate = computeCanCompare(sib1);
+  assert.equal(gate.canCompare, false, "Active unsubmitted exam must not allow B1 compare drawer");
+  ctx.renderB1SiblingStrip(sib1, siblings, gate);
+  ctx.renderB1CompareDrawer(sib1, siblings, gate.canCompare);
+  assert(!dom.groupPromptBanner.innerHTML.includes("data-b1-compare-toggle"), "Active exam must not show compare toggle");
+  assert(!dom.groupPromptBanner.innerHTML.includes("is-correct") && !dom.groupPromptBanner.innerHTML.includes("is-wrong"), "Active exam must not reveal correctness on sibling pills");
+  assert(dom.b1CompareDrawer.classList.contains("hidden"), "Active exam must keep comparison drawer hidden");
+  assert.equal(dom.b1CompareDrawer.innerHTML, "", "Active exam must not leak sibling answers in drawer");
+
+  // 5c. Post-answer practice (and exam review) with shuffleOptions=true must show remapped display letters + canonical option text for EVERY sibling
+  state.mode = "practice";
+  state.exam = { active: false, submitted: false, answers: {} };
+  state.sessionAnswers = { [sib1.id]: "C" };
+  state.b1CompareOpen = true;
+  gate = computeCanCompare(sib1);
+  assert.equal(gate.canCompare, true, "Answered practice question should allow B1 compare drawer");
+  ctx.renderB1CompareDrawer(sib1, siblings, gate.canCompare);
+  assert(!dom.b1CompareDrawer.classList.contains("hidden"), "Comparison drawer should open after answering");
+
+  for (const sib of siblings) {
+    const expectedDisplayKey = ctx.formatAnswerForDisplay(sib, sib.answer);
+    const expectedTextZh = sharedOptions[sib.answer];
+    assert.notEqual(expectedDisplayKey, sib.answer, `${sib.id} answer should be remapped under chosenSeed`);
+    const rowPattern = new RegExp(
+      `data-b1-sibling="${sib.id}"[\\s\\S]*?<strong class="b1-compare-key">${expectedDisplayKey}</strong><span class="b1-compare-opt">${expectedTextZh}</span>`
+    );
+    assert(
+      rowPattern.test(dom.b1CompareDrawer.innerHTML),
+      `Shuffled compare drawer row for ${sib.id} must show display letter ${expectedDisplayKey} with canonical option text "${expectedTextZh}"`
+    );
+  }
+
+  // Verify English mode also looks up optionsEn by canonical key while displaying remapped letter
+  ctx.language = "en";
+  ctx.renderB1CompareDrawer(sib2, siblings, true);
+  for (const sib of siblings) {
+    const expectedDisplayKey = ctx.formatAnswerForDisplay(sib, sib.answer);
+    const expectedTextEn = sharedOptionsEn[sib.answer];
+    const rowPattern = new RegExp(
+      `data-b1-sibling="${sib.id}"[\\s\\S]*?<strong class="b1-compare-key">${expectedDisplayKey}</strong><span class="b1-compare-opt">${expectedTextEn}</span>`
+    );
+    assert(
+      rowPattern.test(dom.b1CompareDrawer.innerHTML),
+      `Shuffled EN compare drawer row for ${sib.id} must show display letter ${expectedDisplayKey} with canonical EN option text "${expectedTextEn}"`
+    );
+  }
+
+  // Verify submitted exam review also unlocks compare drawer with remapped letters
+  ctx.language = "zh";
+  state.mode = "exam";
+  state.exam = { active: false, submitted: true, answers: { [sib1.id]: "C", [sib2.id]: "B" } };
+  state.b1CompareOpen = true;
+  gate = computeCanCompare(sib1);
+  assert.equal(gate.canCompare, true, "Submitted exam review should allow B1 compare drawer");
+  ctx.renderB1CompareDrawer(sib1, siblings, gate.canCompare);
+  for (const sib of siblings) {
+    const expectedDisplayKey = ctx.formatAnswerForDisplay(sib, sib.answer);
+    const expectedTextZh = sharedOptions[sib.answer];
+    const rowPattern = new RegExp(
+      `data-b1-sibling="${sib.id}"[\\s\\S]*?<strong class="b1-compare-key">${expectedDisplayKey}</strong><span class="b1-compare-opt">${expectedTextZh}</span>`
+    );
+    assert(
+      rowPattern.test(dom.b1CompareDrawer.innerHTML),
+      `Submitted exam review compare drawer row for ${sib.id} must show display letter ${expectedDisplayKey} with "${expectedTextZh}"`
+    );
+  }
+
+  // Verify turning shuffleOptions off reverts to canonical letters with same option texts
+  memory.prefs.shuffleOptions = false;
+  ctx.renderB1CompareDrawer(sib1, siblings, true);
+  for (const sib of siblings) {
+    const rowPattern = new RegExp(
+      `data-b1-sibling="${sib.id}"[\\s\\S]*?<strong class="b1-compare-key">${sib.answer}</strong><span class="b1-compare-opt">${sharedOptions[sib.answer]}</span>`
+    );
+    assert(
+      rowPattern.test(dom.b1CompareDrawer.innerHTML),
+      `Unshuffled compare drawer row for ${sib.id} must show canonical letter ${sib.answer} with "${sharedOptions[sib.answer]}"`
+    );
+  }
+}
+
+// 6. Verify startExam preserves atomic B1 sampling, shuffle seed rotation, and scorecard scope/type metadata
+{
+  let seedRotated = 0;
+  let capturedPicked = null;
+  let capturedMeta = null;
+  const b1Pool = biochemData.questions.filter(q => q.subType === "B1").slice(0, 30);
+  const startExamCtx = vm.createContext({
+    Map,
+    Set,
+    Array,
+    Number,
+    String,
+    Math,
+    state: {
+      exam: {
+        sourceMode: "chapters",
+        chapters: new Set([1]),
+        types: new Set(["B1"]),
+      },
+    },
+    buildExamPool: () => b1Pool,
+    examTargetSize: () => 12,
+    rotateShuffleSeed: () => {
+      seedRotated++;
+      return 20261226;
+    },
+    getExamSourceSummary: () => "第 1 章",
+    showToast: () => {},
+    startExamWithQuestions: (picked, _msg, meta) => {
+      capturedPicked = picked;
+      capturedMeta = meta;
+    },
+  });
+  const startExamCode = [
+    extractFn(appSrc, "getGroupKey"),
+    extractFn(appSrc, "compareGroupSiblings"),
+    extractFn(appSrc, "sampleAtomicExamQuestions"),
+    extractFn(appSrc, "createSeededRng"),
+    extractFn(appSrc, "startExam"),
+  ].join("\n");
+  vm.runInContext(startExamCode, startExamCtx, { filename: "start-exam.js" });
+  startExamCtx.startExam();
+
+  assert.equal(seedRotated, 1, "startExam must rotate shuffle seed");
+  assert(Array.isArray(capturedPicked) && capturedPicked.length > 0 && capturedPicked.length <= 12, "startExam must pick bounded atomic questions");
+  assert.equal(capturedMeta?.scopeLabel, "第 1 章", "startExam must pass scopeLabel metadata for scorecard");
+  assert.deepEqual(capturedMeta?.types, ["B1"], "startExam must pass selected types metadata for scorecard");
+}
+
+console.log("OK: B1 metadata normalization (423 biochem / 154 histology, 0 collisions), atomic exam sampling, sibling strip, shuffled multi-sibling comparison drawer, answer-hiding gates, bilingual modes, out-of-queue peeking, and startExam metadata verified");
