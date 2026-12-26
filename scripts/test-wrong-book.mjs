@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { createSyncHandler } from "../functions/_lib/sync.js";
+import syncMerge from "../sync-merge.js";
 import { createMockDb } from "./_lib/mock-d1.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -141,53 +142,10 @@ function extractFunctionSource(src, name) {
   assert.equal(ctx.isActiveWrong({ status: "correct", wrongCount: 2, wrongResolved: false }), false);
 }
 
-// 3. Verify client (app.js) and server (functions/_lib/sync.js) mergeRecord() equivalence & commutativity
+// 3. Verify shared SyncMerge.mergeRecord() (used by both app.js and functions/_lib/sync.js)
 {
-  const clientCtx = {
-    MAX_TAGS_PER_QUESTION: 10,
-    MAX_TAG_LENGTH: 24,
-    Object,
-    Array,
-    Set,
-    Number,
-    Boolean,
-    Math,
-    String,
-  };
-  vm.createContext(clientCtx);
-  vm.runInContext(
-    [
-      extractFunctionSource(appSrc, "recTs"),
-      extractFunctionSource(appSrc, "normalizeTagName"),
-      extractFunctionSource(appSrc, "extractTagMeta"),
-      extractFunctionSource(appSrc, "mergeTagMeta"),
-      extractFunctionSource(appSrc, "mergeRecord"),
-    ].join("\n"),
-    clientCtx
-  );
-
-  const serverCtx = {
-    MAX_TAGS_PER_QUESTION: 10,
-    MAX_TAG_LENGTH: 24,
-    Object,
-    Array,
-    Set,
-    Number,
-    Boolean,
-    Math,
-    String,
-  };
-  vm.createContext(serverCtx);
-  vm.runInContext(
-    [
-      extractFunctionSource(syncSrc, "tsOf"),
-      extractFunctionSource(syncSrc, "normalizeTagName"),
-      extractFunctionSource(syncSrc, "extractTagMeta"),
-      extractFunctionSource(syncSrc, "mergeTagMeta"),
-      extractFunctionSource(syncSrc, "mergeRecord"),
-    ].join("\n"),
-    serverCtx
-  );
+  assert(appSrc.includes("window.SyncMerge"), "app.js must delegate mergeRecord to window.SyncMerge");
+  assert(syncSrc.includes('from "../../sync-merge.js"'), "functions/_lib/sync.js must import shared sync-merge.js");
 
   const toPlain = x => JSON.parse(JSON.stringify(x));
 
@@ -212,29 +170,22 @@ function extractFunctionSource(src, name) {
     updatedAt: 2500,
   };
 
-  const cAB = toPlain(clientCtx.mergeRecord(devA, devB));
-  const cBA = toPlain(clientCtx.mergeRecord(devB, devA));
-  const sAB = toPlain(serverCtx.mergeRecord(devA, devB));
-  const sBA = toPlain(serverCtx.mergeRecord(devB, devA));
+  const mAB = toPlain(syncMerge.mergeRecord(devA, devB));
+  const mBA = toPlain(syncMerge.mergeRecord(devB, devA));
 
-  assert.deepEqual(cAB.wrongChoices, { B: 2, C: 1, D: 2 }, "wrongChoices must merge by per-key max");
-  assert.equal(cAB.errorCause, "概念混淆", "newer errorCauseUpdatedAt must win even if other record has newer updatedAt");
-  assert.equal(cAB.errorCauseUpdatedAt, 2000);
-  assert.equal(cAB.wrongReviewStreak, 1, "wrongReviewStreak must come from newer timestamped record");
+  assert.deepEqual(mAB.wrongChoices, { B: 2, C: 1, D: 2 }, "wrongChoices must merge by per-key max");
+  assert.equal(mAB.errorCause, "概念混淆", "newer errorCauseUpdatedAt must win even if other record has newer updatedAt");
+  assert.equal(mAB.errorCauseUpdatedAt, 2000);
+  assert.equal(mAB.wrongReviewStreak, 1, "wrongReviewStreak must come from newer timestamped record");
 
-  assert.deepEqual(cBA.wrongChoices, cAB.wrongChoices, "client merge must be commutative for wrongChoices");
-  assert.equal(cBA.errorCause, cAB.errorCause, "client merge must be commutative for errorCause");
-  assert.equal(cBA.wrongReviewStreak, cAB.wrongReviewStreak, "client merge must be commutative for wrongReviewStreak");
-
-  assert.deepEqual(sAB.wrongChoices, cAB.wrongChoices, "server & client wrongChoices must match");
-  assert.equal(sAB.errorCause, cAB.errorCause, "server & client errorCause must match");
-  assert.equal(sAB.errorCauseUpdatedAt, cAB.errorCauseUpdatedAt);
-  assert.equal(sAB.wrongReviewStreak, cAB.wrongReviewStreak, "server & client wrongReviewStreak must match");
-  assert.deepEqual(sBA, sAB, "server merge must be commutative");
+  assert.deepEqual(mBA.wrongChoices, mAB.wrongChoices, "merge must be commutative for wrongChoices");
+  assert.equal(mBA.errorCause, mAB.errorCause, "merge must be commutative for errorCause");
+  assert.equal(mBA.wrongReviewStreak, mAB.wrongReviewStreak, "merge must be commutative for wrongReviewStreak");
+  assert.deepEqual(mBA, mAB, "shared mergeRecord must be commutative");
 
   // Legacy record without diagnostic fields merges cleanly
   const legacy = { status: "wrong", attempts: 1, wrongCount: 1, updatedAt: 1000 };
-  const mergedLegacy = toPlain(serverCtx.mergeRecord(legacy, devA));
+  const mergedLegacy = toPlain(syncMerge.mergeRecord(legacy, devA));
   assert.deepEqual(mergedLegacy.wrongChoices, { B: 2, C: 1 });
   assert.equal(mergedLegacy.errorCause, "概念混淆");
 }

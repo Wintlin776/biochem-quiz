@@ -27,12 +27,14 @@ export const ALLOWLISTED_ROOT_FILES = [
   "course-loader.js",
   "portal.css",
   "portal.js",
+  "notices.js",
   "materials.js",
   "study-export.js",
   "shared.css",
   "live-announcer.js",
   "focus-manager.js",
   "styles.css",
+  "sync-merge.js",
   "theme.js",
   "utils.js",
   "christmas-skater.js",
@@ -137,10 +139,11 @@ export function getExpectedRoutesExclude({
     ...courseDirs.map((course) => `/${course}/data/shards/*`),
   ];
 
-  const htmlEntries = [
-    ...rootFiles.filter((file) => file.endsWith(".html")),
-    ...courseEntryFiles,
-  ];
+  // Course HTML entry pages intentionally route through functions/_middleware.js
+  // so per-course maintenance mode is enforced server-side.
+  const htmlEntries = rootFiles.filter(
+    (file) => file.endsWith(".html") && file !== "biochem.html",
+  );
   for (const rel of htmlEntries) {
     patterns.push(...htmlRouteAliases(rel));
   }

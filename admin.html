@@ -100,6 +100,37 @@
         <div id="pendingList" class="admin-pending-list"></div>
       </section>
 
+      <!-- Course Site Availability -->
+      <section id="siteStatusSection" class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>站点开放与维护管理</h2>
+          <span class="admin-muted">开关即时生效，关闭后访客将看到「正在维护中」提示</span>
+        </div>
+        <div id="siteStatusList" class="admin-site-list"></div>
+      </section>
+
+      <!-- Admin Notices for Passphrase Holders -->
+      <section id="noticeSection" class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>口令成员弹窗通知</h2>
+          <span class="admin-muted">仅向已登录有效口令的成员弹窗展示，确认后本机不再重复弹出</span>
+        </div>
+        <div class="admin-notice-compose">
+          <div class="form-field">
+            <label for="noticeTitleInput" class="form-label">通知标题（选填）</label>
+            <input id="noticeTitleInput" type="text" maxlength="80" class="sync-input" placeholder="留空默认显示「管理员通知」" autocomplete="off" />
+          </div>
+          <div class="form-field">
+            <label for="noticeContentInput" class="form-label">通知内容</label>
+            <textarea id="noticeContentInput" maxlength="2000" rows="3" class="admin-notice-textarea" placeholder="输入要推送给有口令成员的通知内容（支持换行）"></textarea>
+          </div>
+          <div class="admin-notice-actions">
+            <button id="btnPublishNotice" class="sync-pill-btn admin-action-btn" type="button">发布弹窗通知</button>
+          </div>
+        </div>
+        <div id="noticeList" class="admin-notice-list"></div>
+      </section>
+
       <!-- Create / Batch Create -->
       <section class="admin-panel">
         <div class="admin-panel-head">
