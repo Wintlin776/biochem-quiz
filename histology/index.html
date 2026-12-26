@@ -187,6 +187,13 @@
               <h1 id="stageTitle" class="stage-title">第一章 组织学绪论</h1>
               <span id="stageMeta" class="stage-meta"></span>
             </div>
+            <button id="btnMobileFiltersToggle" class="mobile-filter-toggle" type="button" aria-expanded="false" aria-controls="filterBar chapterTagBar">
+              <svg class="mobile-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h18l-6.5 7.5v6.5l-5 2v-8.5L3 4.5z"/></svg>
+              <span id="mobileFilterToggleLabel" class="mobile-filter-label">筛选</span>
+              <span id="mobileFilterSummary" class="mobile-filter-summary hidden"></span>
+              <span id="mobileFilterCountBadge" class="mobile-filter-badge hidden">0</span>
+              <span class="mobile-filter-caret" aria-hidden="true">▾</span>
+            </button>
             <div id="chapterTagBar" class="chapter-tag-bar hidden" role="group" aria-label="本章标签">
               <button id="btnChOutOfScope" class="ch-tag-btn tag-oos" type="button" aria-pressed="false" title="将整章标为超纲（刷题与组卷时自动跳过）">整章超纲</button>
               <button id="btnChPoop" class="ch-tag-btn tag-poop" type="button" aria-pressed="false" title="将整章标为 💩（刷题与组卷时自动跳过）">整章 💩</button>
@@ -273,7 +280,7 @@
                 <span id="qRecoveredBadge" class="q-badge recovered hidden" title="扫描页缺少印刷答案，此题为推断补答，供复习参考">原页缺印 · 补答</span>
               </div>
               <div class="q-actions">
-                <button id="btnWrongResolve" class="tool-btn hidden" title="将此题移出错题本">
+                <button id="btnWrongResolve" class="tool-btn hidden" title="将此题移出错题本" aria-label="移出错题">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
                   <span>移出错题</span>
                 </button>
@@ -287,15 +294,15 @@
                 <button id="btnTagPoop" class="tool-btn tag-poop" type="button" title="标为 💩（刷题与组卷将跳过）" aria-pressed="false">
                   <span>💩</span>
                 </button>
-                <button id="btnBookmark" class="tool-btn" title="收藏题目（F）" aria-pressed="false">
+                <button id="btnBookmark" class="tool-btn" title="收藏题目（F）" aria-label="收藏" aria-pressed="false">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
                   <span>收藏</span>
                 </button>
-                <button id="btnCopyLink" class="tool-btn tool-btn-outline" type="button" title="复制本题直达链接">
+                <button id="btnCopyLink" class="tool-btn tool-btn-outline" type="button" title="复制本题直达链接" aria-label="复制链接">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
                   <span>复制链接</span>
                 </button>
-                <button id="btnTagPopover" class="tool-btn tool-btn-outline" type="button" title="管理自定义标签" aria-expanded="false" aria-controls="tagPopover">
+                <button id="btnTagPopover" class="tool-btn tool-btn-outline" type="button" title="管理自定义标签" aria-label="标签" aria-expanded="false" aria-controls="tagPopover">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
                   <span>标签</span>
                 </button>
