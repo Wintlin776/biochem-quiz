@@ -8,6 +8,7 @@ import { createMockElement, matchesSelector } from "./_lib/mock-dom.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
+const syncMergeSource = readFileSync(path.join(repoRoot, "sync-merge.js"), "utf8");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
 
 function parseButtonChildren(html, parent) {
@@ -436,6 +437,8 @@ function createHarness(opts = {}) {
   }
 
   vm.runInContext(utilsSource, context, { filename: "utils.js" });
+  vm.runInContext(syncMergeSource, context, { filename: "sync-merge.js" });
+  windowObj.SyncMerge = context.SyncMerge;
   vm.runInContext(sourceToRun, context, { filename: "app.js" });
   if (!opts.skipInitialAllChapters) {
     document.getElementById("btnAllChapters").click();
