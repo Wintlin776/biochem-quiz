@@ -633,7 +633,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
 }
 .course-grid[data-view="list"] .course-card {
   display: grid;
-  grid-template-columns: minmax(240px, 1.55fr) minmax(180px, 1fr) minmax(185px, auto);
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, auto);
   grid-template-areas:
     "top progress stats"
     "vent progress stats";
@@ -722,7 +722,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
   font-size: 0.74rem;
 }
 
-@container course-list (max-width: 800px) {
+@container course-list (max-width: 820px) {
   .course-grid[data-view="list"] .course-card {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
@@ -1150,10 +1150,6 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
 .admin-rename-btn[aria-busy="true"],
 .admin-limit-input[aria-busy="true"] {
   cursor: wait;
-}
-@media (prefers-reduced-motion: reduce) {
-  .sync-pill-btn.is-loading svg,
-  .admin-spinner { animation: none; }
 }
 .admin-title {
   font-size: 0.98rem;
@@ -2070,6 +2066,9 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   padding-inline: 0;
   transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
 }
+.portal-sidebar-header {
+  display: none;
+}
 .portal-side-nav,
 .portal-side-subnav {
   display: flex;
@@ -2248,8 +2247,8 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
 .portal-drawer-backdrop {
   position: fixed;
   inset: 0;
-  top: var(--portal-header-height);
-  background: rgba(12, 16, 24, 0.48);
+  top: 0;
+  background: rgba(12, 16, 24, 0.56);
   z-index: 35;
   opacity: 1;
   visibility: visible;
@@ -2303,12 +2302,14 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
   }
   .portal-sidebar {
     position: fixed;
-    top: calc(var(--portal-header-height) + env(safe-area-inset-top, 0px));
+    top: 0;
     left: 0;
     bottom: 0;
     height: auto;
     width: min(276px, 84vw);
-    padding: 14px 10px calc(24px + env(safe-area-inset-bottom, 0px));
+    padding: 0 10px calc(24px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overflow-x: hidden;
     transform: translateX(-100%);
     opacity: 0;
     visibility: hidden;
@@ -2320,6 +2321,60 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
       opacity var(--motion-fast) var(--ease-in),
       visibility 0s linear var(--motion-base);
   }
+  .portal-sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--rail-bg);
+    margin: 0 -10px 8px;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .portal-sidebar-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-weight: var(--heading-weight);
+    font-size: 0.96rem;
+    letter-spacing: -0.015em;
+  }
+  .portal-sidebar-title .portal-brand-mark {
+    width: 30px;
+    height: 30px;
+  }
+  .portal-sidebar-title .portal-brand-mark svg {
+    width: 16px;
+    height: 16px;
+  }
+  .portal-sidebar-title-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .portal-sidebar-close {
+    border-color: transparent;
+    background: transparent;
+    flex-shrink: 0;
+  }
+  .portal-sidebar-close:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  .portal-shell.sidebar-collapsed .portal-sidebar {
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0 10px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
   .portal-shell.sidebar-open .portal-sidebar {
     transform: translateX(0);
     opacity: 1;
@@ -2329,12 +2384,8 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
       opacity var(--motion-base) var(--ease-out),
       visibility 0s linear 0s;
   }
-  .portal-shell.sidebar-collapsed .portal-sidebar {
-    border-right: 1px solid var(--border);
-    padding: 14px 10px calc(24px + env(safe-area-inset-bottom, 0px));
-  }
   .portal-drawer-backdrop {
-    top: calc(var(--portal-header-height) + env(safe-area-inset-top, 0px));
+    top: 0;
   }
 }
 @media (max-width: 640px) {
@@ -2377,20 +2428,28 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .portal-shell,
-  .portal-sidebar,
-  .portal-drawer-backdrop,
-  .portal-stats-details::details-content,
-  .course-card-link,
-  .admin-toast,
-  .admin-mini-btn {
-    transition: none !important;
+  .portal-stats-details::details-content {
+    transition-duration: 0.01ms !important;
   }
-  .portal-stats-details[open] .portal-stats,
-  .sync-tab-panel,
-  #portalCoursesView:not(.hidden),
-  .portal-downloads-view:not(.hidden) {
-    animation: none !important;
+  .admin-spinner {
+    width: 24px;
+    height: 24px;
+    padding: 3px;
+    border-radius: 99px;
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent-border);
+    opacity: 1;
+  }
+  .sync-pill-btn.is-loading svg {
+    opacity: 1;
+  }
+  .sync-pill-btn[data-state="syncing"] .sync-dot {
+    opacity: 1;
+    box-shadow: 0 0 0 2px var(--mid-soft);
+  }
+  html[data-theme="brutalist"] .resume-btn:hover,
+  html[data-theme="brutalist"] .resume-btn:active {
+    transform: none;
   }
 }
 
