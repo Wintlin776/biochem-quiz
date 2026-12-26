@@ -19,15 +19,11 @@ import {
   jsonWithSecurity,
   logError,
   parseConsumeRateLimitRow,
-  parsePeekRateLimitRow,
   parsePositiveInt,
-  peekRateLimit,
   prepareConsumeRateLimit,
-  prepareGetPassphraseAccount,
-  preparePeekRateLimit,
   readJsonBody,
   requireSyncDb,
-  sha256Hex,
+  runAuthPreflight,
 } from "../_lib/accounts.js";
 
 const METHODS = "GET, POST, OPTIONS";
@@ -181,68 +177,30 @@ export async function onRequestPost(context) {
     if (dbError) return dbError;
 
     const db = env.SYNC_DB;
-    const nowMs = Date.now();
-    const rawKey = request.headers.get("X-Sync-Key");
-    const trimmedKey = typeof rawKey === "string" ? rawKey.trim() : "";
-    const hasValidKeyFormat = trimmedKey.length >= MIN_PASSPHRASE_LEN && trimmedKey.length <= MAX_PASSPHRASE_LEN;
-    const [ipHash, keyHash] = await Promise.all([
-      getClientIpHash(request),
-      hasValidKeyFormat ? sha256Hex(trimmedKey) : Promise.resolve(""),
-    ]);
+    const preflight = await runAuthPreflight({
+      request,
+      db,
+      ipBucketPrefix: "reactions:post:ip",
+      authFailBucketPrefix: "reactions:authfail",
+      ipRpmLimit: parsePositiveInt(env?.REACTIONS_POST_IP_RPM, DEFAULT_POST_IP_RPM),
+      authFailLimit: parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT),
+      ipWindowMs: MINUTE_WINDOW_MS,
+      authFailWindowMs: AUTH_FAIL_WINDOW_MS,
+      methods: METHODS,
+      ipLimitMessage: retryAfterSec => `发泄太快啦，请 ${retryAfterSec} 秒后再试`,
+      authFailMessage: retryAfterSec => `口令校验失败次数过多，请 ${retryAfterSec} 秒后再试`,
+    });
+    if (preflight.errorResponse) return preflight.errorResponse;
+    const {
+      keyHash,
+      hasValidKeyFormat,
+      hasPrefetchedAccount,
+      nowMs,
+      noteAuthFailure,
+    } = preflight;
+    let account = preflight.account;
 
-    const ipRpmLimit = parsePositiveInt(env?.REACTIONS_POST_IP_RPM, DEFAULT_POST_IP_RPM);
-    const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
-    const ipBucket = `reactions:post:ip:${ipHash}`;
-    const authFailLimit = parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
-    const failBucket = `reactions:authfail:${ipHash}`;
-
-    let ipRate;
-    let failLock;
-    let account = null;
-    let hasPrefetchedAccount = false;
-
-    if (typeof db.batch === "function") {
-      try {
-        const preflightQueries = [
-          prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
-          preparePeekRateLimit(db, failBucket),
-        ];
-        if (keyHash) {
-          preflightQueries.push(prepareGetPassphraseAccount(db, keyHash));
-        }
-        const preflightResults = await db.batch(preflightQueries);
-        ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
-        failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
-        if (keyHash) {
-          account = preflightResults[2]?.results?.[0] || null;
-          hasPrefetchedAccount = true;
-        }
-      } catch (err) {
-        if (!isMissingTableError(err)) throw err;
-        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
-        failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
-      }
-    } else {
-      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
-      failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
-    }
-
-    if (!ipRate.allowed) {
-      return jsonResponse({
-        error: `发泄太快啦，请 ${ipRate.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-      }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
-    }
-
-    if (!failLock.allowed) {
-      return jsonResponse({
-        error: `口令校验失败次数过多，请 ${failLock.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-      }, 429, request, { "Retry-After": String(failLock.retryAfterSec) });
-    }
-    const noteAuthFailure = () => consumeRateLimit(db, failBucket, authFailLimit, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
-
-    if (!rawKey) {
+    if (!request.headers.get("X-Sync-Key")) {
       return jsonResponse({
         error: "需要已注册的同步口令才能计入全站累计",
         code: "missing_passphrase",

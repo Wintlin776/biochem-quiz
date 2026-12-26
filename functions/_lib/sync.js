@@ -4,29 +4,20 @@ import {
   MAX_PASSPHRASE_LEN,
   MIN_PASSPHRASE_LEN,
   checkAllowedOrigin,
-  consumeRateLimit,
   createOptionsHandler,
   ensureSyncRecordCountColumn,
-  getClientIpHash,
   getPassphraseAccount,
   hasLegacySyncProfile,
   isAdminAccount,
   isMissingColumnError,
-  isMissingTableError,
   isTruthyFlag,
   jsonWithSecurity,
   logError,
-  parseConsumeRateLimitRow,
-  parsePeekRateLimitRow,
   parsePositiveInt,
-  peekRateLimit,
-  prepareConsumeRateLimit,
-  prepareGetPassphraseAccount,
-  preparePeekRateLimit,
   readJsonBody,
   recordActivity,
   requireSyncDb,
-  sha256Hex,
+  runAuthPreflight,
 } from "./accounts.js";
 import syncMerge from "../../sync-merge.js";
 
@@ -45,19 +36,6 @@ const AUTH_FAIL_WINDOW_MS = 600_000;
 
 function jsonResponse(payload, status = 200, request = null, extraHeaders = {}) {
   return jsonWithSecurity(payload, status, request, METHODS, extraHeaders);
-}
-
-async function resolveStorageKey(request, namespace) {
-  const raw = request.headers.get("X-Sync-Key");
-  if (!raw) {
-    return { error: "缺少同步口令请求头 X-Sync-Key" };
-  }
-  const trimmed = raw.trim();
-  if (trimmed.length < MIN_PASSPHRASE_LEN || trimmed.length > MAX_PASSPHRASE_LEN) {
-    return { error: `同步口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间` };
-  }
-  const hex = await sha256Hex(trimmed);
-  return { owner: `${namespace}:v1:${hex}`, hex };
 }
 
 function isFalsyFlag(val) {
@@ -234,73 +212,44 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     const originError = checkAllowedOrigin(request, METHODS);
     if (originError) return originError;
     const db = env.SYNC_DB;
-    const nowMs = Date.now();
-    const [ipHash, keyInfo] = await Promise.all([
-      getClientIpHash(request),
-      resolveStorageKey(request, namespace),
-    ]);
-    const { owner, hex, error: keyError } = keyInfo;
-    const ipRpmLimit = parsePositiveInt(env?.SYNC_IP_RPM_LIMIT, DEFAULT_IP_RPM_LIMIT);
-    const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
-    const ipBucket = `sync:ip:${ipHash}`;
-    const authFailLimit = parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
-    const failBucket = `sync:authfail:${ipHash}`;
-
-    let ipRate;
-    let failLock;
-    let account = null;
-    let prefetchedHead = null;
-    let prefetchedAccountAndHead = false;
-
-    if (typeof db.batch === "function") {
-      try {
-        const preflightQueries = [
-          prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
-          preparePeekRateLimit(db, failBucket),
-        ];
-        if (!keyError) {
-          preflightQueries.push(
-            prepareGetPassphraseAccount(db, hex),
-            prepareProfile(db, owner),
-          );
-        }
-        const preflightResults = await db.batch(preflightQueries);
-        ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
-        failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
-        if (!keyError) {
-          account = preflightResults[2]?.results?.[0] || null;
-          prefetchedHead = preflightResults[3]?.results?.[0] || null;
-          prefetchedAccountAndHead = true;
-        }
-      } catch (err) {
-        if (isMissingColumnError(err)) {
-          await ensureSyncRecordCountColumn(db);
-        } else if (!isMissingTableError(err)) {
-          throw err;
-        }
-        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
-        failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
-      }
-    } else {
-      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
-      failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
-    }
-
-    if (!ipRate.allowed) {
-      return jsonResponse({
-        error: `同步请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-      }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
-    }
-    if (!failLock.allowed) {
-      return jsonResponse({
-        error: `口令校验失败次数过多，请 ${failLock.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-      }, 429, request, { "Retry-After": String(failLock.retryAfterSec) });
-    }
+    const preflight = await runAuthPreflight({
+      request,
+      db,
+      ipBucketPrefix: "sync:ip",
+      authFailBucketPrefix: "sync:authfail",
+      ipRpmLimit: parsePositiveInt(env?.SYNC_IP_RPM_LIMIT, DEFAULT_IP_RPM_LIMIT),
+      authFailLimit: parsePositiveInt(env?.SYNC_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT),
+      ipWindowMs: MINUTE_WINDOW_MS,
+      authFailWindowMs: AUTH_FAIL_WINDOW_MS,
+      methods: METHODS,
+      ipLimitMessage: retryAfterSec => `同步请求过于频繁，请 ${retryAfterSec} 秒后再试`,
+      authFailMessage: retryAfterSec => `口令校验失败次数过多，请 ${retryAfterSec} 秒后再试`,
+      extraBatchQueries: ({ keyHash }) => (
+        keyHash ? [prepareProfile(db, `${namespace}:v1:${keyHash}`)] : []
+      ),
+      onMissingColumn: () => ensureSyncRecordCountColumn(db),
+    });
+    if (preflight.errorResponse) return preflight.errorResponse;
     // Unknown, pending or disabled keys count as failed guesses to slow down online brute force.
-    const noteAuthFailure = () => consumeRateLimit(db, failBucket, authFailLimit, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
-    if (keyError) return jsonResponse({ error: keyError }, 400, request);
+    const {
+      ipHash,
+      keyHash: hex,
+      hasValidKeyFormat,
+      hasPrefetchedAccount,
+      extraResults,
+      noteAuthFailure,
+    } = preflight;
+    let account = preflight.account;
+    if (!hasValidKeyFormat) {
+      const rawKey = request.headers.get("X-Sync-Key");
+      const keyError = !rawKey
+        ? "缺少同步口令请求头 X-Sync-Key"
+        : `同步口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间`;
+      return jsonResponse({ error: keyError }, 400, request);
+    }
+    const owner = `${namespace}:v1:${hex}`;
+    const prefetchedHead = extraResults[0]?.results?.[0] || null;
+    const prefetchedAccountAndHead = hasPrefetchedAccount && extraResults.length > 0;
     const url = new URL(request.url);
     const since = Number(url.searchParams.get("since") || 0);
     if (!Number.isSafeInteger(since) || since < 0) return jsonResponse({ error: "同步版本无效" }, 400, request);

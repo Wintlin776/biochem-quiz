@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 
+const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
 const courseConfigSource = readFileSync(path.join(repoRoot, "course-config.js"), "utf8");
 const courseLoaderSource = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
 const syncMergeSource = readFileSync(path.join(repoRoot, "sync-merge.js"), "utf8");
@@ -464,6 +465,7 @@ async function bootCourseEnv({
   sandbox.self = sandbox;
 
   const ctx = vm.createContext(sandbox);
+  vm.runInContext(utilsSource, ctx, { filename: "utils.js" });
   vm.runInContext(courseConfigSource, ctx, { filename: "course-config.js" });
 
   // Always preload globalKey for offline/fallback tests

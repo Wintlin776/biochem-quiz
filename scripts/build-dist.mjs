@@ -34,6 +34,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "styles.css",
   "sync-merge.js",
   "theme.js",
+  "utils.js",
   "christmas-skater.js",
   "_headers",
   "_routes.json",
