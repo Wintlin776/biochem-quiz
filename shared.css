@@ -502,11 +502,11 @@ html[data-theme="brutalist"] {
   --good-soft: #D9F99D;
   --good-border: #09090B;
   --on-good: #FFFFFF;
-  --bad: #D91E18;
+  --bad: #A81410;
   --bad-soft: #FECACA;
   --bad-border: #09090B;
   --on-bad: #FFFFFF;
-  --mid: #B45309;
+  --mid: #92400E;
   --mid-soft: #FEF08A;
   --mid-border: #09090B;
   --warn-badge-bg: #FFE600;
@@ -888,13 +888,21 @@ html[data-theme="brutalist"] .btn-danger-outline {
 }
 html[data-theme="brutalist"] .btn-primary:hover:not(:disabled),
 html[data-theme="brutalist"] .btn-secondary:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
   box-shadow: 4px 4px 0 #09090B;
 }
 html[data-theme="brutalist"] .btn-primary:active:not(:disabled),
 html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
-  transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 #09090B;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme="brutalist"] .btn-primary:hover:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+  }
+  html[data-theme="brutalist"] .btn-primary:active:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
+    transform: translate(2px, 2px);
+  }
 }
 html[data-theme="brutalist"] .theme-menu {
   border: 2.5px solid #09090B;
@@ -1104,10 +1112,12 @@ textarea::placeholder {
   cursor: pointer;
   transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard), transform var(--motion-instant) var(--ease-out), box-shadow var(--motion-fast) var(--ease-standard);
 }
-.btn-primary:active:not(:disabled),
-.btn-secondary:active:not(:disabled),
-.btn-danger-outline:active:not(:disabled) {
-  transform: scale(0.98);
+@media (prefers-reduced-motion: no-preference) {
+  .btn-primary:active:not(:disabled),
+  .btn-secondary:active:not(:disabled),
+  .btn-danger-outline:active:not(:disabled) {
+    transform: scale(0.98);
+  }
 }
 .btn-primary {
   background: var(--accent);
@@ -1505,6 +1515,9 @@ dialog.modal-dialog[open]::backdrop {
     max-height: min(72dvh, 460px);
     padding: 8px;
   }
+  .theme-menu-list {
+    grid-template-columns: 1fr;
+  }
   .theme-option {
     gap: 7px;
     padding: 6px 7px;
@@ -1523,6 +1536,9 @@ dialog.modal-dialog[open]::backdrop {
   }
   .theme-option-desc {
     font-size: 0.65rem;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
   }
 }
 
@@ -1910,9 +1926,15 @@ dialog.modal-dialog[open]::backdrop {
   color: var(--on-accent);
   font-weight: 660;
 }
-.materials-dl-btn:hover {
+.materials-dl-btn:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
+}
+.materials-dl-btn:disabled,
+.materials-dl-btn[aria-disabled="true"],
+.materials-dl-btn[aria-busy="true"] {
+  opacity: 0.65;
+  cursor: wait;
 }
 .materials-toolbar {
   display: flex;
@@ -2246,11 +2268,13 @@ dialog.modal-dialog[open]::backdrop {
   to { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root {
+  :root,
+  html[data-theme] {
     --motion-instant: 0.01ms;
     --motion-fast: 0.01ms;
     --motion-base: 0.01ms;
     --motion-slow: 0.01ms;
+    --card-hover-transform: none;
   }
   .materials-spinner,
   .header-overflow-menu .theme-menu {
