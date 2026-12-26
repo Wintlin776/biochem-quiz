@@ -10,11 +10,9 @@ import {
   MAX_PASSPHRASE_LEN,
   MIN_PASSPHRASE_LEN,
   checkAllowedOrigin,
-  consumeRateLimit,
   createOptionsHandler,
   ensureSyncRecordCountColumn,
   generateReadablePassphrase,
-  getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   isAdminAccount,
@@ -24,15 +22,10 @@ import {
   jsonWithSecurity,
   logError,
   maskPassphrase,
-  parseConsumeRateLimitRow,
-  parsePeekRateLimitRow,
   parsePositiveInt,
-  peekRateLimit,
-  prepareConsumeRateLimit,
-  prepareGetPassphraseAccount,
-  preparePeekRateLimit,
   readJsonBody,
   requireSyncDb,
+  runAuthPreflight,
   serializeAccount,
   sha256Hex,
   syncOwnersForHash,
@@ -53,71 +46,31 @@ async function authorizeAdmin(context) {
   if (dbError) return { errorResponse: dbError };
 
   const db = env.SYNC_DB;
-  const nowMs = Date.now();
-  const rawKey = request.headers.get("X-Sync-Key");
-  const trimmedKey = typeof rawKey === "string" ? rawKey.trim() : "";
-  const hasValidKeyFormat = trimmedKey.length >= MIN_PASSPHRASE_LEN && trimmedKey.length <= MAX_PASSPHRASE_LEN;
-
-  const [ipHash, keyHash] = await Promise.all([
-    getClientIpHash(request),
-    hasValidKeyFormat ? sha256Hex(trimmedKey) : Promise.resolve(""),
-  ]);
-
-  const ipBucket = `admin:ip:${ipHash}`;
-  const ipExpiresAtMs = nowMs + MINUTE_MS;
-  const failBucket = `admin:authfail:${ipHash}`;
-
-  let ipRate;
-  let failLock;
-  let account = null;
-  let hasPrefetchedAccount = false;
-
-  if (typeof db.batch === "function") {
-    try {
-      const preflightQueries = [
-        prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
-        preparePeekRateLimit(db, failBucket),
-      ];
-      if (keyHash) {
-        preflightQueries.push(prepareGetPassphraseAccount(db, keyHash));
-      }
-      const preflightResults = await db.batch(preflightQueries);
-      ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ADMIN_IP_RPM, ipExpiresAtMs, nowMs);
-      failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], ADMIN_AUTH_FAIL_LIMIT, nowMs);
-      if (keyHash) {
-        account = preflightResults[2]?.results?.[0] || null;
-        hasPrefetchedAccount = true;
-      }
-    } catch (err) {
-      if (!isMissingTableError(err)) throw err;
-      ipRate = await consumeRateLimit(db, ipBucket, ADMIN_IP_RPM, ipExpiresAtMs, nowMs);
-      failLock = await peekRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs);
-    }
-  } else {
-    ipRate = await consumeRateLimit(db, ipBucket, ADMIN_IP_RPM, ipExpiresAtMs, nowMs);
-    failLock = await peekRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs);
-  }
-
-  if (!ipRate.allowed) {
-    return {
-      errorResponse: jsonWithSecurity({
-        error: `请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-      }, 429, request, METHODS, { "Retry-After": String(ipRate.retryAfterSec) }),
-    };
-  }
-
-  if (!failLock.allowed) {
-    return {
-      errorResponse: jsonWithSecurity({
-        error: `管理员口令校验失败次数过多，请 ${failLock.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-      }, 429, request, METHODS, { "Retry-After": String(failLock.retryAfterSec) }),
-    };
-  }
+  const preflight = await runAuthPreflight({
+    request,
+    db,
+    ipBucketPrefix: "admin:ip",
+    authFailBucketPrefix: "admin:authfail",
+    ipRpmLimit: ADMIN_IP_RPM,
+    authFailLimit: ADMIN_AUTH_FAIL_LIMIT,
+    ipWindowMs: MINUTE_MS,
+    authFailWindowMs: AUTH_FAIL_WINDOW_MS,
+    methods: METHODS,
+    ipLimitMessage: retryAfterSec => `请求过于频繁，请 ${retryAfterSec} 秒后再试`,
+    authFailMessage: retryAfterSec => `管理员口令校验失败次数过多，请 ${retryAfterSec} 秒后再试`,
+  });
+  if (preflight.errorResponse) return { errorResponse: preflight.errorResponse };
+  const {
+    keyHash,
+    hasValidKeyFormat,
+    hasPrefetchedAccount,
+    nowMs,
+    noteAuthFailure,
+  } = preflight;
+  let account = preflight.account;
 
   if (!hasValidKeyFormat) {
-    await consumeRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
+    await noteAuthFailure();
     return { errorResponse: jsonWithSecurity({ error: "请先输入管理员口令" }, 401, request, METHODS) };
   }
 
@@ -125,7 +78,7 @@ async function authorizeAdmin(context) {
     account = await getPassphraseAccount(db, keyHash);
   }
   if (!isAdminAccount(env, account, keyHash)) {
-    const failRate = await consumeRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
+    const failRate = await noteAuthFailure();
     if (!failRate.allowed) {
       return {
         errorResponse: jsonWithSecurity({

@@ -13,7 +13,6 @@ import {
   checkAllowedOrigin,
   consumeRateLimit,
   createOptionsHandler,
-  getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   hasLegacySyncProfile,
@@ -23,15 +22,12 @@ import {
   jsonWithSecurity,
   logError as sharedLogError,
   parseConsumeRateLimitRow,
-  parsePeekRateLimitRow,
   parsePositiveInt,
-  peekRateLimit,
   prepareConsumeRateLimit,
-  prepareGetPassphraseAccount,
-  preparePeekRateLimit,
   readJsonBody,
   recordActivity,
   requireSyncDb,
+  runAuthPreflight,
   sha256Hex,
 } from "../_lib/accounts.js";
 
@@ -502,67 +498,34 @@ export async function onRequestPost(context) {
     const authFailLimit = parsePositiveInt(env?.AI_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
     const userRpmLimit = parsePositiveInt(env?.AI_RPM_LIMIT, DEFAULT_USER_RPM_LIMIT);
     const defaultUserDailyLimit = parsePositiveInt(env?.AI_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT);
-    const rawSyncKey = request.headers.get("X-Sync-Key");
-    const trimmedSyncKey = typeof rawSyncKey === "string" ? rawSyncKey.trim() : "";
-    const hasValidKeyFormat = trimmedSyncKey.length >= MIN_PASSPHRASE_LEN && trimmedSyncKey.length <= MAX_PASSPHRASE_LEN;
-    const [ipHash, keyHash] = await Promise.all([
-      getClientIpHash(request),
-      hasValidKeyFormat ? sha256Hex(trimmedSyncKey) : Promise.resolve(""),
-    ]);
 
     maybeCleanupRateLimits(db, context, nowMs);
     maybeCleanupInteractions(db, context, nowMs);
 
-    const ipBucket = `ai:ip:${ipHash}`;
-    const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
-    const authFailBucket = `ai:authfail:${ipHash}`;
-
-    let ipRate;
-    let authFailLock;
-    let prefetchedAccount = null;
-    let hasPrefetchedAccount = false;
-
-    if (db && typeof db.batch === "function") {
-      try {
-        const preflightQueries = [
-          prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
-          preparePeekRateLimit(db, authFailBucket),
-        ];
-        if (keyHash) {
-          preflightQueries.push(prepareGetPassphraseAccount(db, keyHash));
-        }
-        const preflightResults = await db.batch(preflightQueries);
-        ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
-        authFailLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
-        if (keyHash) {
-          prefetchedAccount = preflightResults[2]?.results?.[0] || null;
-          hasPrefetchedAccount = true;
-        }
-      } catch (err) {
-        if (!isMissingTableError(err)) throw err;
-        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
-        authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs);
-      }
-    } else {
-      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
-      authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs);
-    }
-
-    if (!ipRate.allowed) {
-      return jsonResponse({
-        error: `当前 IP 请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-        retryAfter: ipRate.retryAfterSec,
-      }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
-    }
-
-    if (!authFailLock.allowed) {
-      return jsonResponse({
-        error: `口令校验失败次数过多，请 ${authFailLock.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-        retryAfter: authFailLock.retryAfterSec,
-      }, 429, request, { "Retry-After": String(authFailLock.retryAfterSec) });
-    }
+    const preflight = await runAuthPreflight({
+      request,
+      db,
+      nowMs,
+      ipBucketPrefix: "ai:ip",
+      authFailBucketPrefix: "ai:authfail",
+      ipRpmLimit,
+      authFailLimit,
+      ipWindowMs: MINUTE_WINDOW_MS,
+      authFailWindowMs: AUTH_FAIL_WINDOW_MS,
+      methods: METHODS,
+      extraHeaders: { "Access-Control-Expose-Headers": EXPOSE_HEADERS },
+      ipLimitMessage: retryAfterSec => `当前 IP 请求过于频繁，请 ${retryAfterSec} 秒后再试`,
+      authFailMessage: retryAfterSec => `口令校验失败次数过多，请 ${retryAfterSec} 秒后再试`,
+      includeRetryAfterBody: true,
+    });
+    if (preflight.errorResponse) return preflight.errorResponse;
+    const {
+      ipHash,
+      keyHash,
+      account: prefetchedAccount,
+      hasPrefetchedAccount,
+      noteAuthFailure,
+    } = preflight;
 
     const auth = await authorizeRequest(request, env, {
       hex: keyHash,
@@ -583,13 +546,7 @@ export async function onRequestPost(context) {
           await activityTask;
         }
       } else if (auth.status === 401 || auth.status === 403) {
-        const failRate = await consumeRateLimit(
-          db,
-          `ai:authfail:${ipHash}`,
-          authFailLimit,
-          nowMs + AUTH_FAIL_WINDOW_MS,
-          nowMs
-        );
+        const failRate = await noteAuthFailure();
         if (!failRate.allowed) {
           return jsonResponse({
             error: `口令校验失败次数过多，请 ${failRate.retryAfterSec} 秒后再试`,
