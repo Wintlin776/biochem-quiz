@@ -3,87 +3,15 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import syncMergeEsm from "../sync-merge.js";
+import { extractFunctionSource, extractAsyncFunctionSource } from "./_lib/source-extract.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 
 const appSrc = readFileSync(path.join(repoRoot, "app.js"), "utf8");
-const syncSrc = readFileSync(path.join(repoRoot, "functions/_lib/sync.js"), "utf8");
+const syncMergeSrc = readFileSync(path.join(repoRoot, "sync-merge.js"), "utf8");
 const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
-
-function extractFnBySig(src, sig) {
-  const start = src.indexOf(sig);
-  assert(start >= 0, `Could not find ${sig}`);
-  const parenStart = src.indexOf("(", start);
-  let parenDepth = 0;
-  let paramEnd = parenStart;
-  for (let i = parenStart; i < src.length; i++) {
-    if (src[i] === "(") parenDepth++;
-    else if (src[i] === ")") {
-      parenDepth--;
-      if (parenDepth === 0) {
-        paramEnd = i;
-        break;
-      }
-    }
-  }
-  const braceStart = src.indexOf("{", paramEnd);
-  let depth = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inTemplate = false;
-  let inLineComment = false;
-  let escaped = false;
-  for (let i = braceStart; i < src.length; i++) {
-    const ch = src[i];
-    if (inLineComment) {
-      if (ch === "\n") inLineComment = false;
-      continue;
-    }
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (ch === "\\" && (inSingle || inDouble || inTemplate)) {
-      escaped = true;
-      continue;
-    }
-    if (inSingle) {
-      if (ch === "'") inSingle = false;
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '"') inDouble = false;
-      continue;
-    }
-    if (inTemplate) {
-      if (ch === "`") inTemplate = false;
-      continue;
-    }
-    if (ch === "/" && src[i + 1] === "/") {
-      inLineComment = true;
-      i++;
-      continue;
-    }
-    if (ch === "'") inSingle = true;
-    else if (ch === '"') inDouble = true;
-    else if (ch === "`") inTemplate = true;
-    else if (ch === "{") depth++;
-    else if (ch === "}") {
-      depth--;
-      if (depth === 0) return src.slice(start, i + 1);
-    }
-  }
-  throw new Error(`Unclosed ${sig}`);
-}
-
-function extractFunctionSource(src, name) {
-  return extractFnBySig(src, `function ${name}(`);
-}
-
-function extractAsyncFunctionSource(src, name) {
-  return extractFnBySig(src, `async function ${name}(`);
-}
 
 // 1. Verify all 5 course HTML files include the required permalink, tag, and study-set DOM IDs
 {
@@ -189,58 +117,43 @@ function extractAsyncFunctionSource(src, name) {
   assert(urlsFallback.some(u => u.includes("ch05.json")), "Non-numeric ?q= without ch should fall back to saved chapter");
 }
 
-// 3. Verify client app.js and server sync.js mergeRecord produce identical deterministic tag merges
+// 3. Verify shared sync-merge.js in both browser-global (classic script) and ESM-import modes
 {
-  const clientCtx = {
-    MAX_TAGS_PER_QUESTION: 10,
-    MAX_TAG_LENGTH: 24,
+  const browserCtx = {
     Object,
     Array,
+    Map,
     Set,
     Number,
     Boolean,
     Math,
   };
-  vm.createContext(clientCtx);
-  vm.runInContext(
-    [
-      extractFunctionSource(appSrc, "recTs"),
-      extractFunctionSource(appSrc, "normalizeTagName"),
-      extractFunctionSource(appSrc, "extractTagMeta"),
-      extractFunctionSource(appSrc, "mergeTagMeta"),
-      extractFunctionSource(appSrc, "mergeRecord"),
-    ].join("\n"),
-    clientCtx,
-    { filename: "app-merge-subset.js" }
-  );
+  browserCtx.globalThis = browserCtx;
+  browserCtx.self = browserCtx;
+  vm.createContext(browserCtx);
+  vm.runInContext(syncMergeSrc, browserCtx, { filename: "sync-merge.js" });
 
-  const serverCtx = {
-    MAX_TAGS_PER_QUESTION: 10,
-    MAX_TAG_LENGTH: 24,
-    Object,
-    Array,
-    Set,
-    Number,
-    Boolean,
-    Math,
-  };
-  vm.createContext(serverCtx);
-  vm.runInContext(
-    [
-      extractFunctionSource(syncSrc, "tsOf"),
-      extractFunctionSource(syncSrc, "normalizeTagName"),
-      extractFunctionSource(syncSrc, "extractTagMeta"),
-      extractFunctionSource(syncSrc, "mergeTagMeta"),
-      extractFunctionSource(syncSrc, "mergeRecord"),
-    ].join("\n"),
-    serverCtx,
-    { filename: "sync-merge-subset.js" }
-  );
+  const browserApi = browserCtx.SyncMerge;
+  assert.ok(browserApi && typeof browserApi === "object", "Browser global SyncMerge must be registered");
+  assert.ok(syncMergeEsm && typeof syncMergeEsm === "object", "ESM default import of sync-merge.js must resolve");
+  assert.equal(browserApi.MAX_TAGS_PER_QUESTION, 10);
+  assert.equal(browserApi.MAX_TAG_LENGTH, 24);
+  assert.equal(syncMergeEsm.MAX_TAGS_PER_QUESTION, 10);
+  assert.equal(syncMergeEsm.MAX_TAG_LENGTH, 24);
+
+  // Tag normalization & prototype-pollution guard
+  for (const api of [browserApi, syncMergeEsm]) {
+    assert.equal(api.normalizeTagName("  Midterm   Review  "), "Midterm Review");
+    assert.equal(api.normalizeTagName("toString"), "");
+    assert.equal(api.normalizeTagName("constructor"), "");
+    assert.equal(api.normalizeTagName("a".repeat(40)).length, 24);
+  }
 
   const recA = {
     updatedAt: 1000,
     attempts: 2,
     wrongCount: 1,
+    note: "Keep this note on tie",
     tags: ["Midterm", "RemovedLater"],
     tagMeta: {
       Midterm: { active: true, ts: 1000 },
@@ -251,6 +164,7 @@ function extractAsyncFunctionSource(src, name) {
     updatedAt: 1500,
     attempts: 1,
     wrongCount: 2,
+    note: "Updated note",
     tags: ["Enzymes"],
     tagMeta: {
       Enzymes: { active: true, ts: 1500 },
@@ -259,25 +173,84 @@ function extractAsyncFunctionSource(src, name) {
   };
 
   const toPlain = x => JSON.parse(JSON.stringify(x));
-  const clientMerged = toPlain(clientCtx.mergeRecord(recA, recB));
-  const serverMerged = toPlain(serverCtx.mergeRecord(recA, recB));
-  assert.deepEqual(clientMerged.tags, ["Enzymes", "Midterm"]);
-  assert.deepEqual(serverMerged.tags, clientMerged.tags);
-  assert.deepEqual(serverMerged.tagMeta, clientMerged.tagMeta);
-  assert.equal(clientMerged.tagMeta.RemovedLater.active, false);
+  const browserMerged = toPlain(browserApi.mergeRecord(recA, recB));
+  const esmMerged = toPlain(syncMergeEsm.mergeRecord(recA, recB));
+  assert.deepEqual(browserMerged.tags, ["Enzymes", "Midterm"]);
+  assert.deepEqual(esmMerged, browserMerged);
+  assert.equal(browserMerged.tagMeta.RemovedLater.active, false);
+  assert.equal(browserMerged.attempts, 2);
+  assert.equal(browserMerged.wrongCount, 2);
 
   // Commutativity check
-  const clientRev = toPlain(clientCtx.mergeRecord(recB, recA));
-  assert.deepEqual(clientRev.tags, clientMerged.tags);
-  assert.deepEqual(clientRev.tagMeta, clientMerged.tagMeta);
+  const browserRev = toPlain(browserApi.mergeRecord(recB, recA));
+  assert.deepEqual(browserRev.tags, browserMerged.tags);
+  assert.deepEqual(browserRev.tagMeta, browserMerged.tagMeta);
+
+  // Note preservation when timestamps tie and newer side has empty note
+  const noteTie = toPlain(syncMergeEsm.mergeRecord(
+    { updatedAt: 1000, note: "Important enzyme note" },
+    { updatedAt: 1000, note: "   " }
+  ));
+  assert.equal(noteTie.note, "Important enzyme note");
 
   // 10-tag cap enforcement
   const manyA = { updatedAt: 100, tagMeta: {} };
   const manyB = { updatedAt: 200, tagMeta: {} };
   for (let i = 1; i <= 7; i++) manyA.tagMeta[`TagA${i}`] = { active: true, ts: 100 + i };
   for (let i = 1; i <= 7; i++) manyB.tagMeta[`TagB${i}`] = { active: true, ts: 200 + i };
-  const capped = clientCtx.mergeRecord(manyA, manyB);
-  assert.equal(capped.tags.length, 10, "Merged active tags must be capped at 10");
+  const cappedBrowser = toPlain(browserApi.mergeRecord(manyA, manyB));
+  const cappedEsm = toPlain(syncMergeEsm.mergeRecord(manyA, manyB));
+  assert.equal(cappedBrowser.tags.length, 10, "Merged active tags must be capped at 10");
+  assert.deepEqual(cappedEsm, cappedBrowser);
+
+  // mergeMemories & examHistory deduplication, pendingSelfGrade tie-break, 20-item cap
+  const memA = {
+    version: 1,
+    updatedAt: 2000,
+    prefsUpdatedAt: 1200,
+    sessionUpdatedAt: 1800,
+    records: { q1: recA },
+    prefs: { theme: "dark" },
+    lastSession: { chapter: 3 },
+    examHistory: [
+      { date: 5000, score: 80, pendingSelfGrade: 2 },
+      { date: 3000, score: 75, pendingSelfGrade: 0 },
+      ...Array.from({ length: 12 }, (_, i) => ({ date: 100 + i, score: 60 + i })),
+    ],
+  };
+  const memB = {
+    version: 1,
+    updatedAt: 2500,
+    prefsUpdatedAt: 1900,
+    sessionUpdatedAt: 1100,
+    records: { q1: recB, q2: { updatedAt: 2100, attempts: 1 } },
+    prefs: { theme: "light" },
+    lastSession: { chapter: 1 },
+    examHistory: [
+      { date: 5000, score: 92, pendingSelfGrade: 0, graded: true },
+      { date: 4000, score: 88, pendingSelfGrade: 0 },
+      ...Array.from({ length: 12 }, (_, i) => ({ date: 200 + i, score: 70 + i })),
+    ],
+  };
+
+  const mergedMemBrowser = toPlain(browserApi.mergeMemories(memA, memB));
+  const mergedMemEsm = toPlain(syncMergeEsm.mergeMemories(memA, memB));
+  assert.deepEqual(mergedMemEsm, mergedMemBrowser);
+  assert.equal(mergedMemEsm.updatedAt, 2500);
+  assert.deepEqual(mergedMemEsm.prefs, { theme: "light" });
+  assert.deepEqual(mergedMemEsm.lastSession, { chapter: 3 });
+  assert.deepEqual(mergedMemEsm.records.q1.tags, ["Enzymes", "Midterm"]);
+  assert.equal(mergedMemEsm.records.q2.attempts, 1);
+  assert.equal(mergedMemEsm.examHistory.length, 20, "Merged examHistory must be capped at 20");
+  assert.equal(mergedMemEsm.examHistory[0].date, 5000);
+  assert.equal(mergedMemEsm.examHistory[0].score, 92, "Lower pendingSelfGrade entry should win examHistory dedup");
+  assert.equal(mergedMemEsm.examHistory[0].pendingSelfGrade, 0);
+  assert.equal(mergedMemEsm.examHistory[1].date, 4000);
+  assert.equal(mergedMemEsm.examHistory[2].date, 3000);
+
+  // Server minUpdatedAt floor option
+  const floored = syncMergeEsm.mergeMemories(memA, memB, { minUpdatedAt: 9999 });
+  assert.equal(floored.updatedAt, 9999);
 }
 
 // 4. Verify study-set codec (deflate-raw compressed + uncompressed fallback + malformed guards)
@@ -534,7 +507,207 @@ function extractAsyncFunctionSource(src, name) {
   assert.equal(dlCtx.state.view, "home", "Cancelled deep link must not hijack view after user returns home");
 }
 
-// 7. Verify renderQuestionTags hides #qCustomTagsRow when empty and omits #btnAddTagInline
+// 7. Verify tag button wrap protection CSS & viewport-aware tag popover placement
+{
+  const cssSrc = readFileSync(path.join(repoRoot, "styles.css"), "utf8");
+  assert(
+    /\.tag-popover-input-row\s+#btnTagAddConfirm\s*\{[^}]*white-space:\s*nowrap/s.test(cssSrc),
+    "styles.css must set white-space: nowrap on .tag-popover-input-row #btnTagAddConfirm"
+  );
+  assert(
+    /\.tag-popover-input-row\s+#btnTagAddConfirm\s*\{[^}]*flex-shrink:\s*0/s.test(cssSrc),
+    "styles.css must set flex-shrink: 0 on .tag-popover-input-row #btnTagAddConfirm"
+  );
+  assert(
+    /\.tag-popover-input-row\s+#btnTagAddConfirm\s*\{[^}]*min-width:\s*fit-content/s.test(cssSrc),
+    "styles.css must set min-width: fit-content on .tag-popover-input-row #btnTagAddConfirm"
+  );
+  assert(
+    /@media\s*\(max-width:\s*820px\)[\s\S]*\.tag-popover-input-row\s+#btnTagAddConfirm\s*\{[^}]*height:\s*40px/s.test(cssSrc),
+    "styles.css must raise #btnTagAddConfirm height to 40px inside @media (max-width: 820px)"
+  );
+  assert(
+    /\.tag-popover\.tag-popover--above\s*\{[^}]*bottom:\s*calc\(100%\s*\+\s*8px\)/s.test(cssSrc),
+    "styles.css must define .tag-popover.tag-popover--above"
+  );
+  assert(
+    /\.tag-popover\.tag-popover--fixed-bottom\s*\{[^}]*position:\s*fixed/s.test(cssSrc),
+    "styles.css must define .tag-popover.tag-popover--fixed-bottom with position: fixed"
+  );
+
+  function createClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+      add(...cls) { for (const c of cls) set.add(c); },
+      remove(...cls) { for (const c of cls) set.delete(c); },
+      contains(c) { return set.has(c); },
+      toggle(c, force) {
+        const next = force === undefined ? !set.has(c) : !!force;
+        if (next) set.add(c);
+        else set.delete(c);
+        return next;
+      },
+      values() { return Array.from(set); },
+    };
+  }
+
+  let rects = {
+    topbar: { top: 0, bottom: 52, height: 52 },
+    navFooter: { top: 502, bottom: 568, height: 66 },
+    mainStage: { top: 52, bottom: 502, height: 450 },
+    row: { top: 380, bottom: 410, height: 30 },
+    pop: { top: 418, bottom: 588, height: 170 },
+  };
+  let listenerCounts = { winResize: 0, vvResize: 0, vvScroll: 0, stageScroll: 0 };
+
+  const popEl = {
+    classList: createClassList(["tag-popover", "hidden"]),
+    style: {
+      bottom: "",
+      maxHeight: "",
+      removeProperty(prop) { this[prop] = ""; },
+    },
+    getBoundingClientRect: () => rects.pop,
+  };
+  const rowEl = {
+    classList: createClassList(["q-custom-tags-row"]),
+    getBoundingClientRect: () => rects.row,
+  };
+  const btnEl = {};
+  const inputEl = { value: "", focused: false, selected: false, focus() { this.focused = true; }, select() { this.selected = true; } };
+  const suggestionsEl = { innerHTML: "" };
+  const navFooterEl = { classList: createClassList([]), getBoundingClientRect: () => rects.navFooter };
+  const topbarEl = { getBoundingClientRect: () => rects.topbar };
+  const mainStageEl = {
+    getBoundingClientRect: () => rects.mainStage,
+    addEventListener(type) { if (type === "scroll") listenerCounts.stageScroll++; },
+    removeEventListener(type) { if (type === "scroll") listenerCounts.stageScroll--; },
+  };
+
+  const elementsById = {
+    tagPopover: popEl,
+    qCustomTagsRow: rowEl,
+    btnTagPopover: btnEl,
+    tagInput: inputEl,
+    tagSuggestions: suggestionsEl,
+    navFooter: navFooterEl,
+  };
+
+  const popCtx = {
+    state: { mode: "practice", exam: { active: false }, tagPopoverOpen: false, list: [{ id: "q1" }], index: 0 },
+    window: {
+      innerHeight: 568,
+      visualViewport: {
+        height: 568,
+        offsetTop: 0,
+        addEventListener(type) {
+          if (type === "resize") listenerCounts.vvResize++;
+          if (type === "scroll") listenerCounts.vvScroll++;
+        },
+        removeEventListener(type) {
+          if (type === "resize") listenerCounts.vvResize--;
+          if (type === "scroll") listenerCounts.vvScroll--;
+        },
+      },
+      addEventListener(type) { if (type === "resize") listenerCounts.winResize++; },
+      removeEventListener(type) { if (type === "resize") listenerCounts.winResize--; },
+    },
+    document: {
+      querySelector(sel) {
+        if (sel === ".topbar") return topbarEl;
+        if (sel === ".nav-footer") return navFooterEl;
+        if (sel === ".main-stage") return mainStageEl;
+        return null;
+      },
+    },
+    $: id => elementsById[id] || null,
+    setExpandedState() {},
+    getRec: () => ({ tags: [] }),
+    collectAllUserTags: () => [{ tag: "高频", count: 3 }],
+    escapeHtml: s => String(s),
+    normalizeTagName: s => String(s).trim(),
+    Array,
+    Number,
+    Math,
+    Set,
+  };
+  vm.createContext(popCtx);
+  vm.runInContext(
+    [
+      "let tagPopoverListenersAttached = false;",
+      "let tagPopoverScrollTarget = null;",
+      extractFunctionSource(appSrc, "resetTagPopoverPlacement"),
+      extractFunctionSource(appSrc, "handleTagPopoverViewportChange"),
+      extractFunctionSource(appSrc, "syncTagPopoverListeners"),
+      extractFunctionSource(appSrc, "positionTagPopover"),
+      extractFunctionSource(appSrc, "setTagPopoverOpen"),
+      extractFunctionSource(appSrc, "renderTagSuggestions"),
+    ].join("\n"),
+    popCtx,
+    { filename: "tag-popover-placement.js" }
+  );
+
+  // Case A: Downward fits (desktop 1440x900)
+  popCtx.window.innerHeight = 900;
+  popCtx.window.visualViewport.height = 900;
+  rects = {
+    topbar: { top: 0, bottom: 56, height: 56 },
+    navFooter: { top: 830, bottom: 900, height: 70 },
+    mainStage: { top: 56, bottom: 830, height: 774 },
+    row: { top: 200, bottom: 230, height: 30 },
+    pop: { top: 238, bottom: 408, height: 170 },
+  };
+  popCtx.setTagPopoverOpen(true, { focus: true });
+  assert.equal(popEl.classList.contains("hidden"), false);
+  assert.equal(popEl.classList.contains("tag-popover--above"), false, "Should stay downward when room exists below");
+  assert.equal(popEl.classList.contains("tag-popover--fixed-bottom"), false);
+  assert.equal(listenerCounts.winResize, 1);
+  assert.equal(listenerCounts.stageScroll, 1);
+
+  // Case B: Flips upward when below is tight but space above fits (320x568 with row near bottom)
+  popCtx.window.innerHeight = 568;
+  popCtx.window.visualViewport.height = 568;
+  rects = {
+    topbar: { top: 0, bottom: 52, height: 52 },
+    navFooter: { top: 502, bottom: 568, height: 66 },
+    mainStage: { top: 52, bottom: 502, height: 450 },
+    row: { top: 430, bottom: 460, height: 30 },
+    pop: { top: 468, bottom: 638, height: 170 },
+  };
+  popCtx.positionTagPopover();
+  assert.equal(popEl.classList.contains("tag-popover--above"), true, "Should flip upward when space above fits");
+  assert.equal(popEl.classList.contains("tag-popover--fixed-bottom"), false);
+
+  // Case C: Fixed-bottom fallback when neither below nor above fits (667x375 landscape phone)
+  popCtx.window.innerHeight = 375;
+  popCtx.window.visualViewport.height = 375;
+  rects = {
+    topbar: { top: 0, bottom: 48, height: 48 },
+    navFooter: { top: 320, bottom: 375, height: 55 },
+    mainStage: { top: 48, bottom: 320, height: 272 },
+    row: { top: 180, bottom: 210, height: 30 },
+    pop: { top: 218, bottom: 398, height: 180 },
+  };
+  popCtx.positionTagPopover();
+  assert.equal(popEl.classList.contains("tag-popover--fixed-bottom"), true, "Should use fixed-bottom when neither direction fits");
+  assert.equal(popEl.classList.contains("tag-popover--above"), false);
+  assert.equal(popEl.style.bottom, "67px", "Fixed bottom offset must sit 12px above navFooter (375 - 320 + 12)");
+  assert.equal(popEl.style.maxHeight, "248px", "Fixed maxHeight must clamp between topbar and navFooter (320 - 12 - (48 + 12))");
+
+  // Case D: Closing cleans up classes, inline styles, and listeners
+  popCtx.setTagPopoverOpen(false);
+  assert.equal(popEl.classList.contains("hidden"), true);
+  assert.equal(popEl.classList.contains("tag-popover--above"), false);
+  assert.equal(popEl.classList.contains("tag-popover--fixed-bottom"), false);
+  assert.equal(popEl.style.bottom, "");
+  assert.equal(popEl.style.maxHeight, "");
+  assert.equal(listenerCounts.winResize, 0);
+  assert.equal(listenerCounts.vvResize, 0);
+  assert.equal(listenerCounts.vvScroll, 0);
+  assert.equal(listenerCounts.stageScroll, 0);
+}
+
+// 8. Verify renderQuestionTags hides #qCustomTagsRow when empty and omits #btnAddTagInline
 {
   function makeEl() {
     const classes = new Set();
@@ -602,6 +775,9 @@ function extractAsyncFunctionSource(src, name) {
     escapeHtml: s => String(s || ""),
     getRec: id => recs[id] || { tags: [] },
     renderTagSuggestions() {},
+    positionTagPopover() {},
+    syncTagPopoverListeners() {},
+    resetTagPopoverPlacement() {},
     Object,
     Array,
     String,
@@ -664,4 +840,4 @@ function extractAsyncFunctionSource(src, name) {
   assert.equal(els.quizView.classList.contains("mobile-filters-open"), false, "Exam mode must keep mobile-filters-open off");
 }
 
-console.log("OK: course HTML IDs, hidden quizView, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, cloud sync loading guard, deep-link URL cleanup, and mobile filter/tag UI");
+console.log("OK: course HTML IDs, hidden quizView, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, cloud sync loading guard, deep-link URL cleanup, tag popover placement/button nowrap, and mobile filter/tag UI");
