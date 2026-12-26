@@ -771,6 +771,7 @@
       state.sessionAnswers = {};
     }
     memory = mergeMemories(memory, remoteData);
+    invalidateUserTagsCache();
     invalidateStatsCache();
     saveMemory(true);
     saveSession(true);
@@ -3703,7 +3704,20 @@
   }
 
   // ---- Custom Tags, Permalinks & URL-Encoded Study Sets ----
+  let cachedUserTags = null;
+  let cachedUserTagSet = null;
+  let userTagsVersion = 0;
+  let lastTagFilterSelectVersion = -1;
+  let lastTagFilterMissingValue = "";
+
+  function invalidateUserTagsCache() {
+    cachedUserTags = null;
+    cachedUserTagSet = null;
+    userTagsVersion++;
+  }
+
   function collectAllUserTags() {
+    if (cachedUserTags !== null) return cachedUserTags;
     const counts = new Map();
     const recs = memory.records || {};
     for (const qid of Object.keys(recs)) {
@@ -3715,9 +3729,11 @@
         counts.set(tag, (counts.get(tag) || 0) + 1);
       }
     }
-    return [...counts.entries()]
+    cachedUserTags = [...counts.entries()]
       .sort((a, b) => (b[1] - a[1]) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map(([tag, count]) => ({ tag, count }));
+    cachedUserTagSet = new Set(counts.keys());
+    return cachedUserTags;
   }
 
   function syncTagFilterOptions() {
@@ -3725,18 +3741,21 @@
     if (!sel) return;
     const allTags = collectAllUserTags();
     const curVal = state.tagFilter || "";
-    let html = '<option value="">全部标签</option>';
-    let hasCurrent = !curVal;
-    for (let i = 0; i < allTags.length; i++) {
-      const { tag, count } = allTags[i];
-      if (tag === curVal) hasCurrent = true;
-      html += `<option value="${escapeHtml(tag)}">${escapeHtml(tag)} (${count})</option>`;
+    const missingVal = curVal && !cachedUserTagSet.has(curVal) ? curVal : "";
+    if (lastTagFilterSelectVersion !== userTagsVersion || lastTagFilterMissingValue !== missingVal) {
+      let html = '<option value="">全部标签</option>';
+      for (let i = 0; i < allTags.length; i++) {
+        const { tag, count } = allTags[i];
+        html += `<option value="${escapeHtml(tag)}">${escapeHtml(tag)} (${count})</option>`;
+      }
+      if (missingVal) {
+        html += `<option value="${escapeHtml(missingVal)}">${escapeHtml(missingVal)} (0)</option>`;
+      }
+      sel.innerHTML = html;
+      lastTagFilterSelectVersion = userTagsVersion;
+      lastTagFilterMissingValue = missingVal;
     }
-    if (!hasCurrent && curVal) {
-      html += `<option value="${escapeHtml(curVal)}">${escapeHtml(curVal)} (0)</option>`;
-    }
-    sel.innerHTML = html;
-    sel.value = curVal;
+    if (sel.value !== curVal) sel.value = curVal;
   }
 
   let tagPopoverListenersAttached = false;
@@ -3975,6 +3994,7 @@
     rec.tagMeta[tag] = { active: true, ts: now };
     rec.tags = Object.keys(rec.tagMeta).filter(k => rec.tagMeta[k] && rec.tagMeta[k].active).sort();
     touchRec(rec, q.id);
+    invalidateUserTagsCache();
     saveMemory(false, { sync: "scheduled" });
     syncTagFilterOptions();
     renderQuestionTags(q, rec);
@@ -3989,6 +4009,7 @@
     rec.tagMeta[tag] = { active: false, ts: now };
     rec.tags = Object.keys(rec.tagMeta).filter(k => rec.tagMeta[k] && rec.tagMeta[k].active).sort();
     touchRec(rec, q.id);
+    invalidateUserTagsCache();
     saveMemory(false, { sync: "scheduled" });
     syncTagFilterOptions();
     if (state.tagFilter === tag) {
@@ -4244,6 +4265,7 @@
       addedCount++;
     }
     if (addedCount > 0) {
+      invalidateUserTagsCache();
       saveMemory(false, { sync: "scheduled" });
       syncTagFilterOptions();
       const curQ = state.list[state.index];
@@ -7067,6 +7089,7 @@
       };
       state.multiDrafts = {};
       state.sessionAnswers = {};
+      invalidateUserTagsCache();
       invalidateStatsCache();
       saveMemory(true, { sync: "force" });
       saveSession(true);
@@ -7149,6 +7172,7 @@
           delete state.sessionAnswers[q.id];
         }
       });
+      invalidateUserTagsCache();
       invalidateStatsCache(state.chapter);
       saveMemory(true, { sync: "force" });
       rebuildListAndRender(true);
@@ -7163,6 +7187,7 @@
       memory.prefs = prefs;
       state.multiDrafts = {};
       state.sessionAnswers = {};
+      invalidateUserTagsCache();
       invalidateStatsCache();
       saveMemory(true, { sync: "force" });
       saveSession(true);
