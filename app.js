@@ -366,6 +366,9 @@
     }
   }
 
+  let memoryLoadedFromStorage = false;
+  let memoryPersisted = false;
+
   function loadMemory() {
     const base = defaultMemory();
     let parsed = null;
@@ -383,7 +386,18 @@
       parsed = null;
     }
 
-    const mem = parsed && typeof parsed === "object"
+    const hasValidMemory = !!(
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      parsed.records &&
+      typeof parsed.records === "object" &&
+      !Array.isArray(parsed.records)
+    );
+    memoryLoadedFromStorage = hasValidMemory;
+    memoryPersisted = hasValidMemory;
+
+    const mem = parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? {
           version: 1,
           updatedAt: Number(parsed.updatedAt) || 0,
@@ -504,7 +518,14 @@
   let failures = 0;
   let firstEditAt = 0;
   let lastEditAt = 0;
-  let revision = 0; // Reloading starts with a full exchange, including any offline edits.
+  let revision = (
+    memoryLoadedFromStorage &&
+    syncCfg.key &&
+    Number.isSafeInteger(syncCfg.baseRev) &&
+    syncCfg.baseRev > 0 &&
+    !syncCfg.pending &&
+    !syncCfg.replace
+  ) ? syncCfg.baseRev : 0; // Resume persisted cursor on clean reloads; fall back to 0 when dirty, replacing, or missing local memory.
   const dirtyIds = new Map();
   let activeSync = null;
   let editVersion = 0;
@@ -539,6 +560,17 @@
     }
   }
 
+  function persistMemoryNow() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(memory));
+      memoryPersisted = true;
+      return true;
+    } catch (e) {
+      memoryPersisted = false;
+      return false;
+    }
+  }
+
   function saveMemory(immediate, opts) {
     const options = opts || {};
     const syncMode = options.sync || "none"; // "none" | "scheduled" | "force"
@@ -549,12 +581,13 @@
     if (immediate) {
       clearTimeout(saveTimer);
       saveTimer = null;
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(memory)); } catch (e) {}
+      persistMemoryNow();
     } else {
+      memoryPersisted = false;
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => {
         saveTimer = null;
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(memory)); } catch (e) {}
+        persistMemoryNow();
       }, 120);
     }
     if (syncMode !== "none" && CLOUD_SUPPORTED && syncCfg.key) {
@@ -856,7 +889,13 @@
         throw new Error("未收到 D1 同步确认");
       }
       if (json.data && !replace) applyCloudData(json.data, json.reset, version, sentExams);
-      revision = syncCfg.baseRev = json.rev;
+      if (!memoryPersisted && (upload || replace)) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        persistMemoryNow();
+      }
+      revision = json.rev;
+      if (memoryPersisted) syncCfg.baseRev = json.rev;
       for (const [id, edited] of dirtyIds) {
         if (edited <= version) dirtyIds.delete(id);
       }
