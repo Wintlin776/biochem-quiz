@@ -192,7 +192,7 @@ assert.ok(
   totalRules <= MAX_ROUTES_RULES,
   `Expected <= ${MAX_ROUTES_RULES} total rules in _routes.json, got ${totalRules}`,
 );
-assert.equal(totalRules, 44, `Expected 44 total rules in _routes.json, got ${totalRules}`);
+assert.equal(totalRules, 45, `Expected 45 total rules in _routes.json, got ${totalRules}`);
 assert.deepEqual(
   validateRoutesConfig(routes),
   [],

@@ -636,6 +636,7 @@
     }
   }
 
+  const progressBackup = window.QuizProgressBackup;
   const {
     MAX_TAGS_PER_QUESTION,
     MAX_TAG_LENGTH,
@@ -646,7 +647,6 @@
   const MAX_STUDY_SET_IDS = 150;
   const MAX_STUDY_SET_URL_CHARS = 4000;
   const MAX_DECOMPRESSED_SET_BYTES = 262144;
-
   const DEFAULT_REC = Object.freeze({
     status: "unseen",
     userChoice: null,
@@ -749,7 +749,6 @@
       examHistory: merged.examHistory,
     };
   }
-
   function formatSyncTime(ts) {
     if (!ts) return "尚未同步";
     const d = new Date(ts);
@@ -7884,40 +7883,59 @@
       $("importJsonInput")?.click();
     });
 
-    function applyImportedBackup(parsed) {
+    function applyImportedBackup(parsed, { mode = "merge" } = {}) {
       const base = defaultMemory();
       const now = Date.now();
-      memory = {
-        version: 1,
-        updatedAt: now,
-        prefsUpdatedAt: now,
-        sessionUpdatedAt: now,
-        records: parsed.records,
-        prefs: Object.assign(base.prefs, parsed.prefs || {}, {
-          chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
-            ? parsed.prefs.chapterTags
-            : {},
-          chapterSubtopics: typeof normalizeChapterSubtopicsMap === "function"
-            ? normalizeChapterSubtopicsMap(parsed.prefs && parsed.prefs.chapterSubtopics)
-            : {},
-          keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
-            ? parsed.prefs.keyboardShortcuts
-            : true,
-        }),
-        lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
-        examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
-      };
-      state.multiDrafts = {};
-      state.sessionAnswers = {};
-      invalidateUserTagsCache();
-      invalidateStatsCache();
-      saveMemory(true, { sync: "force" });
+      if (mode === "overwrite") {
+        memory = {
+          version: 1,
+          updatedAt: now,
+          prefsUpdatedAt: now,
+          sessionUpdatedAt: now,
+          records: parsed.records,
+          prefs: Object.assign(base.prefs, parsed.prefs || {}, {
+            chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
+              ? parsed.prefs.chapterTags
+              : {},
+            chapterSubtopics: typeof normalizeChapterSubtopicsMap === "function"
+              ? normalizeChapterSubtopicsMap(parsed.prefs && parsed.prefs.chapterSubtopics)
+              : {},
+            keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
+              ? parsed.prefs.keyboardShortcuts
+              : true,
+          }),
+          lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
+          examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
+        };
+        state.multiDrafts = {};
+        state.sessionAnswers = {};
+        invalidateUserTagsCache();
+        invalidateStatsCache();
+        saveMemory(true, { sync: "force" });
+      } else {
+        const merged = mergeMemories(memory, parsed);
+        if (syncCfg.key) {
+          for (const id of Object.keys(parsed.records || {})) {
+            if (merged.records[id]) dirtyIds.set(id, editVersion + 1);
+          }
+        }
+        memory = merged;
+        state.multiDrafts = {};
+        state.sessionAnswers = {};
+        invalidateUserTagsCache();
+        invalidateStatsCache();
+        saveMemory(true, { sync: "scheduled" });
+      }
       saveSession(true);
       applyPrefs();
       rebuildListAndRender(false);
       const st = computeGlobalStats();
       $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;
-      showModalFeedback(syncCfg.key ? "导入成功，并正在覆盖同步至云端。" : "导入成功！所有做题记录与笔记已恢复。", false);
+      if (mode === "overwrite") {
+        showModalFeedback(syncCfg.key ? "覆盖导入成功，并正在覆盖同步至云端。" : "覆盖导入成功！所有做题记录与笔记已替换为备份内容。", false);
+      } else {
+        showModalFeedback(syncCfg.key ? "智能合并导入成功，已保留较新进度并将非破坏性同步至云端。" : "智能合并导入成功！已按时间戳合并做题记录、笔记与标签。", false);
+      }
     }
 
     $("importJsonInput").addEventListener("change", e => {
@@ -7927,26 +7945,27 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result));
-          if (!parsed || typeof parsed.records !== "object" || Array.isArray(parsed.records)) {
-            throw new Error("格式无效");
+          const parsedBundle = progressBackup.parseBackupPayload(String(reader.result), { courses: window.QuizCourses });
+          const courseSlice = parsedBundle.courses[courseId];
+          if (!courseSlice) {
+            throw new Error("请选择包含本科目的进度备份（支持单科或全科 JSON）");
           }
-          if ((parsed.course || "biochem") !== courseId) {
-            throw new Error("请选择本科目的进度备份");
-          }
-          const importCount = Object.keys(parsed.records).length;
+          const importCount = Object.keys(courseSlice.records || {}).length;
           const currentCount = Object.keys(memory.records || {}).length;
-          pendingImport = parsed;
+          const sourceLabel = parsedBundle.format === "v2" ? "全科备份中的本科目" : "单科备份";
+          pendingImport = courseSlice;
           $("modalFeedback").classList.add("hidden");
           const banner = $("importConfirmBanner");
           const textEl = $("importConfirmText");
           if (banner && textEl) {
-            textEl.textContent = `备份文件包含 ${importCount} 条记录，将覆盖当前本地 ${currentCount} 条记录${syncCfg.key ? "并同步覆盖云端进度" : ""}。确认覆盖导入吗？`;
+            textEl.textContent = `已识别${sourceLabel}（${importCount} 条记录），当前本地共 ${currentCount} 条记录。推荐使用「智能合并导入」按时间戳保留较新进度与笔记，不覆盖云端其他设备；如需完全替换本地${syncCfg.key ? "并覆盖云端进度" : ""}，请点击「覆盖导入」。`;
             banner.classList.remove("hidden");
-            const confirmBtn = $("btnConfirmImport");
-            if (confirmBtn) confirmBtn.focus();
+            const mergeBtn = $("btnConfirmMergeImport");
+            const overwriteBtn = $("btnConfirmImport");
+            if (mergeBtn) mergeBtn.focus();
+            else if (overwriteBtn) overwriteBtn.focus();
           } else {
-            applyImportedBackup(parsed);
+            applyImportedBackup(courseSlice, { mode: "merge" });
             pendingImport = null;
           }
         } catch (err) {
@@ -7961,13 +7980,22 @@
       e.target.value = "";
     });
 
+    const btnConfirmMergeImport = $("btnConfirmMergeImport");
+    if (btnConfirmMergeImport) {
+      btnConfirmMergeImport.addEventListener("click", () => {
+        if (!pendingImport) return;
+        const parsed = pendingImport;
+        clearPendingImport();
+        applyImportedBackup(parsed, { mode: "merge" });
+      });
+    }
     const btnConfirmImport = $("btnConfirmImport");
     if (btnConfirmImport) {
       btnConfirmImport.addEventListener("click", () => {
         if (!pendingImport) return;
         const parsed = pendingImport;
         clearPendingImport();
-        applyImportedBackup(parsed);
+        applyImportedBackup(parsed, { mode: "overwrite" });
       });
     }
     const btnCancelImport = $("btnCancelImport");

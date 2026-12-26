@@ -1121,14 +1121,27 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
   assert.equal(innerHtmlWrites, writesBeforeCloud + 1, "applyCloudData must refresh #tagFilterSelect even when renderQuizView is skipped");
   assert(mockSelect.innerHTML.includes('<option value="CloudTag">CloudTag (1)</option>'));
 
-  // 8i. applyImportedBackup invalidates cache and updates #tagFilterSelect
+  // 8i. applyImportedBackup invalidates cache and updates #tagFilterSelect in both merge and overwrite modes
   const writesBeforeImport = innerHtmlWrites;
   cacheCtx.applyImportedBackup({
     records: {
       q1: { updatedAt: 900, tags: ["ImportedTag"], tagMeta: { ImportedTag: { active: true, ts: 900 } } },
     },
   });
-  assert.equal(innerHtmlWrites, writesBeforeImport + 1, "applyImportedBackup must invalidate and rebuild #tagFilterSelect");
+  assert.equal(innerHtmlWrites, writesBeforeImport + 1, "applyImportedBackup (merge) must invalidate and rebuild #tagFilterSelect");
+  assert(mockSelect.innerHTML.includes('<option value="ImportedTag">ImportedTag (1)</option>'));
+  assert(mockSelect.innerHTML.includes('<option value="CloudTag">CloudTag (1)</option>'), "merge import must preserve existing CloudTag");
+
+  const writesBeforeOverwrite = innerHtmlWrites;
+  cacheCtx.applyImportedBackup(
+    {
+      records: {
+        q1: { updatedAt: 950, tags: ["ImportedTag"], tagMeta: { ImportedTag: { active: true, ts: 950 } } },
+      },
+    },
+    { mode: "overwrite" }
+  );
+  assert.equal(innerHtmlWrites, writesBeforeOverwrite + 1, "applyImportedBackup (overwrite) must invalidate and rebuild #tagFilterSelect");
   assert(mockSelect.innerHTML.includes('<option value="ImportedTag">ImportedTag (1)</option>'));
   assert(!mockSelect.innerHTML.includes("CloudTag"));
 

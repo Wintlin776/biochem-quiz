@@ -12,6 +12,7 @@
   <script src="../../theme.js?v=theme-picker"></script>
   <script src="light.js" defer></script>
   <script src="../../focus-manager.js" defer></script>
+  <script src="../../progress-backup.js" defer></script>
   <script src="microscopy.js" defer></script>
   <script src="../../live-announcer.js" defer></script>
   <script src="../../christmas-skater.js" defer></script>
@@ -50,6 +51,15 @@
             </select>
           </label>
           <label class="chapter-select">章节<select id="chapter"></select></label>
+        </div>
+        <div class="microscopy-backup" aria-label="本地备份与恢复">
+          <div id="microscopy-backup-summary" class="microscopy-backup-summary">已记录：光镜 0 张 · 电镜 0 张</div>
+          <div class="microscopy-backup-actions">
+            <button type="button" id="btn-microscopy-export">导出备份</button>
+            <button type="button" id="btn-microscopy-import">合并导入</button>
+            <input id="microscopy-import-input" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true">
+          </div>
+          <p id="microscopy-backup-status" class="microscopy-backup-status" role="status" hidden></p>
         </div>
         <nav id="chapters" class="microscopy-chapters" aria-label="章节"></nav>
       </aside>
