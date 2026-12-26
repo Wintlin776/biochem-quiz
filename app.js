@@ -148,14 +148,7 @@
     return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   }
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   // Allowlist HTML sanitizer for rich textbook content (tables, sub/sup, fractions)
   function sanitizeRichHtml(input) {
