@@ -42,6 +42,7 @@
     "/focus-manager.js",
     "/styles.css",
     "/theme.js",
+    "/utils.js",
     "/christmas-skater.js",
     "/data/manifest.json",
     "/data/questions.js",
