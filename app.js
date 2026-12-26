@@ -204,7 +204,7 @@
       sessionUpdatedAt: 0,
       records: {},
       prefs: {
-        theme: "dark",
+        theme: "system",
         fontSize: "md",
         collapsedParts: {},
         chapterTags: {},
@@ -361,7 +361,9 @@
 
   let memory = loadMemory();
   if (window.MedicalQuizTheme) {
-    memory.prefs.theme = window.MedicalQuizTheme.getTheme();
+    memory.prefs.theme = typeof window.MedicalQuizTheme.getThemePreference === "function"
+      ? window.MedicalQuizTheme.getThemePreference()
+      : window.MedicalQuizTheme.getTheme();
   }
   let syncCfg = loadSyncConfig();
   let saveTimer = null;
@@ -1301,11 +1303,14 @@
     syncAutoNextUI();
     syncShuffleUI();
     syncKeyboardShortcutsUI();
-    const theme = memory.prefs.theme || "dark";
+    const theme = memory.prefs.theme || "system";
     if (window.MedicalQuizTheme) {
-      window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: true, source: "prefs" });
+      window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: false, source: "prefs" });
     } else {
-      document.documentElement.setAttribute("data-theme", theme);
+      const resolved = theme === "system"
+        ? (typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+        : theme;
+      document.documentElement.setAttribute("data-theme", resolved);
     }
     document.documentElement.setAttribute("data-font", memory.prefs.fontSize || "md");
     const ws = document.querySelector(".workspace");
@@ -5443,9 +5448,10 @@
 
     if (window.MedicalQuizTheme) {
       window.MedicalQuizTheme.onChange((nextTheme, detail) => {
-        if (detail && detail.source === "prefs") return;
-        if (memory.prefs.theme !== nextTheme) {
-          memory.prefs.theme = nextTheme;
+        if (detail && (detail.source === "prefs" || detail.source === "system")) return;
+        const nextPref = (detail && detail.preference) || nextTheme;
+        if (memory.prefs.theme !== nextPref) {
+          memory.prefs.theme = nextPref;
           if (!detail || detail.source !== "storage") {
             touchPrefs();
             saveMemory(false, { sync: "scheduled" });
