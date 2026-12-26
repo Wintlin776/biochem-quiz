@@ -3053,3 +3053,49 @@ dialog.modal-dialog[open]::backdrop {
   }
 }
 
+/* Passphrase-holder Admin Notice Popup */
+.notice-popup-dialog {
+  width: min(460px, calc(100% - 24px));
+}
+.notice-popup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.notice-popup-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.notice-popup-item + .notice-popup-item {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.notice-popup-item-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.notice-popup-item-time {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.notice-popup-item-content {
+  font-size: 0.92rem;
+  color: var(--ink-2);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.notice-popup-footer {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  justify-content: flex-end;
+}
+.notice-popup-ack-btn {
+  min-width: 108px;
+  height: 38px;
+}
