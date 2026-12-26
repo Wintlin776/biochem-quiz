@@ -2007,7 +2007,7 @@
           </button>
           <div class="home-ch-tags">
             <button type="button" class="ch-tag-btn tag-oos${ct.outOfScope ? " active" : ""}" data-ch-tag-oos="${c.chapter}" aria-pressed="${ct.outOfScope}">超纲</button>
-            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-pressed="${ct.poop}">💩</button>
+            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-label="将「${escapeHtml(c.title)}」标为排除章节（刷题与组卷自动跳过）" aria-pressed="${ct.poop}"><span aria-hidden="true">💩</span></button>
           </div>
         </div>`;
       });
@@ -2027,10 +2027,11 @@
     const forecastBarsHtml = forecast.days.map(d => {
       const pct = forecast.max > 0 ? Math.round((d.count / forecast.max) * 100) : 0;
       const barClass = d.count > 0 ? "forecast-bar" : "forecast-bar is-zero";
-      return `<div class="forecast-col" title="${escapeHtml(d.label)}待复习 ${d.count} 题">
-        <span class="forecast-val">${d.count}</span>
-        <div class="forecast-track"><div class="${barClass}" style="height:${d.count > 0 ? Math.max(pct, 8) : 3}%"></div></div>
-        <span class="forecast-day">${escapeHtml(d.label)}</span>
+      return `<div class="forecast-col" role="listitem" title="${escapeHtml(d.label)}待复习 ${d.count} 题">
+        <span class="sr-only">${escapeHtml(d.label)}待复习 ${d.count} 题</span>
+        <span class="forecast-val" aria-hidden="true">${d.count}</span>
+        <div class="forecast-track" aria-hidden="true"><div class="${barClass}" style="height:${d.count > 0 ? Math.max(pct, 8) : 3}%"></div></div>
+        <span class="forecast-day" aria-hidden="true">${escapeHtml(d.label)}</span>
       </div>`;
     }).join("");
 
@@ -2140,7 +2141,7 @@
             <h2>未来 7 天复习预测</h2>
             <span class="analytics-panel-meta">总计 ${forecast.total} 题</span>
           </div>
-          <div class="forecast-chart" role="img" aria-label="未来7天复习预测，总计${forecast.total}题">${forecastBarsHtml}</div>
+          <div class="forecast-chart" role="list" aria-label="未来7天复习预测，总计${forecast.total}题">${forecastBarsHtml}</div>
         </div>
 
         <div class="analytics-panel">
