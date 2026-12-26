@@ -1,5 +1,35 @@
 /* Shared design tokens and UI primitives across portal, admin, microscopy, and course quiz pages. */
 :root {
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+
+  --radius: var(--card-radius);
+  --radius-sm: var(--control-radius);
+
+  --option-border: 0;
+  --option-border-bottom: var(--border-width) solid var(--border);
+  --option-shadow: none;
+  --option-padding-x: 6px;
+  --option-hover-border: var(--accent-border);
+  --option-hover-bg: var(--accent-soft);
+  --option-hover-shadow: var(--option-shadow);
+  --option-hover-transform: none;
+  --modal-backdrop-filter: none;
+
+  /* Shared UI Motion Tokens (inherited across all 5 themes) */
+  --motion-instant: 90ms;
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-slow: 280ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease: var(--ease-out);
+}
+
+:root,
+html[data-theme="dark"] {
   color-scheme: dark;
   /* Default Dark Theme — Deep Charcoal Slate for vivid winter snowfall & ice contrast */
   --bg: #0C1018;
@@ -44,9 +74,6 @@
   --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 20px 52px rgba(0, 0, 0, 0.56);
 
-  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
-
   /* Structural Theme Identity Tokens (Default: dark — Deep Charcoal Night Slate) */
   --font-display: var(--font-sans);
   --font-body: var(--font-sans);
@@ -64,30 +91,6 @@
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
-
-  --option-border: 0;
-  --option-border-bottom: var(--border-width) solid var(--border);
-  --option-shadow: none;
-  --option-padding-x: 6px;
-  --option-hover-border: var(--accent-border);
-  --option-hover-bg: var(--accent-soft);
-  --option-hover-shadow: var(--option-shadow);
-  --option-hover-transform: none;
-  --modal-backdrop-filter: none;
-
-  --radius: var(--card-radius);
-  --radius-sm: var(--control-radius);
-
-  /* Shared UI Motion Tokens (inherited across all 5 themes) */
-  --motion-instant: 90ms;
-  --motion-fast: 150ms;
-  --motion-base: 220ms;
-  --motion-slow: 280ms;
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
-  --ease: var(--ease-out);
 }
 
 html[data-theme="light"] {
@@ -277,69 +280,6 @@ html[data-theme="mint"] {
   --border-width: 1px;
   --card-padding: 26px;
   --grid-gap: 20px;
-  --card-shadow: var(--shadow-sm);
-  --card-shadow-hover: var(--shadow-md);
-  --card-hover-transform: translateY(-2px);
-}
-
-html[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #0C1018;
-  --surface: #141A26;
-  --surface-2: #1D2535;
-  --surface-media: #182030;
-  --surface-media-mat: #E8EDF4;
-  --surface-media-border: #37455E;
-  --image-caption-color: #A9B4C6;
-  --media-conceal: #0F141F;
-  --rail-bg: #101520;
-  --ink: #F3F4F6;
-  --ink-2: #D1D5DB;
-  --muted: #9CA3AF;
-  --border: #252F42;
-  --border-strong: #37455E;
-  --border-control: #65748F;
-  --border-control-strong: #7585A1;
-
-  --accent: #93B4F8;
-  --accent-hover: #B4CCFB;
-  --accent-soft: rgba(147, 180, 248, 0.14);
-  --accent-border: #6B93E8;
-  --accent-ink: #B7CEF9;
-  --on-accent: #0B152B;
-
-  --good: #4ADE80;
-  --good-soft: rgba(74, 222, 128, 0.13);
-  --good-border: #38B764;
-  --on-good: #051A0D;
-  --bad: #F87171;
-  --bad-soft: rgba(248, 113, 113, 0.14);
-  --bad-border: #E05A5A;
-  --on-bad: #240909;
-  --mid: #FBBF24;
-  --mid-soft: rgba(251, 191, 36, 0.13);
-  --mid-border: #D99B16;
-  --warn-badge-bg: rgba(251, 191, 36, 0.16);
-  --warn-badge-ink: #FDE68A;
-
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 20px 52px rgba(0, 0, 0, 0.56);
-
-  /* Deep Charcoal Night Slate */
-  --font-display: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-body: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-stem: var(--font-body);
-  --font-meta: var(--font-body);
-  --line-height: 1.62;
-  --line-height-reading: 1.78;
-  --heading-weight: 760;
-
-  --card-radius: 16px;
-  --control-radius: 10px;
-  --border-width: 1px;
-  --card-padding: 22px;
-  --grid-gap: 16px;
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
