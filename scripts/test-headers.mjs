@@ -103,14 +103,19 @@ for (const route of REQUIRED_HTML_ROUTES) {
     csp = csp.replace("img-src 'self' data:;", "img-src 'self' data: https://raw.githubusercontent.com;");
   }
   if (GITHUB_API_CSP_ROUTES.has(route)) {
-    csp = csp.replace("connect-src 'self';", "connect-src 'self' https://api.github.com;");
+    csp = csp.replace(
+      "connect-src 'self';",
+      "connect-src 'self' https://api.github.com; frame-src 'self';",
+    );
   }
   assert.deepEqual(resolved.get("content-security-policy"), [csp], `CSP mismatch on ${route}`);
 }
 
-// Verify script-src forbids unsafe-inline and unsafe-eval
+// Verify script-src forbids unsafe-inline and unsafe-eval, and object-src stays 'none'
 const scriptSrc = EXPECTED_CSP.split(";").map(s => s.trim()).find(s => s.startsWith("script-src "));
 assert.equal(scriptSrc, "script-src 'self'");
+const objectSrc = EXPECTED_CSP.split(";").map(s => s.trim()).find(s => s.startsWith("object-src "));
+assert.equal(objectSrc, "object-src 'none'");
 
 // Verify static assets have a single Cache-Control header (no duplicate merging)
 const STATIC_ASSETS = [

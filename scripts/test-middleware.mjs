@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createMockD1 } from "./_lib/mock-d1.mjs";
 import { onRequest } from "../functions/_middleware.js";
 import {
   ALLOWLISTED_ROOT_FILES,
@@ -10,10 +11,11 @@ import {
   validateRoutesConfig,
 } from "./build-dist.mjs";
 
-async function invoke(path) {
+async function invoke(path, env = undefined) {
   let nextCalled = false;
   const response = await onRequest({
     request: new Request(`https://example.test${path}`),
+    env,
     next: async () => {
       nextCalled = true;
       return new Response("OK", { status: 200 });
@@ -126,11 +128,12 @@ for (const path of [
   "/immunology/",
   "/immunology/index.html",
   "/mayuan/",
-  "/anatomy/",
   "/api/sync",
   "/api/ai",
   "/api/admin",
   "/api/reactions",
+  "/api/site-status",
+  "/api/notices",
   "/histology/api/sync",
   "/immunology/api/sync",
   "/mayuan/api/sync",
@@ -149,7 +152,35 @@ for (const path of [
   await assertAllowed(path);
 }
 
-// 4. Verify _routes.json routes wildcard paths through middleware and stays synced with build-dist.mjs
+// 4. Course maintenance interception: anatomy is closed by default, controlled via D1
+{
+  const { response, nextCalled } = await invoke("/anatomy/");
+  assert.equal(response.status, 503, "Anatomy should return 503 maintenance page by default");
+  assert.equal(nextCalled, false);
+  const body = await response.text();
+  assert.ok(body.includes("正在维护中"), "Maintenance page should show maintenance notice");
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+
+  const { db } = createMockD1();
+  // Open anatomy via D1
+  await db.prepare(
+    "INSERT INTO course_site_status (course, is_open, maintenance_message, updated_at) VALUES ('anatomy', 1, '', ?)"
+  ).bind(Date.now()).run();
+  const opened = await invoke("/anatomy/", { SYNC_DB: db });
+  assert.equal(opened.response.status, 200, "Anatomy should open when D1 is_open = 1");
+  assert.equal(opened.nextCalled, true);
+
+  // Close biochem via D1 with custom message
+  await db.prepare(
+    "INSERT INTO course_site_status (course, is_open, maintenance_message, updated_at) VALUES ('biochem', 0, '生化题库升级中', ?)"
+  ).bind(Date.now()).run();
+  const closedBio = await invoke("/biochem.html", { SYNC_DB: db });
+  assert.equal(closedBio.response.status, 503);
+  assert.equal(closedBio.nextCalled, false);
+  assert.ok((await closedBio.response.text()).includes("生化题库升级中"));
+}
+
+// 5. Verify _routes.json routes wildcard paths through middleware and stays synced with build-dist.mjs
 const routes = JSON.parse(
   readFileSync(new URL("../_routes.json", import.meta.url), "utf8"),
 );
@@ -161,7 +192,7 @@ assert.ok(
   totalRules <= MAX_ROUTES_RULES,
   `Expected <= ${MAX_ROUTES_RULES} total rules in _routes.json, got ${totalRules}`,
 );
-assert.equal(totalRules, 61, `Expected 61 total rules in _routes.json, got ${totalRules}`);
+assert.equal(totalRules, 46, `Expected 46 total rules in _routes.json, got ${totalRules}`);
 assert.deepEqual(
   validateRoutesConfig(routes),
   [],
@@ -208,6 +239,8 @@ for (const apiPath of [
   "/api/admin",
   "/api/reactions",
   "/api/passphrase-apply",
+  "/api/site-status",
+  "/api/notices",
   "/histology/api/sync",
   "/immunology/api/sync",
   "/mayuan/api/sync",
@@ -237,7 +270,15 @@ const QUIZ_PAGES = new Set([
 for (const page of HTML_PAGES) {
   const html = readFileSync(new URL(page, ROOT_URL), "utf8");
   const baseUrl = new URL(`https://example.test/${page}`);
-  const assets = [`/${page}`];
+  const isCoursePage = page === "biochem.html" || REQUIRED_COURSE_ENTRY_FILES.includes(page);
+  if (isCoursePage) {
+    assert.equal(
+      isExcludedByRoutes(`/${page}`),
+      false,
+      `Course entry page must route through middleware for maintenance checks: /${page}`,
+    );
+  }
+  const assets = isCoursePage ? [] : [`/${page}`];
 
   for (const match of html.matchAll(/<link\b[^>]*\bhref=["']([^"']+)["']/gi)) {
     const href = match[1];
