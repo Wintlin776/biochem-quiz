@@ -1824,18 +1824,6 @@ dialog.modal-dialog[open]::backdrop {
   color: var(--muted);
   line-height: 1.45;
 }
-.materials-repo-badge {
-  display: inline-block;
-  max-width: 100%;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--ink-2);
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  overflow-wrap: anywhere;
-}
 .materials-actions {
   display: flex;
   align-items: center;
@@ -1844,7 +1832,6 @@ dialog.modal-dialog[open]::backdrop {
   flex-shrink: 0;
 }
 .materials-refresh-btn,
-.materials-open-gh-btn,
 .materials-retry-btn,
 .materials-dl-btn,
 .materials-gh-btn {
@@ -1863,7 +1850,6 @@ dialog.modal-dialog[open]::backdrop {
   transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), opacity 140ms var(--ease);
 }
 .materials-refresh-btn svg,
-.materials-open-gh-btn svg,
 .materials-retry-btn svg,
 .materials-dl-btn svg,
 .materials-gh-btn svg {
@@ -1872,7 +1858,6 @@ dialog.modal-dialog[open]::backdrop {
   flex-shrink: 0;
 }
 .materials-refresh-btn,
-.materials-open-gh-btn,
 .materials-retry-btn,
 .materials-gh-btn {
   border: 1px solid var(--border-control);
@@ -1880,7 +1865,6 @@ dialog.modal-dialog[open]::backdrop {
   color: var(--ink-2);
 }
 .materials-refresh-btn:hover:not(:disabled):not([aria-disabled="true"]),
-.materials-open-gh-btn:hover,
 .materials-retry-btn:hover,
 .materials-gh-btn:hover {
   background: var(--surface-2);

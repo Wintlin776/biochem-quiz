@@ -49,7 +49,6 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
     assert.equal(src.basePath, id);
     assert.equal(src.fullPath, id);
     assert.equal(src.apiUrl, `https://api.github.com/repos/Wintlin776/med-quiz-materials/contents/${id}?ref=main`);
-    assert.equal(src.treeUrl, `https://github.com/Wintlin776/med-quiz-materials/tree/main/${id}`);
     assert.ok(src.description.length > 0, `Missing materials description for ${id}`);
   }
 }
