@@ -1610,9 +1610,21 @@ dialog.modal-dialog[open]::backdrop {
     box-shadow: none;
     background: var(--bg);
     border-color: var(--border);
-    transform: none !important;
+    transform-origin: top center;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition:
+      opacity var(--motion-fast) var(--ease-out),
+      transform var(--motion-fast) var(--ease-out),
+      visibility 0s linear 0s;
+    animation: none;
+  }
+  .header-overflow-menu .theme-menu.is-entering {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
     transition: none;
-    animation: inlineMenuReveal var(--motion-fast) var(--ease-out);
   }
   .header-overflow-menu .theme-menu::after {
     height: 32px;
@@ -1626,6 +1638,17 @@ dialog.modal-dialog[open]::backdrop {
   }
   .header-overflow-menu .theme-menu.hidden {
     display: none !important;
+  }
+  .header-overflow-menu .theme-menu.hidden.is-closing {
+    display: flex !important;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+    transition:
+      opacity var(--motion-fast) var(--ease-in),
+      transform var(--motion-fast) var(--ease-in),
+      visibility 0s linear var(--motion-fast);
   }
   .header-overflow-menu .theme-menu-head {
     display: none;

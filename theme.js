@@ -568,6 +568,7 @@
     const menu = document.createElement("div");
     menu.id = menuId;
     menu.className = "theme-menu hidden";
+    menu.inert = true;
 
     const head = document.createElement("div");
     head.id = `${menuId}Head`;
@@ -682,7 +683,23 @@
     wrapper.appendChild(menu);
 
     let isOpen = false;
+    let closeTransitionCleanup = null;
     let scrollCueRaf = 0;
+
+    function prefersReducedMotion() {
+      return Boolean(
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      );
+    }
+
+    function cancelCloseTransition() {
+      if (closeTransitionCleanup) {
+        closeTransitionCleanup();
+        closeTransitionCleanup = null;
+      }
+    }
 
     function updateScrollCue() {
       if (!isOpen) {
@@ -741,8 +758,22 @@
       if (activeMenuCloser && activeMenuCloser !== closeMenu) {
         activeMenuCloser(false);
       }
+      cancelCloseTransition();
+      menu.classList.remove("is-closing", "is-entering");
+      menu.inert = false;
       isOpen = true;
-      menu.classList.remove("hidden");
+      const isStaticInline =
+        typeof window !== "undefined" &&
+        typeof window.getComputedStyle === "function" &&
+        window.getComputedStyle(menu).position === "static";
+      if (isStaticInline && !prefersReducedMotion()) {
+        menu.classList.add("is-entering");
+        menu.classList.remove("hidden");
+        void menu.offsetWidth;
+        menu.classList.remove("is-entering");
+      } else {
+        menu.classList.remove("hidden");
+      }
       triggerEl.setAttribute("aria-expanded", "true");
       activeMenuCloser = closeMenu;
       menuList.scrollTop = 0;
@@ -762,15 +793,46 @@
     function closeMenu(restoreFocus) {
       if (!isOpen) return;
       isOpen = false;
+      cancelCloseTransition();
+      menu.classList.remove("is-entering");
+      menu.inert = true;
       if (scrollCueRaf && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(scrollCueRaf);
         scrollCueRaf = 0;
       }
       menu.classList.remove("has-scroll-bottom");
-      menu.classList.add("hidden");
       triggerEl.setAttribute("aria-expanded", "false");
       if (activeMenuCloser === closeMenu) {
         activeMenuCloser = null;
+      }
+      if (prefersReducedMotion()) {
+        menu.classList.remove("is-closing");
+        menu.classList.add("hidden");
+      } else {
+        menu.classList.add("is-closing", "hidden");
+        let finished = false;
+        let timerId = null;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          if (timerId !== null) {
+            clearTimeout(timerId);
+            timerId = null;
+          }
+          menu.removeEventListener("transitionend", onEnd);
+          menu.classList.remove("is-closing");
+          if (closeTransitionCleanup === finish) {
+            closeTransitionCleanup = null;
+          }
+        };
+        const onEnd = e => {
+          if (e && e.target !== menu) return;
+          finish();
+        };
+        closeTransitionCleanup = finish;
+        menu.addEventListener("transitionend", onEnd);
+        timerId = setTimeout(finish, 220);
+        if (timerId && typeof timerId.unref === "function") timerId.unref();
       }
       if (restoreFocus) {
         triggerEl.focus();
