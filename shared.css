@@ -2437,31 +2437,30 @@ dialog.modal-dialog[open]::backdrop {
     --motion-slow: 0.01ms;
     --card-hover-transform: none;
   }
-  .materials-spinner,
-  .materials-progress-bar.is-indeterminate,
-  .header-overflow-menu .theme-menu {
-    animation: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-  .materials-progress-bar {
-    transition: none !important;
+  dialog::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-  dialog.modal-dialog,
-  dialog.modal-dialog::backdrop,
-  .theme-menu,
-  .theme-menu::after,
-  .theme-trigger-caret,
-  .theme-option-check,
-  .header-overflow-menu,
-  .icon-btn,
-  .btn-primary,
-  .btn-secondary,
-  .btn-danger-outline {
-    transition: none !important;
+  .materials-spinner {
+    opacity: 1;
   }
   .icon-btn:active:not(:disabled),
   .btn-primary:active:not(:disabled),
   .btn-secondary:active:not(:disabled),
-  .btn-danger-outline:active:not(:disabled) {
+  .btn-danger-outline:active:not(:disabled),
+  html[data-theme="brutalist"] .btn-primary:hover:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:hover:not(:disabled),
+  html[data-theme="brutalist"] .btn-primary:active:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
     transform: none;
   }
 }
