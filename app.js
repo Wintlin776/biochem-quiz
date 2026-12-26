@@ -575,85 +575,16 @@
     }
   }
 
-  const MAX_TAGS_PER_QUESTION = 10;
-  const MAX_TAG_LENGTH = 24;
+  const {
+    MAX_TAGS_PER_QUESTION,
+    MAX_TAG_LENGTH,
+    tsOf: recTs,
+    normalizeTagName,
+    mergeMemories: mergeRawMemories,
+  } = window.SyncMerge;
   const MAX_STUDY_SET_IDS = 150;
   const MAX_STUDY_SET_URL_CHARS = 4000;
   const MAX_DECOMPRESSED_SET_BYTES = 262144;
-
-  function normalizeTagName(raw) {
-    if (typeof raw !== "string") return "";
-    const cleaned = raw.trim().replace(/\s+/g, " ").slice(0, MAX_TAG_LENGTH);
-    if (!cleaned || Object.hasOwn(Object.prototype, cleaned)) return "";
-    return cleaned;
-  }
-
-  function extractTagMeta(rec) {
-    const out = Object.create(null);
-    if (!rec || typeof rec !== "object") return out;
-    const fallbackTs = recTs(rec);
-    if (rec.tagMeta && typeof rec.tagMeta === "object" && !Array.isArray(rec.tagMeta)) {
-      for (const [rawKey, val] of Object.entries(rec.tagMeta)) {
-        const tag = normalizeTagName(rawKey);
-        if (!tag || !val || typeof val !== "object") continue;
-        const ts = Number(val.ts) || 0;
-        const active = Boolean(val.active);
-        const prev = out[tag];
-        if (!prev || ts > prev.ts || (ts === prev.ts && active && !prev.active)) {
-          out[tag] = { active, ts };
-        }
-      }
-    }
-    if (Array.isArray(rec.tags)) {
-      for (const rawTag of rec.tags) {
-        const tag = normalizeTagName(rawTag);
-        if (!tag) continue;
-        if (!out[tag]) {
-          out[tag] = { active: true, ts: fallbackTs };
-        }
-      }
-    }
-    return out;
-  }
-
-  function mergeTagMeta(a, b) {
-    const ma = extractTagMeta(a);
-    const mb = extractTagMeta(b);
-    const keys = new Set([...Object.keys(ma), ...Object.keys(mb)]);
-    if (!keys.size) return { tags: null, tagMeta: null, maxTs: 0 };
-
-    const mergedMeta = Object.create(null);
-    let maxTs = 0;
-    for (const tag of [...keys].sort()) {
-      const ea = ma[tag];
-      const eb = mb[tag];
-      let chosen;
-      if (!ea) chosen = eb;
-      else if (!eb) chosen = ea;
-      else if (eb.ts > ea.ts) chosen = eb;
-      else if (ea.ts > eb.ts) chosen = ea;
-      else chosen = { active: Boolean(ea.active || eb.active), ts: ea.ts };
-      mergedMeta[tag] = { active: Boolean(chosen.active), ts: Number(chosen.ts) || 0 };
-      if (mergedMeta[tag].ts > maxTs) maxTs = mergedMeta[tag].ts;
-    }
-
-    let activeEntries = Object.entries(mergedMeta).filter(([, v]) => v.active);
-    if (activeEntries.length > MAX_TAGS_PER_QUESTION) {
-      activeEntries.sort((x, y) => (y[1].ts - x[1].ts) || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
-      const keep = new Set(activeEntries.slice(0, MAX_TAGS_PER_QUESTION).map(([k]) => k));
-      for (const [k, v] of activeEntries) {
-        if (!keep.has(k)) mergedMeta[k] = { active: false, ts: v.ts };
-      }
-      activeEntries = activeEntries.filter(([k]) => keep.has(k));
-    }
-
-    const tags = activeEntries.map(([k]) => k).sort();
-    const plainMeta = {};
-    for (const k of Object.keys(mergedMeta).sort()) {
-      plainMeta[k] = mergedMeta[k];
-    }
-    return { tags, tagMeta: plainMeta, maxTs };
-  }
 
   const DEFAULT_REC = Object.freeze({
     status: "unseen",
@@ -730,67 +661,12 @@
     memory.sessionUpdatedAt = Date.now();
   }
 
-  // Merge helpers matching functions/api/sync.js
-  function recTs(obj) {
-    if (!obj || typeof obj !== "object") return 0;
-    return Number(obj.updatedAt || obj.lastReviewedAt || 0) || 0;
-  }
-
-  function mergeRecord(a, b) {
-    if (!a) return b;
-    if (!b) return a;
-    const ta = recTs(a);
-    const tb = recTs(b);
-    const newer = tb >= ta ? b : a;
-    const older = tb >= ta ? a : b;
-    const merged = Object.assign({}, older, newer);
-    const newerNote = typeof newer.note === "string" ? newer.note : "";
-    const olderNote = typeof older.note === "string" ? older.note : "";
-    if (!newerNote.trim() && olderNote.trim() && (!newer.updatedAt || older.updatedAt === newer.updatedAt || tb === ta)) {
-      merged.note = olderNote;
-    }
-    const tagMerged = mergeTagMeta(a, b);
-    if (tagMerged.tagMeta) {
-      merged.tags = tagMerged.tags;
-      merged.tagMeta = tagMerged.tagMeta;
-    }
-    merged.attempts = Math.max(Number(a.attempts) || 0, Number(b.attempts) || 0);
-    merged.wrongCount = Math.max(Number(a.wrongCount) || 0, Number(b.wrongCount) || 0);
-    merged.updatedAt = Math.max(ta, tb, tagMerged.maxTs);
-    return merged;
-  }
-
   function mergeMemories(localMem, remoteMem) {
     const base = defaultMemory();
     const loc = Object.assign({}, base, localMem || {});
     const rem = Object.assign({}, base, remoteMem || {});
-    const mergedRecords = {};
-    const ids = new Set([
-      ...Object.keys(loc.records || {}),
-      ...Object.keys(rem.records || {}),
-    ]);
-    ids.forEach(id => {
-      mergedRecords[id] = mergeRecord((loc.records || {})[id], (rem.records || {})[id]);
-    });
-    const examMap = new Map();
-    [...(loc.examHistory || []), ...(rem.examHistory || [])].forEach(it => {
-      if (it && typeof it === "object" && it.date) {
-        const prev = examMap.get(it.date);
-        if (!prev) {
-          examMap.set(it.date, it);
-        } else {
-          const prevPending = Number(prev.pendingSelfGrade) || 0;
-          const nextPending = Number(it.pendingSelfGrade) || 0;
-          examMap.set(it.date, nextPending <= prevPending ? { ...prev, ...it } : { ...it, ...prev });
-        }
-      }
-    });
-    const examHistory = Array.from(examMap.values())
-      .sort((x, y) => (Number(y.date) || 0) - (Number(x.date) || 0))
-      .slice(0, 20);
-    const useRemPrefs = (Number(rem.prefsUpdatedAt) || 0) > (Number(loc.prefsUpdatedAt) || 0);
-    const useRemSession = (Number(rem.sessionUpdatedAt) || 0) > (Number(loc.sessionUpdatedAt) || 0);
-    const mergedPrefs = Object.assign({}, base.prefs, useRemPrefs ? rem.prefs : loc.prefs);
+    const merged = mergeRawMemories(loc, rem);
+    const mergedPrefs = Object.assign({}, base.prefs, merged.prefs);
     mergedPrefs.chapterTags = mergedPrefs.chapterTags && typeof mergedPrefs.chapterTags === "object" && !Array.isArray(mergedPrefs.chapterTags)
       ? mergedPrefs.chapterTags
       : {};
@@ -799,13 +675,13 @@
       : true;
     return {
       version: 1,
-      updatedAt: Math.max(Number(loc.updatedAt) || 0, Number(rem.updatedAt) || 0),
-      prefsUpdatedAt: Math.max(Number(loc.prefsUpdatedAt) || 0, Number(rem.prefsUpdatedAt) || 0),
-      sessionUpdatedAt: Math.max(Number(loc.sessionUpdatedAt) || 0, Number(rem.sessionUpdatedAt) || 0),
-      records: mergedRecords,
+      updatedAt: merged.updatedAt,
+      prefsUpdatedAt: merged.prefsUpdatedAt,
+      sessionUpdatedAt: merged.sessionUpdatedAt,
+      records: merged.records,
       prefs: mergedPrefs,
-      lastSession: Object.assign({}, base.lastSession, useRemSession ? rem.lastSession : loc.lastSession),
-      examHistory,
+      lastSession: Object.assign({}, base.lastSession, merged.lastSession),
+      examHistory: merged.examHistory,
     };
   }
 
@@ -1166,10 +1042,18 @@
     multiDrafts: {},
     sessionAnswers: {}, // for practice/review/wrong instant answers during current view
     shuffleSeed: ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 1,
-    noteOpen: false,
     b1CompareOpen: false,
     b1LastGroupKey: "",
     b1PeekQuestion: null,
+    noteOpen: null,
+    exportDrawer: {
+      open: false,
+      scope: "notes",
+      format: "anki",
+      scientificMode: "html",
+      showRawPreview: false,
+      loading: false,
+    },
     // Exam state
     exam: {
       active: false,
@@ -1246,7 +1130,7 @@
       if (state.index < state.list.length - 1) {
         state.index++;
         state.revealed = false;
-        state.noteOpen = false;
+        state.noteOpen = null;
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -2300,8 +2184,8 @@
       state.index = Math.max(0, state.list.length - 1);
     }
     state.revealed = false;
-    state.noteOpen = false;
     state.b1PeekQuestion = null;
+    state.noteOpen = null;
     render();
   }
 
@@ -3314,10 +3198,10 @@
     state.list = picked;
     state.index = 0;
     state.revealed = false;
-    state.noteOpen = false;
     state.b1PeekQuestion = null;
     state.b1CompareOpen = false;
     state.b1LastGroupKey = "";
+    state.noteOpen = null;
     closeMobileDrawers();
     startExamTimer();
     render();
@@ -3874,6 +3758,135 @@
     if (sel.value !== curVal) sel.value = curVal;
   }
 
+  let tagPopoverListenersAttached = false;
+  let tagPopoverScrollTarget = null;
+
+  function resetTagPopoverPlacement(pop) {
+    if (!pop) return;
+    pop.classList?.remove("tag-popover--above", "tag-popover--fixed-bottom");
+    if (pop.style) {
+      if (typeof pop.style.removeProperty === "function") {
+        pop.style.removeProperty("--tag-popover-bottom");
+        pop.style.removeProperty("--tag-popover-max-height");
+      }
+      pop.style.bottom = "";
+      pop.style.maxHeight = "";
+    }
+  }
+
+  function handleTagPopoverViewportChange() {
+    if (!state.tagPopoverOpen) return;
+    positionTagPopover();
+  }
+
+  function syncTagPopoverListeners(active) {
+    const shouldAttach = !!active;
+    if (shouldAttach === tagPopoverListenersAttached) return;
+    const mainStage = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".main-stage")
+      : null;
+    if (shouldAttach) {
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("resize", handleTagPopoverViewportChange);
+        if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+          window.visualViewport.addEventListener("resize", handleTagPopoverViewportChange);
+          window.visualViewport.addEventListener("scroll", handleTagPopoverViewportChange);
+        }
+      }
+      if (mainStage && typeof mainStage.addEventListener === "function") {
+        mainStage.addEventListener("scroll", handleTagPopoverViewportChange, { passive: true });
+        tagPopoverScrollTarget = mainStage;
+      }
+      tagPopoverListenersAttached = true;
+    } else {
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        window.removeEventListener("resize", handleTagPopoverViewportChange);
+        if (window.visualViewport && typeof window.visualViewport.removeEventListener === "function") {
+          window.visualViewport.removeEventListener("resize", handleTagPopoverViewportChange);
+          window.visualViewport.removeEventListener("scroll", handleTagPopoverViewportChange);
+        }
+      }
+      if (tagPopoverScrollTarget && typeof tagPopoverScrollTarget.removeEventListener === "function") {
+        tagPopoverScrollTarget.removeEventListener("scroll", handleTagPopoverViewportChange);
+      }
+      tagPopoverScrollTarget = null;
+      tagPopoverListenersAttached = false;
+    }
+  }
+
+  function positionTagPopover() {
+    if (!state.tagPopoverOpen) return;
+    const pop = $("tagPopover");
+    const row = $("qCustomTagsRow");
+    if (!pop || !row || typeof pop.getBoundingClientRect !== "function" || typeof row.getBoundingClientRect !== "function") {
+      return;
+    }
+    resetTagPopoverPlacement(pop);
+
+    const layoutVh = (typeof window !== "undefined" && Number.isFinite(window.innerHeight)) ? window.innerHeight : 0;
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    const vvHeight = vv && Number.isFinite(vv.height) ? vv.height : layoutVh;
+    const vvOffsetTop = vv && Number.isFinite(vv.offsetTop) ? vv.offsetTop : 0;
+    const vpBottom = vvHeight > 0 ? vvOffsetTop + vvHeight : layoutVh;
+    if (layoutVh <= 0 && vvHeight <= 0) return;
+
+    const topbar = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".topbar")
+      : null;
+    const navFooter = $("navFooter") || (typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".nav-footer")
+      : null);
+    const mainStage = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".main-stage")
+      : null;
+
+    const topbarRect = topbar && typeof topbar.getBoundingClientRect === "function"
+      ? topbar.getBoundingClientRect()
+      : null;
+    const footerVisible = navFooter && !navFooter.classList?.contains("hidden") && typeof navFooter.getBoundingClientRect === "function";
+    const footerRect = footerVisible ? navFooter.getBoundingClientRect() : null;
+    const stageRect = mainStage && typeof mainStage.getBoundingClientRect === "function"
+      ? mainStage.getBoundingClientRect()
+      : null;
+
+    const rowRect = row.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    const popHeight = Math.ceil(popRect.height || pop.offsetHeight || 0);
+    if (popHeight <= 0) return;
+
+    const gap = 8;
+    const margin = 12;
+    const effectiveVh = layoutVh || vvHeight;
+    const footerTop = footerRect && footerRect.height > 0 ? footerRect.top : effectiveVh;
+    const stageBottom = stageRect && stageRect.height > 0 ? stageRect.bottom : effectiveVh;
+    const stageTop = stageRect && stageRect.height > 0 ? stageRect.top : 0;
+    const topbarBottom = topbarRect && topbarRect.height > 0 ? topbarRect.bottom : 0;
+
+    const topBound = Math.max(topbarBottom, stageTop, vvOffsetTop) + gap;
+    const bottomBound = Math.min(footerTop, stageBottom, vpBottom || effectiveVh) - gap;
+
+    const spaceBelow = bottomBound - (rowRect.bottom + gap);
+    const spaceAbove = (rowRect.top - gap) - topBound;
+
+    if (rowRect.bottom + gap >= topBound && spaceBelow >= popHeight) {
+      return;
+    }
+    if (rowRect.top - gap <= bottomBound && spaceAbove >= popHeight) {
+      pop.classList.add("tag-popover--above");
+      return;
+    }
+
+    pop.classList.add("tag-popover--fixed-bottom");
+    const visibleBottom = Math.min(footerTop, vpBottom || effectiveVh);
+    const bottomOffset = Math.max(margin, Math.round(effectiveVh - visibleBottom + margin));
+    const topLimit = Math.max(topbarBottom, vvOffsetTop) + margin;
+    const maxHeight = Math.max(120, Math.floor(visibleBottom - margin - topLimit));
+    if (pop.style) {
+      pop.style.bottom = `${bottomOffset}px`;
+      pop.style.maxHeight = `${maxHeight}px`;
+    }
+  }
+
   function setTagPopoverOpen(open, { focus = false } = {}) {
     const pop = $("tagPopover");
     const btn = $("btnTagPopover");
@@ -3891,6 +3904,8 @@
     }
     if (state.tagPopoverOpen) {
       renderTagSuggestions();
+      positionTagPopover();
+      syncTagPopoverListeners(true);
       if (focus) {
         const inp = $("tagInput");
         if (inp) {
@@ -3898,6 +3913,9 @@
           inp.select();
         }
       }
+    } else {
+      syncTagPopoverListeners(false);
+      resetTagPopoverPlacement(pop);
     }
   }
 
@@ -3915,11 +3933,14 @@
       wrap.innerHTML = query
         ? `<div class="tag-suggestions-empty">按回车创建新标签「${escapeHtml(normalizeTagName(inp.value))}」</div>`
         : `<div class="tag-suggestions-empty">暂无其他已有标签，输入名称回车即可创建</div>`;
-      return;
+    } else {
+      wrap.innerHTML = candidates
+        .map(({ tag, count }) => `<button type="button" class="tag-suggestion-item" role="option" data-suggest-tag="${escapeHtml(tag)}"><span>${escapeHtml(tag)}</span><em>${count}</em></button>`)
+        .join("");
     }
-    wrap.innerHTML = candidates
-      .map(({ tag, count }) => `<button type="button" class="tag-suggestion-item" role="option" data-suggest-tag="${escapeHtml(tag)}"><span>${escapeHtml(tag)}</span><em>${count}</em></button>`)
-      .join("");
+    if (state.tagPopoverOpen) {
+      positionTagPopover();
+    }
   }
 
   function renderQuestionTags(q, rec) {
@@ -4007,20 +4028,7 @@
         return true;
       } catch {}
     }
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.setAttribute("readonly", "");
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = typeof document.execCommand === "function" && document.execCommand("copy");
-      document.body.removeChild(ta);
-      return !!ok;
-    } catch {
-      return false;
-    }
+    return false;
   }
 
   function buildQuestionPermalink(q) {
@@ -4566,7 +4574,7 @@
       state.b1PeekQuestion = null;
       state.index = idx;
       state.revealed = false;
-      state.noteOpen = false;
+      state.noteOpen = null;
       renderQuizView();
       renderRightSheet(state.list, { onlyCurrent: true });
       $("mainStage").scrollTop = 0;
@@ -4576,7 +4584,7 @@
     if (!targetQ) return;
     state.b1PeekQuestion = targetQ;
     state.revealed = false;
-    state.noteOpen = false;
+    state.noteOpen = null;
     renderQuizView(false);
     $("mainStage").scrollTop = 0;
   }
@@ -4626,11 +4634,10 @@
 
     const notesExportBar = $("notesExportBar");
     if (notesExportBar) {
-      const showNotesExport = state.mode === "notes";
+      const showNotesExport = state.mode === "notes" || state.mode === "wrong" || state.mode === "bookmark";
       notesExportBar.classList.toggle("hidden", !showNotesExport);
-      if (showNotesExport) {
-        if ($("btnExportNotesMd")) $("btnExportNotesMd").disabled = !total;
-        if ($("btnExportNotesAnki")) $("btnExportNotesAnki").disabled = !total;
+      if (showNotesExport && typeof syncStudyExportTrigger === "function") {
+        syncStudyExportTrigger();
       }
     }
 
@@ -5026,17 +5033,21 @@
       $("explanationContent").replaceChildren();
     }
 
-  // Personal Note (strictly escaped / Markdown + KaTeX preview)
+    // Personal Note (strictly escaped / Markdown + KaTeX preview)
     const hasNote = !!(rec.note && rec.note.trim());
-    const noteReading = state.mode === "notes" && hasNote && !state.noteOpen;
-    $("noteToggleLabel").textContent = hasNote
-      ? (state.mode === "notes" && state.noteOpen ? "收起编辑框" : "编辑个人笔记")
-      : "添加个人笔记";
+    if (state.noteOpen === null || prevRenderedQid !== q.id) {
+      state.noteOpen = hasNote;
+    }
+    const isNoteOpen = !!state.noteOpen;
+    $("noteToggleLabel").textContent = isNoteOpen
+      ? "收起个人笔记"
+      : (hasNote ? "展开个人笔记" : "添加个人笔记");
     $("noteInput").value = rec.note || "";
     renderNotePreview(rec.note || "");
-    const showNoteEditor = state.noteOpen || hasNote;
-    syncNoteToggleUI(showNoteEditor);
-    $("noteEditorWrap")?.closest?.(".note-section")?.classList.toggle("note-reading-mode", noteReading);
+    syncNoteToggleUI(isNoteOpen);
+    $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
+    const clearNoteBtn = $("btnClearNote");
+    if (clearNoteBtn) clearNoteBtn.classList.toggle("hidden", !hasNote);
     $("noteSavedTag").classList.add("hidden");
     if (aiTutor) aiTutor.syncContext();
 
@@ -5872,6 +5883,284 @@
     }
   }
 
+  // Unified Study Export Drawer helpers
+  function downloadTextFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function getQuestionTypeLabel(q) {
+    if (q.subType === "X") return course.multiSelectLabel || "X 多选题";
+    if (q.type === "mcq") return course.singleSelectLabel || `${q.subType} 型题`;
+    return q.subType || "主观题";
+  }
+
+  function collectQuestionsByScope(scope) {
+    return QUESTIONS.filter(q => {
+      if (isExcluded(q)) return false;
+      const r = getRec(q.id);
+      if (scope === "notes") return !!(r.note && r.note.trim());
+      if (scope === "wrong") return isActiveWrong(r);
+      if (scope === "bookmark") return !!r.bookmarked;
+      return false;
+    });
+  }
+
+  function getExportScopeSource(scope) {
+    const normalized = scope === "wrong" || scope === "bookmark" ? scope : "notes";
+    const scopeLabels = { notes: "我的笔记", wrong: "错题本", bookmark: "收藏夹" };
+    const usesCurrentView = state.view === "quiz" && state.mode === normalized;
+    const rawList = usesCurrentView ? state.list.slice() : collectQuestionsByScope(normalized);
+    const filterFn = window.StudyExport?.filterExportableQuestions;
+    const filtered = typeof filterFn === "function"
+      ? filterFn(rawList, normalized, getRec, { isExcluded, isActiveWrong })
+      : { active: rawList, skippedCount: 0 };
+    const scopeLabel = usesCurrentView ? getStageTitle() : `${scopeLabels[normalized]}（全书）`;
+    return {
+      scope: normalized,
+      scopeLabel,
+      fileTag: normalized,
+      active: filtered.active,
+      skippedCount: filtered.skippedCount,
+      usesCurrentView,
+    };
+  }
+
+  function getStudyExportOptions(scopeLabel, fileTag) {
+    return {
+      courseId,
+      courseTitle: DATA?.meta?.title || course.name || "医学题库",
+      scopeLabel,
+      fileTag,
+      chapterMap: CHAPTER_MAP,
+      bilingual: Boolean(course.bilingual),
+      language,
+      scientificMode: state.exportDrawer.scientificMode || "html",
+      getQuestionTypeLabel,
+    };
+  }
+
+  function syncStudyExportTrigger() {
+    const btn = $("btnOpenStudyExport");
+    if (!btn) return;
+    const labelEl = $("btnOpenStudyExportLabel");
+    if (state.mode === "notes" || state.mode === "wrong" || state.mode === "bookmark") {
+      const { active } = getExportScopeSource(state.mode);
+      if (labelEl) {
+        labelEl.textContent = active.length > 0 ? `导出学习资料 (${active.length})` : "导出学习资料";
+      }
+    }
+    btn.setAttribute("aria-expanded", state.exportDrawer.open ? "true" : "false");
+  }
+
+  function renderStudyExportDrawer() {
+    const drawer = $("studyExportDrawer");
+    if (!drawer) return;
+    const ds = state.exportDrawer;
+    const source = getExportScopeSource(ds.scope);
+    const activeCount = source.active.length;
+    const skippedCount = source.skippedCount;
+    const firstQ = source.active[0] || null;
+    const firstRec = firstQ ? getRec(firstQ.id) : null;
+    const opts = getStudyExportOptions(source.scopeLabel, source.fileTag);
+    const isAnki = ds.format === "anki";
+    const isUnicode = ds.scientificMode === "unicode";
+
+    const skippedLabel = ds.scope === "notes"
+      ? `已自动跳过 ${skippedCount} 题空白笔记`
+      : ds.scope === "wrong"
+        ? `已自动跳过 ${skippedCount} 题已移出错题`
+        : `已自动跳过 ${skippedCount} 题已取消收藏`;
+
+    let previewBodyHtml = "";
+    let rawPreviewText = "";
+    if (ds.loading) {
+      previewBodyHtml = `<div class="export-preview-empty">正在载入完整题库以生成实时预览…</div>`;
+    } else if (!firstQ || !window.StudyExport) {
+      previewBodyHtml = `<div class="export-preview-empty">当前范围内暂无可导出题目。${skippedCount > 0 ? "清空或移出的题目已自动过滤。" : "可切换上方导出范围或先记录笔记。"}</div>`;
+    } else if (isAnki) {
+      const row = window.StudyExport.serializeQuestionAnkiRow(firstQ, firstRec, opts);
+      rawPreviewText = ["#separator:tab", "#html:true", row.tsvLine].join("\n");
+      previewBodyHtml = `
+        <div class="export-preview-meta">
+          <span>第 ${escapeHtml(String(firstQ.num))} 题 · ${escapeHtml(getQuestionTypeLabel(firstQ))}</span>
+          <span class="export-preview-badge">TSV</span>
+        </div>
+        <div class="export-preview-section">
+          <div class="export-preview-field-label">正面（Front）</div>
+          <div class="export-preview-rich">${row.frontHtml}</div>
+        </div>
+        <div class="export-preview-section">
+          <div class="export-preview-field-label">背面（Back）</div>
+          <div class="export-preview-rich">${row.backHtml}</div>
+        </div>
+      `;
+    } else {
+      const mdBlock = window.StudyExport.serializeQuestionMarkdown(firstQ, firstRec, opts);
+      rawPreviewText = mdBlock;
+      previewBodyHtml = `
+        <div class="export-preview-meta">
+          <span>第 ${escapeHtml(String(firstQ.num))} 题 · ${escapeHtml(getQuestionTypeLabel(firstQ))}</span>
+          <span class="export-preview-badge">MD</span>
+        </div>
+        <pre class="export-preview-code">${escapeHtml(mdBlock)}</pre>
+      `;
+    }
+
+    const rawInspectorHtml = rawPreviewText && isAnki
+      ? `<details class="export-raw-details"${ds.showRawPreview ? " open" : ""}>
+           <summary>查看原始 TSV 文本（含 Anki 导入头）</summary>
+           <pre class="export-preview-code">${escapeHtml(rawPreviewText)}</pre>
+         </details>`
+      : "";
+
+    const downloadLabel = isAnki
+      ? `下载 Anki TSV（${activeCount} 题）`
+      : `下载 Markdown 讲义（${activeCount} 题）`;
+
+    const helperHint = isAnki
+      ? "自动写入 #separator:tab 与 #html:true 头信息，并转义 < > &"
+      : "HTML 表格自动转为标准 Markdown 管道表，保留上下标与 < > 符号";
+
+    const html = `
+      <div class="study-export-header">
+        <h2 id="studyExportTitle" class="study-export-title">导出学习资料</h2>
+        <button id="btnCloseStudyExport" class="icon-btn" type="button" aria-label="关闭导出抽屉">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="study-export-body">
+        <div class="study-export-summary-card">
+          <div class="study-export-scope-head">
+            <div class="study-export-scope-title">导出范围：${escapeHtml(source.scopeLabel)}</div>
+            <div class="study-export-scope-pills" role="group" aria-label="切换导出范围">
+              <button type="button" class="study-export-pill${ds.scope === "notes" ? " active" : ""}" data-export-scope="notes" aria-pressed="${ds.scope === "notes" ? "true" : "false"}">我的笔记</button>
+              <button type="button" class="study-export-pill${ds.scope === "wrong" ? " active" : ""}" data-export-scope="wrong" aria-pressed="${ds.scope === "wrong" ? "true" : "false"}">错题本</button>
+              <button type="button" class="study-export-pill${ds.scope === "bookmark" ? " active" : ""}" data-export-scope="bookmark" aria-pressed="${ds.scope === "bookmark" ? "true" : "false"}">收藏夹</button>
+            </div>
+          </div>
+          <div id="studyExportCounts" class="study-export-counts">共 <strong>${activeCount}</strong> 题可导出 · ${escapeHtml(skippedLabel)}</div>
+        </div>
+
+        <div class="study-export-group">
+          <div class="study-export-label">导出格式</div>
+          <div class="study-export-segmented" role="group" aria-label="选择导出格式">
+            <button type="button" class="study-export-seg-btn${!isAnki ? " active" : ""}" data-export-format="md" aria-pressed="${!isAnki ? "true" : "false"}">Markdown 讲义</button>
+            <button type="button" class="study-export-seg-btn${isAnki ? " active" : ""}" data-export-format="anki" aria-pressed="${isAnki ? "true" : "false"}">Anki TSV 卡片</button>
+          </div>
+        </div>
+
+        <div class="study-export-group">
+          <div class="study-export-label">科学格式（上下标、表格与 &lt; &gt; 符号）</div>
+          <div class="study-export-segmented" role="group" aria-label="选择科学上下标格式">
+            <button type="button" class="study-export-seg-btn${!isUnicode ? " active" : ""}" data-scientific-mode="html" aria-pressed="${!isUnicode ? "true" : "false"}">保留 HTML &lt;sub&gt;/&lt;sup&gt;</button>
+            <button type="button" class="study-export-seg-btn${isUnicode ? " active" : ""}" data-scientific-mode="unicode" aria-pressed="${isUnicode ? "true" : "false"}">转为 Unicode（H₂O）</button>
+          </div>
+          <p class="study-export-hint">${escapeHtml(helperHint)}</p>
+        </div>
+
+        <div class="study-export-group">
+          <div class="study-export-label">卡片预览${activeCount > 1 ? `（第 1 / ${activeCount} 题）` : ""}</div>
+          <div id="studyExportPreview" class="study-export-preview-card">
+            ${previewBodyHtml}
+          </div>
+          ${rawInspectorHtml}
+        </div>
+      </div>
+      <div class="study-export-footer">
+        <button id="btnDownloadStudyExport" class="btn-primary study-export-download-btn" type="button"${activeCount === 0 || ds.loading ? " disabled" : ""}>
+          ${escapeHtml(downloadLabel)}
+        </button>
+      </div>
+    `;
+
+    const restore = typeof window.FocusManager?.captureFocus === "function"
+      ? window.FocusManager.captureFocus(drawer)
+      : null;
+    drawer.innerHTML = html;
+    if (restore) restore();
+  }
+
+  function executeStudyExportDownload() {
+    if (!window.StudyExport) return;
+    const ds = state.exportDrawer;
+    const source = getExportScopeSource(ds.scope);
+    if (!source.active.length) {
+      showToast("当前范围暂无可导出的题目。");
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    const opts = { ...getStudyExportOptions(source.scopeLabel, source.fileTag), stamp };
+    if (ds.format === "anki") {
+      const content = window.StudyExport.buildAnkiTsvDocument(source.active, getRec, opts);
+      downloadTextFile(content, `${courseId}-${source.fileTag}-anki-${stamp}.tsv`, "text/tab-separated-values;charset=utf-8");
+      showToast(`已导出 ${source.active.length} 道题目的 Anki TSV 文件。`);
+    } else {
+      const content = window.StudyExport.buildMarkdownDocument(source.active, getRec, opts);
+      downloadTextFile(content, `${courseId}-${source.fileTag}-${stamp}.md`, "text/markdown;charset=utf-8");
+      showToast(`已导出 ${source.active.length} 道题目的 Markdown 复习讲义。`);
+    }
+  }
+
+  function closeStudyExportDrawer({ restoreFocus = true } = {}) {
+    const drawer = $("studyExportDrawer");
+    const backdrop = $("studyExportBackdrop");
+    if (!drawer || !state.exportDrawer.open) return;
+    state.exportDrawer.open = false;
+    drawer.classList.add("hidden");
+    if (backdrop) backdrop.classList.add("hidden");
+    syncStudyExportTrigger();
+    window.FocusManager?.setOverlayDrawerState(drawer, false, { restoreFocus });
+  }
+
+  function openStudyExportDrawer(options = {}) {
+    const drawer = $("studyExportDrawer");
+    const backdrop = $("studyExportBackdrop");
+    if (!drawer) return;
+    const defaultScope = (state.mode === "notes" || state.mode === "wrong" || state.mode === "bookmark")
+      ? state.mode
+      : "notes";
+    const nextScope = options.scope === "wrong" || options.scope === "bookmark" || options.scope === "notes"
+      ? options.scope
+      : defaultScope;
+    state.exportDrawer.scope = nextScope;
+    if (options.format === "md" || options.format === "anki") {
+      state.exportDrawer.format = options.format;
+    }
+    state.exportDrawer.open = true;
+
+    const needsFullLoad = loader && !loader.isAllLoaded() && !(state.view === "quiz" && state.mode === nextScope);
+    state.exportDrawer.loading = Boolean(needsFullLoad);
+
+    drawer.classList.remove("hidden");
+    if (backdrop) backdrop.classList.remove("hidden");
+    renderStudyExportDrawer();
+    syncStudyExportTrigger();
+
+    const trigger = options.trigger instanceof HTMLElement ? options.trigger : $("btnOpenStudyExport");
+    window.FocusManager?.setOverlayDrawerState(drawer, true, {
+      trigger,
+      backdrop,
+      initialFocus: "#btnCloseStudyExport",
+      onClose: () => closeStudyExportDrawer({ restoreFocus: true }),
+      label: "导出学习资料",
+    });
+
+    if (needsFullLoad) {
+      loader.ensureAll().then(() => {
+        state.exportDrawer.loading = false;
+        if (state.exportDrawer.open) renderStudyExportDrawer();
+      });
+    }
+  }
+
   // Event Binding
   function bindEvents() {
     const autoNextBtn = $("btnAutoNext");
@@ -5969,7 +6258,7 @@
       state.b1PeekQuestion = null;
       state.index = parseInt(cell.dataset.goto, 10);
       state.revealed = false;
-      state.noteOpen = false;
+      state.noteOpen = null;
       if (state.view === "quiz") {
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
@@ -6557,7 +6846,7 @@
         cancelAutoNext();
         state.b1PeekQuestion = null;
         state.revealed = false;
-        state.noteOpen = false;
+        state.noteOpen = null;
         renderQuizView(false);
         return;
       }
@@ -6580,21 +6869,21 @@
       const q = getActiveQuestion();
       const rec = q ? getRec(q.id) : null;
       const hasNote = !!(rec && rec.note && rec.note.trim());
-      state.noteOpen = !state.noteOpen;
-      const noteReading = state.mode === "notes" && hasNote && !state.noteOpen;
-      syncNoteToggleUI(state.noteOpen || noteReading);
-      $("noteEditorWrap")?.closest?.(".note-section")?.classList.toggle("note-reading-mode", noteReading);
-      $("noteToggleLabel").textContent = hasNote
-        ? (state.mode === "notes" && state.noteOpen ? "收起编辑框" : "编辑个人笔记")
-        : "添加个人笔记";
+      const currentOpen = state.noteOpen === null ? hasNote : !!state.noteOpen;
+      state.noteOpen = !currentOpen;
+      syncNoteToggleUI(state.noteOpen);
+      $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
+      $("noteToggleLabel").textContent = state.noteOpen
+        ? "收起个人笔记"
+        : (hasNote ? "展开个人笔记" : "添加个人笔记");
       if (state.noteOpen) $("noteInput").focus();
     });
-    $("noteInput").addEventListener("input", e => {
+    const applyNoteChange = nextValue => {
       const q = getActiveQuestion();
       if (!q) return;
       const rec = ensureRec(q.id);
       const hadNote = !!(rec.note && rec.note.trim());
-      rec.note = e.target.value;
+      rec.note = nextValue;
       const hasNoteNow = !!(rec.note && rec.note.trim());
       touchRec(rec, q.id);
       saveMemory(false, { sync: "scheduled" });
@@ -6621,15 +6910,33 @@
           }
         }, 1200);
       }
-      $("noteToggleLabel").textContent = hasNoteNow
-        ? (state.mode === "notes" && state.noteOpen ? "收起编辑框" : "编辑个人笔记")
-        : "添加个人笔记";
+      const isNoteOpen = state.noteOpen === null ? hasNoteNow : !!state.noteOpen;
+      $("noteToggleLabel").textContent = isNoteOpen
+        ? "收起个人笔记"
+        : (hasNoteNow ? "展开个人笔记" : "添加个人笔记");
+      const clearNoteBtn = $("btnClearNote");
+      if (clearNoteBtn) clearNoteBtn.classList.toggle("hidden", !hasNoteNow);
+      if (typeof syncStudyExportTrigger === "function") syncStudyExportTrigger();
+      if (state.exportDrawer && state.exportDrawer.open && typeof renderStudyExportDrawer === "function") {
+        renderStudyExportDrawer();
+      }
       clearTimeout(notePreviewTimer);
       const nextNote = rec.note;
       notePreviewTimer = setTimeout(() => {
         notePreviewTimer = null;
         renderNotePreview(nextNote);
       }, 140);
+    };
+    $("noteInput").addEventListener("input", e => {
+      applyNoteChange(e.target.value);
+    });
+    $("btnClearNote")?.addEventListener("click", () => {
+      const input = $("noteInput");
+      if (input) {
+        input.value = "";
+        input.focus();
+      }
+      applyNoteChange("");
     });
 
     // Prev / Next
@@ -6639,7 +6946,7 @@
         state.b1PeekQuestion = null;
         state.index--;
         state.revealed = false;
-        state.noteOpen = false;
+        state.noteOpen = null;
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -6651,7 +6958,7 @@
         state.b1PeekQuestion = null;
         state.index++;
         state.revealed = false;
-        state.noteOpen = false;
+        state.noteOpen = null;
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -6668,268 +6975,77 @@
       openExamSubmitModal(e?.currentTarget || $("btnSubmitExam"));
     });
 
-    // Backup & Study Export helpers
-    function downloadTextFile(content, filename, mimeType) {
-      const blob = new Blob([content], { type: mimeType });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    }
-
-    const HTML_BLOCK_BREAK_TAGS = new Set(["p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"]);
-    const HTML_CELL_BREAK_TAGS = new Set(["td", "th"]);
-    const HTML_NAMED_ENTITIES = {
-      nbsp: " ",
-      lt: "<",
-      gt: ">",
-      quot: "\"",
-      apos: "'",
-      amp: "&",
-    };
-
-    function decodeHtmlEntities(str) {
-      return str.replace(/&(#x[0-9a-fA-F]+|#\d+|nbsp|lt|gt|quot|apos|amp);/g, (match, ent) => {
-        if (ent[0] === "#") {
-          const code = ent[1] === "x" || ent[1] === "X"
-            ? parseInt(ent.slice(2), 16)
-            : parseInt(ent.slice(1), 10);
-          return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
-            ? String.fromCodePoint(code)
-            : match;
-        }
-        return Object.hasOwn(HTML_NAMED_ENTITIES, ent)
-          ? HTML_NAMED_ENTITIES[ent]
-          : match;
-      });
-    }
-
-    function isAsciiLetter(code) {
-      return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
-    }
-
-    function stripHtmlTagsOnce(str) {
-      let out = "";
-      let i = 0;
-      const len = str.length;
-      while (i < len) {
-        if (str[i] === "<" && i + 1 < len) {
-          const nextCode = str.charCodeAt(i + 1);
-          const isClosing = nextCode === 47; // '/'
-          const isCommentOrDecl = nextCode === 33; // '!'
-          const startsTag = isAsciiLetter(nextCode)
-            || (isClosing && i + 2 < len && isAsciiLetter(str.charCodeAt(i + 2)))
-            || isCommentOrDecl;
-          if (startsTag) {
-            const closeIdx = str.indexOf(">", i + 1);
-            if (closeIdx !== -1) {
-              if (!isCommentOrDecl) {
-                const nameStart = isClosing ? i + 2 : i + 1;
-                let nameEnd = nameStart;
-                while (nameEnd < closeIdx) {
-                  const c = str.charCodeAt(nameEnd);
-                  if (isAsciiLetter(c) || (c >= 48 && c <= 57)) {
-                    nameEnd++;
-                  } else {
-                    break;
-                  }
-                }
-                const tagName = str.slice(nameStart, nameEnd).toLowerCase();
-                if (!isClosing && tagName === "br") {
-                  out += "\n";
-                } else if (isClosing && HTML_BLOCK_BREAK_TAGS.has(tagName)) {
-                  out += "\n";
-                } else if (isClosing && HTML_CELL_BREAK_TAGS.has(tagName)) {
-                  out += " | ";
-                }
-              }
-              i = closeIdx + 1;
-              continue;
-            }
-          }
-        }
-        out += str[i];
-        i++;
-      }
-      return out;
-    }
-
-    function htmlToPlainText(html) {
-      let current = String(html || "");
-      if (!current) return "";
-      let prev;
-      do {
-        prev = current;
-        current = stripHtmlTagsOnce(current);
-      } while (current !== prev);
-      return decodeHtmlEntities(current)
-        .replace(/\r\n?/g, "\n")
-        .replace(/[ \t]+\n/g, "\n")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim();
-    }
-
-    function formatExportField(zh, en) {
-      const zhText = htmlToPlainText(zh);
-      const enText = typeof en === "string" && en.trim() ? htmlToPlainText(en) : "";
-      if (!course.bilingual || !enText) return zhText;
-      if (language === "en") return enText;
-      if (language === "both") return zhText ? `${zhText}\n${enText}` : enText;
-      return zhText || enText;
-    }
-
-    function sanitizeTsvField(text) {
-      return String(text || "")
-        .replace(/\t+/g, " ")
-        .replace(/\r\n|\r|\n/g, "<br>")
-        .replace(/ {2,}/g, " ")
-        .trim();
-    }
-
-    function getQuestionTypeLabel(q) {
-      if (q.subType === "X") return course.multiSelectLabel || "X 多选题";
-      if (q.type === "mcq") return course.singleSelectLabel || `${q.subType} 型题`;
-      return q.subType || "主观题";
-    }
-
-    function exportStudyMarkdown(questions, scopeLabel, fileTag = "notes") {
-      if (!questions.length) return false;
-      const stamp = new Date().toISOString().slice(0, 10);
-      const byChapter = new Map();
-      questions.forEach(q => {
-        if (!byChapter.has(q.chapter)) byChapter.set(q.chapter, []);
-        byChapter.get(q.chapter).push(q);
-      });
-      const chapterOrder = Array.from(byChapter.keys()).sort((a, b) => a - b);
-      const lines = [
-        `# ${DATA.meta.title} · ${scopeLabel}`,
-        "",
-        `> 导出日期：${stamp} · 共 ${questions.length} 题`,
-        "",
-      ];
-      chapterOrder.forEach(chNum => {
-        const ch = CHAPTER_MAP.get(chNum);
-        lines.push(`## ${ch ? ch.title : `第 ${chNum} 章`}`, "");
-        byChapter.get(chNum).forEach(q => {
-          const rec = getRec(q.id);
-          lines.push(`### 第 ${q.num} 题（${getQuestionTypeLabel(q)}）`, "");
-          if (q.groupPrompt) {
-            lines.push(`> ${htmlToPlainText(q.groupPrompt)}`, "");
-          }
-          lines.push(formatExportField(q.stem, q.stemEn), "");
-          if (q.type === "mcq" && q.options) {
-            Object.keys(q.options).sort().forEach(k => {
-              lines.push(`- **${k}.** ${formatExportField(q.options[k], q.optionsEn?.[k]).replace(/\n/g, " ")}`);
-            });
-            lines.push("");
-          }
-          const ansText = q.type === "mcq" ? String(q.answer || "") : formatExportField(q.answer, q.answerEn);
-          lines.push(`**参考答案**：${ansText}`, "");
-          const expText = formatExportField(q.explanation, q.explanationEn);
-          if (expText) {
-            lines.push(`**考点解析**：${expText}`, "");
-          }
-          const noteText = (rec.note || "").trim();
-          if (noteText) {
-            lines.push("**个人笔记**：", "", noteText, "");
-          }
-          lines.push("---", "");
-        });
-      });
-      downloadTextFile(lines.join("\n"), `${courseId}-${fileTag}-${stamp}.md`, "text/markdown;charset=utf-8");
-      return true;
-    }
-
-    function exportStudyAnkiTsv(questions, scopeLabel, fileTag = "notes") {
-      if (!questions.length) return false;
-      const stamp = new Date().toISOString().slice(0, 10);
-      const rows = questions.map(q => {
-        const rec = getRec(q.id);
-        const ch = CHAPTER_MAP.get(q.chapter);
-        const chLabel = ch ? ch.title : `第 ${q.chapter} 章`;
-        const frontParts = [`[${chLabel} · ${getQuestionTypeLabel(q)} 第${q.num}题]`];
-        if (q.groupPrompt) frontParts.push(htmlToPlainText(q.groupPrompt));
-        frontParts.push(formatExportField(q.stem, q.stemEn));
-        if (q.type === "mcq" && q.options) {
-          const opts = Object.keys(q.options).sort().map(k =>
-            `${k}. ${formatExportField(q.options[k], q.optionsEn?.[k]).replace(/\n/g, " ")}`
-          );
-          frontParts.push(opts.join("\n"));
-        }
-        const ansText = q.type === "mcq" ? String(q.answer || "") : formatExportField(q.answer, q.answerEn);
-        const backParts = [`答案：${ansText}`];
-        const expText = formatExportField(q.explanation, q.explanationEn);
-        if (expText) backParts.push(`解析：${expText}`);
-        const noteText = (rec.note || "").trim();
-        if (noteText) backParts.push(`个人笔记：\n${noteText}`);
-        const cleanTag = s => String(s || "").replace(/\s+/g, "_").replace(/\t/g, "");
-        const tags = [courseId, `ch${q.chapter}`, q.subType || q.type, fileTag].map(cleanTag).filter(Boolean).join(" ");
-        return [
-          sanitizeTsvField(frontParts.join("\n")),
-          sanitizeTsvField(backParts.join("\n\n")),
-          tags,
-        ].join("\t");
-      });
-      downloadTextFile("\uFEFF" + rows.join("\n"), `${courseId}-${fileTag}-anki-${stamp}.tsv`, "text/tab-separated-values;charset=utf-8");
-      return true;
-    }
-
-    function collectQuestionsByScope(scope) {
-      return QUESTIONS.filter(q => {
-        if (isExcluded(q)) return false;
-        const r = getRec(q.id);
-        if (scope === "notes") return !!(r.note && r.note.trim());
-        if (scope === "wrong") return isActiveWrong(r);
-        if (scope === "bookmark") return !!r.bookmarked;
-        return false;
-      });
-    }
-
-    function runStudyExport(scope, format, fromModal) {
-      const scopeLabels = { notes: "我的笔记", wrong: "错题本", bookmark: "收藏夹" };
-      const label = scopeLabels[scope] || "学习资料";
-      const exec = () => {
-        const list = scope === "currentNotes" ? state.list.slice() : collectQuestionsByScope(scope);
-        const fileTag = scope === "currentNotes" ? "notes" : scope;
-        const effectiveLabel = scope === "currentNotes" ? getStageTitle() : label;
-        if (!list.length) {
-          const msg = `当前「${label}」暂无可导出的题目。`;
-          if (fromModal) showModalFeedback(msg, true);
-          else showToast(msg);
-          return;
-        }
-        const ok = format === "anki"
-          ? exportStudyAnkiTsv(list, effectiveLabel, fileTag)
-          : exportStudyMarkdown(list, effectiveLabel, fileTag);
-        if (ok) {
-          const doneMsg = format === "anki"
-            ? `已导出 ${list.length} 道题目的 Anki TSV 文件。`
-            : `已导出 ${list.length} 道题目的 Markdown 复习讲义。`;
-          if (fromModal) showModalFeedback(doneMsg, false);
-          else showToast(doneMsg);
-        }
-      };
-      if (loader && !loader.isAllLoaded()) {
-        showToast("正在载入完整题库以导出…");
-        loader.ensureAll().then(exec);
+    // Unified Study Export Drawer event bindings
+    $("studyExportDrawer")?.addEventListener("click", e => {
+      const closeBtn = e.target.closest("#btnCloseStudyExport");
+      if (closeBtn) {
+        closeStudyExportDrawer({ restoreFocus: true });
         return;
       }
-      exec();
-    }
+      const scopeBtn = e.target.closest("[data-export-scope]");
+      if (scopeBtn) {
+        const nextScope = scopeBtn.dataset.exportScope;
+        if (nextScope && nextScope !== state.exportDrawer.scope) {
+          state.exportDrawer.scope = nextScope;
+          const needsFullLoad = loader && !loader.isAllLoaded() && !(state.view === "quiz" && state.mode === nextScope);
+          state.exportDrawer.loading = Boolean(needsFullLoad);
+          renderStudyExportDrawer();
+          if (needsFullLoad) {
+            loader.ensureAll().then(() => {
+              state.exportDrawer.loading = false;
+              if (state.exportDrawer.open) renderStudyExportDrawer();
+            });
+          }
+        }
+        return;
+      }
+      const fmtBtn = e.target.closest("[data-export-format]");
+      if (fmtBtn) {
+        const nextFmt = fmtBtn.dataset.exportFormat;
+        if (nextFmt && nextFmt !== state.exportDrawer.format) {
+          state.exportDrawer.format = nextFmt;
+          renderStudyExportDrawer();
+        }
+        return;
+      }
+      const sciBtn = e.target.closest("[data-scientific-mode]");
+      if (sciBtn) {
+        const nextMode = sciBtn.dataset.scientificMode;
+        if (nextMode && nextMode !== state.exportDrawer.scientificMode) {
+          state.exportDrawer.scientificMode = nextMode;
+          renderStudyExportDrawer();
+        }
+        return;
+      }
+      const downloadBtn = e.target.closest("#btnDownloadStudyExport");
+      if (downloadBtn) {
+        executeStudyExportDownload();
+      }
+    });
 
-    $("btnExportNotesMd")?.addEventListener("click", () => runStudyExport("currentNotes", "md", false));
-    $("btnExportNotesAnki")?.addEventListener("click", () => runStudyExport("currentNotes", "anki", false));
+    $("studyExportDrawer")?.addEventListener("toggle", e => {
+      if (e.target && e.target.classList?.contains("export-raw-details")) {
+        state.exportDrawer.showRawPreview = Boolean(e.target.open);
+      }
+    }, true);
+
+    $("studyExportBackdrop")?.addEventListener("click", () => {
+      closeStudyExportDrawer({ restoreFocus: true });
+    });
+
+    $("btnOpenStudyExport")?.addEventListener("click", e => {
+      openStudyExportDrawer({ trigger: e.currentTarget });
+    });
+
     $("btnModalExportMd")?.addEventListener("click", () => {
       const scope = $("studyExportScope")?.value || "notes";
-      runStudyExport(scope, "md", true);
+      closeDataModal();
+      openStudyExportDrawer({ scope, format: "md", trigger: $("btnOpenStudyExport") || $("btnCloudSync") });
     });
     $("btnModalExportAnki")?.addEventListener("click", () => {
       const scope = $("studyExportScope")?.value || "notes";
-      runStudyExport(scope, "anki", true);
+      closeDataModal();
+      openStudyExportDrawer({ scope, format: "anki", trigger: $("btnOpenStudyExport") || $("btnCloudSync") });
     });
 
     // Backup actions
@@ -7097,6 +7213,10 @@
           closeDataModal();
           return;
         }
+        if (state.exportDrawer?.open) {
+          closeStudyExportDrawer({ restoreFocus: true });
+          return;
+        }
         if (topbarEl && topbarEl.classList.contains("search-open")) {
           const wasInSearch = document.activeElement === $("globalSearch");
           setSearchOpen(false);
@@ -7113,7 +7233,7 @@
         }
         return;
       }
-      if ($("examLeaveModal")?.open || $("dataModal")?.open || $("lightbox")?.open) return;
+      if ($("examLeaveModal")?.open || $("dataModal")?.open || $("lightbox")?.open || state.exportDrawer?.open) return;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -7233,7 +7353,10 @@
           syncNoteToggleUI(true);
           $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
           $("noteSavedTag").classList.remove("hidden");
-          $("noteToggleLabel").textContent = state.mode === "notes" ? "收起编辑框" : "编辑个人笔记";
+          $("noteToggleLabel").textContent = "收起个人笔记";
+          const clearNoteBtn = $("btnClearNote");
+          if (clearNoteBtn) clearNoteBtn.classList.remove("hidden");
+          if (typeof syncStudyExportTrigger === "function") syncStudyExportTrigger();
           renderNotePreview(rec.note);
           showToast("已写入本题个人笔记");
         },
