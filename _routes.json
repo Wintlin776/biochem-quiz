@@ -25,6 +25,8 @@
     "/histology/subject.html",
     "/histology/microscopy/",
     "/histology/microscopy/index.html",
+    "/histology/microscopy/electron",
+    "/histology/microscopy/electron.html",
     "/immunology/",
     "/immunology/index.html",
     "/mayuan/",

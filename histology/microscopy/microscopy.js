@@ -2,23 +2,31 @@
   const IMAGE_ROOT =
     "https://raw.githubusercontent.com/Wintlin776/biochem-quiz/99b2d1fa9e7704e3338b58a78db89fe6c4ef704b";
   const $ = (id) => document.getElementById(id);
-  const type =
-    new URLSearchParams(location.search).get("type") === "electron"
+  const paramType = new URLSearchParams(location.search).get("type");
+  const pageType =
+    document.documentElement?.dataset?.microscopyType === "electron" ||
+    /(?:^|\/)electron(?:\.html)?$/i.test(String(location.pathname || ""))
       ? "electron"
       : "light";
+  const type =
+    paramType === "electron" || paramType === "light" ? paramType : pageType;
   const title = type === "electron" ? "电镜" : "光镜";
   document.title = "标本识图 · " + title;
   $(type + "-tab").setAttribute("aria-current", "page");
 
-  const data = document.createElement("script");
-  data.src = type + ".js";
-  data.onload = () => start(window.MicroscopyBank);
-  data.onerror = () => {
-    $("bank-status").textContent = "题库加载失败，请刷新页面重试。";
-  };
-  document.head.append(data);
+  if (window.MicroscopyBank && type === pageType) {
+    start(window.MicroscopyBank);
+  } else {
+    const data = document.createElement("script");
+    data.src = type + ".js";
+    data.onload = () => start(window.MicroscopyBank);
+    data.onerror = () => {
+      $("bank-status").textContent = "题库加载失败，请刷新页面重试。";
+    };
+    document.head.append(data);
+  }
 
-  function loadImage(holder, img, url) {
+  function loadImage(holder, img, url, onLoaded) {
     const inQuestion = holder === $("photo");
     holder.setAttribute("data-loading", "");
     if (inQuestion) {
@@ -32,6 +40,7 @@
       if (inQuestion) {
         $("stage").disabled = false;
         $("image-status").textContent = "";
+        if (onLoaded) onLoaded();
       }
     };
     img.onerror = () => {
@@ -85,6 +94,36 @@
       );
       return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
     }
+    const PREFETCH_AHEAD = 2;
+    const prefetchedUrls = new Set();
+    const inflightPrefetches = new Set();
+    function imageUrlFor(card) {
+      return IMAGE_ROOT + "/" + type + "/" + card.id + ".jpg";
+    }
+    function shouldPrefetch() {
+      if (typeof Image !== "function") return false;
+      const conn =
+        typeof navigator !== "undefined" ? navigator.connection : null;
+      return !(conn && conn.saveData);
+    }
+    function prefetchUpcoming() {
+      if (!shouldPrefetch()) return;
+      for (let offset = 1; offset <= PREFETCH_AHEAD; offset++) {
+        const upcoming = pool[position + offset];
+        if (!upcoming) break;
+        const url = imageUrlFor(upcoming);
+        if (prefetchedUrls.has(url)) continue;
+        prefetchedUrls.add(url);
+        const preload = new Image();
+        preload.decoding = "async";
+        preload.fetchPriority = "low";
+        inflightPrefetches.add(preload);
+        const release = () => inflightPrefetches.delete(preload);
+        preload.onload = release;
+        preload.onerror = release;
+        preload.src = url;
+      }
+    }
     const INTERACTIVE_SHORTCUT_GUARD = [
       "input",
       "select",
@@ -136,13 +175,15 @@
       return parts.join("，");
     }
     function draw(holder, card) {
-      const imageUrl = IMAGE_ROOT + "/" + type + "/" + card.id + ".jpg";
+      const imageUrl = imageUrlFor(card);
       let img = holder.querySelector("img");
       const needsImage = !img || img.src !== imageUrl;
       if (needsImage) {
         img = document.createElement("img");
         img.width = card.w;
         img.height = card.h;
+        img.fetchPriority = "high";
+        img.decoding = "async";
       }
       img.alt = buildImageAlt(card);
       for (const overlay of holder.querySelectorAll(".conceal, svg"))
@@ -151,7 +192,12 @@
       holder.style.setProperty("--ratio", w / h);
       if (needsImage) {
         holder.replaceChildren(img);
-        loadImage(holder, img, imageUrl);
+        loadImage(
+          holder,
+          img,
+          imageUrl,
+          holder === $("photo") ? prefetchUpcoming : null,
+        );
       }
       if (!view().open) {
         for (const [x, y, width, height] of card.mask || []) {
@@ -463,7 +509,7 @@
       const img = holder.querySelector("img");
       const url = img.src;
       img.removeAttribute("src");
-      loadImage(holder, img, url);
+      loadImage(holder, img, url, prefetchUpcoming);
     };
     function openZoom(trigger) {
       if (!current || $("stage").disabled) return;

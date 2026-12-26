@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { extractFunctionSource, extractAsyncFunctionSource } from "./_lib/source-extract.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -10,80 +11,6 @@ const repoRoot = path.resolve(__dirname, "..");
 const appSrc = readFileSync(path.join(repoRoot, "app.js"), "utf8");
 const syncSrc = readFileSync(path.join(repoRoot, "functions/_lib/sync.js"), "utf8");
 const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
-
-function extractFnBySig(src, sig) {
-  const start = src.indexOf(sig);
-  assert(start >= 0, `Could not find ${sig}`);
-  const parenStart = src.indexOf("(", start);
-  let parenDepth = 0;
-  let paramEnd = parenStart;
-  for (let i = parenStart; i < src.length; i++) {
-    if (src[i] === "(") parenDepth++;
-    else if (src[i] === ")") {
-      parenDepth--;
-      if (parenDepth === 0) {
-        paramEnd = i;
-        break;
-      }
-    }
-  }
-  const braceStart = src.indexOf("{", paramEnd);
-  let depth = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inTemplate = false;
-  let inLineComment = false;
-  let escaped = false;
-  for (let i = braceStart; i < src.length; i++) {
-    const ch = src[i];
-    if (inLineComment) {
-      if (ch === "\n") inLineComment = false;
-      continue;
-    }
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (ch === "\\" && (inSingle || inDouble || inTemplate)) {
-      escaped = true;
-      continue;
-    }
-    if (inSingle) {
-      if (ch === "'") inSingle = false;
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '"') inDouble = false;
-      continue;
-    }
-    if (inTemplate) {
-      if (ch === "`") inTemplate = false;
-      continue;
-    }
-    if (ch === "/" && src[i + 1] === "/") {
-      inLineComment = true;
-      i++;
-      continue;
-    }
-    if (ch === "'") inSingle = true;
-    else if (ch === '"') inDouble = true;
-    else if (ch === "`") inTemplate = true;
-    else if (ch === "{") depth++;
-    else if (ch === "}") {
-      depth--;
-      if (depth === 0) return src.slice(start, i + 1);
-    }
-  }
-  throw new Error(`Unclosed ${sig}`);
-}
-
-function extractFunctionSource(src, name) {
-  return extractFnBySig(src, `function ${name}(`);
-}
-
-function extractAsyncFunctionSource(src, name) {
-  return extractFnBySig(src, `async function ${name}(`);
-}
 
 // 1. Verify all 5 course HTML files include the required permalink, tag, and study-set DOM IDs
 {
@@ -339,6 +266,7 @@ function extractAsyncFunctionSource(src, name) {
 }
 
 // 5. Verify applyCloudData() skips buildFilteredList()/render() during state.view === "loading"
+//    and invalidates + refreshes chapter count and due-time stats caches
 {
   let buildCalls = 0;
   let renderCalls = 0;
@@ -346,12 +274,21 @@ function extractAsyncFunctionSource(src, name) {
   let treeCalls = 0;
   let mergedRemote = false;
   let tagCacheInvalidations = 0;
+  let sawInvalidatedBeforeCounters = false;
+  let sawInvalidatedBeforeTree = false;
+  const remoteDueAt = 25000;
   const cloudCtx = {
-    state: { view: "loading", list: [], index: 0, multiDrafts: {}, sessionAnswers: {} },
+    state: { view: "loading", list: [], index: 0, multiDrafts: {}, sessionAnswers: {}, tagPopoverOpen: false },
     memory: { records: {}, examHistory: [], lastSession: {} },
     dirtyIds: new Map(),
     document: { activeElement: null },
     Object,
+    Map,
+    cachedGlobalStats: { total: 10, done: 0, good: 0, wrongBook: 0, bookmarks: 0, notes: 0, due: 0 },
+    cachedGlobalStatsAt: 500,
+    cachedNextDueAt: 5000,
+    cachedChapterStats: new Map([[15, { total: 10, done: 0, good: 0, wrong: 0 }]]),
+    chapterTreeDirty: false,
     getRec: () => null,
     recTs: () => 0,
     mergeMemories: (local, remote) => {
@@ -366,21 +303,65 @@ function extractAsyncFunctionSource(src, name) {
     render: () => { renderCalls++; },
     renderQuizView: () => { renderCalls++; },
     renderRightSheet: () => {},
-    updateSidebarCounters: () => { counterCalls++; },
-    renderChapterTree: () => { treeCalls++; },
+    syncTagFilterOptions: () => {},
+    renderTagSuggestions: () => {},
+    updateSidebarCounters: () => {
+      counterCalls++;
+      sawInvalidatedBeforeCounters =
+        cloudCtx.cachedGlobalStats === null &&
+        cloudCtx.cachedGlobalStatsAt === 0 &&
+        cloudCtx.cachedNextDueAt === Infinity;
+      const recs = Object.values(cloudCtx.memory.records || {});
+      const done = recs.filter(r => r && r.status && r.status !== "unseen").length;
+      let nextDueAt = Infinity;
+      for (const r of recs) {
+        if (r && r.nextReviewAt > 1000 && r.nextReviewAt < nextDueAt) nextDueAt = r.nextReviewAt;
+      }
+      cloudCtx.cachedGlobalStats = { total: 10, done, good: done, wrongBook: 0, bookmarks: 0, notes: 0, due: 0 };
+      cloudCtx.cachedGlobalStatsAt = 1000;
+      cloudCtx.cachedNextDueAt = nextDueAt;
+    },
+    renderChapterTree: () => {
+      treeCalls++;
+      sawInvalidatedBeforeTree =
+        cloudCtx.cachedChapterStats.size === 0 &&
+        cloudCtx.chapterTreeDirty === true;
+      const doneCh15 = Object.entries(cloudCtx.memory.records || {})
+        .filter(([id, r]) => id.startsWith("ch15-") && r && r.status && r.status !== "unseen").length;
+      cloudCtx.cachedChapterStats.set(15, { total: 10, done: doneCh15, good: doneCh15, wrong: 0 });
+      cloudCtx.chapterTreeDirty = false;
+    },
     $: () => ({ open: false }),
     computeGlobalStats: () => ({ done: 0, total: 0, good: 0, wrongBook: 0, bookmarks: 0, notes: 0 }),
   };
   vm.createContext(cloudCtx);
-  vm.runInContext(extractFunctionSource(appSrc, "applyCloudData"), cloudCtx, { filename: "apply-cloud-subset.js" });
+  vm.runInContext(
+    [
+      extractFunctionSource(appSrc, "invalidateGlobalStatsCache"),
+      extractFunctionSource(appSrc, "invalidateStatsCache"),
+      extractFunctionSource(appSrc, "applyCloudData"),
+    ].join("\n"),
+    cloudCtx,
+    { filename: "apply-cloud-subset.js" }
+  );
 
-  cloudCtx.applyCloudData({ records: { "ch15-term-001": { updatedAt: 1000, status: "good" } } }, false, 0, new Set());
+  cloudCtx.applyCloudData(
+    { records: { "ch15-term-001": { updatedAt: 1000, status: "good", nextReviewAt: remoteDueAt } } },
+    false,
+    0,
+    new Set()
+  );
   assert.equal(mergedRemote, true, "applyCloudData must still merge remote records during loading");
   assert.equal(tagCacheInvalidations, 1, "applyCloudData must invalidate user tags cache during loading");
   assert.equal(counterCalls, 1, "applyCloudData must update sidebar counters during loading");
   assert.equal(treeCalls, 1, "applyCloudData must refresh chapter tree during loading");
   assert.equal(buildCalls, 0, "applyCloudData must not call buildFilteredList() during loading");
   assert.equal(renderCalls, 0, "applyCloudData must not render Chapter 1 during loading");
+  assert.equal(sawInvalidatedBeforeCounters, true, "applyCloudData must invalidate global/due-time caches before updateSidebarCounters()");
+  assert.equal(sawInvalidatedBeforeTree, true, "applyCloudData must clear chapter stats cache and mark chapterTreeDirty before renderChapterTree()");
+  assert.equal(cloudCtx.cachedChapterStats.get(15)?.done, 1, "applyCloudData must refresh chapter count cache after cloud sync");
+  assert.equal(cloudCtx.cachedNextDueAt, remoteDueAt, "applyCloudData must refresh due-time cache after cloud sync");
+  assert.equal(cloudCtx.chapterTreeDirty, false, "renderChapterTree should clear chapterTreeDirty after refreshing");
 }
 
 // 6. Verify clearQueryParams() and deep-link URL cleanup + cancellation guards
@@ -739,6 +720,7 @@ function extractAsyncFunctionSource(src, name) {
     },
     saveMemory() {},
     saveSession() {},
+    invalidateStatsCache() {},
     applyPrefs() {},
     render() {},
     updateSidebarCounters() {},
