@@ -1,120 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { extractFunctionSource } from "./_lib/source-extract.mjs";
+import { createMockElement as createBaseMockElement } from "./_lib/mock-dom.mjs";
 
 const aiTutorSrc = readFileSync(new URL("../ai-tutor.js", import.meta.url), "utf8");
 const appSrc = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const katexSrc = readFileSync(new URL("../vendor/katex/katex.min.js", import.meta.url), "utf8");
 
-function extractFunctionSource(src, name) {
-  const sig = `function ${name}(`;
-  const start = src.indexOf(sig);
-  assert(start >= 0, `Could not find ${sig} in source`);
-  const braceStart = src.indexOf("{", start);
-  let depth = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inTemplate = false;
-  let escaped = false;
-  for (let i = braceStart; i < src.length; i++) {
-    const ch = src[i];
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (ch === "\\" && (inSingle || inDouble || inTemplate)) {
-      escaped = true;
-      continue;
-    }
-    if (inSingle) {
-      if (ch === "'") inSingle = false;
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '"') inDouble = false;
-      continue;
-    }
-    if (inTemplate) {
-      if (ch === "`") inTemplate = false;
-      continue;
-    }
-    if (ch === "'") inSingle = true;
-    else if (ch === '"') inDouble = true;
-    else if (ch === "`") inTemplate = true;
-    else if (ch === "{") depth++;
-    else if (ch === "}") {
-      depth--;
-      if (depth === 0) return src.slice(start, i + 1);
-    }
-  }
-  throw new Error(`Unclosed function ${name}`);
-}
-
 function createMockElement(tagName, stats, id = "") {
-  const attrs = new Map();
-  const classes = new Set();
-  const listeners = new Map();
-  let _innerHTML = "";
-  let _textContent = "";
-  const children = [];
-
-  const el = {
+  return createBaseMockElement(tagName, {
     id,
-    tagName: tagName.toUpperCase(),
-    nodeType: 1,
-    style: {
-      removeProperty() {},
-      setProperty() {},
-    },
-    dataset: {},
-    value: "",
-    disabled: false,
-    scrollTop: 0,
-    scrollHeight: 800,
-    clientHeight: 400,
-    className: "",
-    tabIndex: 0,
-    classList: {
-      add(...cls) { cls.forEach(c => classes.add(c)); },
-      remove(...cls) { cls.forEach(c => classes.delete(c)); },
-      toggle(c, force) {
-        if (force === undefined) {
-          if (classes.has(c)) classes.delete(c);
-          else classes.add(c);
-        } else if (force) classes.add(c);
-        else classes.delete(c);
-      },
-      contains(c) { return classes.has(c); },
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.get(k) ?? null; },
-    removeAttribute(k) { attrs.delete(k); },
-    addEventListener(ev, fn) {
-      if (!listeners.has(ev)) listeners.set(ev, []);
-      listeners.get(ev).push(fn);
-    },
-    click() {
-      (listeners.get("click") || []).forEach(fn => fn({ type: "click", preventDefault() {} }));
-    },
-    appendChild(child) {
-      children.push(child);
-      return child;
-    },
-    replaceChildren() { children.length = 0; },
-    contains(node) { return children.includes(node); },
-    focus() {},
-    querySelector(sel) {
-      if (sel.startsWith("#")) return el._byId.get(sel.slice(1)) || null;
-      return null;
-    },
-    querySelectorAll() { return []; },
-    _byId: new Map(),
-    get innerHTML() { return _innerHTML; },
-    set innerHTML(v) {
-      _innerHTML = String(v);
+    onInnerHTML(el, html) {
       if (tagName === "template") {
         stats.templateParses++;
-        const plain = _innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
         el.content = {
           nodeType: 11,
           childNodes: [{ nodeType: 3, nodeValue: plain }],
@@ -123,10 +23,21 @@ function createMockElement(tagName, stats, id = "") {
         stats.messagesInnerHtmlWrites++;
       }
     },
-    get textContent() { return _textContent; },
-    set textContent(v) { _textContent = String(v); },
-  };
-  return el;
+    props: {
+      style: {
+        removeProperty() {},
+        setProperty() {},
+      },
+      scrollHeight: 800,
+      clientHeight: 400,
+      tabIndex: 0,
+      _byId: new Map(),
+      querySelector(sel) {
+        if (sel.startsWith("#")) return this._byId.get(sel.slice(1)) || null;
+        return null;
+      },
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------

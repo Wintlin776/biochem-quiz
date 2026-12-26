@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createMockD1, createMockDb, sha256 } from "./_lib/mock-d1.mjs";
+import { makeTrackedStream } from "./_lib/tracked-stream.mjs";
 import { getClientIpHash } from "../functions/_lib/accounts.js";
 import { onRequestGet, onRequestPut } from "../functions/api/sync.js";
 import { onRequestGet as histoGet, onRequestPut as histoPut } from "../functions/histology/api/sync.js";
@@ -539,45 +540,6 @@ for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all(
 
 // 9) Pre-read authorization and streaming 2 MB body limit enforcement on PUT across all five course sync endpoints
 {
-  function makeTrackedStream(chunkCount, prefix, suffix, chunkSize = 65536) {
-    const enc = new TextEncoder();
-    const prefixBytes = enc.encode(prefix);
-    const padChunk = new Uint8Array(chunkSize).fill(97);
-    const suffixBytes = enc.encode(suffix);
-    const stats = { bytesRead: 0, chunksRead: 0, cancelled: false };
-    let stage = -1;
-    const stream = new ReadableStream({
-      pull(controller) {
-        if (stage === -1) {
-          stage = 0;
-          stats.bytesRead += prefixBytes.byteLength;
-          stats.chunksRead += 1;
-          controller.enqueue(prefixBytes);
-          return;
-        }
-        if (stage < chunkCount) {
-          stage += 1;
-          stats.bytesRead += padChunk.byteLength;
-          stats.chunksRead += 1;
-          controller.enqueue(padChunk);
-          return;
-        }
-        if (stage === chunkCount) {
-          stage += 1;
-          stats.bytesRead += suffixBytes.byteLength;
-          stats.chunksRead += 1;
-          controller.enqueue(suffixBytes);
-          return;
-        }
-        controller.close();
-      },
-      cancel() {
-        stats.cancelled = true;
-      },
-    }, { highWaterMark: 0 });
-    return { stream, stats };
-  }
-
   const unauthIp = "198.51.100.10";
   const unauthIpHash = await getClientIpHash(new Request("https://quiz.test/api/sync", {
     headers: { "CF-Connecting-IP": unauthIp },

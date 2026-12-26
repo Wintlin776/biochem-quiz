@@ -4,142 +4,139 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { ALLOWLISTED_ROOT_FILES } from "./build-dist.mjs";
+import { createMockElement as createBaseMockElement, matchesSelector } from "./_lib/mock-dom.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const ROOT_PATH = fileURLToPath(ROOT);
 const scriptSource = readFileSync(new URL("christmas-skater.js", ROOT), "utf8");
 const themeSource = readFileSync(new URL("theme.js", ROOT), "utf8");
 
-function matchesSimpleSelector(el, sel) {
-  const s = sel.trim();
-  if (!s) return false;
-  if (s.startsWith(".")) return el.classList.contains(s.slice(1));
-  if (s.startsWith("[") && s.endsWith("]")) {
-    const attr = s.slice(1, -1).split("=")[0].trim();
-    return el.getAttribute(attr) !== null;
-  }
-  return el.tagName === s.toUpperCase();
+function createMockElement(tagName) {
+  return createBaseMockElement(tagName, {
+    matchesSelector,
+    props: {
+      width: 0,
+      height: 0,
+      _rect: { left: 100, top: 120, width: 320, height: 200 },
+      getBoundingClientRect() {
+        return this._rect;
+      },
+      getContext() {
+        const calls = [];
+        const noop = (name) => (...args) => calls.push([name, args.length]);
+        return {
+          calls,
+          setTransform: noop("setTransform"),
+          clearRect: noop("clearRect"),
+          fillRect: noop("fillRect"),
+          strokeRect: noop("strokeRect"),
+          save: noop("save"),
+          restore: noop("restore"),
+          translate: noop("translate"),
+          rotate: noop("rotate"),
+          scale: noop("scale"),
+          beginPath: noop("beginPath"),
+          closePath: noop("closePath"),
+          moveTo: noop("moveTo"),
+          lineTo: noop("lineTo"),
+          quadraticCurveTo: noop("quadraticCurveTo"),
+          bezierCurveTo: noop("bezierCurveTo"),
+          arc: noop("arc"),
+          ellipse: noop("ellipse"),
+          rect: noop("rect"),
+          clip: noop("clip"),
+          drawImage: noop("drawImage"),
+          stroke: noop("stroke"),
+          fill: noop("fill"),
+          createLinearGradient() {
+            calls.push(["createLinearGradient", 4]);
+            return { addColorStop() {} };
+          },
+          createRadialGradient() {
+            calls.push(["createRadialGradient", 6]);
+            return { addColorStop() {} };
+          },
+        };
+      },
+    },
+  });
 }
 
-function createMockElement(tagName) {
-  const attrs = new Map();
-  const listeners = new Map();
-  const classes = new Set();
-  const el = {
-    tagName: tagName.toUpperCase(),
-    children: [],
-    parentNode: null,
-    innerHTML: "",
-    title: "",
-    type: "",
-    width: 0,
-    height: 0,
-    style: {},
-    _rect: { left: 100, top: 120, width: 320, height: 200 },
-    getBoundingClientRect() {
-      return el._rect;
+function createTrackedContext(canvasEl, isPrimary, { disableDrawImage = false } = {}) {
+  const counts = new Map();
+  const drawImageSources = [];
+  const compositeOps = [];
+  let currentComposite = "source-over";
+  let currentLineJoin = "miter";
+  const stateStack = [];
+  let trailStrokes = 0;
+  const record = (name) => (...args) => {
+    counts.set(name, (counts.get(name) || 0) + 1);
+    if (name === "save") stateStack.push({ composite: currentComposite, lineJoin: currentLineJoin });
+    if (name === "restore" && stateStack.length > 0) {
+      const prev = stateStack.pop();
+      currentComposite = prev.composite;
+      currentLineJoin = prev.lineJoin;
+    }
+    if (name === "drawImage") drawImageSources.push(args[0]);
+    if (name === "stroke" && currentLineJoin === "round") {
+      trailStrokes += 1;
+    }
+    if (name === "fill" && currentComposite === "destination-out") {
+      compositeOps.push("destination-out-fill");
+    }
+  };
+  const ctxObj = {
+    counts,
+    drawImageSources,
+    compositeOps,
+    get trailStrokes() { return trailStrokes; },
+    resetCounts() {
+      counts.clear();
+      drawImageSources.length = 0;
+      compositeOps.length = 0;
+      trailStrokes = 0;
     },
-    classList: {
-      add(...names) { names.forEach(n => classes.add(n)); },
-      remove(...names) { names.forEach(n => classes.delete(n)); },
-      toggle(name, force) {
-        if (force === undefined) {
-          if (classes.has(name)) { classes.delete(name); return false; }
-          classes.add(name); return true;
-        }
-        if (force) classes.add(name); else classes.delete(name);
-        return Boolean(force);
-      },
-      contains(name) { return classes.has(name); },
+    get globalCompositeOperation() { return currentComposite; },
+    set globalCompositeOperation(val) { currentComposite = String(val); },
+    get lineJoin() { return currentLineJoin; },
+    set lineJoin(val) { currentLineJoin = String(val); },
+    setTransform: record("setTransform"),
+    clearRect: record("clearRect"),
+    fillRect: record("fillRect"),
+    strokeRect: record("strokeRect"),
+    save: record("save"),
+    restore: record("restore"),
+    translate: record("translate"),
+    rotate: record("rotate"),
+    scale: record("scale"),
+    beginPath: record("beginPath"),
+    closePath: record("closePath"),
+    moveTo: record("moveTo"),
+    lineTo: record("lineTo"),
+    quadraticCurveTo: record("quadraticCurveTo"),
+    bezierCurveTo: record("bezierCurveTo"),
+    arc: record("arc"),
+    ellipse: record("ellipse"),
+    rect: record("rect"),
+    clip: record("clip"),
+    stroke: record("stroke"),
+    fill: record("fill"),
+    createLinearGradient() {
+      counts.set("createLinearGradient", (counts.get("createLinearGradient") || 0) + 1);
+      return { addColorStop() {} };
     },
-    get className() { return [...classes].join(" "); },
-    set className(val) {
-      classes.clear();
-      String(val || "").split(/\s+/).filter(Boolean).forEach(n => classes.add(n));
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    appendChild(child) {
-      if (child.parentNode) child.parentNode.removeChild(child);
-      child.parentNode = el;
-      el.children.push(child);
-      return child;
-    },
-    insertBefore(child, ref) {
-      if (child.parentNode) child.parentNode.removeChild(child);
-      child.parentNode = el;
-      const idx = el.children.indexOf(ref);
-      if (idx === -1) el.children.push(child);
-      else el.children.splice(idx, 0, child);
-      return child;
-    },
-    removeChild(child) {
-      const idx = el.children.indexOf(child);
-      if (idx >= 0) el.children.splice(idx, 1);
-      child.parentNode = null;
-      return child;
-    },
-    closest(selector) {
-      const parts = String(selector || "").split(",").map(s => s.trim()).filter(Boolean);
-      let curr = el;
-      while (curr) {
-        for (const part of parts) {
-          if (matchesSimpleSelector(curr, part)) return curr;
-        }
-        curr = curr.parentNode;
-      }
-      return null;
-    },
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, new Set());
-      listeners.get(type).add(fn);
-    },
-    removeEventListener(type, fn) {
-      if (listeners.has(type)) listeners.get(type).delete(fn);
-    },
-    click() {
-      const set = listeners.get("click");
-      if (set) set.forEach(fn => fn({ target: el }));
-    },
-    getContext() {
-      const calls = [];
-      const noop = (name) => (...args) => calls.push([name, args.length]);
-      return {
-        calls,
-        setTransform: noop("setTransform"),
-        clearRect: noop("clearRect"),
-        fillRect: noop("fillRect"),
-        strokeRect: noop("strokeRect"),
-        save: noop("save"),
-        restore: noop("restore"),
-        translate: noop("translate"),
-        rotate: noop("rotate"),
-        scale: noop("scale"),
-        beginPath: noop("beginPath"),
-        closePath: noop("closePath"),
-        moveTo: noop("moveTo"),
-        lineTo: noop("lineTo"),
-        quadraticCurveTo: noop("quadraticCurveTo"),
-        bezierCurveTo: noop("bezierCurveTo"),
-        arc: noop("arc"),
-        ellipse: noop("ellipse"),
-        rect: noop("rect"),
-        clip: noop("clip"),
-        drawImage: noop("drawImage"),
-        stroke: noop("stroke"),
-        fill: noop("fill"),
-        createLinearGradient() {
-          calls.push(["createLinearGradient", 4]);
-          return { addColorStop() {} };
-        },
-        createRadialGradient() {
-          calls.push(["createRadialGradient", 6]);
-          return { addColorStop() {} };
-        },
-      };
+    createRadialGradient() {
+      counts.set("createRadialGradient", (counts.get("createRadialGradient") || 0) + 1);
+      return { addColorStop() {} };
     },
   };
-  return el;
+  if (!disableDrawImage) {
+    ctxObj.drawImage = record("drawImage");
+  }
+  canvasEl._trackedCtx = ctxObj;
+  canvasEl._isPrimary = isPrimary;
+  return ctxObj;
 }
 
 function createSandbox({
@@ -152,6 +149,13 @@ function createSandbox({
   innerWidth = 1280,
   innerHeight = 800,
   nowMs = Date.parse("2026-12-25T12:00:00+08:00"),
+  instrumented = false,
+  disableDrawImage = false,
+  disableOffscreenContext = false,
+  withHeader = !instrumented,
+  imageWidth = instrumented ? 1024 : 0,
+  imageHeight = instrumented ? 256 : 0,
+  captureTimeouts = instrumented,
 } = {}) {
   let currentNowMs = nowMs;
   class MockDate extends Date {
@@ -164,22 +168,40 @@ function createSandbox({
   const storage = new Map();
   if (savedPref !== null) storage.set("medical_quiz_holiday_skater_v1", savedPref);
 
+  const createdCanvases = [];
+  const timeouts = [];
   const winListeners = new Map();
   const docListeners = new Map();
   let nextRafId = 1;
   const rafQueue = new Map();
   let now = 1000;
 
-  const body = createMockElement("body");
-  const headerContainer = createMockElement("div");
-  headerContainer.className = headerClass;
-  body.appendChild(headerContainer);
+  function createEl(tagName) {
+    const el = createMockElement(tagName);
+    if (instrumented && tagName.toLowerCase() === "canvas") {
+      createdCanvases.push(el);
+      el.getContext = () => {
+        const isPrimary = el.classList.contains("holiday-skater-canvas");
+        if (!isPrimary && disableOffscreenContext) return null;
+        if (!el._trackedCtx) createTrackedContext(el, isPrimary, { disableDrawImage });
+        return el._trackedCtx;
+      };
+    }
+    return el;
+  }
 
+  const body = createEl("body");
+  let headerContainer = null;
   let themeTrigger = null;
-  if (withThemePicker) {
-    themeTrigger = createMockElement("button");
-    themeTrigger.setAttribute("data-theme-picker", "icon");
-    headerContainer.appendChild(themeTrigger);
+  if (withHeader) {
+    headerContainer = createEl("div");
+    headerContainer.className = headerClass;
+    body.appendChild(headerContainer);
+    if (withThemePicker) {
+      themeTrigger = createEl("button");
+      themeTrigger.setAttribute("data-theme-picker", "icon");
+      headerContainer.appendChild(themeTrigger);
+    }
   }
 
   let activeTheme = initialTheme;
@@ -194,8 +216,9 @@ function createSandbox({
     documentElement: {
       getAttribute(name) { return name === "data-theme" ? activeTheme : null; },
     },
-    createElement: createMockElement,
+    createElement: createEl,
     querySelector(sel) {
+      if (!withHeader) return null;
       if (sel === "[data-theme-picker]") return themeTrigger;
       if (sel === "[data-holiday-toggle]" || sel === ".holiday-toggle-btn" || sel === ".holiday-toggle-fab") {
         const stack = [body];
@@ -227,10 +250,10 @@ function createSandbox({
   class MockImage {
     constructor() {
       this._src = "";
-      this.naturalWidth = 0;
-      this.naturalHeight = 0;
-      this.width = 0;
-      this.height = 0;
+      this.naturalWidth = imageWidth;
+      this.naturalHeight = imageHeight;
+      this.width = imageWidth;
+      this.height = imageHeight;
       this.onload = null;
       this.onerror = null;
       createdImages.push(this);
@@ -238,6 +261,20 @@ function createSandbox({
     get src() { return this._src; }
     set src(val) { this._src = String(val); }
   }
+
+  const sandboxSetTimeout = captureTimeouts
+    ? (fn) => {
+        const id = timeouts.length + 1;
+        timeouts.push({ id, fn, cleared: false });
+        return id;
+      }
+    : setTimeout;
+  const sandboxClearTimeout = captureTimeouts
+    ? (id) => {
+        const item = timeouts.find(t => t.id === id);
+        if (item) item.cleared = true;
+      }
+    : clearTimeout;
 
   const win = {
     innerWidth,
@@ -266,8 +303,8 @@ function createSandbox({
     cancelAnimationFrame(id) {
       rafQueue.delete(id);
     },
-    setTimeout,
-    clearTimeout,
+    setTimeout: sandboxSetTimeout,
+    clearTimeout: sandboxClearTimeout,
     addEventListener(type, fn) {
       if (!winListeners.has(type)) winListeners.set(type, new Set());
       winListeners.get(type).add(fn);
@@ -303,8 +340,8 @@ function createSandbox({
     performance: win.performance,
     Math,
     Date: MockDate,
-    setTimeout,
-    clearTimeout,
+    setTimeout: sandboxSetTimeout,
+    clearTimeout: sandboxClearTimeout,
   });
 
   vm.runInContext(scriptSource, context, { filename: "christmas-skater.js" });
@@ -316,8 +353,27 @@ function createSandbox({
     rafQueue,
     announcements,
     headerContainer,
+    createdCanvases,
     createdImages,
     setNowMs(nextMs) { currentNowMs = nextMs; },
+    resetAllCounts() {
+      for (const c of createdCanvases) {
+        if (c._trackedCtx) c._trackedCtx.resetCounts();
+      }
+    },
+    sumCalls(methodName) {
+      let total = 0;
+      for (const c of createdCanvases) {
+        if (c._trackedCtx) total += c._trackedCtx.counts.get(methodName) || 0;
+      }
+      return total;
+    },
+    flushTimeouts() {
+      const pending = timeouts.splice(0, timeouts.length);
+      for (const t of pending) {
+        if (!t.cleared) t.fn();
+      }
+    },
     stepFrame(deltaMs = 16.67) {
       now += deltaMs;
       const entries = [...rafQueue.entries()];
@@ -839,259 +895,8 @@ function createSandbox({
 
 // 7. Performance regressions: static ice cache, lazy offscreen melt compositing, batched trail strokes (<= 48), snowflake save/restore cap, and fallback rendering
 {
-  function createInstrumentedSandbox({
-    innerWidth = 1440,
-    innerHeight = 900,
-    disableDrawImage = false,
-    disableOffscreenContext = false,
-  } = {}) {
-    const createdCanvases = [];
-    const timeouts = [];
-    const storage = new Map();
-    const winListeners = new Map();
-    const docListeners = new Map();
-    const themeCallbacks = new Set();
-    let activeTheme = "dark";
-    let nextRafId = 1;
-    const rafQueue = new Map();
-    let now = 1000;
-
-    function createTrackedContext(canvasEl, isPrimary) {
-      const counts = new Map();
-      const drawImageSources = [];
-      const compositeOps = [];
-      let currentComposite = "source-over";
-      let currentLineJoin = "miter";
-      const stateStack = [];
-      let trailStrokes = 0;
-      const record = (name) => (...args) => {
-        counts.set(name, (counts.get(name) || 0) + 1);
-        if (name === "save") stateStack.push({ composite: currentComposite, lineJoin: currentLineJoin });
-        if (name === "restore" && stateStack.length > 0) {
-          const prev = stateStack.pop();
-          currentComposite = prev.composite;
-          currentLineJoin = prev.lineJoin;
-        }
-        if (name === "drawImage") drawImageSources.push(args[0]);
-        if (name === "stroke" && currentLineJoin === "round") {
-          trailStrokes += 1;
-        }
-        if (name === "fill" && currentComposite === "destination-out") {
-          compositeOps.push("destination-out-fill");
-        }
-      };
-      const ctxObj = {
-        counts,
-        drawImageSources,
-        compositeOps,
-        get trailStrokes() { return trailStrokes; },
-        resetCounts() {
-          counts.clear();
-          drawImageSources.length = 0;
-          compositeOps.length = 0;
-          trailStrokes = 0;
-        },
-        get globalCompositeOperation() { return currentComposite; },
-        set globalCompositeOperation(val) { currentComposite = String(val); },
-        get lineJoin() { return currentLineJoin; },
-        set lineJoin(val) { currentLineJoin = String(val); },
-        setTransform: record("setTransform"),
-        clearRect: record("clearRect"),
-        fillRect: record("fillRect"),
-        strokeRect: record("strokeRect"),
-        save: record("save"),
-        restore: record("restore"),
-        translate: record("translate"),
-        rotate: record("rotate"),
-        scale: record("scale"),
-        beginPath: record("beginPath"),
-        closePath: record("closePath"),
-        moveTo: record("moveTo"),
-        lineTo: record("lineTo"),
-        quadraticCurveTo: record("quadraticCurveTo"),
-        bezierCurveTo: record("bezierCurveTo"),
-        arc: record("arc"),
-        ellipse: record("ellipse"),
-        rect: record("rect"),
-        clip: record("clip"),
-        stroke: record("stroke"),
-        fill: record("fill"),
-        createLinearGradient() {
-          counts.set("createLinearGradient", (counts.get("createLinearGradient") || 0) + 1);
-          return { addColorStop() {} };
-        },
-        createRadialGradient() {
-          counts.set("createRadialGradient", (counts.get("createRadialGradient") || 0) + 1);
-          return { addColorStop() {} };
-        },
-      };
-      if (!disableDrawImage) {
-        ctxObj.drawImage = record("drawImage");
-      }
-      canvasEl._trackedCtx = ctxObj;
-      canvasEl._isPrimary = isPrimary;
-      return ctxObj;
-    }
-
-    function createEl(tagName) {
-      const el = createMockElement(tagName);
-      if (tagName.toLowerCase() === "canvas") {
-        createdCanvases.push(el);
-        el.getContext = () => {
-          const isPrimary = el.classList.contains("holiday-skater-canvas");
-          if (!isPrimary && disableOffscreenContext) return null;
-          if (!el._trackedCtx) createTrackedContext(el, isPrimary);
-          return el._trackedCtx;
-        };
-      }
-      return el;
-    }
-
-    const body = createEl("body");
-    const doc = {
-      readyState: "complete",
-      hidden: false,
-      body,
-      currentScript: null,
-      documentElement: {
-        getAttribute(name) { return name === "data-theme" ? activeTheme : null; },
-      },
-      createElement: createEl,
-      querySelector() { return null; },
-      addEventListener(type, fn) {
-        if (!docListeners.has(type)) docListeners.set(type, new Set());
-        docListeners.get(type).add(fn);
-      },
-      removeEventListener(type, fn) {
-        if (docListeners.has(type)) docListeners.get(type).delete(fn);
-      },
-      dispatchEvent(type, ev) {
-        const set = docListeners.get(type);
-        if (set) set.forEach(fn => fn(ev));
-      },
-    };
-
-    const createdImages = [];
-    class MockImage {
-      constructor() {
-        this._src = "";
-        this.naturalWidth = 1024;
-        this.naturalHeight = 256;
-        this.width = 1024;
-        this.height = 256;
-        this.onload = null;
-        this.onerror = null;
-        createdImages.push(this);
-      }
-      get src() { return this._src; }
-      set src(val) { this._src = String(val); }
-    }
-
-    const win = {
-      innerWidth,
-      innerHeight,
-      devicePixelRatio: 2,
-      document: doc,
-      Image: MockImage,
-      performance: { now: () => now },
-      getComputedStyle() { return { borderTopLeftRadius: "16px" }; },
-      localStorage: {
-        getItem(k) { return storage.has(k) ? storage.get(k) : null; },
-        setItem(k, v) { storage.set(k, String(v)); },
-      },
-      matchMedia() { return { matches: false }; },
-      requestAnimationFrame(cb) {
-        const id = nextRafId++;
-        rafQueue.set(id, cb);
-        return id;
-      },
-      cancelAnimationFrame(id) { rafQueue.delete(id); },
-      setTimeout(fn) {
-        const id = timeouts.length + 1;
-        timeouts.push({ id, fn, cleared: false });
-        return id;
-      },
-      clearTimeout(id) {
-        const item = timeouts.find(t => t.id === id);
-        if (item) item.cleared = true;
-      },
-      addEventListener(type, fn) {
-        if (!winListeners.has(type)) winListeners.set(type, new Set());
-        winListeners.get(type).add(fn);
-      },
-      removeEventListener(type, fn) {
-        if (winListeners.has(type)) winListeners.get(type).delete(fn);
-      },
-      dispatchEvent(type, ev) {
-        const set = winListeners.get(type);
-        if (set) set.forEach(fn => fn(ev));
-      },
-      MedicalQuizTheme: {
-        getTheme: () => activeTheme,
-        onChange(fn) {
-          themeCallbacks.add(fn);
-          return () => themeCallbacks.delete(fn);
-        },
-        emit(next) {
-          activeTheme = next;
-          themeCallbacks.forEach(fn => fn(next));
-        },
-      },
-    };
-
-    const nowMs = Date.parse("2026-12-25T12:00:00+08:00");
-    class MockDate extends Date {
-      constructor(...args) { super(...(args.length ? args : [nowMs])); }
-      static now() { return nowMs; }
-    }
-
-    const ctx = vm.createContext({
-      window: win,
-      document: doc,
-      Image: MockImage,
-      URL,
-      performance: win.performance,
-      Math,
-      Date: MockDate,
-      setTimeout: win.setTimeout,
-      clearTimeout: win.clearTimeout,
-    });
-    vm.runInContext(scriptSource, ctx, { filename: "christmas-skater.js" });
-
-    return {
-      win,
-      doc,
-      createdCanvases,
-      createdImages,
-      resetAllCounts() {
-        for (const c of createdCanvases) {
-          if (c._trackedCtx) c._trackedCtx.resetCounts();
-        }
-      },
-      sumCalls(methodName) {
-        let total = 0;
-        for (const c of createdCanvases) {
-          if (c._trackedCtx) total += c._trackedCtx.counts.get(methodName) || 0;
-        }
-        return total;
-      },
-      flushTimeouts() {
-        const pending = timeouts.splice(0, timeouts.length);
-        for (const t of pending) {
-          if (!t.cleared) t.fn();
-        }
-      },
-      stepFrame(deltaMs = 16.67) {
-        now += deltaMs;
-        const entries = [...rafQueue.entries()];
-        rafQueue.clear();
-        for (const [, cb] of entries) cb(now);
-      },
-    };
-  }
-
   // 7a. Steady-state idle rendering: 0 gradients, <= 1 static ice blit, no iceCanvas allocated, <= 48 trail strokes, reduced snowflake save/restore
-  const env = createInstrumentedSandbox({ innerWidth: 1440, innerHeight: 900 });
+  const env = createSandbox({ innerWidth: 1440, innerHeight: 900, instrumented: true });
   const api = env.win.MedicalQuizHoliday;
   // Load default sprite sheet so skater rendering reflects normal steady-state
   for (const img of env.createdImages) {
@@ -1227,11 +1032,11 @@ function createSandbox({
   api.destroy();
 
   // 7d. Fallback rendering without drawImage or without offscreen 2D contexts must not throw
-  const fallbackNoDrawImage = createInstrumentedSandbox({ disableDrawImage: true });
+  const fallbackNoDrawImage = createSandbox({ innerWidth: 1440, innerHeight: 900, instrumented: true, disableDrawImage: true });
   for (let i = 0; i < 5; i += 1) fallbackNoDrawImage.stepFrame(30);
   fallbackNoDrawImage.win.MedicalQuizHoliday.destroy();
 
-  const fallbackNoOffscreen = createInstrumentedSandbox({ disableOffscreenContext: true });
+  const fallbackNoOffscreen = createSandbox({ innerWidth: 1440, innerHeight: 900, instrumented: true, disableOffscreenContext: true });
   const fallbackCard = createMockElement("article");
   fallbackCard.className = "course-card";
   fallbackNoOffscreen.doc.body.appendChild(fallbackCard);
