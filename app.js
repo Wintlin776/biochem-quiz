@@ -1011,6 +1011,7 @@
     searchQuery: "",
     sharedSet: null, // { title, ids, missingCount, active }
     tagPopoverOpen: false,
+    mobileFiltersOpen: false,
     list: [],
     index: 0,
     revealed: false,
@@ -3105,9 +3106,18 @@
   function setTagPopoverOpen(open, { focus = false } = {}) {
     const pop = $("tagPopover");
     const btn = $("btnTagPopover");
-    state.tagPopoverOpen = !!open;
+    const row = $("qCustomTagsRow");
+    const isActiveExam = state.mode === "exam" && state.exam.active;
+    state.tagPopoverOpen = !isActiveExam && !!open;
     if (pop) pop.classList.toggle("hidden", !state.tagPopoverOpen);
     if (btn) setExpandedState(btn, state.tagPopoverOpen, "tagPopover");
+    if (row) {
+      const q = state.list[state.index];
+      const rec = q ? getRec(q.id) : null;
+      const hasTags = Array.isArray(rec && rec.tags) && rec.tags.length > 0;
+      row.classList.toggle("hidden", isActiveExam || !q || (!hasTags && !state.tagPopoverOpen));
+      row.classList.toggle("is-empty", !hasTags);
+    }
     if (state.tagPopoverOpen) {
       renderTagSuggestions();
       if (focus) {
@@ -3150,18 +3160,18 @@
     if (!row || !listEl) return;
     if (isActiveExam || !q) {
       row.classList.add("hidden");
+      row.classList.remove("is-empty");
       setTagPopoverOpen(false);
       return;
     }
-    row.classList.remove("hidden");
     const tags = Array.isArray(rec && rec.tags) ? rec.tags : [];
     const pillsHtml = tags
       .map(t => `<span class="custom-tag-pill"><span>${escapeHtml(t)}</span><button type="button" class="custom-tag-remove" data-remove-tag="${escapeHtml(t)}" aria-label="移除标签 ${escapeHtml(t)}">×</button></span>`)
       .join("");
-    const addBtnHtml = tags.length < MAX_TAGS_PER_QUESTION
-      ? `<button type="button" id="btnAddTagInline" class="custom-tag-add-btn">+ 添加标签</button>`
-      : "";
-    listEl.innerHTML = pillsHtml + addBtnHtml;
+    listEl.innerHTML = pillsHtml;
+    const showRow = tags.length > 0 || state.tagPopoverOpen;
+    row.classList.toggle("hidden", !showRow);
+    row.classList.toggle("is-empty", tags.length === 0);
     const hint = $("tagPopoverHint");
     if (hint) {
       hint.textContent = `已添加 ${tags.length} / ${MAX_TAGS_PER_QUESTION} 个标签，单个不超过 ${MAX_TAG_LENGTH} 字`;
@@ -3498,6 +3508,68 @@
     rebuildListAndRender(true);
   }
 
+  const MOBILE_STATUS_LABELS = {
+    unseen: "未作答",
+    wrong: "答错",
+    fuzzy: "模糊",
+    mastered: "已掌握",
+    due: "待复习",
+  };
+  const MOBILE_EXCLUDED_LABELS = {
+    outOfScope: "仅超纲",
+    poop: "仅 💩",
+  };
+
+  function getActiveMobileFilterParts() {
+    const parts = [];
+    if (state.typeFilter && state.typeFilter !== "all") {
+      const sel = $("typeSelect");
+      const opt = sel && sel.options ? Array.from(sel.options).find(o => o.value === state.typeFilter) : null;
+      const label = opt ? opt.textContent.replace(/^题型[:：]\s*/, "").trim() : state.typeFilter;
+      parts.push(label || state.typeFilter);
+    }
+    if (state.statusFilter && state.statusFilter !== "all") {
+      parts.push(MOBILE_STATUS_LABELS[state.statusFilter] || state.statusFilter);
+    }
+    if (state.tagFilter) {
+      parts.push(`#${state.tagFilter}`);
+    }
+    if (state.mode === "excluded" && state.excludedFilter && state.excludedFilter !== "all") {
+      parts.push(MOBILE_EXCLUDED_LABELS[state.excludedFilter] || state.excludedFilter);
+    }
+    return parts;
+  }
+
+  function syncMobileFilterDisclosureUI() {
+    const quizView = $("quizView");
+    const toggleBtn = $("btnMobileFiltersToggle");
+    const summaryEl = $("mobileFilterSummary");
+    const badgeEl = $("mobileFilterCountBadge");
+    const isExam = state.mode === "exam";
+    const isOpen = !isExam && !!state.mobileFiltersOpen;
+    if (quizView) quizView.classList.toggle("mobile-filters-open", isOpen);
+    if (!toggleBtn) return;
+    toggleBtn.classList.toggle("hidden", isExam);
+    setExpandedState(toggleBtn, isOpen, "filterBar chapterTagBar");
+    const activeParts = getActiveMobileFilterParts();
+    const hasActive = activeParts.length > 0;
+    toggleBtn.classList.toggle("has-active-filters", hasActive);
+    if (summaryEl) {
+      summaryEl.textContent = hasActive ? activeParts.join(" · ") : "";
+      summaryEl.classList.toggle("hidden", !hasActive);
+    }
+    if (badgeEl) {
+      badgeEl.textContent = hasActive ? String(activeParts.length) : "0";
+      badgeEl.classList.toggle("hidden", !hasActive);
+    }
+    toggleBtn.title = hasActive ? `筛选条件：${activeParts.join("、")}` : "展开或收起筛选栏";
+  }
+
+  function setMobileFiltersOpen(open) {
+    state.mobileFiltersOpen = !!open;
+    syncMobileFilterDisclosureUI();
+  }
+
   function syncFilterUI() {
     document.querySelectorAll("#typeFilters .chip").forEach(btn => {
       setPressedState(btn, btn.dataset.type === state.typeFilter);
@@ -3518,6 +3590,7 @@
       shareBtn.disabled = !state.list.length;
     }
     syncResumeHintUI();
+    if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
   }
 
   function syncNoteToggleUI(isOpen) {
@@ -3583,6 +3656,7 @@
     }
 
     syncFilterUI();
+    if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
     if (typeof renderSharedSetBanner === "function") renderSharedSetBanner();
 
     if (!total) {
@@ -4896,6 +4970,9 @@
         rebuildListAndRender(true);
       });
     });
+    $("btnMobileFiltersToggle")?.addEventListener("click", () => {
+      setMobileFiltersOpen(!state.mobileFiltersOpen);
+    });
     $("btnChOutOfScope").addEventListener("click", () => {
       if (state.chapter > 0) toggleChapterTag(state.chapter, "outOfScope");
     });
@@ -4956,11 +5033,6 @@
       const rmBtn = e.target.closest?.("button[data-remove-tag]");
       if (rmBtn) {
         removeQuestionTag(state.list[state.index], rmBtn.dataset.removeTag);
-        return;
-      }
-      if (e.target.closest?.("#btnAddTagInline")) {
-        e.stopPropagation();
-        setTagPopoverOpen(true, { focus: true });
       }
     });
     $("tagInput")?.addEventListener("input", () => {
@@ -5002,10 +5074,8 @@
       if (!state.tagPopoverOpen) return;
       const pop = $("tagPopover");
       const trigger = $("btnTagPopover");
-      const addInline = $("btnAddTagInline");
       if (pop && pop.contains(e.target)) return;
       if (trigger && trigger.contains(e.target)) return;
-      if (addInline && addInline.contains(e.target)) return;
       setTagPopoverOpen(false);
     });
 
