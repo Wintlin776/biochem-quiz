@@ -315,4 +315,310 @@ function extractAsyncFunctionSource(src, name) {
   }
 }
 
-console.log("OK: course HTML IDs, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, and study-set deflate-raw/fallback codec");
+// 5. Verify user tag cache reuse, selective #tagFilterSelect rebuilds, (0) placeholder transitions, and all 7 mutation paths
+{
+  const cacheStart = appSrc.indexOf("let cachedUserTags = null;");
+  const cacheEnd = appSrc.indexOf("function setTagPopoverOpen(", cacheStart);
+  assert(cacheStart >= 0 && cacheEnd > cacheStart, "Could not locate tag cache and syncTagFilterOptions block in app.js");
+  const tagCacheBlock = appSrc.slice(cacheStart, cacheEnd);
+
+  let recordScans = 0;
+  let innerHtmlWrites = 0;
+  let valueWrites = 0;
+  let currentInnerHtml = "";
+  let currentValue = "";
+  let renderQuizCalls = 0;
+  let rightSheetCalls = 0;
+  let rebuildCalls = 0;
+
+  const wrapRecords = obj =>
+    new Proxy(obj, {
+      ownKeys(target) {
+        recordScans++;
+        return Reflect.ownKeys(target);
+      },
+    });
+
+  const mockSelect = {
+    get innerHTML() {
+      return currentInnerHtml;
+    },
+    set innerHTML(v) {
+      innerHtmlWrites++;
+      currentInnerHtml = String(v);
+      // Mirror real browser <select>: replacing options resets .value to first option ("")
+      currentValue = "";
+    },
+    get value() {
+      return currentValue;
+    },
+    set value(v) {
+      valueWrites++;
+      currentValue = String(v);
+    },
+  };
+  const mockSuggestions = { innerHTML: "" };
+  const mockTagInput = { value: "" };
+  const mockBackupSummary = { textContent: "" };
+  const mockDataModal = { open: false };
+
+  const elements = {
+    tagFilterSelect: mockSelect,
+    tagSuggestions: mockSuggestions,
+    tagInput: mockTagInput,
+    backupSummary: mockBackupSummary,
+    dataModal: mockDataModal,
+  };
+
+  const escapeHtml = s =>
+    String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const cacheCtx = {
+    MAX_TAGS_PER_QUESTION: 10,
+    MAX_TAG_LENGTH: 24,
+    Object,
+    Array,
+    Set,
+    Map,
+    Number,
+    Boolean,
+    Math,
+    Date,
+    String,
+    QUESTION_MAP: new Map([
+      ["q1", { id: "q1", chapter: 1 }],
+      ["q2", { id: "q2", chapter: 1 }],
+      ["q3", { id: "q3", chapter: 2 }],
+    ]),
+    dirtyIds: new Map(),
+    syncCfg: { key: "" },
+    document: { activeElement: null },
+    state: {
+      view: "quiz",
+      list: [{ id: "q1", chapter: 1 }, { id: "q2", chapter: 1 }],
+      index: 0,
+      tagFilter: "",
+      sharedSet: null,
+      multiDrafts: {},
+      sessionAnswers: {},
+    },
+    memory: {
+      version: 1,
+      records: wrapRecords({
+        q1: { updatedAt: 100, tags: ["Midterm", "Enzymes"], tagMeta: { Midterm: { active: true, ts: 100 }, Enzymes: { active: true, ts: 100 } } },
+        q2: { updatedAt: 100, tags: ["Midterm"], tagMeta: { Midterm: { active: true, ts: 100 } } },
+      }),
+      prefs: {},
+      lastSession: {},
+      examHistory: [],
+    },
+    $(id) {
+      return elements[id] || null;
+    },
+    escapeHtml,
+    defaultMemory() {
+      return { version: 1, records: {}, prefs: {}, lastSession: {}, examHistory: [] };
+    },
+    ensureRec(qid) {
+      if (!cacheCtx.memory.records[qid]) {
+        cacheCtx.memory.records[qid] = { updatedAt: 0, tags: [], tagMeta: {} };
+      }
+      const r = cacheCtx.memory.records[qid];
+      if (!Array.isArray(r.tags)) r.tags = [];
+      if (!r.tagMeta || typeof r.tagMeta !== "object") r.tagMeta = {};
+      return r;
+    },
+    getRec(qid) {
+      return cacheCtx.memory.records[qid] || { updatedAt: 0, tags: [], tagMeta: {} };
+    },
+    touchRec(rec) {
+      rec.updatedAt = Date.now();
+    },
+    saveMemory() {},
+    saveSession() {},
+    applyPrefs() {},
+    render() {},
+    updateSidebarCounters() {},
+    renderChapterTree() {},
+    renderQuizView() {
+      renderQuizCalls++;
+    },
+    renderRightSheet() {
+      rightSheetCalls++;
+    },
+    renderQuestionTags() {},
+    rebuildListAndRender() {
+      rebuildCalls++;
+      cacheCtx.syncTagFilterOptions();
+    },
+    buildFilteredList() {
+      return cacheCtx.state.list;
+    },
+    computeGlobalStats() {
+      return { done: 0, total: 3, good: 0, wrongBook: 0, bookmarks: 0, notes: 0 };
+    },
+    showModalFeedback() {},
+    showToast() {},
+    mergeMemories(local, remote) {
+      return {
+        ...local,
+        records: wrapRecords({ ...local.records, ...(remote.records || {}) }),
+      };
+    },
+  };
+
+  vm.createContext(cacheCtx);
+  vm.runInContext(
+    [
+      extractFunctionSource(appSrc, "normalizeTagName"),
+      extractFunctionSource(appSrc, "recTs"),
+      tagCacheBlock,
+      extractFunctionSource(appSrc, "renderTagSuggestions"),
+      extractFunctionSource(appSrc, "addQuestionTag"),
+      extractFunctionSource(appSrc, "removeQuestionTag"),
+      extractFunctionSource(appSrc, "saveSharedSetAsTag"),
+      extractFunctionSource(appSrc, "applyCloudData"),
+      extractFunctionSource(appSrc, "applyImportedBackup"),
+    ].join("\n"),
+    cacheCtx,
+    { filename: "app-tag-cache-subset.js" }
+  );
+
+  // 5a. First call scans memory.records and builds #tagFilterSelect
+  cacheCtx.syncTagFilterOptions();
+  assert.equal(recordScans, 1, "First syncTagFilterOptions should scan memory.records once");
+  assert.equal(innerHtmlWrites, 1, "First render must populate sel.innerHTML once");
+  assert.equal(valueWrites, 0, "sel.value is already '' so no redundant value write");
+  assert(
+    mockSelect.innerHTML.includes('<option value="Midterm">Midterm (2)</option><option value="Enzymes">Enzymes (1)</option>'),
+    "Options should preserve count-descending tag order"
+  );
+
+  // 5b. Unchanged repeated navigations and renderTagSuggestions reuse cache with zero scans and zero innerHTML writes
+  const cachedRef = cacheCtx.collectAllUserTags();
+  cacheCtx.syncTagFilterOptions();
+  cacheCtx.syncTagFilterOptions();
+  cacheCtx.state.index = 1;
+  cacheCtx.renderTagSuggestions();
+  mockTagInput.value = "en";
+  cacheCtx.renderTagSuggestions();
+  assert(mockSuggestions.innerHTML.includes('data-suggest-tag="Enzymes"'), "renderTagSuggestions should filter cached tags");
+  cacheCtx.state.index = 0;
+  mockTagInput.value = "";
+  assert.strictEqual(cacheCtx.collectAllUserTags(), cachedRef, "collectAllUserTags should return cached array reference");
+  assert.equal(recordScans, 1, "Repeated syncTagFilterOptions and renderTagSuggestions must not rescan memory.records");
+  assert.equal(innerHtmlWrites, 1, "Unchanged syncTagFilterOptions must skip sel.innerHTML writes");
+
+  // 5c. Switching state.tagFilter between existing tags skips innerHTML rebuild and only updates sel.value
+  cacheCtx.state.tagFilter = "Midterm";
+  cacheCtx.syncTagFilterOptions();
+  assert.equal(innerHtmlWrites, 1, "Switching to existing tag must not rebuild sel.innerHTML");
+  assert.equal(valueWrites, 1, "Switching to existing tag must update sel.value once");
+  assert.equal(mockSelect.value, "Midterm");
+  cacheCtx.syncTagFilterOptions();
+  assert.equal(valueWrites, 1, "Repeated call with same tagFilter must not rewrite sel.value");
+
+  // 5d. Missing-tag (0) placeholder transitions
+  cacheCtx.state.tagFilter = "GhostTag";
+  cacheCtx.syncTagFilterOptions();
+  assert.equal(innerHtmlWrites, 2, "Switching to absent tag must rebuild sel.innerHTML to add (0) placeholder");
+  assert(mockSelect.innerHTML.includes('<option value="GhostTag">GhostTag (0)</option>'), "Missing-tag (0) option must be rendered");
+  assert.equal(mockSelect.value, "GhostTag");
+
+  cacheCtx.syncTagFilterOptions();
+  assert.equal(innerHtmlWrites, 2, "Repeated call with same missing-tag placeholder must skip rebuild");
+
+  cacheCtx.state.tagFilter = "AnotherGhost";
+  cacheCtx.syncTagFilterOptions();
+  assert.equal(innerHtmlWrites, 3, "Switching between two different missing tags must rebuild placeholder");
+  assert(mockSelect.innerHTML.includes('<option value="AnotherGhost">AnotherGhost (0)</option>'));
+  assert(!mockSelect.innerHTML.includes("GhostTag (0)"));
+
+  cacheCtx.state.tagFilter = "";
+  cacheCtx.syncTagFilterOptions();
+  assert.equal(innerHtmlWrites, 4, "Clearing missing-tag filter must rebuild sel.innerHTML to remove (0) placeholder");
+  assert(!mockSelect.innerHTML.includes("(0)"));
+
+  // 5e. addQuestionTag invalidates on real add, skips invalidation on duplicate
+  const prevScans = recordScans;
+  const prevWrites = innerHtmlWrites;
+  assert.equal(cacheCtx.addQuestionTag({ id: "q1" }, "Midterm"), false, "Duplicate tag add returns false");
+  assert.equal(recordScans, prevScans, "Duplicate tag add must not invalidate or rescan");
+  assert.equal(innerHtmlWrites, prevWrites, "Duplicate tag add must not invalidate or rebuild");
+
+  assert.equal(cacheCtx.addQuestionTag({ id: "q2" }, "Pathways"), true);
+  assert.equal(recordScans, prevScans + 1, "addQuestionTag must invalidate cache and rescan once");
+  assert.equal(innerHtmlWrites, prevWrites + 1, "addQuestionTag must rebuild sel.innerHTML");
+  assert(mockSelect.innerHTML.includes('<option value="Pathways">Pathways (1)</option>'));
+
+  // 5f. removeQuestionTag invalidates and transitions active filter to (0) when count reaches 0
+  cacheCtx.state.tagFilter = "Pathways";
+  cacheCtx.syncTagFilterOptions();
+  const writesBeforeRemove = innerHtmlWrites;
+  assert.equal(cacheCtx.removeQuestionTag({ id: "q2" }, "Pathways"), true);
+  assert(innerHtmlWrites > writesBeforeRemove, "removeQuestionTag must invalidate and rebuild sel.innerHTML");
+  assert(mockSelect.innerHTML.includes('<option value="Pathways">Pathways (0)</option>'), "Removed active tag should show (0) placeholder");
+  cacheCtx.state.tagFilter = "";
+  cacheCtx.syncTagFilterOptions();
+
+  // 5g. saveSharedSetAsTag invalidates when addedCount > 0, skips when addedCount === 0
+  cacheCtx.state.sharedSet = { title: "SharedPack", ids: ["q1", "q3"] };
+  const writesBeforeShare = innerHtmlWrites;
+  cacheCtx.saveSharedSetAsTag();
+  assert.equal(innerHtmlWrites, writesBeforeShare + 1, "saveSharedSetAsTag must invalidate and rebuild when tags are added");
+  assert(mockSelect.innerHTML.includes('<option value="SharedPack">SharedPack (2)</option>'));
+  cacheCtx.saveSharedSetAsTag();
+  assert.equal(innerHtmlWrites, writesBeforeShare + 1, "saveSharedSetAsTag with 0 new additions must not invalidate");
+
+  // 5h. applyCloudData invalidates cache and refreshes #tagFilterSelect even when renderQuizView(false) is skipped
+  const writesBeforeCloud = innerHtmlWrites;
+  renderQuizCalls = 0;
+  cacheCtx.applyCloudData(
+    {
+      records: {
+        q3: { updatedAt: 500, tags: ["CloudTag"], tagMeta: { CloudTag: { active: true, ts: 500 } } },
+      },
+    },
+    false,
+    0,
+    new Set()
+  );
+  assert.equal(renderQuizCalls, 0, "Background cloud merge on another question should skip renderQuizView(false)");
+  assert.equal(rightSheetCalls, 1, "Background cloud merge should still refresh right sheet");
+  assert.equal(innerHtmlWrites, writesBeforeCloud + 1, "applyCloudData must refresh #tagFilterSelect even when renderQuizView is skipped");
+  assert(mockSelect.innerHTML.includes('<option value="CloudTag">CloudTag (1)</option>'));
+
+  // 5i. applyImportedBackup invalidates cache and updates #tagFilterSelect
+  const writesBeforeImport = innerHtmlWrites;
+  cacheCtx.applyImportedBackup({
+    records: {
+      q1: { updatedAt: 900, tags: ["ImportedTag"], tagMeta: { ImportedTag: { active: true, ts: 900 } } },
+    },
+  });
+  assert.equal(innerHtmlWrites, writesBeforeImport + 1, "applyImportedBackup must invalidate and rebuild #tagFilterSelect");
+  assert(mockSelect.innerHTML.includes('<option value="ImportedTag">ImportedTag (1)</option>'));
+  assert(!mockSelect.innerHTML.includes("CloudTag"));
+
+  // 5j. Verify #btnResetChapter and #btnResetAll handlers invalidate cache before rebuilding
+  const resetChapterIdx = appSrc.indexOf('$("btnResetChapter").addEventListener("click"');
+  const resetAllIdx = appSrc.indexOf('$("btnResetAll").addEventListener("click"');
+  assert(resetChapterIdx > 0 && resetAllIdx > resetChapterIdx, "Could not find reset handlers in app.js");
+  const resetChapterBody = appSrc.slice(resetChapterIdx, resetAllIdx);
+  const resetAllBody = appSrc.slice(resetAllIdx, resetAllIdx + 900);
+  assert(
+    resetChapterBody.includes("invalidateUserTagsCache();") &&
+      resetChapterBody.indexOf("invalidateUserTagsCache();") < resetChapterBody.indexOf("rebuildListAndRender("),
+    "#btnResetChapter must call invalidateUserTagsCache() before rebuildListAndRender()"
+  );
+  assert(
+    resetAllBody.includes("invalidateUserTagsCache();") &&
+      resetAllBody.indexOf("invalidateUserTagsCache();") < resetAllBody.indexOf("rebuildListAndRender("),
+    "#btnResetAll must call invalidateUserTagsCache() before rebuildListAndRender()"
+  );
+}
+
+console.log("OK: course HTML IDs, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set deflate-raw/fallback codec, and user tag cache / select rebuild guards");
