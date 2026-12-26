@@ -1,8 +1,13 @@
-/* Shared GitHub repository configuration for per-subject materials downloads. */
+/* Shared GitHub repository configuration for per-subject materials downloads.
+ * Each course's `materials` entry may also specify an optional `chapterMap`
+ * object mapping chapter numbers (e.g. `{ 1: ["蛋白质", "ch01"] }`) to
+ * custom path/filename patterns or RegExp matchers for chapter-linked handouts.
+ */
 window.QuizMaterialsConfig = {
   owner: "Wintlin776",
   repo: "med-quiz-materials",
   branch: "main",
+  apiEndpoint: "/api/materials",
 };
 
 /* Course metadata used by the shared quiz page. Keep IDs stable for saved progress. */

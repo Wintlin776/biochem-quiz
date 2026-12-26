@@ -19,6 +19,12 @@ import {
   requireSyncDb,
   runAuthPreflight,
 } from "./accounts.js";
+import syncMerge from "../../sync-merge.js";
+
+const {
+  tsOf,
+  mergeMemories: mergeNormalizedMemories,
+} = syncMerge;
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 
@@ -42,11 +48,6 @@ function isRegistrationPaused(env) {
   if (isTruthyFlag(env?.ALLOW_NEW_SYNC_KEYS) || isTruthyFlag(env?.ALLOW_OPEN_SYNC_REGISTRATION)) return false;
   if (isFalsyFlag(env?.DISABLE_NEW_SYNC_KEYS)) return false;
   return true;
-}
-
-function tsOf(obj) {
-  if (!obj || typeof obj !== "object") return 0;
-  return Number(obj.updatedAt || obj.lastReviewedAt || 0) || 0;
 }
 
 function normalizeMemory(raw) {
@@ -74,154 +75,10 @@ function normalizeMemory(raw) {
   };
 }
 
-const MAX_TAGS_PER_QUESTION = 10;
-const MAX_TAG_LENGTH = 24;
-
-function normalizeTagName(raw) {
-  if (typeof raw !== "string") return "";
-  const cleaned = raw.trim().replace(/\s+/g, " ").slice(0, MAX_TAG_LENGTH);
-  if (!cleaned || Object.hasOwn(Object.prototype, cleaned)) return "";
-  return cleaned;
-}
-
-function extractTagMeta(rec) {
-  const out = Object.create(null);
-  if (!rec || typeof rec !== "object") return out;
-  const fallbackTs = tsOf(rec);
-  if (rec.tagMeta && typeof rec.tagMeta === "object" && !Array.isArray(rec.tagMeta)) {
-    for (const [rawKey, val] of Object.entries(rec.tagMeta)) {
-      const tag = normalizeTagName(rawKey);
-      if (!tag || !val || typeof val !== "object") continue;
-      const ts = Number(val.ts) || 0;
-      const active = Boolean(val.active);
-      const prev = out[tag];
-      if (!prev || ts > prev.ts || (ts === prev.ts && active && !prev.active)) {
-        out[tag] = { active, ts };
-      }
-    }
-  }
-  if (Array.isArray(rec.tags)) {
-    for (const rawTag of rec.tags) {
-      const tag = normalizeTagName(rawTag);
-      if (!tag) continue;
-      if (!out[tag]) {
-        out[tag] = { active: true, ts: fallbackTs };
-      }
-    }
-  }
-  return out;
-}
-
-function mergeTagMeta(a, b) {
-  const ma = extractTagMeta(a);
-  const mb = extractTagMeta(b);
-  const keys = new Set([...Object.keys(ma), ...Object.keys(mb)]);
-  if (!keys.size) return { tags: null, tagMeta: null, maxTs: 0 };
-
-  const mergedMeta = Object.create(null);
-  let maxTs = 0;
-  for (const tag of [...keys].sort()) {
-    const ea = ma[tag];
-    const eb = mb[tag];
-    let chosen;
-    if (!ea) chosen = eb;
-    else if (!eb) chosen = ea;
-    else if (eb.ts > ea.ts) chosen = eb;
-    else if (ea.ts > eb.ts) chosen = ea;
-    else chosen = { active: Boolean(ea.active || eb.active), ts: ea.ts };
-    mergedMeta[tag] = { active: Boolean(chosen.active), ts: Number(chosen.ts) || 0 };
-    if (mergedMeta[tag].ts > maxTs) maxTs = mergedMeta[tag].ts;
-  }
-
-  let activeEntries = Object.entries(mergedMeta).filter(([, v]) => v.active);
-  if (activeEntries.length > MAX_TAGS_PER_QUESTION) {
-    activeEntries.sort((x, y) => (y[1].ts - x[1].ts) || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
-    const keep = new Set(activeEntries.slice(0, MAX_TAGS_PER_QUESTION).map(([k]) => k));
-    for (const [k, v] of activeEntries) {
-      if (!keep.has(k)) mergedMeta[k] = { active: false, ts: v.ts };
-    }
-    activeEntries = activeEntries.filter(([k]) => keep.has(k));
-  }
-
-  const tags = activeEntries.map(([k]) => k).sort();
-  const plainMeta = {};
-  for (const k of Object.keys(mergedMeta).sort()) {
-    plainMeta[k] = mergedMeta[k];
-  }
-  return { tags, tagMeta: plainMeta, maxTs };
-}
-
-function mergeRecord(a, b) {
-  if (!a) return b;
-  if (!b) return a;
-  const ta = tsOf(a);
-  const tb = tsOf(b);
-  const newer = tb >= ta ? b : a;
-  const older = tb >= ta ? a : b;
-  const merged = Object.assign({}, older, newer);
-
-  // Preserve non-empty note if only one side has one and timestamps don't show an explicit newer clear
-  const newerNote = typeof newer.note === "string" ? newer.note : "";
-  const olderNote = typeof older.note === "string" ? older.note : "";
-  if (!newerNote.trim() && olderNote.trim() && (!newer.updatedAt || older.updatedAt === newer.updatedAt || tb === ta)) {
-    merged.note = olderNote;
-  }
-
-  // Deterministic per-tag LWW set merging (preserves tombstones to prevent tag resurrection)
-  const tagMerged = mergeTagMeta(a, b);
-  if (tagMerged.tagMeta) {
-    merged.tags = tagMerged.tags;
-    merged.tagMeta = tagMerged.tagMeta;
-  }
-
-  // Keep highest attempts / wrongCount defensively when merging concurrent offline edits
-  merged.attempts = Math.max(Number(a.attempts) || 0, Number(b.attempts) || 0);
-  merged.wrongCount = Math.max(Number(a.wrongCount) || 0, Number(b.wrongCount) || 0);
-  merged.updatedAt = Math.max(ta, tb, tagMerged.maxTs);
-  return merged;
-}
-
 function mergeMemories(existingRaw, incomingRaw) {
   const existing = normalizeMemory(existingRaw);
   const incoming = normalizeMemory(incomingRaw);
-
-  const mergedRecords = Object.create(null);
-  const allIds = new Set([...Object.keys(existing.records), ...Object.keys(incoming.records)]);
-  for (const id of allIds) {
-    mergedRecords[id] = mergeRecord(existing.records[id], incoming.records[id]);
-  }
-
-  // Deduplicate examHistory by date timestamp, newest first
-  const examMap = new Map();
-  for (const item of [...existing.examHistory, ...incoming.examHistory]) {
-    if (item && typeof item === "object" && item.date) {
-      const prev = examMap.get(item.date);
-      if (!prev) {
-        examMap.set(item.date, item);
-      } else {
-        const prevPending = Number(prev.pendingSelfGrade) || 0;
-        const nextPending = Number(item.pendingSelfGrade) || 0;
-        examMap.set(item.date, nextPending <= prevPending ? { ...prev, ...item } : { ...item, ...prev });
-      }
-    }
-  }
-  const mergedExams = Array.from(examMap.values())
-    .sort((x, y) => (Number(y.date) || 0) - (Number(x.date) || 0))
-    .slice(0, 20);
-
-  const useIncomingPrefs = incoming.prefsUpdatedAt > existing.prefsUpdatedAt;
-  const useIncomingSession = incoming.sessionUpdatedAt > existing.sessionUpdatedAt;
-
-  return {
-    version: 1,
-    updatedAt: Math.max(Date.now(), existing.updatedAt, incoming.updatedAt),
-    prefsUpdatedAt: Math.max(existing.prefsUpdatedAt, incoming.prefsUpdatedAt),
-    sessionUpdatedAt: Math.max(existing.sessionUpdatedAt, incoming.sessionUpdatedAt),
-    records: mergedRecords,
-    prefs: useIncomingPrefs ? incoming.prefs : existing.prefs,
-    lastSession: useIncomingSession ? incoming.lastSession : existing.lastSession,
-    examHistory: mergedExams,
-  };
+  return mergeNormalizedMemories(existing, incoming, { minUpdatedAt: Date.now() });
 }
 
 export const onRequestOptions = createOptionsHandler(METHODS);
@@ -394,6 +251,7 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     const prefetchedHead = extraResults[0]?.results?.[0] || null;
     const prefetchedAccountAndHead = hasPrefetchedAccount && extraResults.length > 0;
     const url = new URL(request.url);
+    const summary = request.method === "GET" && url.searchParams.get("summary") === "1";
     const since = Number(url.searchParams.get("since") || 0);
     if (!Number.isSafeInteger(since) || since < 0) return jsonResponse({ error: "同步版本无效" }, 400, request);
     const base = since || Number(url.searchParams.get("base") || 0);
@@ -464,6 +322,18 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     }
     const rev = head?.rev || 0;
     const reply = { backend: "d1", ok: true, exists: !!head, updatedAt: rev, rev };
+    if (summary) {
+      let recordCount = 0;
+      if (head) {
+        if (head.record_count !== undefined && head.record_count !== null && Number.isFinite(Number(head.record_count))) {
+          recordCount = Number(head.record_count);
+        } else {
+          const countRow = await db.prepare("SELECT COUNT(*) AS n FROM sync_records WHERE owner = ?").bind(owner).first();
+          recordCount = Number(countRow?.n) || 0;
+        }
+      }
+      return jsonResponse({ ...reply, recordCount, data: null }, 200, request);
+    }
     if (!head || since === rev) {
       return jsonResponse({ ...reply, data: null }, 200, request);
     }
