@@ -121,6 +121,8 @@ for (const path of [
   "/styles.css",
   "/histology/",
   "/histology/index.html",
+  "/histology/microscopy/electron",
+  "/histology/microscopy/electron.html",
   "/immunology/",
   "/immunology/index.html",
   "/mayuan/",
@@ -159,7 +161,7 @@ assert.ok(
   totalRules <= MAX_ROUTES_RULES,
   `Expected <= ${MAX_ROUTES_RULES} total rules in _routes.json, got ${totalRules}`,
 );
-assert.equal(totalRules, 56, `Expected 56 total rules in _routes.json, got ${totalRules}`);
+assert.equal(totalRules, 59, `Expected 59 total rules in _routes.json, got ${totalRules}`);
 assert.deepEqual(
   validateRoutesConfig(routes),
   [],
@@ -218,7 +220,7 @@ for (const apiPath of [
   );
 }
 
-// 7. Verify every public static asset loaded by all 9 HTML pages matches an exclude rule
+// 7. Verify every public static asset loaded by all 10 HTML pages matches an exclude rule
 const ROOT_URL = new URL("../", import.meta.url);
 const HTML_PAGES = [
   ...ALLOWLISTED_ROOT_FILES.filter((file) => file.endsWith(".html")),
@@ -252,7 +254,10 @@ for (const page of HTML_PAGES) {
     assets.push(new URL("data/questions.js", baseUrl).pathname);
     assets.push(new URL("data/shards/ch01.json", baseUrl).pathname);
   }
-  if (page === "histology/microscopy/index.html") {
+  if (
+    page === "histology/microscopy/index.html" ||
+    page === "histology/microscopy/electron.html"
+  ) {
     assets.push("/histology/microscopy/light.js");
     assets.push("/histology/microscopy/electron.js");
   }

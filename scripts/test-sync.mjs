@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { createMockD1, createMockDb, sha256 } from "./_lib/mock-d1.mjs";
+import { makeTrackedStream } from "./_lib/tracked-stream.mjs";
 import { getClientIpHash } from "../functions/_lib/accounts.js";
 import { onRequestGet, onRequestPut } from "../functions/api/sync.js";
 import { onRequestGet as histoGet, onRequestPut as histoPut } from "../functions/histology/api/sync.js";
@@ -541,45 +542,6 @@ for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all(
 
 // 9) Pre-read authorization and streaming 2 MB body limit enforcement on PUT across all five course sync endpoints
 {
-  function makeTrackedStream(chunkCount, prefix, suffix, chunkSize = 65536) {
-    const enc = new TextEncoder();
-    const prefixBytes = enc.encode(prefix);
-    const padChunk = new Uint8Array(chunkSize).fill(97);
-    const suffixBytes = enc.encode(suffix);
-    const stats = { bytesRead: 0, chunksRead: 0, cancelled: false };
-    let stage = -1;
-    const stream = new ReadableStream({
-      pull(controller) {
-        if (stage === -1) {
-          stage = 0;
-          stats.bytesRead += prefixBytes.byteLength;
-          stats.chunksRead += 1;
-          controller.enqueue(prefixBytes);
-          return;
-        }
-        if (stage < chunkCount) {
-          stage += 1;
-          stats.bytesRead += padChunk.byteLength;
-          stats.chunksRead += 1;
-          controller.enqueue(padChunk);
-          return;
-        }
-        if (stage === chunkCount) {
-          stage += 1;
-          stats.bytesRead += suffixBytes.byteLength;
-          stats.chunksRead += 1;
-          controller.enqueue(suffixBytes);
-          return;
-        }
-        controller.close();
-      },
-      cancel() {
-        stats.cancelled = true;
-      },
-    }, { highWaterMark: 0 });
-    return { stream, stats };
-  }
-
   const unauthIp = "198.51.100.10";
   const unauthIpHash = await getClientIpHash(new Request("https://quiz.test/api/sync", {
     headers: { "CF-Connecting-IP": unauthIp },
@@ -744,6 +706,40 @@ for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all(
   } finally {
     tagD1.sql.close();
   }
+}
+
+// Theme preference sync round-trip ("system", "paper") & app.js applyPrefs non-silent prefs event dispatch
+{
+  const themeKey = "theme-sync-test";
+  const putSystem = await openApi(themeKey, "/api/sync", {
+    records: {},
+    prefs: { theme: "system", fontSize: "md" },
+    prefsUpdatedAt: 1000,
+  });
+  assert.equal(putSystem.data.prefs.theme, "system", "Server sync must preserve 'system' theme preference");
+  const getSystem = await api(themeKey, "/api/sync");
+  assert.equal(getSystem.data.prefs.theme, "system");
+
+  const putPaper = await api(themeKey, `/api/sync?since=${getSystem.rev}`, {
+    records: {},
+    prefs: { theme: "paper", fontSize: "lg" },
+    prefsUpdatedAt: 2000,
+  });
+  assert.equal(putPaper.data.prefs.theme, "paper", "Server sync must preserve 'paper' theme preference");
+
+  // Verify app.js applyPrefs emits non-silent source:'prefs' event while guarding against sync write loops
+  const fs = await import("node:fs");
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(
+    appSource,
+    /window\.MedicalQuizTheme\.setTheme\(theme,\s*\{\s*persist:\s*true,\s*silent:\s*false,\s*source:\s*"prefs"\s*\}\)/,
+    "applyPrefs must call MedicalQuizTheme.setTheme with silent: false and source: 'prefs'"
+  );
+  assert.match(
+    appSource,
+    /detail\.source\s*===\s*"prefs"/,
+    "app.js MedicalQuizTheme.onChange listener must guard against detail.source === 'prefs' to avoid sync write loops"
+  );
 }
 
 // 11) summary=1 query mode: zero sync_records scans, empty profiles, legacy KV migration, schema fallback, auth parity, PUT ignores summary=1, and portal.js integration

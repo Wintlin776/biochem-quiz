@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { createMockElement as createBaseMockElement, matchesSelector } from "./_lib/mock-dom.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const portalSource = readFileSync(new URL("portal.js", ROOT), "utf8");
@@ -16,65 +17,14 @@ function createDeferred() {
 }
 
 function createMockElement(id = "") {
-  const classes = new Set();
-  const attrs = new Map();
-  const el = {
+  return createBaseMockElement("div", {
     id,
-    textContent: "",
-    innerHTML: "",
-    href: "",
-    title: "",
-    type: "",
-    value: "",
-    disabled: false,
-    inert: false,
-    dataset: {},
-    style: {},
-    children: [],
-    parentNode: null,
-    classList: {
-      add(...names) { names.forEach(n => classes.add(n)); },
-      remove(...names) { names.forEach(n => classes.delete(n)); },
-      toggle(name, force) {
-        if (force === undefined) {
-          if (classes.has(name)) { classes.delete(name); return false; }
-          classes.add(name); return true;
-        }
-        if (force) classes.add(name);
-        else classes.delete(name);
-        return Boolean(force);
-      },
-      contains(name) { return classes.has(name); },
+    matchesSelector,
+    props: {
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
     },
-    get className() { return [...classes].join(" "); },
-    set className(val) {
-      classes.clear();
-      String(val || "").split(/\s+/).filter(Boolean).forEach(n => classes.add(n));
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    removeAttribute(k) { attrs.delete(k); },
-    addEventListener() {},
-    removeEventListener() {},
-    appendChild(child) {
-      child.parentNode = el;
-      el.children.push(child);
-      return child;
-    },
-    querySelector() { return null; },
-    querySelectorAll() { return []; },
-    closest(selector) {
-      let cur = el;
-      while (cur) {
-        if (selector.startsWith(".") && cur.classList.contains(selector.slice(1))) return cur;
-        cur = cur.parentNode;
-      }
-      return null;
-    },
-    focus() {},
-    select() {},
-  };
-  return el;
+  });
 }
 
 function createPortalSandbox({ protocol = "https:", fetchImpl }) {

@@ -28,6 +28,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "portal.css",
   "portal.js",
   "materials.js",
+  "study-export.js",
   "shared.css",
   "live-announcer.js",
   "focus-manager.js",
@@ -103,6 +104,7 @@ export const REQUIRED_COURSE_ENTRY_FILES = [
   "histology/index.html",
   "histology/subject.html",
   "histology/microscopy/index.html",
+  "histology/microscopy/electron.html",
   "immunology/index.html",
   "mayuan/index.html",
 ];
