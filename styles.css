@@ -1582,9 +1582,10 @@ kbd {
 
 .sheet-legend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: flex-start;
+  gap: 6px 10px;
   font-size: 0.73rem;
   color: var(--muted);
   margin-bottom: 10px;
@@ -1624,6 +1625,12 @@ kbd {
   color: var(--bad);
 }
 .dot.bad::after { content: "×"; }
+.dot.pending {
+  background: var(--accent-soft);
+  border: 1.5px dashed var(--accent-border);
+  color: var(--accent-ink);
+}
+.dot.pending::after { content: "•"; }
 
 .sheet-title-row {
   display: flex;
@@ -1706,6 +1713,12 @@ kbd {
   font-weight: 680;
 }
 .grid-cell.selected::after { content: "•"; }
+.grid-cell.pending {
+  background: var(--accent-soft);
+  border: 1.5px dashed var(--accent-border);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
 .grid-cell.current {
   box-shadow: 0 0 0 2px var(--accent);
   border-color: var(--accent);
@@ -2264,9 +2277,10 @@ fieldset.form-row {
 .exam-leave-card { max-width: 440px; }
 .exam-leave-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 12px 14px;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -2278,6 +2292,13 @@ fieldset.form-row {
 .exam-leave-summary strong {
   color: var(--ink);
   font-weight: 650;
+}
+.exam-leave-subjective.is-full-row {
+  flex: 1 0 100%;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.83rem;
+  color: var(--muted);
 }
 .exam-leave-desc {
   margin: 14px 0 0;
@@ -4347,6 +4368,217 @@ dialog.lightbox[open]::backdrop {
   color: var(--good);
   font-weight: 600;
 }
+
+/* Exam Review Filter Bar */
+.filter-bar.is-exam-review {
+  justify-content: flex-start;
+}
+.filter-bar.is-exam-review .mobile-filters,
+.filter-bar.is-exam-review #excludedTagFilters,
+.filter-bar.is-exam-review #typeFilters,
+.filter-bar.is-exam-review #statusFilters {
+  display: none !important;
+}
+.exam-review-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.exam-review-filters .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.exam-review-filters .chip.is-zero:not(.active) {
+  opacity: 0.72;
+}
+.exam-review-filters .chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.exam-review-filters .chip.active .chip-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--on-accent);
+}
+
+/* Exam Result Scope & Replay Header */
+.exam-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.exam-result-head h1 {
+  margin: 0;
+}
+.exam-result-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.exam-scope-pill,
+.exam-replay-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 99px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.exam-scope-pill {
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-2);
+}
+.exam-replay-badge {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-ink);
+}
+
+/* Home Dashboard Score Trend Chart & History Table Upgrades */
+.exam-trend-wrap {
+  margin-bottom: 14px;
+  padding: 10px 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-2);
+}
+.exam-trend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.exam-trend-caption {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.exam-trend-readout {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exam-trend-svg {
+  display: block;
+  width: 100%;
+  height: 104px;
+  overflow: visible;
+}
+.exam-trend-ref-line {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.exam-trend-ref-label {
+  fill: var(--muted);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+.exam-trend-line {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.exam-trend-hit {
+  fill: transparent;
+}
+.exam-trend-dot {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  transition: r var(--motion-fast) var(--ease-standard), fill var(--motion-fast) var(--ease-standard);
+}
+.exam-trend-point.is-latest .exam-trend-dot,
+.exam-trend-point:hover .exam-trend-dot,
+.exam-trend-point:focus-visible .exam-trend-dot {
+  fill: var(--accent);
+}
+.exam-trend-point {
+  cursor: pointer;
+  outline: none;
+}
+.exam-trend-point:focus-visible .exam-trend-dot {
+  stroke: var(--ink);
+  stroke-width: 2.2;
+}
+.exam-date-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.exam-date-main {
+  color: var(--ink);
+  font-weight: 560;
+  line-height: 1.25;
+}
+.exam-scope-sub {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.25;
+  max-width: 102px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exam-history-table {
+  font-size: 0.8rem;
+}
+.exam-history-table th {
+  padding: 0 4px 8px;
+}
+.exam-history-table td {
+  padding: 9px 4px;
+}
+.exam-history-table .analytics-link-btn {
+  font-size: 0.76rem;
+}
+.exam-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.analytics-link-btn.is-secondary {
+  color: var(--muted);
+}
+.analytics-link-btn.is-secondary:hover {
+  color: var(--ink);
+}
 .exam-chapter-breakdown {
   margin-top: 24px;
   padding-top: 18px;
@@ -4529,6 +4761,64 @@ dialog.lightbox[open]::backdrop {
 .share-set-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Filter Bar Reshuffle Button & Exam Option Shuffle Switch */
+.reshuffle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform var(--motion-instant) var(--ease-out);
+}
+.reshuffle-btn svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted);
+}
+.reshuffle-btn:hover:not(:disabled) {
+  border-color: var(--border-control-strong);
+  color: var(--ink);
+  background: var(--surface-2);
+}
+.reshuffle-btn:hover:not(:disabled) svg {
+  color: var(--accent-ink);
+}
+.reshuffle-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.reshuffle-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.exam-shuffle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+.exam-shuffle-switch {
+  padding-left: 0;
+  font-size: 0.86rem;
+  font-weight: 560;
+}
+@media (pointer: coarse) {
+  .reshuffle-btn {
+    min-height: 44px;
+    padding: 0 14px;
+  }
 }
 
 /* Question Card Outline Action Buttons (Copy Link & Tag) */
@@ -4834,7 +5124,7 @@ dialog.lightbox[open]::backdrop {
     transform: rotate(180deg);
   }
 
-  #quizView:not(.mobile-filters-open) #filterBar,
+  #quizView:not(.mobile-filters-open) #filterBar:not(.is-exam-review),
   #quizView:not(.mobile-filters-open) #chapterTagBar {
     display: none;
   }

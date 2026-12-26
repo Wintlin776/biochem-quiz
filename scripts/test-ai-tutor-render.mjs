@@ -204,7 +204,26 @@ function createMockElement(tagName, stats, id = "") {
     Number,
     Math,
   };
+  appCtx.memory = { prefs: { shuffleOptions: false } };
   vm.createContext(appCtx);
+  const shuffleSrc = appSrc.slice(appSrc.indexOf("const DISPLAY_OPTION_LETTERS"), appSrc.indexOf("function syncShuffleUI"));
+  vm.runInContext(shuffleSrc, appCtx);
+  const sample = { id: "sample", type: "mcq", options: { A: "one", B: "two", C: "three" } };
+  assert.equal(appCtx.getDisplayOptionMap(sample, 10).orderSignature, "A,B,C");
+  appCtx.memory.prefs.shuffleOptions = true;
+  const orders = new Set();
+  for (let seed = 1; seed <= 32; seed++) {
+    const map = appCtx.getDisplayOptionMap(sample, seed);
+    orders.add(map.orderSignature);
+    const displayed = appCtx.formatAnswerForDisplay(sample, "AC", map);
+    assert.equal([...displayed].map(k => map.displayToCanonical[k]).sort().join(""), "AC");
+    const sibling = { ...sample, subType: "B1", groupId: "shared" };
+    assert.equal(appCtx.getDisplayOptionMap(sibling, seed).orderSignature,
+      appCtx.getDisplayOptionMap({ ...sibling, id: "other" }, seed).orderSignature);
+  }
+  assert.ok(orders.size > 1);
+  assert.equal(appCtx.getDisplayOptionMap({ ...sample, options: { ...sample.options, D: "以上均是" } }, 5).shuffled, false);
+  appCtx.memory.prefs.shuffleOptions = false;
   vm.runInContext(`${renderSrc}\n${renderQuizViewSrc}`, appCtx, { filename: "app-render-subset.js" });
 
   // 1a. Quiz view with non-empty list: syncContext called ONCE
