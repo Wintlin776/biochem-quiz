@@ -1639,6 +1639,19 @@ kbd {
   scroll-padding-block: 6px;
   contain: layout style;
 }
+.question-grid[data-virtual-top]::before,
+.question-grid[data-virtual-bottom]::after {
+  content: "";
+  grid-column: 1 / -1;
+  display: block;
+  pointer-events: none;
+}
+.question-grid[data-virtual-top]::before {
+  height: var(--sheet-virtual-top, 0px);
+}
+.question-grid[data-virtual-bottom]::after {
+  height: var(--sheet-virtual-bottom, 0px);
+}
 .grid-cell {
   position: relative;
   display: inline-flex;
