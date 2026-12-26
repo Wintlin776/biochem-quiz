@@ -850,15 +850,22 @@
       const { spoilerFree, hasTable, assetImages } = getQuestionMeta(ctx);
       const options = {};
       const optionsEn = {};
-      if (q.options && typeof q.options === "object") {
-        Object.keys(q.options).sort().forEach(k => {
-          options[k] = htmlToReadableText(q.options[k]);
-          if (q.optionsEn && q.optionsEn[k]) optionsEn[k] = htmlToReadableText(q.optionsEn[k]);
+      const sourceOptions = ctx.displayOptions && typeof ctx.displayOptions === "object"
+        ? ctx.displayOptions
+        : q.options;
+      const sourceOptionsEn = ctx.displayOptionsEn && typeof ctx.displayOptionsEn === "object"
+        ? ctx.displayOptionsEn
+        : q.optionsEn;
+      if (sourceOptions && typeof sourceOptions === "object") {
+        Object.keys(sourceOptions).sort().forEach(k => {
+          options[k] = htmlToReadableText(sourceOptions[k]);
+          if (sourceOptionsEn && sourceOptionsEn[k]) optionsEn[k] = htmlToReadableText(sourceOptionsEn[k]);
         });
       }
       const courseCfg = window.QuizCourses && Object.prototype.hasOwnProperty.call(window.QuizCourses, course)
         ? window.QuizCourses[course]
         : null;
+      const effectiveAnswer = q.type === "mcq" && ctx.displayAnswer ? ctx.displayAnswer : q.answer;
       return {
         spoilerFree,
         hasTable,
@@ -878,7 +885,7 @@
           userChoice: ctx.localChoice || "",
           note: ctx.note || "",
           assetImages,
-          answer: spoilerFree ? undefined : htmlToReadableText(q.answer),
+          answer: spoilerFree ? undefined : htmlToReadableText(effectiveAnswer),
           answerEn: spoilerFree || !q.answerEn ? undefined : htmlToReadableText(q.answerEn),
           explanation: spoilerFree ? undefined : htmlToReadableText(q.explanation),
         },

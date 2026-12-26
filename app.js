@@ -216,6 +216,8 @@
         collapsedParts: {},
         chapterTags: {},
         autoNext: false,
+        shuffleQuestions: false,
+        shuffleOptions: false,
         keyboardShortcuts: true,
         leftCollapsed: false,
         rightCollapsed: false,
@@ -273,6 +275,8 @@
             keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
               ? parsed.prefs.keyboardShortcuts
               : true,
+            shuffleQuestions: Boolean(parsed.prefs && parsed.prefs.shuffleQuestions),
+            shuffleOptions: Boolean(parsed.prefs && parsed.prefs.shuffleOptions),
           }),
           lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
           examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory.slice(0, 20) : [],
@@ -1023,6 +1027,7 @@
     revealed: false,
     multiDrafts: {},
     sessionAnswers: {}, // for practice/review/wrong instant answers during current view
+    shuffleSeed: ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 1,
     noteOpen: false,
     // Exam state
     exam: {
@@ -1108,6 +1113,165 @@
     const on = !!memory.prefs.autoNext;
     btn.setAttribute("aria-checked", String(on));
   }
+
+  // Deterministic PRNG & B1-safe shuffle / option remapping helpers
+  const DISPLAY_OPTION_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+  const POSITION_DEPENDENT_OPTION_RE = /(?:以上(?:全?都是|都不是|皆是|均是|均不是|均可|均不可|全对|全错|均不对|均不正确|均正确|均无|均非|均对|均错|各项|选项)|与以上无关|all of the above|none of the above|both\s+[A-H]\s+and\s+[A-H])/i;
+  const POSITION_LETTER_PAIR_RE = /^[A-H]\s*[和与及]\s*[A-H]$/;
+
+  function hashString32(str) {
+    let h = 2166136261 >>> 0;
+    const s = String(str || "");
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function createSeededRng(seed) {
+    let a = (Number(seed) >>> 0) || 1;
+    return function nextRandom() {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function rotateShuffleSeed() {
+    let next = ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 1;
+    if (next === state.shuffleSeed) next = ((next + 0x9e3779b9) >>> 0) || 1;
+    state.shuffleSeed = next;
+    return next;
+  }
+
+  function getB1GroupKey(q) {
+    if (!q || q.subType !== "B1") return "";
+    if (q.groupId) return `b1:${q.groupId}`;
+    if (q.groupPrompt) return `b1:${q.chapter}::${q.groupPrompt}`;
+    return "";
+  }
+
+  function groupQuestionUnits(list) {
+    const units = [];
+    const groupUnitMap = new Map();
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
+      const gk = getB1GroupKey(q);
+      if (gk) {
+        let unit = groupUnitMap.get(gk);
+        if (!unit) {
+          unit = [];
+          groupUnitMap.set(gk, unit);
+          units.push(unit);
+        }
+        unit.push(q);
+      } else {
+        units.push([q]);
+      }
+    }
+    return units;
+  }
+
+  function shuffleQuestionUnits(list, seed) {
+    if (!Array.isArray(list) || list.length <= 1) return Array.isArray(list) ? list.slice() : [];
+    const units = groupQuestionUnits(list);
+    const rng = seed !== undefined ? createSeededRng(seed) : Math.random;
+    for (let i = units.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [units[i], units[j]] = [units[j], units[i]];
+    }
+    const out = [];
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      for (let k = 0; k < u.length; k++) out.push(u[k]);
+    }
+    return out;
+  }
+
+  function shouldLockOptionOrder(q) {
+    if (!q || q.type !== "mcq" || !q.options || typeof q.options !== "object") return true;
+    if (q.subType === "判断题") return true;
+    const keys = Object.keys(q.options);
+    if (keys.length < 2) return true;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const zh = q.options[k] != null ? String(q.options[k]).replace(/<[^>]+>/g, "").trim() : "";
+      const en = q.optionsEn && q.optionsEn[k] != null ? String(q.optionsEn[k]).replace(/<[^>]+>/g, "").trim() : "";
+      if (zh && (POSITION_DEPENDENT_OPTION_RE.test(zh) || POSITION_LETTER_PAIR_RE.test(zh))) return true;
+      if (en && (POSITION_DEPENDENT_OPTION_RE.test(en) || POSITION_LETTER_PAIR_RE.test(en))) return true;
+    }
+    return false;
+  }
+
+  function getDisplayOptionOrder(q, seed = state.shuffleSeed) {
+    const canonicalKeys = Object.keys((q && q.options) || {}).sort();
+    if (!memory.prefs.shuffleOptions || shouldLockOptionOrder(q)) {
+      return canonicalKeys;
+    }
+    const ordered = canonicalKeys.slice();
+    const salt = getB1GroupKey(q) || String(q.id);
+    const optSeed = (hashString32(`${seed}::${salt}`) ^ 0x5bd1e995) >>> 0 || 1;
+    const rng = createSeededRng(optSeed);
+    for (let i = ordered.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
+    }
+    return ordered;
+  }
+
+  function getDisplayOptionMap(q, seed = state.shuffleSeed) {
+    const orderedCanonical = getDisplayOptionOrder(q, seed);
+    const displayToCanonical = Object.create(null);
+    const canonicalToDisplay = Object.create(null);
+    const entries = orderedCanonical.map((canonicalKey, idx) => {
+      const displayKey = DISPLAY_OPTION_LETTERS[idx] || canonicalKey;
+      displayToCanonical[displayKey] = canonicalKey;
+      canonicalToDisplay[canonicalKey] = displayKey;
+      return { displayKey, canonicalKey };
+    });
+    return {
+      shuffled: Boolean(memory.prefs.shuffleOptions && !shouldLockOptionOrder(q)),
+      entries,
+      displayToCanonical,
+      canonicalToDisplay,
+      orderSignature: orderedCanonical.join(","),
+    };
+  }
+
+  function formatAnswerForDisplay(q, canonicalStr, optMap) {
+    const raw = String(canonicalStr || "");
+    if (!raw || !q || q.type !== "mcq") return raw;
+    const map = optMap || getDisplayOptionMap(q);
+    return [...raw]
+      .map(ch => map.canonicalToDisplay[ch] || ch)
+      .sort()
+      .join("");
+  }
+
+  function syncShuffleUI() {
+    const qOn = !!memory.prefs.shuffleQuestions;
+    const optOn = !!memory.prefs.shuffleOptions;
+    const qBtn = $("btnShuffleQuestions");
+    if (qBtn) {
+      qBtn.setAttribute("aria-checked", String(qOn));
+    }
+    const optBtn = $("btnShuffleOptions");
+    if (optBtn) {
+      optBtn.setAttribute("aria-checked", String(optOn));
+    }
+    const examOptBtn = $("btnExamShuffleOptions");
+    if (examOptBtn) {
+      examOptBtn.setAttribute("aria-checked", String(optOn));
+    }
+    const reshuffleBtn = $("btnReshuffle");
+    if (reshuffleBtn) {
+      const showReshuffle = (qOn && state.mode !== "study") || optOn;
+      reshuffleBtn.classList.toggle("hidden", !showReshuffle);
+    }
+  }
+
   function syncKeyboardShortcutsUI() {
     const on = isKeyboardShortcutsEnabled();
     const btn = $("btnKeyboardShortcuts");
@@ -1125,6 +1289,7 @@
   // Apply theme & font size
   function applyPrefs() {
     syncAutoNextUI();
+    syncShuffleUI();
     syncKeyboardShortcutsUI();
     const theme = memory.prefs.theme || "dark";
     if (window.MedicalQuizTheme) {
@@ -1827,7 +1992,7 @@
       ? state.sharedSet.ids.map(id => QUESTION_MAP.get(id)).filter(Boolean)
       : QUESTIONS;
 
-    return sourceQuestions.filter(q => {
+    const filtered = sourceQuestions.filter(q => {
       if (!useSharedSet && state.chapter > 0 && q.chapter !== state.chapter) return false;
 
       const r = getRec(q.id);
@@ -1866,6 +2031,11 @@
 
       return true;
     });
+
+    if (memory.prefs.shuffleQuestions && state.mode !== "study") {
+      return shuffleQuestionUnits(filtered, state.shuffleSeed);
+    }
+    return filtered;
   }
 
   function rebuildListAndRender(resetIndex, targetQuestionId) {
@@ -2601,6 +2771,18 @@
                 <span id="examSizeHint" class="muted-small">${preview.avail > 0 ? `可输入 1–${preview.avail} 之间的题数，留空则使用上方预设` : "当前暂无可用题目，请先调整来源或题型"}</span>
               </div>
             </fieldset>
+
+            <div class="form-row exam-shuffle-row">
+              <button id="btnExamShuffleOptions" class="auto-next-switch exam-shuffle-switch" type="button" role="switch" aria-checked="${memory.prefs.shuffleOptions ? "true" : "false"}" title="模拟自测时随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）">
+                <span class="auto-next-content">
+                  <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
+                    <rect width="38" height="22" rx="11" />
+                    <circle cx="11" cy="11" r="8" />
+                  </svg>
+                  <span>选项乱序（自动保护判断题与位置依赖选项）</span>
+                </span>
+              </button>
+            </div>
           </div>
 
           <aside id="examPreviewPanel" class="exam-preview-panel" aria-label="组卷预览">
@@ -2706,6 +2888,14 @@
           setPressedState(b, !customOn && parseInt(b.dataset.size, 10) === state.exam.size);
         });
       });
+      $("btnExamShuffleOptions")?.addEventListener("click", () => {
+        const next = !memory.prefs.shuffleOptions;
+        memory.prefs.shuffleOptions = next;
+        memory.prefsUpdatedAt = Date.now();
+        syncShuffleUI();
+        saveMemory(false, { sync: "scheduled" });
+        showToast(next ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已关闭选项乱序");
+      });
       $("btnStartExam").addEventListener("click", startExam);
     });
 
@@ -2770,16 +2960,24 @@
         : "当前范围与题型组合暂无可用题目");
       return;
     }
-    // Fisher-Yates shuffle
-    const arr = pool.slice();
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
+    const seed = rotateShuffleSeed();
+    const target = examTargetSize(pool.length);
+    const units = groupQuestionUnits(pool);
+    const rng = createSeededRng(seed);
+    for (let i = units.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [units[i], units[j]] = [units[j], units[i]];
     }
-    const picked = arr.slice(0, examTargetSize(arr.length));
+    const picked = [];
+    for (let i = 0; i < units.length && picked.length < target; i++) {
+      const unit = units[i];
+      if (picked.length + unit.length <= target || picked.length === 0) {
+        for (let k = 0; k < unit.length; k++) picked.push(unit[k]);
+      }
+    }
     startExamWithQuestions(
       picked,
-      `已生成 ${picked.length} 题试卷，开始作答${picked.length < arr.length ? `（当前条件共 ${arr.length} 题）` : ""}`
+      `已生成 ${picked.length} 题试卷，开始作答${picked.length < pool.length ? `（当前条件共 ${pool.length} 题）` : ""}`
     );
   }
 
@@ -3523,6 +3721,7 @@
     if (shareBtn) {
       shareBtn.disabled = !state.list.length;
     }
+    syncShuffleUI();
     syncResumeHintUI();
   }
 
@@ -3770,6 +3969,7 @@
       stem.removeAttribute("tabindex");
     }
 
+    const optMap = q.type === "mcq" ? getDisplayOptionMap(q) : null;
     const mcqWrap = $("mcqOptions");
     if (q.type === "mcq") {
       const prevMcqEl = $("mcqOptions");
@@ -3779,17 +3979,18 @@
       const focusedOptKey = activeOptBtn && prevMcqEl.dataset.qid === String(q.id) ? activeOptBtn.dataset.opt : null;
       $("subjectiveArea").classList.add("hidden");
       mcqWrap.classList.remove("hidden");
-      const keys = Object.keys(q.options || {}).sort();
+      const entries = optMap.entries;
       const existingBtns = mcqWrap.dataset?.qid === String(q.id)
         ? Array.from(mcqWrap.querySelectorAll("[data-opt]"))
         : [];
-      const canPatchInPlace = existingBtns.length === keys.length
-        && existingBtns.every((btn, idx) => btn.dataset.opt === keys[idx]);
+      const canPatchInPlace = existingBtns.length === entries.length
+        && mcqWrap.dataset?.optOrder === optMap.orderSignature
+        && existingBtns.every((btn, idx) => btn.dataset.opt === entries[idx].canonicalKey && btn.dataset.displayKey === entries[idx].displayKey);
 
       if (canPatchInPlace) {
         const langChanged = mcqWrap.dataset.lang !== language;
         existingBtns.forEach((btn, idx) => {
-          const k = keys[idx];
+          const k = entries[idx].canonicalKey;
           const cls = ["option-btn"];
           let statusState = "";
           if (!showAnsPanel) {
@@ -3831,7 +4032,7 @@
         });
         mcqWrap.dataset.lang = language;
       } else {
-        mcqWrap.innerHTML = keys.map(k => {
+        mcqWrap.innerHTML = entries.map(({ displayKey, canonicalKey: k }) => {
           const cls = ["option-btn"];
           let statusState = "";
           if (!showAnsPanel) {
@@ -3851,8 +4052,8 @@
             : statusState === "wrong"
               ? '<span class="opt-status" aria-hidden="true">×</span><span class="sr-only opt-status-sr">错误</span>'
               : "";
-          return `<div class="${cls.join(" ")}" role="button" tabindex="${isDisabled ? "-1" : "0"}" data-opt="${escapeHtml(k)}"${stateAttr}>
-            <span class="opt-key">${escapeHtml(k)}</span>
+          return `<div class="${cls.join(" ")}" role="button" tabindex="${isDisabled ? "-1" : "0"}" data-opt="${escapeHtml(k)}" data-display-key="${escapeHtml(displayKey)}"${stateAttr}>
+            <span class="opt-key">${escapeHtml(displayKey)}</span>
             <span class="opt-text">${bilingual(q.options[k], q.optionsEn?.[k])}</span>
             ${statusMarkup}
           </div>`;
@@ -3860,6 +4061,7 @@
         if (mcqWrap.dataset) {
           mcqWrap.dataset.qid = String(q.id);
           mcqWrap.dataset.lang = language;
+          mcqWrap.dataset.optOrder = optMap.orderSignature;
         }
 
         mcqWrap.querySelectorAll("[data-opt]").forEach(btn => {
@@ -3885,6 +4087,7 @@
       if (mcqWrap.dataset) {
         delete mcqWrap.dataset.qid;
         delete mcqWrap.dataset.lang;
+        delete mcqWrap.dataset.optOrder;
       }
       const examSubjective = examActive;
       $("subjectiveArea").classList.toggle("hidden", !examSubjective && (isStudy || showAnsPanel));
@@ -3901,16 +4104,18 @@
       if (q.type === "mcq") {
         $("refAnswerBlock").classList.add("hidden");
         $("selfGradeBar").classList.add("hidden");
+        const displayAnswer = formatAnswerForDisplay(q, q.answer, optMap);
+        const displayChoice = localChoice ? formatAnswerForDisplay(q, localChoice, optMap) : "";
         if (isStudy || (!localChoice && state.revealed)) {
           header.classList.add("neutral");
-          header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg><span>正确答案：${escapeHtml(q.answer)}</span>`;
+          header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg><span>正确答案：${escapeHtml(displayAnswer)}</span>`;
         } else if (localChoice === q.answer) {
           header.classList.add("good");
-          header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg><span>回答正确！答案：${escapeHtml(q.answer)}</span>`;
+          header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg><span>回答正确！答案：${escapeHtml(displayAnswer)}</span>`;
         } else {
           header.classList.add("bad");
-          const chosenText = localChoice ? `你的选择：${escapeHtml(localChoice)} · ` : "未作答 · ";
-          header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg><span>${chosenText}正确答案：${escapeHtml(q.answer)}</span>`;
+          const chosenText = displayChoice ? `你的选择：${escapeHtml(displayChoice)} · ` : "未作答 · ";
+          header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg><span>${chosenText}正确答案：${escapeHtml(displayAnswer)}</span>`;
         }
       } else {
         header.classList.add("neutral");
@@ -4561,6 +4766,50 @@
         syncAutoNextUI();
         saveMemory(false, { sync: "scheduled" });
         showToast(next ? "已开启：答对/已掌握自动跳下一题" : "已关闭自动下一题");
+      });
+    }
+    const shuffleQuestionsBtn = $("btnShuffleQuestions");
+    if (shuffleQuestionsBtn) {
+      shuffleQuestionsBtn.addEventListener("click", () => {
+        const next = !memory.prefs.shuffleQuestions;
+        memory.prefs.shuffleQuestions = next;
+        memory.prefsUpdatedAt = Date.now();
+        if (next) rotateShuffleSeed();
+        syncShuffleUI();
+        saveMemory(false, { sync: "scheduled" });
+        if (state.mode === "study") {
+          showToast(next ? "已开启题目乱序（背题模式保持教材顺序）" : "已关闭题目乱序");
+        } else {
+          showToast(next ? "已开启题目乱序（B1 共用题干组保持连续）" : "已恢复教材顺序");
+          if (state.view === "quiz") rebuildListAndRender(true);
+        }
+      });
+    }
+    const shuffleOptionsBtn = $("btnShuffleOptions");
+    if (shuffleOptionsBtn) {
+      shuffleOptionsBtn.addEventListener("click", () => {
+        const next = !memory.prefs.shuffleOptions;
+        memory.prefs.shuffleOptions = next;
+        memory.prefsUpdatedAt = Date.now();
+        syncShuffleUI();
+        saveMemory(false, { sync: "scheduled" });
+        showToast(next ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已恢复选项默认顺序");
+        if (state.view === "quiz") renderQuizView(false);
+      });
+    }
+    const reshuffleBtn = $("btnReshuffle");
+    if (reshuffleBtn) {
+      reshuffleBtn.addEventListener("click", () => {
+        cancelAutoNext();
+        rotateShuffleSeed();
+        if (state.view === "quiz") {
+          if (memory.prefs.shuffleQuestions && state.mode !== "study") {
+            rebuildListAndRender(true);
+          } else {
+            renderQuizView(false);
+          }
+        }
+        showToast("已重新洗牌");
       });
     }
     const keyboardShortcutsBtn = $("btnKeyboardShortcuts");
@@ -5634,9 +5883,11 @@
         const up = e.key.toUpperCase();
         const numMap = { "1": "A", "2": "B", "3": "C", "4": "D", "5": "E", "6": "F", "7": "G", "8": "H" };
         const letter = numMap[up] || up;
-        if (q.options && Object.hasOwn(q.options, letter)) {
+        const optMap = getDisplayOptionMap(q);
+        const canonicalKey = optMap.displayToCanonical[letter];
+        if (canonicalKey && q.options && Object.hasOwn(q.options, canonicalKey)) {
           e.preventDefault();
-          handleSelectOption(q, letter);
+          handleSelectOption(q, canonicalKey);
         }
       }
     });
@@ -5668,11 +5919,32 @@
           const localChoice = state.mode === "exam" ? state.exam.answers[q.id] : state.sessionAnswers[q.id];
           const isStudy = state.mode === "study";
           const showAnsPanel = isStudy || examReview || (!examActive && (state.revealed || (q.type === "mcq" && !!localChoice)));
+          let displayOptions;
+          let displayOptionsEn;
+          let displayAnswer;
+          let displayLocalChoice = localChoice || "";
+          if (q.type === "mcq" && q.options && typeof q.options === "object") {
+            const optMap = getDisplayOptionMap(q);
+            displayOptions = {};
+            if (q.optionsEn && typeof q.optionsEn === "object") displayOptionsEn = {};
+            for (let i = 0; i < optMap.entries.length; i++) {
+              const { displayKey, canonicalKey } = optMap.entries[i];
+              displayOptions[displayKey] = q.options[canonicalKey];
+              if (displayOptionsEn && q.optionsEn[canonicalKey] !== undefined) {
+                displayOptionsEn[displayKey] = q.optionsEn[canonicalKey];
+              }
+            }
+            displayAnswer = formatAnswerForDisplay(q, q.answer, optMap);
+            if (localChoice) displayLocalChoice = formatAnswerForDisplay(q, localChoice, optMap);
+          }
           return {
             q,
             chapterTitle: ch ? ch.title : "",
             language,
-            localChoice: localChoice || "",
+            localChoice: displayLocalChoice,
+            displayOptions,
+            displayOptionsEn,
+            displayAnswer,
             note: rec.note || "",
             showAnsPanel,
             isExamActive: examActive,
