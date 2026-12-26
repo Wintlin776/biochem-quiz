@@ -120,6 +120,7 @@ const STATIC_ASSETS = [
   "/shared.css",
   "/portal.css",
   "/portal.js",
+  "/progress-backup.js",
   "/materials.js",
   "/styles.css",
   "/app.js",

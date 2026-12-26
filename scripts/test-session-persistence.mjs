@@ -9,6 +9,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 
 const courseConfigSource = readFileSync(path.join(repoRoot, "course-config.js"), "utf8");
+const progressBackupSource = readFileSync(path.join(repoRoot, "progress-backup.js"), "utf8");
 const courseLoaderSource = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
 const portalSource = readFileSync(path.join(repoRoot, "portal.js"), "utf8");
@@ -464,6 +465,7 @@ async function bootCourseEnv({
 
   const ctx = vm.createContext(sandbox);
   vm.runInContext(courseConfigSource, ctx, { filename: "course-config.js" });
+  vm.runInContext(progressBackupSource, ctx, { filename: "progress-backup.js" });
 
   // Always preload globalKey for offline/fallback tests
   const globalKey = sandbox.QuizCourses[courseId].globalKey;

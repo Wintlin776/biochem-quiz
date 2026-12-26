@@ -34,6 +34,11 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>管理后台</span>
         </a>
+        <button id="btnPortalBackup" class="icon-btn portal-backup-btn" type="button" title="全科学习进度备份与恢复" aria-label="全科学习进度备份与恢复">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M12 11v5m0 0l-2-2m2 2l2-2"/>
+          </svg>
+        </button>
         <button id="btnPortalSync" class="icon-btn portal-sync-btn" type="button" data-state="off" title="统一云同步口令（未开启）" aria-label="统一云同步口令：未开启">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
           <span id="portalSyncDot" class="sync-dot" aria-hidden="true"></span>
@@ -370,9 +375,78 @@
     </div>
   </dialog>
 
+  <!-- Unified All-Course Backup & Restore Modal -->
+  <dialog id="portalBackupModal" class="modal-dialog" aria-labelledby="portalBackupTitle">
+    <div class="modal-card portal-backup-card">
+      <div class="modal-header">
+        <h2 id="portalBackupTitle">全科学习进度备份与恢复</h2>
+        <button id="btnClosePortalBackup" class="icon-btn" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body portal-backup-body">
+        <section class="portal-backup-section" aria-labelledby="portalBackupExportTitle">
+          <h3 id="portalBackupExportTitle" class="portal-backup-heading">一键导出全科备份</h3>
+          <p class="portal-backup-desc">单个 JSON 文件即可保存全部五门学科及组织学镜检光镜与电镜成绩</p>
+          <div id="portalBackupLiveSummary" class="portal-backup-summary">5 门学科共 0 题记录 · 标本识图光镜 0 张 · 电镜 0 张</div>
+          <button id="btnPortalExportAll" class="btn-primary portal-backup-full-btn" type="button">导出全科备份（JSON）</button>
+        </section>
+
+        <div class="modal-divider"></div>
+
+        <section class="portal-backup-section" aria-labelledby="portalBackupImportTitle">
+          <div class="portal-backup-section-row">
+            <h3 id="portalBackupImportTitle" class="portal-backup-heading">导入恢复备份（支持全科与单科 JSON）</h3>
+            <button id="btnPortalSelectBackup" class="btn-secondary btn-sm-rect" type="button">选择 JSON 文件</button>
+            <input id="portalBackupFileInput" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true" />
+          </div>
+
+          <div id="portalBackupPreview" class="portal-backup-preview hidden">
+            <div class="portal-backup-preview-head">
+              <span id="portalBackupFileName" class="portal-backup-filename"></span>
+              <span id="portalBackupBadge" class="portal-backup-badge">已载入</span>
+            </div>
+            <dl id="portalBackupPreviewList" class="portal-backup-dl"></dl>
+          </div>
+
+          <div class="portal-backup-modes" role="radiogroup" aria-label="导入模式选择">
+            <label class="portal-backup-mode is-selected" data-mode-option="merge">
+              <input id="portalBackupModeMerge" type="radio" name="portalBackupMode" value="merge" checked />
+              <div class="portal-backup-mode-copy">
+                <span class="portal-backup-mode-title">智能合并导入（推荐）</span>
+                <span class="portal-backup-mode-desc">按时间戳保留较新的做题记录、笔记与标本成绩，不覆盖云端其他设备进度</span>
+              </div>
+            </label>
+            <label class="portal-backup-mode" data-mode-option="overwrite">
+              <input id="portalBackupModeOverwrite" type="radio" name="portalBackupMode" value="overwrite" />
+              <div class="portal-backup-mode-copy">
+                <span class="portal-backup-mode-title">覆盖导入（替换本地与云端记录）</span>
+              </div>
+            </label>
+          </div>
+
+          <div id="portalBackupOverwriteWarning" class="portal-backup-warning hidden" role="alert">
+            <p id="portalBackupOverwriteWarningText" class="portal-backup-warning-text">覆盖导入将用备份内容完全替换对应学科与标本识图的当前本地记录；如已开启云同步，下次同步时将强制覆盖云端进度。</p>
+            <label class="portal-backup-confirm-check">
+              <input id="portalBackupOverwriteConfirm" type="checkbox" />
+              <span>我已了解风险，确认覆盖当前本地进度与云端记录</span>
+            </label>
+          </div>
+
+          <div id="portalBackupFeedback" class="portal-backup-feedback hidden" role="status" aria-live="polite"></div>
+        </section>
+      </div>
+      <div class="portal-backup-footer">
+        <button id="btnCancelPortalBackup" class="btn-secondary" type="button">取消</button>
+        <button id="btnConfirmPortalImport" class="btn-primary" type="button" disabled>确认智能合并导入</button>
+      </div>
+    </div>
+  </dialog>
+
   <script src="live-announcer.js"></script>
   <script src="focus-manager.js"></script>
   <script src="course-config.js"></script>
+  <script src="progress-backup.js"></script>
   <script src="materials.js"></script>
   <script src="portal.js"></script>
 </body>

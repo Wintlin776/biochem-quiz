@@ -2243,6 +2243,9 @@ fieldset.form-row {
   flex: 1;
   min-width: 112px;
 }
+.import-confirm-actions #btnConfirmMergeImport {
+  flex: 1 1 100%;
+}
 .modal-feedback {
   margin-top: 12px;
   padding: 8px 12px;

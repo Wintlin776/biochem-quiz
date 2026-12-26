@@ -8,6 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 
 const appSrc = readFileSync(path.join(repoRoot, "app.js"), "utf8");
+const progressBackupSrc = readFileSync(path.join(repoRoot, "progress-backup.js"), "utf8");
 const syncSrc = readFileSync(path.join(repoRoot, "functions/_lib/sync.js"), "utf8");
 const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
 
@@ -181,14 +182,14 @@ function extractAsyncFunctionSource(src, name) {
   vm.createContext(clientCtx);
   vm.runInContext(
     [
-      extractFunctionSource(appSrc, "recTs"),
-      extractFunctionSource(appSrc, "normalizeTagName"),
-      extractFunctionSource(appSrc, "extractTagMeta"),
-      extractFunctionSource(appSrc, "mergeTagMeta"),
-      extractFunctionSource(appSrc, "mergeRecord"),
+      extractFunctionSource(progressBackupSrc, "recTs"),
+      extractFunctionSource(progressBackupSrc, "normalizeTagName"),
+      extractFunctionSource(progressBackupSrc, "extractTagMeta"),
+      extractFunctionSource(progressBackupSrc, "mergeTagMeta"),
+      extractFunctionSource(progressBackupSrc, "mergeRecord"),
     ].join("\n"),
     clientCtx,
-    { filename: "app-merge-subset.js" }
+    { filename: "progress-backup-merge-subset.js" }
   );
 
   const serverCtx = {

@@ -112,45 +112,72 @@
     btnViewList.addEventListener("click", () => applyViewMode("list", { persist: true, announce: true }));
   }
 
-  const courseMems = COURSES.map(c => readJson(c.memKey));
-  const courseSessions = COURSES.map(c => readJson(c.sessionKey));
+  const grandTotal = COURSES.reduce((s, c) => s + c.total, 0);
 
-  // Populate live stats, titles, and entry links from course-config.js
-  let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0;
-  let resumeCourse = null;
+  function refreshPortalStats() {
+    let totalDone = 0, totalGood = 0, totalBad = 0, totalDue = 0, totalWrong = 0;
+    let resumeCourse = null;
 
-  COURSES.forEach((c, idx) => {
-    const mem = courseMems[idx];
-    const st = computeStats(mem, courseSessions[idx]);
-    const pct = c.total ? Math.round((st.done / c.total) * 100) : 0;
-    const acc = (st.good + st.bad) > 0 ? Math.round((st.good / (st.good + st.bad)) * 100) + "%" : "—";
-    const pfx = c.pfx;
+    COURSES.forEach(c => {
+      const mem = readJson(c.memKey);
+      const sess = readJson(c.sessionKey);
+      const st = computeStats(mem, sess);
+      const pct = c.total ? Math.round((st.done / c.total) * 100) : 0;
+      const acc = (st.good + st.bad) > 0 ? Math.round((st.good / (st.good + st.bad)) * 100) + "%" : "—";
+      const pfx = c.pfx;
 
-    const titleEl = document.getElementById(pfx + "Title");
-    if (titleEl) titleEl.textContent = c.label;
-    const enterEl = document.getElementById(pfx + "EnterLink");
-    if (enterEl) enterEl.href = c.href;
+      const titleEl = document.getElementById(pfx + "Title");
+      if (titleEl) titleEl.textContent = c.label;
+      const enterEl = document.getElementById(pfx + "EnterLink");
+      if (enterEl) enterEl.href = c.href;
 
-    document.getElementById(pfx + "ProgressText").textContent = `已完成 ${st.done.toLocaleString()} / ${c.total.toLocaleString()}`;
-    document.getElementById(pfx + "ProgressPct").textContent = `${pct}%`;
-    document.getElementById(pfx + "ProgressFill").style.width = `${pct}%`;
-    document.getElementById(pfx + "Acc").textContent = acc;
-    document.getElementById(pfx + "Due").textContent = st.due;
-    document.getElementById(pfx + "Wrong").textContent = st.wrongBook;
+      const progressTextEl = document.getElementById(pfx + "ProgressText");
+      if (progressTextEl) progressTextEl.textContent = `已完成 ${st.done.toLocaleString()} / ${c.total.toLocaleString()}`;
+      const progressPctEl = document.getElementById(pfx + "ProgressPct");
+      if (progressPctEl) progressPctEl.textContent = `${pct}%`;
+      const progressFillEl = document.getElementById(pfx + "ProgressFill");
+      if (progressFillEl) progressFillEl.style.width = `${pct}%`;
+      const accEl = document.getElementById(pfx + "Acc");
+      if (accEl) accEl.textContent = acc;
+      const dueEl = document.getElementById(pfx + "Due");
+      if (dueEl) dueEl.textContent = st.due;
+      const wrongEl = document.getElementById(pfx + "Wrong");
+      if (wrongEl) wrongEl.textContent = st.wrongBook;
 
-    const pill = document.getElementById(pfx + "SyncPill");
-    if (pill) pill.classList.remove("on");
+      totalDone += st.done;
+      totalGood += st.good;
+      totalBad += st.bad;
+      totalDue += st.due;
+      totalWrong += st.wrongBook;
 
-    totalDone += st.done;
-    totalGood += st.good;
-    totalBad += st.bad;
-    totalDue += st.due;
-    totalWrong += st.wrongBook;
+      if (st.done > 0 && (!resumeCourse || st.latestTs > resumeCourse.ts)) {
+        resumeCourse = { c, ts: st.latestTs };
+      }
+    });
 
-    if (st.done > 0 && (!resumeCourse || st.latestTs > resumeCourse.ts)) {
-      resumeCourse = { c, ts: st.latestTs };
+    const statTotalDone = document.getElementById("statTotalDone");
+    if (statTotalDone) statTotalDone.textContent = `${totalDone.toLocaleString()} / ${grandTotal.toLocaleString()}`;
+    const statTotalAcc = document.getElementById("statTotalAcc");
+    if (statTotalAcc) statTotalAcc.textContent = (totalGood + totalBad) > 0 ? Math.round((totalGood / (totalGood + totalBad)) * 100) + "%" : "—";
+    const statTotalDue = document.getElementById("statTotalDue");
+    if (statTotalDue) statTotalDue.textContent = totalDue;
+    const statTotalWrong = document.getElementById("statTotalWrong");
+    if (statTotalWrong) statTotalWrong.textContent = totalWrong;
+
+    const resumeBtn = document.getElementById("resumePrimaryBtn");
+    const resumeLabel = document.getElementById("resumePrimaryLabel");
+    if (resumeBtn && resumeLabel) {
+      if (resumeCourse) {
+        resumeBtn.href = resumeCourse.c.href;
+        resumeLabel.textContent = `继续上次学习 · ${resumeCourse.c.label}`;
+      } else if (COURSES[0]) {
+        resumeBtn.href = COURSES[0].href;
+        resumeLabel.textContent = `开始刷题 · ${COURSES[0].label}`;
+      }
     }
-  });
+  }
+
+  refreshPortalStats();
 
   function readLegacyKey(cfgKey) {
     const p = readJson(cfgKey);
@@ -446,20 +473,301 @@
     refreshSyncIndicators(activeSharedKey);
   });
 
-  const grandTotal = COURSES.reduce((s, c) => s + c.total, 0);
-  document.getElementById("statTotalDone").textContent = `${totalDone.toLocaleString()} / ${grandTotal.toLocaleString()}`;
-  document.getElementById("statTotalAcc").textContent = (totalGood + totalBad) > 0 ? Math.round((totalGood / (totalGood + totalBad)) * 100) + "%" : "—";
-  document.getElementById("statTotalDue").textContent = totalDue;
-  document.getElementById("statTotalWrong").textContent = totalWrong;
+  // Unified All-Course Backup & Restore Modal
+  const backupLib = window.QuizProgressBackup || null;
+  const backupModal = document.getElementById("portalBackupModal");
+  const btnPortalBackup = document.getElementById("btnPortalBackup");
+  const btnClosePortalBackup = document.getElementById("btnClosePortalBackup");
+  const btnCancelPortalBackup = document.getElementById("btnCancelPortalBackup");
+  const btnPortalExportAll = document.getElementById("btnPortalExportAll");
+  const btnPortalSelectBackup = document.getElementById("btnPortalSelectBackup");
+  const portalBackupFileInput = document.getElementById("portalBackupFileInput");
+  const portalBackupLiveSummary = document.getElementById("portalBackupLiveSummary");
+  const portalBackupPreview = document.getElementById("portalBackupPreview");
+  const portalBackupFileName = document.getElementById("portalBackupFileName");
+  const portalBackupPreviewList = document.getElementById("portalBackupPreviewList");
+  const portalBackupModeMerge = document.getElementById("portalBackupModeMerge");
+  const portalBackupModeOverwrite = document.getElementById("portalBackupModeOverwrite");
+  const portalBackupOverwriteWarning = document.getElementById("portalBackupOverwriteWarning");
+  const portalBackupOverwriteWarningText = document.getElementById("portalBackupOverwriteWarningText");
+  const portalBackupOverwriteConfirm = document.getElementById("portalBackupOverwriteConfirm");
+  const portalBackupFeedback = document.getElementById("portalBackupFeedback");
+  const btnConfirmPortalImport = document.getElementById("btnConfirmPortalImport");
 
-  const resumeBtn = document.getElementById("resumePrimaryBtn");
-  const resumeLabel = document.getElementById("resumePrimaryLabel");
-  if (resumeCourse) {
-    resumeBtn.href = resumeCourse.c.href;
-    resumeLabel.textContent = `继续上次学习 · ${resumeCourse.c.label}`;
-  } else if (COURSES[0]) {
-    resumeBtn.href = COURSES[0].href;
-    resumeLabel.textContent = `开始刷题 · ${COURSES[0].label}`;
+  let pendingPortalBackup = null;
+  let portalBackupMode = "merge";
+
+  function setBackupFeedback(message, isError = false) {
+    if (!portalBackupFeedback) return;
+    if (!message) {
+      portalBackupFeedback.textContent = "";
+      portalBackupFeedback.classList.add("hidden");
+      portalBackupFeedback.classList.remove("is-error");
+      return;
+    }
+    portalBackupFeedback.textContent = message;
+    portalBackupFeedback.classList.toggle("is-error", Boolean(isError));
+    portalBackupFeedback.setAttribute("role", isError ? "alert" : "status");
+    portalBackupFeedback.classList.remove("hidden");
+    window.LiveAnnouncer?.announce(message, isError ? "assertive" : "polite");
+  }
+
+  function refreshBackupLiveSummary() {
+    if (!portalBackupLiveSummary || !backupLib) return;
+    const summary = backupLib.getLocalSummary({ courses: window.QuizCourses });
+    portalBackupLiveSummary.textContent = `${summary.courseCount} 门学科共 ${summary.totalRecords.toLocaleString()} 题记录 · 标本识图光镜 ${summary.lightCount} 张 · 电镜 ${summary.electronCount} 张`;
+  }
+
+  function syncBackupModeUI() {
+    const isOverwrite = portalBackupMode === "overwrite";
+    if (portalBackupModeMerge) portalBackupModeMerge.checked = !isOverwrite;
+    if (portalBackupModeOverwrite) portalBackupModeOverwrite.checked = isOverwrite;
+    if (backupModal) {
+      backupModal.querySelectorAll("[data-mode-option]").forEach(el => {
+        el.classList.toggle("is-selected", el.dataset.modeOption === portalBackupMode);
+      });
+    }
+    if (portalBackupOverwriteWarning) {
+      portalBackupOverwriteWarning.classList.toggle("hidden", !isOverwrite);
+    }
+    if (portalBackupOverwriteWarningText) {
+      const hasSync = activeSharedKey.length >= 6;
+      portalBackupOverwriteWarningText.textContent = hasSync
+        ? "覆盖导入将用备份内容完全替换对应学科与标本识图的当前本地记录，并在下次进入题库时强制覆盖云端进度。"
+        : "覆盖导入将用备份内容完全替换对应学科与标本识图的当前本地记录，此操作不可撤销。";
+    }
+    if (btnConfirmPortalImport) {
+      btnConfirmPortalImport.textContent = isOverwrite ? "确认覆盖导入" : "确认智能合并导入";
+      btnConfirmPortalImport.classList.toggle("btn-danger-outline", isOverwrite);
+      btnConfirmPortalImport.classList.toggle("btn-primary", !isOverwrite);
+      const hasFile = Boolean(pendingPortalBackup);
+      const confirmedOverwrite = !isOverwrite || Boolean(portalBackupOverwriteConfirm && portalBackupOverwriteConfirm.checked);
+      btnConfirmPortalImport.disabled = !(hasFile && confirmedOverwrite);
+    }
+  }
+
+  function clearPendingPortalBackup() {
+    pendingPortalBackup = null;
+    portalBackupMode = "merge";
+    if (portalBackupOverwriteConfirm) portalBackupOverwriteConfirm.checked = false;
+    if (portalBackupPreview) portalBackupPreview.classList.add("hidden");
+    if (portalBackupFileName) portalBackupFileName.textContent = "";
+    if (portalBackupPreviewList) portalBackupPreviewList.innerHTML = "";
+    syncBackupModeUI();
+  }
+
+  function renderPortalBackupPreview(fileName, parsed) {
+    if (!portalBackupPreview || !portalBackupPreviewList) return;
+    if (portalBackupFileName) portalBackupFileName.textContent = fileName || "backup.json";
+    portalBackupPreviewList.innerHTML = "";
+    const courseLabelMap = Object.fromEntries(COURSES.map(c => [c.key, c.shortLabel]));
+
+    parsed.courseKeys.forEach(courseKey => {
+      const row = document.createElement("div");
+      row.className = "portal-backup-dl-row";
+      const dt = document.createElement("dt");
+      dt.textContent = courseLabelMap[courseKey] || courseKey;
+      const dd = document.createElement("dd");
+      const count = parsed.summary.courseCounts[courseKey] || 0;
+      dd.textContent = `${count.toLocaleString()} 条记录`;
+      row.appendChild(dt);
+      row.appendChild(dd);
+      portalBackupPreviewList.appendChild(row);
+    });
+
+    if (parsed.hasMicroscopy) {
+      const row = document.createElement("div");
+      row.className = "portal-backup-dl-row is-microscopy";
+      const dt = document.createElement("dt");
+      dt.textContent = "标本识图";
+      const dd = document.createElement("dd");
+      const parts = [];
+      if (parsed.microscopy.light !== null) parts.push(`光镜 ${parsed.summary.lightCount} 张`);
+      if (parsed.microscopy.electron !== null) parts.push(`电镜 ${parsed.summary.electronCount} 张`);
+      dd.textContent = parts.length > 1
+        ? `${parsed.summary.microscopyTotal} 张（${parts.join(" · ")}）`
+        : `${parsed.summary.microscopyTotal} 张`;
+      row.appendChild(dt);
+      row.appendChild(dd);
+      portalBackupPreviewList.appendChild(row);
+    }
+
+    portalBackupPreview.classList.remove("hidden");
+  }
+
+  function markCourseSyncAfterPortalImport(course, mode) {
+    if (activeSharedKey.length < 6) return;
+    const prev = readJson(course.syncKey) || {};
+    const nextCfg = {
+      key: activeSharedKey,
+      lastSyncedAt: Number(prev.lastSyncedAt) || 0,
+      replace: mode === "overwrite" ? true : (prev.replace === true),
+      baseRev: Number(prev.baseRev) || 0,
+      pending: true,
+    };
+    if (mode === "merge") {
+      nextCfg.replace = false;
+    }
+    try {
+      localStorage.setItem(course.syncKey, JSON.stringify(nextCfg));
+    } catch {}
+  }
+
+  function applyPortalBackupImport(parsed, mode) {
+    if (!backupLib || !parsed) return;
+    const now = Date.now();
+    const courseMap = Object.fromEntries(COURSES.map(c => [c.key, c]));
+    let importedCourses = 0;
+
+    parsed.courseKeys.forEach(courseKey => {
+      const course = courseMap[courseKey];
+      if (!course) return;
+      const incoming = parsed.courses[courseKey];
+      let nextMem;
+      if (mode === "overwrite") {
+        nextMem = {
+          ...incoming,
+          version: 1,
+          updatedAt: now,
+          prefsUpdatedAt: now,
+          sessionUpdatedAt: now,
+        };
+      } else {
+        const localMem = backupLib.readCourseMemory(courseKey);
+        nextMem = backupLib.mergeMemories(localMem, incoming);
+      }
+      try {
+        localStorage.setItem(course.memKey, JSON.stringify(nextMem));
+      } catch {}
+
+      const existingSess = readJson(course.sessionKey);
+      const existingSessTs = existingSess && typeof existingSess === "object"
+        ? toValidTimestamp(existingSess.sessionUpdatedAt)
+        : 0;
+      if (mode === "overwrite" || nextMem.sessionUpdatedAt >= existingSessTs) {
+        try {
+          localStorage.setItem(course.sessionKey, JSON.stringify({
+            sessionUpdatedAt: nextMem.sessionUpdatedAt || 0,
+            lastSession: nextMem.lastSession,
+          }));
+        } catch {}
+      }
+
+      markCourseSyncAfterPortalImport(course, mode);
+      importedCourses++;
+    });
+
+    if (parsed.hasMicroscopy) {
+      backupLib.writeMicroscopyGrades(parsed.microscopy, { mode });
+    }
+
+    refreshPortalStats();
+    refreshBackupLiveSummary();
+    clearPendingPortalBackup();
+
+    const syncNote = activeSharedKey.length >= 6
+      ? (mode === "overwrite" ? "，进入对应题库后将强制覆盖云端进度。" : "，进入对应题库后将自动合并同步至云端。")
+      : "。";
+    const summaryParts = [];
+    if (importedCourses > 0) summaryParts.push(`${importedCourses} 门学科`);
+    if (parsed.hasMicroscopy) summaryParts.push("标本识图成绩");
+    const actionLabel = mode === "overwrite" ? "覆盖导入完成" : "智能合并导入完成";
+    setBackupFeedback(`${actionLabel}：已更新${summaryParts.join("与")}${syncNote}`, false);
+  }
+
+  function openBackupModal(trigger) {
+    if (!backupModal) return;
+    activeSharedKey = resolveSharedKey();
+    refreshBackupLiveSummary();
+    clearPendingPortalBackup();
+    setBackupFeedback("");
+    window.FocusManager?.openModalDialog(
+      backupModal,
+      trigger instanceof HTMLElement ? trigger : document.activeElement,
+      btnPortalExportAll || btnClosePortalBackup
+    );
+  }
+
+  function closeBackupModal() {
+    if (!backupModal) return;
+    window.FocusManager?.closeModalDialog(backupModal);
+  }
+
+  if (btnPortalBackup && backupModal) {
+    btnPortalBackup.addEventListener("click", e => openBackupModal(e.currentTarget));
+  }
+  if (btnClosePortalBackup) {
+    btnClosePortalBackup.addEventListener("click", closeBackupModal);
+  }
+  if (btnCancelPortalBackup) {
+    btnCancelPortalBackup.addEventListener("click", closeBackupModal);
+  }
+  if (btnPortalExportAll && backupLib) {
+    btnPortalExportAll.addEventListener("click", () => {
+      const bundle = backupLib.buildAllCourseBundle({ courses: window.QuizCourses });
+      const stamp = backupLib.formatDateStamp();
+      backupLib.downloadJsonFile(`medical-quiz-all-backup-${stamp}.json`, bundle);
+      refreshBackupLiveSummary();
+      setBackupFeedback(`已导出全科备份文件 medical-quiz-all-backup-${stamp}.json。`, false);
+    });
+  }
+  if (btnPortalSelectBackup && portalBackupFileInput) {
+    btnPortalSelectBackup.addEventListener("click", () => {
+      portalBackupFileInput.click();
+    });
+  }
+  if (portalBackupFileInput && backupLib) {
+    portalBackupFileInput.addEventListener("change", e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = backupLib.parseBackupPayload(String(reader.result), { courses: window.QuizCourses });
+          pendingPortalBackup = parsed;
+          portalBackupMode = "merge";
+          if (portalBackupOverwriteConfirm) portalBackupOverwriteConfirm.checked = false;
+          renderPortalBackupPreview(file.name, parsed);
+          syncBackupModeUI();
+          setBackupFeedback("");
+          if (btnConfirmPortalImport) btnConfirmPortalImport.focus();
+        } catch (err) {
+          clearPendingPortalBackup();
+          setBackupFeedback(`读取失败：${err && err.message ? err.message : "请选择有效的备份 JSON 文件。"}`, true);
+        }
+      };
+      reader.readAsText(file, "utf-8");
+      e.target.value = "";
+    });
+  }
+  if (portalBackupModeMerge) {
+    portalBackupModeMerge.addEventListener("change", () => {
+      if (!portalBackupModeMerge.checked) return;
+      portalBackupMode = "merge";
+      syncBackupModeUI();
+    });
+  }
+  if (portalBackupModeOverwrite) {
+    portalBackupModeOverwrite.addEventListener("change", () => {
+      if (!portalBackupModeOverwrite.checked) return;
+      portalBackupMode = "overwrite";
+      syncBackupModeUI();
+    });
+  }
+  if (portalBackupOverwriteConfirm) {
+    portalBackupOverwriteConfirm.addEventListener("change", () => {
+      syncBackupModeUI();
+    });
+  }
+  if (btnConfirmPortalImport) {
+    btnConfirmPortalImport.addEventListener("click", () => {
+      if (!pendingPortalBackup) return;
+      if (portalBackupMode === "overwrite" && !(portalBackupOverwriteConfirm && portalBackupOverwriteConfirm.checked)) {
+        setBackupFeedback("请先勾选确认框后再执行覆盖导入。", true);
+        return;
+      }
+      applyPortalBackupImport(pendingPortalBackup, portalBackupMode);
+    });
   }
 
   let inFlightReactionsPromise = null;

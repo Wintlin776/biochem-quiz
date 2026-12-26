@@ -388,13 +388,92 @@
     $("entry").oninput = (e) => {
       view().answer = e.target.value;
     };
+    const backupLib = window.QuizProgressBackup || null;
+    function updateBackupSummary() {
+      const summaryEl = $("microscopy-backup-summary");
+      if (!summaryEl) return;
+      if (backupLib) {
+        const all = backupLib.readMicroscopyGrades();
+        summaryEl.textContent = `已记录：光镜 ${Object.keys(all.light).length} 张 · 电镜 ${Object.keys(all.electron).length} 张`;
+      } else {
+        summaryEl.textContent = `已记录：${Object.keys(grades).length} 张`;
+      }
+    }
+    function setBackupStatus(msg, isError = false) {
+      const statusEl = $("microscopy-backup-status");
+      if (!statusEl) return;
+      if (!msg) {
+        statusEl.textContent = "";
+        statusEl.hidden = true;
+        statusEl.classList.remove("is-error");
+        return;
+      }
+      statusEl.textContent = msg;
+      statusEl.classList.toggle("is-error", Boolean(isError));
+      statusEl.setAttribute("role", isError ? "alert" : "status");
+      statusEl.hidden = false;
+      window.LiveAnnouncer?.announce(msg, isError ? "assertive" : "polite");
+    }
     for (const btn of [$("right"), $("wrong")]) {
       btn.onclick = () => {
         grades[current.id] = btn.dataset.grade;
         save();
         updateAnswer();
+        updateBackupSummary();
       };
     }
+    const btnExport = $("btn-microscopy-export");
+    const btnImport = $("btn-microscopy-import");
+    const importInput = $("microscopy-import-input");
+    if (btnExport && backupLib) {
+      btnExport.onclick = () => {
+        const payload = backupLib.buildMicroscopyBackup();
+        const stamp = backupLib.formatDateStamp();
+        backupLib.downloadJsonFile(`histology-microscopy-backup-${stamp}.json`, payload);
+        updateBackupSummary();
+        setBackupStatus("已导出标本识图成绩 JSON 备份。", false);
+      };
+    }
+    if (btnImport && importInput) {
+      btnImport.onclick = () => importInput.click();
+    }
+    if (importInput && backupLib) {
+      importInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = backupLib.parseBackupPayload(String(reader.result));
+            if (!parsed.hasMicroscopy) {
+              throw new Error("该备份文件中不包含标本识图成绩记录。");
+            }
+            const written = backupLib.writeMicroscopyGrades(parsed.microscopy, { mode: "merge" });
+            if (written[type]) {
+              grades = written[type];
+            }
+            updateBackupSummary();
+            if (mode === "wrong") {
+              reset();
+            } else if (current) {
+              updateAnswer();
+            }
+            setBackupStatus(
+              `合并导入成功：已合并光镜 ${parsed.summary.lightCount} 张、电镜 ${parsed.summary.electronCount} 张记录（原有记录均已保留）。`,
+              false,
+            );
+          } catch (err) {
+            setBackupStatus(
+              `导入失败：${err && err.message ? err.message : "请选择有效的 JSON 备份文件。"}`,
+              true,
+            );
+          }
+        };
+        reader.readAsText(file, "utf-8");
+        e.target.value = "";
+      });
+    }
+    updateBackupSummary();
     $("retry-image").onclick = () => {
       const holder = $("photo");
       const img = holder.querySelector("img");
