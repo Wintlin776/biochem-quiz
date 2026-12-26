@@ -1948,7 +1948,7 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
 
 @media (max-width: 480px) {
   .portal-header-inner {
-    height: 59px;
+    height: auto;
     min-height: 59px;
     padding: 0 12px;
     gap: 8px;
