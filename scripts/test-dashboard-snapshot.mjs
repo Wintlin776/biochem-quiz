@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { extractFunctionSource } from "./_lib/source-extract.mjs";
 
 const appSrc = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const loaderSrc = readFileSync(new URL("../course-loader.js", import.meta.url), "utf8");
@@ -21,56 +22,12 @@ function loadCourseConfig() {
   return ctx.window.QuizCourses;
 }
 
-function extractFunctionSource(src, name) {
-  const sig = `function ${name}(`;
-  const start = src.indexOf(sig);
-  assert(start >= 0, `Could not find ${sig} in source`);
-  const braceStart = src.indexOf("{", start);
-  let depth = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inTemplate = false;
-  let escaped = false;
-  for (let i = braceStart; i < src.length; i++) {
-    const ch = src[i];
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (ch === "\\" && (inSingle || inDouble || inTemplate)) {
-      escaped = true;
-      continue;
-    }
-    if (inSingle) {
-      if (ch === "'") inSingle = false;
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '"') inDouble = false;
-      continue;
-    }
-    if (inTemplate) {
-      if (ch === "`") inTemplate = false;
-      continue;
-    }
-    if (ch === "'") inSingle = true;
-    else if (ch === '"') inDouble = true;
-    else if (ch === "`") inTemplate = true;
-    else if (ch === "{") depth++;
-    else if (ch === "}") {
-      depth--;
-      if (depth === 0) return src.slice(start, i + 1);
-    }
-  }
-  throw new Error(`Unclosed function ${name}`);
-}
-
 const BIOCHEM_DATA = loadBiochemData();
 const QUIZ_COURSES = loadCourseConfig();
 const DAY_MS = 86400000;
 
 // ---------------------------------------------------------------------------
-// 1. Equivalence tests: computeDashboardSnapshot vs legacy helpers
+// 1. Snapshot tests: computeDashboardSnapshot direct outputs & helper parity
 // ---------------------------------------------------------------------------
 function createStatsHarness({ data, course, loadedChapters = null, fixedNow = 1766640000000 }) {
   const fnNames = [
@@ -87,8 +44,6 @@ function createStatsHarness({ data, course, loadedChapters = null, fixedNow = 17
     "isDueForReview",
     "computeGlobalStats",
     "computeChapterStats",
-    "computeReviewForecast",
-    "computeTypeAccuracy",
     "computeWeakChapters",
     "computeDashboardSnapshot",
   ];
@@ -215,7 +170,15 @@ function createStatsHarness({ data, course, loadedChapters = null, fixedNow = 17
   };
 }
 
-function assertSnapshotMatchesLegacy(harness, label) {
+function makeForecastDays(counts) {
+  return counts.map((count, i) => ({
+    offset: i,
+    label: i === 0 ? "今天" : i === 1 ? "明天" : `第${i + 1}天`,
+    count,
+  }));
+}
+
+function assertSnapshotOutputs(harness, label, expected) {
   const { ctx, CHAPTERS } = harness;
   harness.resetCounters();
   const snap = ctx.computeDashboardSnapshot(7, 5);
@@ -240,23 +203,21 @@ function assertSnapshotMatchesLegacy(harness, label) {
     assert.notStrictEqual(cachedCh, snapCh, `${label}: cachedChapterStats[${c.chapter}] must not alias snapshot.chapters`);
   }
 
-  const legacyGlobal = ctx.computeGlobalStats();
-  const legacyForecast = ctx.computeReviewForecast(7);
-  const legacyTypeAcc = ctx.computeTypeAccuracy();
-  const legacyWeak = ctx.computeWeakChapters(5);
+  const activeGlobal = ctx.computeGlobalStats();
+  const activeWeak = ctx.computeWeakChapters(5);
 
-  assert.deepEqual(snap.global, legacyGlobal, `${label}: global stats mismatch`);
-  assert.deepEqual(snap.forecast, legacyForecast, `${label}: forecast mismatch`);
-  assert.deepEqual(snap.typeAccuracy, legacyTypeAcc, `${label}: typeAccuracy mismatch`);
-  assert.deepEqual(snap.weakChapters, legacyWeak, `${label}: weakChapters mismatch`);
+  assert.deepEqual(snap.global, activeGlobal, `${label}: global stats mismatch`);
+  assert.deepEqual(structuredClone(snap.forecast), expected.forecast, `${label}: forecast mismatch`);
+  assert.deepEqual(structuredClone(snap.typeAccuracy), expected.typeAccuracy, `${label}: typeAccuracy mismatch`);
+  assert.deepEqual(snap.weakChapters, activeWeak, `${label}: weakChapters mismatch`);
 
   for (const c of CHAPTERS) {
-    const legacyCh = ctx.computeChapterStats(c.chapter);
+    const activeCh = ctx.computeChapterStats(c.chapter);
     const snapCh = snap.chapters.get(c.chapter);
-    assert.deepEqual(snapCh, legacyCh, `${label}: chapter ${c.chapter} stats mismatch`);
-    const legacyTag = ctx.getChapterTag(c.chapter);
+    assert.deepEqual(snapCh, activeCh, `${label}: chapter ${c.chapter} stats mismatch`);
+    const activeTag = ctx.getChapterTag(c.chapter);
     const snapTag = snap.chapterTags.get(c.chapter);
-    assert.deepEqual(snapTag, legacyTag, `${label}: chapter ${c.chapter} tag mismatch`);
+    assert.deepEqual(snapTag, activeTag, `${label}: chapter ${c.chapter} tag mismatch`);
   }
 }
 
@@ -264,7 +225,16 @@ function assertSnapshotMatchesLegacy(harness, label) {
 {
   const h = createStatsHarness({ data: BIOCHEM_DATA, course: QUIZ_COURSES.biochem });
   assert.equal(h.QUESTIONS.length, 2174, "Expected 2,174 biochem questions");
-  assertSnapshotMatchesLegacy(h, "0% answered (full biochem)");
+  assertSnapshotOutputs(h, "0% answered (full biochem)", {
+    forecast: { days: makeForecastDays([0, 0, 0, 0, 0, 0, 0]), total: 0, max: 0 },
+    typeAccuracy: [
+      { key: "A1", label: "A1 型题", total: 1115, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
+      { key: "A2", label: "A2 型题", total: 157, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
+      { key: "B1", label: "B1 型题", total: 423, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
+      { key: "term", label: "名词解释", total: 241, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
+      { key: "short", label: "简答题", total: 238, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
+    ],
+  });
 }
 
 // 1b. 50% answered + mixed statuses, bookmarks, notes, forecast buckets, excluded questions & chapters
@@ -275,7 +245,7 @@ function assertSnapshotMatchesLegacy(harness, label) {
   h.QUESTIONS.forEach((q, idx) => {
     if (idx % 2 === 0) {
       const status = statuses[idx % statuses.length];
-      const dayOffset = (idx % 10) - 2; // -2 (overdue) .. +7 (beyond 7-day window)
+      const dayOffset = (idx % 10) - 2; // -2 (overdue) .. +6 within 7-day window
       h.memory.records[q.id] = {
         status,
         userChoice: "A",
@@ -308,30 +278,62 @@ function assertSnapshotMatchesLegacy(harness, label) {
     "5": { outOfScope: false, poop: true },
     "9": { outOfScope: true, poop: true },
   };
-  assertSnapshotMatchesLegacy(h, "50% answered + exclusions");
+  assertSnapshotOutputs(h, "50% answered + exclusions", {
+    forecast: { days: makeForecastDays([292, 0, 147, 0, 145, 0, 146]), total: 730, max: 292 },
+    typeAccuracy: [
+      { key: "A1", label: "A1 型题", total: 880, done: 437, good: 175, bad: 175, fuzzy: 87, acc: 40 },
+      { key: "A2", label: "A2 型题", total: 129, done: 65, good: 23, bad: 29, fuzzy: 13, acc: 35 },
+      { key: "B1", label: "B1 型题", total: 315, done: 152, good: 58, bad: 65, fuzzy: 29, acc: 38 },
+      { key: "term", label: "名词解释", total: 211, done: 99, good: 42, bad: 38, fuzzy: 19, acc: 42 },
+      { key: "short", label: "简答题", total: 199, done: 100, good: 41, bad: 37, fuzzy: 22, acc: 41 },
+    ],
+  });
 }
 
 // 1c. Partial shard loading (only chapter 1 loaded; chapters 2..27 unloaded)
 {
+  const fixedNow = 1766640000000;
   const h = createStatsHarness({
     data: BIOCHEM_DATA,
     course: QUIZ_COURSES.biochem,
     loadedChapters: new Set([1]),
+    fixedNow,
   });
   h.memory.prefs.chapterTags = {
     "1": { outOfScope: false, poop: false },
     "3": { outOfScope: true, poop: false },
   };
+  const todayStart = new Date(fixedNow);
+  todayStart.setHours(0, 0, 0, 0);
+  const todayEnd = todayStart.getTime() + DAY_MS;
+  let expectedToday = 0;
+  let expectedTomorrow = 0;
   for (let i = 0; i < Math.min(20, h.QUESTIONS.length); i++) {
+    const nextReviewAt = fixedNow + i * 3600000;
+    if (nextReviewAt < todayEnd) expectedToday++;
+    else expectedTomorrow++;
     h.memory.records[h.QUESTIONS[i].id] = {
       status: i % 3 === 0 ? "wrong" : "correct",
-      nextReviewAt: 1766640000000 + i * 3600000,
+      nextReviewAt,
       wrongResolved: false,
       bookmarked: i % 4 === 0,
       note: i === 0 ? "ch1 note" : "",
     };
   }
-  assertSnapshotMatchesLegacy(h, "partial shard loading (ch1 only)");
+  assertSnapshotOutputs(h, "partial shard loading (ch1 only)", {
+    forecast: {
+      days: makeForecastDays([expectedToday, expectedTomorrow, 0, 0, 0, 0, 0]),
+      total: 20,
+      max: Math.max(expectedToday, expectedTomorrow),
+    },
+    typeAccuracy: [
+      { key: "A1", label: "A1 型题", total: 59, done: 6, good: 4, bad: 2, fuzzy: 0, acc: 67 },
+      { key: "A2", label: "A2 型题", total: 10, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
+      { key: "B1", label: "B1 型题", total: 20, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
+      { key: "term", label: "名词解释", total: 14, done: 14, good: 9, bad: 5, fuzzy: 0, acc: 64 },
+      { key: "short", label: "简答题", total: 12, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
+    ],
+  });
 }
 
 // 1d. Non-granular MCQ fallback (questions have type="mcq" and subType not in filters)
@@ -351,10 +353,17 @@ function assertSnapshotMatchesLegacy(harness, label) {
   h.memory.records.q1 = { status: "correct" };
   h.memory.records.q2 = { status: "wrong" };
   h.memory.records.q3 = { status: "fuzzy" };
-  assertSnapshotMatchesLegacy(h, "non-granular MCQ fallback");
+  assertSnapshotOutputs(h, "non-granular MCQ fallback", {
+    forecast: { days: makeForecastDays([0, 0, 0, 0, 0, 0, 0]), total: 0, max: 0 },
+    typeAccuracy: [
+      { key: "mcq", label: "选择题", total: 2, done: 2, good: 1, bad: 1, fuzzy: 0, acc: 50 },
+      { key: "term", label: "名词解释", total: 1, done: 1, good: 0, bad: 0, fuzzy: 1, acc: 0 },
+      { key: "short", label: "简答题", total: 1, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
+    ],
+  });
 }
 
-// 1e. Granular MCQ exists only on an excluded question (legacy checks all QUESTIONS before exclusion)
+// 1e. Granular MCQ exists only on an excluded question (checks all QUESTIONS before exclusion)
 {
   const syntheticData = {
     chapters: [
@@ -369,7 +378,57 @@ function assertSnapshotMatchesLegacy(harness, label) {
   const h = createStatsHarness({ data: syntheticData, course: QUIZ_COURSES.biochem });
   h.memory.records.q1 = { status: "correct", outOfScope: true };
   h.memory.records.q3 = { status: "mastered" };
-  assertSnapshotMatchesLegacy(h, "granular MCQ only on excluded question");
+  assertSnapshotOutputs(h, "granular MCQ only on excluded question", {
+    forecast: { days: makeForecastDays([0, 0, 0, 0, 0, 0, 0]), total: 0, max: 0 },
+    typeAccuracy: [
+      { key: "term", label: "名词解释", total: 1, done: 1, good: 1, bad: 0, fuzzy: 0, acc: 100 },
+    ],
+  });
+}
+
+// 1f. Forecast boundary cases: overdue -> bucket 0, beyond-window (>= +7d) excluded, unseen/zero/excluded ignored
+{
+  const fixedNow = 1766640000000;
+  const todayStart = new Date(fixedNow);
+  todayStart.setHours(0, 0, 0, 0);
+  const startMs = todayStart.getTime();
+  const syntheticData = {
+    chapters: [
+      { chapter: 1, part: 1, partTitle: "Part 1", title: "Ch 1", counts: { total: 10 } },
+    ],
+    questions: [
+      { id: "q_overdue1", chapter: 1, type: "mcq", subType: "A1" },
+      { id: "q_overdue2", chapter: 1, type: "mcq", subType: "A1" },
+      { id: "q_today", chapter: 1, type: "mcq", subType: "A1" },
+      { id: "q_day1", chapter: 1, type: "mcq", subType: "A2" },
+      { id: "q_day6", chapter: 1, type: "mcq", subType: "A2" },
+      { id: "q_day7_beyond", chapter: 1, type: "mcq", subType: "A2" },
+      { id: "q_day10_beyond", chapter: 1, type: "term", subType: "term" },
+      { id: "q_unseen_future", chapter: 1, type: "term", subType: "term" },
+      { id: "q_zero_review", chapter: 1, type: "short", subType: "short" },
+      { id: "q_excluded_due", chapter: 1, type: "short", subType: "short" },
+    ],
+  };
+  const h = createStatsHarness({ data: syntheticData, course: QUIZ_COURSES.biochem, fixedNow });
+  h.memory.records.q_overdue1 = { status: "wrong", nextReviewAt: startMs - 3 * DAY_MS };
+  h.memory.records.q_overdue2 = { status: "fuzzy", nextReviewAt: startMs - 1 };
+  h.memory.records.q_today = { status: "correct", nextReviewAt: startMs + DAY_MS - 1 };
+  h.memory.records.q_day1 = { status: "correct", nextReviewAt: startMs + DAY_MS };
+  h.memory.records.q_day6 = { status: "mastered", nextReviewAt: startMs + 6 * DAY_MS + 1000 };
+  h.memory.records.q_day7_beyond = { status: "wrong", nextReviewAt: startMs + 7 * DAY_MS };
+  h.memory.records.q_day10_beyond = { status: "correct", nextReviewAt: startMs + 10 * DAY_MS };
+  h.memory.records.q_unseen_future = { status: "unseen", nextReviewAt: startMs + 2 * DAY_MS };
+  h.memory.records.q_zero_review = { status: "correct", nextReviewAt: 0 };
+  h.memory.records.q_excluded_due = { status: "correct", nextReviewAt: startMs + 3 * DAY_MS, outOfScope: true };
+  assertSnapshotOutputs(h, "forecast boundaries and exclusions", {
+    forecast: { days: makeForecastDays([3, 1, 0, 0, 0, 0, 1]), total: 5, max: 3 },
+    typeAccuracy: [
+      { key: "A1", label: "A1 型题", total: 3, done: 3, good: 1, bad: 1, fuzzy: 1, acc: 33 },
+      { key: "A2", label: "A2 型题", total: 3, done: 3, good: 2, bad: 1, fuzzy: 0, acc: 67 },
+      { key: "term", label: "名词解释", total: 2, done: 1, good: 1, bad: 0, fuzzy: 0, acc: 100 },
+      { key: "short", label: "简答题", total: 1, done: 1, good: 1, bad: 0, fuzzy: 0, acc: 100 },
+    ],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -446,8 +505,6 @@ function assertSnapshotMatchesLegacy(harness, label) {
     },
     computeGlobalStats() { legacyCalls++; return sampleSnapshot.global; },
     computeChapterStats() { legacyCalls++; return { total: 0, done: 0, good: 0, bad: 0, excluded: 0 }; },
-    computeReviewForecast() { legacyCalls++; return sampleSnapshot.forecast; },
-    computeTypeAccuracy() { legacyCalls++; return sampleSnapshot.typeAccuracy; },
     computeWeakChapters() { legacyCalls++; return sampleSnapshot.weakChapters; },
     getChapterTag() { legacyCalls++; return { outOfScope: false, poop: false }; },
     cachedGlobalStats: null,

@@ -18,6 +18,7 @@
   const drawerStates = new WeakMap();
   const popoverStates = new WeakMap();
   const inertOwners = new WeakMap();
+  const tablistStates = new WeakMap();
 
   function isActiveBackdrop(node, explicitBackdrop) {
     if (!node) return false;
@@ -37,14 +38,86 @@
     return el.getClientRects().length > 0;
   }
 
+  function isFocusableElement(el) {
+    if (!(el instanceof HTMLElement)) return false;
+    if (el.disabled) return false;
+    if (typeof el.tabIndex === "number" && el.tabIndex < 0) return false;
+    const tabindexAttr = el.getAttribute("tabindex");
+    if (tabindexAttr !== null) {
+      const parsed = Number.parseInt(tabindexAttr, 10);
+      if (!Number.isNaN(parsed) && parsed < 0) return false;
+    }
+    const closedDetails = el.closest("details:not([open])");
+    if (closedDetails && el.tagName !== "SUMMARY") return false;
+    return isElementVisible(el);
+  }
+
+  function findFirstFocusable(candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      if (isFocusableElement(candidates[i])) return candidates[i];
+    }
+    return null;
+  }
+
+  function findLastFocusable(candidates) {
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      if (isFocusableElement(candidates[i])) return candidates[i];
+    }
+    return null;
+  }
+
+  function getFirstFocusableElement(container) {
+    if (!container) return null;
+    return findFirstFocusable(container.querySelectorAll(FOCUSABLE_SELECTOR));
+  }
+
+  function getLastFocusableElement(container) {
+    if (!container) return null;
+    return findLastFocusable(container.querySelectorAll(FOCUSABLE_SELECTOR));
+  }
+
+  function getFocusableIndexOf(container, targetEl) {
+    if (!container || !targetEl || targetEl === container) return -1;
+    if (typeof targetEl.matches === "function" && !targetEl.matches(FOCUSABLE_SELECTOR)) {
+      return -1;
+    }
+    const candidates = container.querySelectorAll(FOCUSABLE_SELECTOR);
+    let visibleIndex = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (!isFocusableElement(el)) {
+        if (el === targetEl) return -1;
+        continue;
+      }
+      if (el === targetEl) return visibleIndex;
+      visibleIndex++;
+    }
+    return -1;
+  }
+
+  function getFocusableAtBoundedIndex(container, index) {
+    if (!container) return { target: null, first: null };
+    const boundedIndex = index > 0 ? index : 0;
+    const candidates = container.querySelectorAll(FOCUSABLE_SELECTOR);
+    let visibleCount = 0;
+    let first = null;
+    let last = null;
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (!isFocusableElement(el)) continue;
+      if (!first) first = el;
+      last = el;
+      if (visibleCount === boundedIndex) {
+        return { target: el, first };
+      }
+      visibleCount++;
+    }
+    return { target: last, first };
+  }
+
   function getFocusableElements(container) {
     if (!container) return [];
-    return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(el => {
-      if (el.disabled) return false;
-      const closedDetails = el.closest("details:not([open])");
-      if (closedDetails && el.tagName !== "SUMMARY") return false;
-      return isElementVisible(el);
-    });
+    return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFocusableElement);
   }
 
   function resolveElement(target, container) {
@@ -145,8 +218,7 @@
     }
     const row = el.closest(ROW_ITEM_SELECTOR);
     if (row && container && container.contains(row) && row.hasAttribute("data-key-hash")) {
-      const rowFocusables = getFocusableElements(row);
-      const indexInRow = rowFocusables.indexOf(el);
+      const indexInRow = getFocusableIndexOf(row, el);
       return {
         type: "row-hash",
         value: row.getAttribute("data-key-hash"),
@@ -187,10 +259,8 @@
       if (descriptor.type === "row-hash") {
         const row = findByAttribute(container, "data-key-hash", descriptor.value);
         if (row) {
-          const rowFocusables = getFocusableElements(row);
-          if (rowFocusables.length) {
-            return rowFocusables[Math.min(descriptor.indexInRow || 0, rowFocusables.length - 1)];
-          }
+          const { target } = getFocusableAtBoundedIndex(row, descriptor.indexInRow || 0);
+          if (target) return target;
         }
       }
     }
@@ -231,9 +301,6 @@
       : null;
     const defaultKey = extractDefaultKey(activeEl, container);
 
-    const focusablesBefore = getFocusableElements(container);
-    const activeIndex = focusablesBefore.indexOf(activeEl);
-
     let rowSelector = null;
     let rowIndex = -1;
     let controlAttr = defaultKey && defaultKey.type === "attr" ? defaultKey.attr : null;
@@ -247,6 +314,10 @@
         rowIndex = rowsBefore.indexOf(activeRow);
       }
     }
+
+    const activeIndex = (customKey || defaultKey || rowIndex >= 0)
+      ? -1
+      : getFocusableIndexOf(container, activeEl);
 
     let userMovedFocus = false;
     let cleanedUp = false;
@@ -321,15 +392,22 @@
 
       // 3. Next sibling row/item in container
       if (rowSelector && rowIndex >= 0) {
-        const rowsAfter = Array.from(container.querySelectorAll(rowSelector)).filter(isElementVisible);
-        if (rowsAfter.length) {
-          const nextRow = rowsAfter[Math.min(rowIndex, rowsAfter.length - 1)];
+        const rows = container.querySelectorAll(rowSelector);
+        let visibleRowCount = 0;
+        let nextRow = null;
+        for (let i = 0; i < rows.length; i++) {
+          if (!isElementVisible(rows[i])) continue;
+          nextRow = rows[i];
+          if (visibleRowCount === rowIndex) break;
+          visibleRowCount++;
+        }
+        if (nextRow) {
           if (controlAttr) {
             const sameControl = nextRow.querySelector(`[${controlAttr}]`);
             if (sameControl && focusSafely(sameControl)) return true;
           }
-          const rowFocusables = getFocusableElements(nextRow);
-          if (rowFocusables.length && focusSafely(rowFocusables[0])) return true;
+          const firstRowFocusable = getFirstFocusableElement(nextRow);
+          if (firstRowFocusable && focusSafely(firstRowFocusable)) return true;
         }
       }
 
@@ -337,14 +415,9 @@
       if (!preferFallbackFirst && tryCustomFallbacks()) return true;
 
       // 4. Next sibling focusable or first focusable in container
-      const focusablesAfter = getFocusableElements(container);
-      if (focusablesAfter.length) {
-        const targetIndex = activeIndex >= 0
-          ? Math.min(activeIndex, focusablesAfter.length - 1)
-          : 0;
-        if (focusSafely(focusablesAfter[targetIndex])) return true;
-        if (targetIndex !== 0 && focusSafely(focusablesAfter[0])) return true;
-      }
+      const { target, first } = getFocusableAtBoundedIndex(container, activeIndex);
+      if (target && focusSafely(target)) return true;
+      if (first && first !== target && focusSafely(first)) return true;
 
       // 5. Fallback to container itself with tabindex="-1"
       return focusSafely(container, { allowTabindexFallback: true });
@@ -367,8 +440,8 @@
   function focusInitialTarget(container, initialFocus) {
     const preferred = resolveElement(initialFocus, container);
     if (preferred && focusSafely(preferred)) return;
-    const focusables = getFocusableElements(container);
-    if (focusables.length && focusSafely(focusables[0])) return;
+    const first = getFirstFocusableElement(container);
+    if (first && focusSafely(first)) return;
     if (!container.hasAttribute("tabindex")) {
       container.setAttribute("tabindex", "-1");
     }
@@ -376,28 +449,62 @@
   }
 
   function trapTabWithin(container, event) {
-    if (event.key !== "Tab") return;
-    const focusables = getFocusableElements(container);
-    if (!focusables.length) {
+    if (!container || event.key !== "Tab") return;
+    const candidates = container.querySelectorAll(FOCUSABLE_SELECTOR);
+    const active = document.activeElement;
+
+    const focusContainerFallback = () => {
       event.preventDefault();
       if (!container.hasAttribute("tabindex")) container.setAttribute("tabindex", "-1");
       container.focus({ preventScroll: true });
-      return;
-    }
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    const active = document.activeElement;
+    };
+
     if (!container.contains(active)) {
+      const target = event.shiftKey
+        ? findLastFocusable(candidates)
+        : findFirstFocusable(candidates);
+      if (!target) {
+        focusContainerFallback();
+        return;
+      }
       event.preventDefault();
-      (event.shiftKey ? last : first).focus({ preventScroll: true });
+      target.focus({ preventScroll: true });
       return;
     }
-    if (event.shiftKey && (active === first || active === container)) {
+
+    if (event.shiftKey) {
+      if (active === container) {
+        const last = findLastFocusable(candidates);
+        if (!last) {
+          focusContainerFallback();
+          return;
+        }
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+        return;
+      }
+      const first = findFirstFocusable(candidates);
+      if (!first) {
+        focusContainerFallback();
+        return;
+      }
+      if (active === first) {
+        const last = findLastFocusable(candidates);
+        event.preventDefault();
+        (last || first).focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    const last = findLastFocusable(candidates);
+    if (!last) {
+      focusContainerFallback();
+      return;
+    }
+    if (active === last) {
+      const first = findFirstFocusable(candidates);
       event.preventDefault();
-      last.focus({ preventScroll: true });
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus({ preventScroll: true });
+      (first || last).focus({ preventScroll: true });
     }
   }
 
@@ -763,8 +870,159 @@
     });
   }
 
+  function initTablist(tablistEl, options) {
+    if (!(tablistEl instanceof HTMLElement)) return null;
+    if (tablistStates.has(tablistEl)) return tablistStates.get(tablistEl);
+
+    const opts = options || {};
+
+    function getTabs() {
+      return Array.from(tablistEl.querySelectorAll('[role="tab"]')).filter(tab => {
+        if (!(tab instanceof HTMLElement)) return false;
+        if (tab.disabled || tab.hidden || tab.getAttribute("aria-disabled") === "true") return false;
+        return true;
+      });
+    }
+
+    function resolveActiveTab(tabs, preferredTab) {
+      if (preferredTab && tabs.includes(preferredTab)) return preferredTab;
+      const selected = tabs.find(tab => tab.getAttribute("aria-selected") === "true");
+      if (selected) return selected;
+      const focusable = tabs.find(tab => tab.getAttribute("tabindex") === "0");
+      if (focusable) return focusable;
+      return tabs[0] || null;
+    }
+
+    function sync(preferredTab) {
+      const tabs = getTabs();
+      if (!tabs.length) return null;
+      const activeTab = resolveActiveTab(tabs, preferredTab);
+      const sharedPanel = resolveElement(opts.panel);
+
+      tabs.forEach(tab => {
+        const isSelected = tab === activeTab;
+        tab.setAttribute("aria-selected", String(isSelected));
+        tab.setAttribute("tabindex", isSelected ? "0" : "-1");
+        if (opts.activeClass) {
+          tab.classList.toggle(opts.activeClass, isSelected);
+        }
+        if (!sharedPanel && opts.managePanels !== false) {
+          const panelId = tab.getAttribute("aria-controls");
+          if (panelId) {
+            const controlled = document.getElementById(panelId);
+            if (controlled && controlled.getAttribute("role") === "tabpanel") {
+              controlled.classList.toggle("hidden", !isSelected);
+            }
+          }
+        }
+      });
+
+      if (sharedPanel && activeTab && activeTab.id) {
+        sharedPanel.setAttribute("aria-labelledby", activeTab.id);
+      }
+
+      return activeTab;
+    }
+
+    function activateTab(targetTab, activateOpts) {
+      const aOpts = activateOpts || {};
+      const tabs = getTabs();
+      if (!tabs.length) return null;
+      const previousTab = tabs.find(tab => tab.getAttribute("aria-selected") === "true") || null;
+      const nextTab = resolveActiveTab(tabs, targetTab);
+      if (!nextTab) return null;
+
+      sync(nextTab);
+
+      if (aOpts.focus) {
+        focusSafely(nextTab);
+      }
+
+      const shouldNotify = aOpts.notify !== false
+        && typeof opts.onSelect === "function"
+        && (aOpts.source === "click" || aOpts.forceNotify || nextTab !== previousTab);
+
+      if (shouldNotify) {
+        opts.onSelect(nextTab, {
+          index: tabs.indexOf(nextTab),
+          previousTab,
+          source: aOpts.source || "api",
+        });
+      }
+
+      return nextTab;
+    }
+
+    tablistEl.addEventListener("keydown", event => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+      }
+      const key = event.key;
+      if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") {
+        return;
+      }
+
+      const tabs = getTabs();
+      if (!tabs.length) return;
+
+      const currentTab = event.target instanceof Element
+        ? event.target.closest('[role="tab"]')
+        : null;
+      if (!currentTab || !tablistEl.contains(currentTab)) return;
+
+      const currentIndex = tabs.indexOf(currentTab);
+      if (currentIndex === -1) return;
+
+      let nextIndex = currentIndex;
+      if (key === "ArrowRight") {
+        nextIndex = (currentIndex + 1) % tabs.length;
+      } else if (key === "ArrowLeft") {
+        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+      } else if (key === "Home") {
+        nextIndex = 0;
+      } else if (key === "End") {
+        nextIndex = tabs.length - 1;
+      }
+
+      event.preventDefault();
+      const nextTab = tabs[nextIndex];
+      if (!nextTab) return;
+
+      activateTab(nextTab, { focus: true, source: "keyboard", notify: true });
+    });
+
+    tablistEl.addEventListener("click", event => {
+      const clickedTab = event.target instanceof Element
+        ? event.target.closest('[role="tab"]')
+        : null;
+      if (!clickedTab || !tablistEl.contains(clickedTab)) return;
+      const tabs = getTabs();
+      if (!tabs.includes(clickedTab)) return;
+
+      activateTab(clickedTab, { focus: false, source: "click", notify: true });
+    });
+
+    sync();
+
+    const controller = {
+      sync: () => sync(),
+      setActiveTab: (tab, setOpts) => {
+        const active = sync(tab);
+        if (active && setOpts && setOpts.focus) {
+          focusSafely(active);
+        }
+        return active;
+      },
+      getActiveTab: () => resolveActiveTab(getTabs()),
+    };
+
+    tablistStates.set(tablistEl, controller);
+    return controller;
+  }
+
   window.FocusManager = {
     getFocusableElements,
+    getFirstFocusableElement,
     focusSafely,
     focusInitialTarget,
     restoreTriggerFocus,
@@ -776,5 +1034,6 @@
     setPopoverState,
     initHeaderOverflowMenu,
     initHeaderOverflowMenus,
+    initTablist,
   };
 })();

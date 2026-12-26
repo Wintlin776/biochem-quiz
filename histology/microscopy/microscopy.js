@@ -2,28 +2,36 @@
   const IMAGE_ROOT =
     "https://raw.githubusercontent.com/Wintlin776/biochem-quiz/99b2d1fa9e7704e3338b58a78db89fe6c4ef704b";
   const $ = (id) => document.getElementById(id);
-  const type =
-    new URLSearchParams(location.search).get("type") === "electron"
+  const paramType = new URLSearchParams(location.search).get("type");
+  const pageType =
+    document.documentElement?.dataset?.microscopyType === "electron" ||
+    /(?:^|\/)electron(?:\.html)?$/i.test(String(location.pathname || ""))
       ? "electron"
       : "light";
+  const type =
+    paramType === "electron" || paramType === "light" ? paramType : pageType;
   const title = type === "electron" ? "电镜" : "光镜";
   document.title = "标本识图 · " + title;
   $(type + "-tab").setAttribute("aria-current", "page");
 
-  const data = document.createElement("script");
-  data.src = type + ".js";
-  data.onload = () => start(window.MicroscopyBank);
-  data.onerror = () => {
-    $("bank-status").textContent = "题库加载失败，请刷新页面重试。";
-  };
-  document.head.append(data);
+  if (window.MicroscopyBank && type === pageType) {
+    start(window.MicroscopyBank);
+  } else {
+    const data = document.createElement("script");
+    data.src = type + ".js";
+    data.onload = () => start(window.MicroscopyBank);
+    data.onerror = () => {
+      $("bank-status").textContent = "题库加载失败，请刷新页面重试。";
+    };
+    document.head.append(data);
+  }
 
-  function loadImage(holder, img, url) {
+  function loadImage(holder, img, url, onLoaded) {
     const inQuestion = holder === $("photo");
     holder.setAttribute("data-loading", "");
     if (inQuestion) {
       $("stage").disabled = true;
-      $("image-status").textContent = "正在从 GitHub 加载图片…";
+      $("image-status").textContent = "正在加载标本图片…";
       $("retry-image").hidden = true;
     }
     img.onload = () => {
@@ -32,11 +40,12 @@
       if (inQuestion) {
         $("stage").disabled = false;
         $("image-status").textContent = "";
+        if (onLoaded) onLoaded();
       }
     };
     img.onerror = () => {
       if (!holder.contains(img) || !inQuestion) return;
-      $("image-status").textContent = "无法从 GitHub 加载图片。";
+      $("image-status").textContent = "无法加载标本图片。";
       $("retry-image").hidden = false;
     };
     img.src = url;
@@ -85,23 +94,110 @@
       );
       return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
     }
+    const PREFETCH_AHEAD = 2;
+    const prefetchedUrls = new Set();
+    const inflightPrefetches = new Set();
+    function imageUrlFor(card) {
+      return IMAGE_ROOT + "/" + type + "/" + card.id + ".jpg";
+    }
+    function shouldPrefetch() {
+      if (typeof Image !== "function") return false;
+      const conn =
+        typeof navigator !== "undefined" ? navigator.connection : null;
+      return !(conn && conn.saveData);
+    }
+    function prefetchUpcoming() {
+      if (!shouldPrefetch()) return;
+      for (let offset = 1; offset <= PREFETCH_AHEAD; offset++) {
+        const upcoming = pool[position + offset];
+        if (!upcoming) break;
+        const url = imageUrlFor(upcoming);
+        if (prefetchedUrls.has(url)) continue;
+        prefetchedUrls.add(url);
+        const preload = new Image();
+        preload.decoding = "async";
+        preload.fetchPriority = "low";
+        inflightPrefetches.add(preload);
+        const release = () => inflightPrefetches.delete(preload);
+        preload.onload = release;
+        preload.onerror = release;
+        preload.src = url;
+      }
+    }
+    const INTERACTIVE_SHORTCUT_GUARD = [
+      "input",
+      "select",
+      "textarea",
+      '[contenteditable]:not([contenteditable="false"])',
+      "a[href]",
+      "area[href]",
+      "summary",
+      '[role="button"]',
+      '[role="link"]',
+      '[role="tab"]',
+      '[role="menuitem"]',
+      '[role="option"]',
+      '[role="checkbox"]',
+      '[role="radio"]',
+      '[role="switch"]',
+      '[role="slider"]',
+      '[role="textbox"]',
+      '[role="combobox"]',
+      '[role="listbox"]',
+      '[role="spinbutton"]',
+    ].join(",");
+    function getStructureLabels(card) {
+      return Array.isArray(card?.m)
+        ? card.m.map(([, , label]) => label).filter(Boolean)
+        : [];
+    }
+    function buildImageAlt(card) {
+      const chapterName = bank.chapters[card.c] || "";
+      const markerCount = Array.isArray(card.m) ? card.m.length : 0;
+      const positionText =
+        pool.length > 0
+          ? "第 " + (position + 1) + " / " + pool.length + " 题"
+          : "";
+      const parts = [
+        title + "照片",
+        chapterName,
+        positionText,
+        "共 " + markerCount + " 处标记",
+      ].filter(Boolean);
+      if (view().open) {
+        const labels = getStructureLabels(card);
+        parts.push(
+          labels.length ? "已显示标记结构：" + labels.join("、") : "已显示答案",
+        );
+      } else {
+        parts.push("请辨认图中标记");
+      }
+      return parts.join("，");
+    }
     function draw(holder, card) {
-      const imageUrl = IMAGE_ROOT + "/" + type + "/" + card.id + ".jpg";
+      const imageUrl = imageUrlFor(card);
       let img = holder.querySelector("img");
       const needsImage = !img || img.src !== imageUrl;
       if (needsImage) {
         img = document.createElement("img");
-        img.alt = title + "照片，请辨认图中标记";
         img.width = card.w;
         img.height = card.h;
+        img.fetchPriority = "high";
+        img.decoding = "async";
       }
+      img.alt = buildImageAlt(card);
       for (const overlay of holder.querySelectorAll(".conceal, svg"))
         overlay.remove();
       const [w, h] = [card.w, card.h];
       holder.style.setProperty("--ratio", w / h);
       if (needsImage) {
         holder.replaceChildren(img);
-        loadImage(holder, img, imageUrl);
+        loadImage(
+          holder,
+          img,
+          imageUrl,
+          holder === $("photo") ? prefetchUpcoming : null,
+        );
       }
       if (!view().open) {
         for (const [x, y, width, height] of card.mask || []) {
@@ -334,6 +430,15 @@
         view().open = !view().open;
         updateAnswer();
         draw($("photo"), current);
+        if (view().open) {
+          const labels = getStructureLabels(current);
+          window.LiveAnnouncer?.announce(
+            labels.length ? "已显示答案：" + labels.join("、") : "已显示答案",
+            "polite",
+          );
+        } else {
+          window.LiveAnnouncer?.announce("已收起答案", "polite");
+        }
       }
     }
     function move(step) {
@@ -393,6 +498,10 @@
         grades[current.id] = btn.dataset.grade;
         save();
         updateAnswer();
+        window.LiveAnnouncer?.announce(
+          btn.dataset.grade === "right" ? "已标记为答对" : "已标记为答错或不确定",
+          "polite",
+        );
       };
     }
     $("retry-image").onclick = () => {
@@ -400,29 +509,47 @@
       const img = holder.querySelector("img");
       const url = img.src;
       img.removeAttribute("src");
-      loadImage(holder, img, url);
+      loadImage(holder, img, url, prefetchUpcoming);
     };
-    function openZoom() {
+    function openZoom(trigger) {
       if (!current || $("stage").disabled) return;
-      $("zoom").style.setProperty("--zoom-ratio", current.w / current.h);
+      const zoom = $("zoom");
+      const returnTarget =
+        trigger && trigger !== $("photo") && !$("photo").contains(trigger)
+          ? trigger
+          : $("stage");
+      zoom.style.setProperty("--zoom-ratio", current.w / current.h);
       draw($("zoom-photo"), current);
-      $("zoom").showModal();
+      if (window.FocusManager?.openModalDialog) {
+        window.FocusManager.openModalDialog(zoom, returnTarget, $("close"));
+      } else {
+        zoom.showModal();
+        $("close").focus();
+      }
     }
-    $("stage").onclick = openZoom;
-    $("photo").onclick = openZoom;
+    $("stage").onclick = () => openZoom($("stage"));
+    $("photo").onclick = () => openZoom($("stage"));
     $("zoom").addEventListener("close", () =>
       $("zoom-photo").replaceChildren(),
     );
-    $("close").onclick = () => $("zoom").close();
+    $("close").onclick = () => {
+      if (window.FocusManager?.closeModalDialog) {
+        window.FocusManager.closeModalDialog($("zoom"));
+      } else {
+        $("zoom").close();
+      }
+    };
     document.addEventListener("keydown", (e) => {
       if (!current || e.defaultPrevented) return;
+      const target = e.target instanceof Element ? e.target : null;
       if (
         $("zoom").open ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
-        e.target.closest("input,select") ||
-        (e.key === " " && e.target.closest("button"))
+        target?.isContentEditable ||
+        target?.closest(INTERACTIVE_SHORTCUT_GUARD) ||
+        (e.key === " " && target?.closest("button"))
       )
         return;
       if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === " ") {
