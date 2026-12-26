@@ -358,13 +358,13 @@
 
   async function downloadFileViaBlob(url, filename, btn) {
     if (!url) return;
-    if (btn && (btn.disabled || btn.dataset.downloading === "1")) return;
+    if (btn && (btn.disabled || btn.getAttribute("aria-disabled") === "true" || btn.dataset.downloading === "1")) return;
 
     const labelEl = btn ? btn.querySelector("span") : null;
     const prevLabel = labelEl ? labelEl.textContent : "";
     if (btn) {
       btn.dataset.downloading = "1";
-      btn.disabled = true;
+      btn.setAttribute("aria-disabled", "true");
       btn.setAttribute("aria-busy", "true");
       if (labelEl) labelEl.textContent = "下载中…";
     }
@@ -411,7 +411,7 @@
     } finally {
       if (btn) {
         delete btn.dataset.downloading;
-        btn.disabled = false;
+        btn.removeAttribute("aria-disabled");
         btn.removeAttribute("aria-busy");
         if (labelEl) labelEl.textContent = prevLabel || "下载";
       }
@@ -758,8 +758,8 @@
               </div>
             </div>
             <div class="materials-row-actions">
-              <button type="button" class="materials-dl-btn">${ICONS.download}<span>下载</span></button>
-              <a class="materials-gh-btn" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener noreferrer" title="在新标签预览文件">${ICONS.external}<span>新标签预览</span></a>
+              <button type="button" class="materials-dl-btn" aria-label="下载 ${escapeHtml(item.name)}">${ICONS.download}<span>下载</span></button>
+              <a class="materials-gh-btn" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener noreferrer" title="在新标签预览文件" aria-label="新标签预览 ${escapeHtml(item.name)}">${ICONS.external}<span>新标签预览</span></a>
             </div>
           `;
           const dlBtn = li.querySelector(".materials-dl-btn");
@@ -903,6 +903,7 @@
       getFileBadge,
       escapeHtml,
       isSafeGitHubHostUrl,
+      downloadFileViaBlob,
       CACHE_TTL_MS,
       CACHE_PREFIX,
     },
