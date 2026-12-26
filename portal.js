@@ -240,6 +240,7 @@
   const modal = document.getElementById("portalSyncModal");
   const keyInput = document.getElementById("portalSyncInput");
   const visBtn = document.getElementById("btnPortalSyncVis");
+  const syncTabsEl = modal.querySelector(".sync-mode-tabs");
   const tabSyncLogin = document.getElementById("tabSyncLogin");
   const tabSyncApply = document.getElementById("tabSyncApply");
   const loginPanel = document.getElementById("syncTabLoginPanel");
@@ -250,22 +251,47 @@
     if (visBtn) visBtn.setAttribute("aria-pressed", visible ? "true" : "false");
   }
 
+  let syncTablist = null;
+
   function setSyncTab(mode) {
     const isApply = mode === "apply";
-    tabSyncLogin.setAttribute("aria-selected", String(!isApply));
-    tabSyncApply.setAttribute("aria-selected", String(isApply));
+    const activeTab = isApply ? tabSyncApply : tabSyncLogin;
+    if (syncTablist) {
+      syncTablist.setActiveTab(activeTab);
+    } else {
+      tabSyncLogin.setAttribute("aria-selected", String(!isApply));
+      tabSyncApply.setAttribute("aria-selected", String(isApply));
+      tabSyncLogin.setAttribute("tabindex", isApply ? "-1" : "0");
+      tabSyncApply.setAttribute("tabindex", isApply ? "0" : "-1");
+    }
     loginPanel.classList.toggle("hidden", isApply);
     applyPanel.classList.toggle("hidden", !isApply);
   }
 
-  tabSyncLogin.addEventListener("click", () => {
-    setSyncTab("login");
-    keyInput.focus();
-  });
-  tabSyncApply.addEventListener("click", () => {
-    setSyncTab("apply");
-    document.getElementById("applyLabelInput").focus();
-  });
+  if (syncTabsEl && window.FocusManager && typeof window.FocusManager.initTablist === "function") {
+    syncTablist = window.FocusManager.initTablist(syncTabsEl, {
+      onSelect(tab, { source }) {
+        const mode = tab === tabSyncApply ? "apply" : "login";
+        setSyncTab(mode);
+        if (source === "click") {
+          if (mode === "apply") {
+            document.getElementById("applyLabelInput")?.focus();
+          } else {
+            keyInput.focus();
+          }
+        }
+      },
+    });
+  } else {
+    tabSyncLogin.addEventListener("click", () => {
+      setSyncTab("login");
+      keyInput.focus();
+    });
+    tabSyncApply.addEventListener("click", () => {
+      setSyncTab("apply");
+      document.getElementById("applyLabelInput")?.focus();
+    });
+  }
 
   function openSyncModal(trigger) {
     activeSharedKey = resolveSharedKey();
@@ -327,7 +353,8 @@
     setSyncStatus("正在校验云端同步口令…", "mid");
     try {
       const checks = await Promise.all(COURSES.map(async c => {
-        const res = await fetch(c.api, {
+        const summaryUrl = c.api + (c.api.includes("?") ? "&" : "?") + "summary=1";
+        const res = await fetch(summaryUrl, {
           method: "GET",
           headers: { "X-Sync-Key": key },
           cache: "no-store"
@@ -337,7 +364,9 @@
           throw new Error(err.error || (c.label + " HTTP " + res.status));
         }
         const json = await res.json();
-        const count = json && json.data && json.data.records ? Object.keys(json.data.records).length : 0;
+        const count = typeof json?.recordCount === "number" && Number.isFinite(json.recordCount)
+          ? json.recordCount
+          : (json && json.data && json.data.records ? Object.keys(json.data.records).length : 0);
         return c.shortLabel.split("与")[0] + "云端 " + count + " 题";
       }));
       try { localStorage.setItem(SHARED_SYNC_KEY, key); } catch (e) {}
@@ -524,6 +553,7 @@
   const portalSidebar = document.getElementById("portalSidebar");
   const portalBackdrop = document.getElementById("portalDrawerBackdrop");
   const btnPortalNav = document.getElementById("btnPortalNav");
+  const btnPortalSidebarClose = document.getElementById("btnPortalSidebarClose");
   const navPortalCourses = document.getElementById("navPortalCourses");
   const navPortalDownloads = document.getElementById("navPortalDownloads");
   const portalSideMaterials = document.getElementById("portalSideMaterials");
@@ -534,9 +564,19 @@
 
   let activePortalView = "courses";
   let activeMaterialsCourse = COURSES[0] ? COURSES[0].key : "";
+  let activeMaterialsPath = "";
   let materialsBrowser = null;
   let mobileSidebarOpen = false;
   let desktopSidebarCollapsed = false;
+
+  function normalizePortalSubPath(rawPath) {
+    const fn = window.QuizMaterials && window.QuizMaterials._internals && window.QuizMaterials._internals.normalizeRelPath;
+    if (typeof fn === "function") {
+      const normalized = fn(rawPath);
+      return normalized === null ? "" : normalized;
+    }
+    return typeof rawPath === "string" ? rawPath.trim().replace(/^\/+|\/+$/g, "") : "";
+  }
 
   if (portalSideMaterials) {
     portalSideMaterials.innerHTML = "";
@@ -621,7 +661,7 @@
     }
   }
 
-  function updatePortalHistory(view, courseId) {
+  function updatePortalHistory(view, courseId, subPath = "") {
     if (isFileProto) return;
     try {
       const url = new URL(location.href);
@@ -629,13 +669,16 @@
         url.searchParams.set("view", "downloads");
         if (courseId) url.searchParams.set("course", courseId);
         else url.searchParams.delete("course");
+        if (subPath) url.searchParams.set("path", subPath);
+        else url.searchParams.delete("path");
       } else {
         url.searchParams.delete("view");
         url.searchParams.delete("course");
+        url.searchParams.delete("path");
       }
       const next = url.pathname + url.search + url.hash;
       const cur = location.pathname + location.search + location.hash;
-      if (next !== cur) history.pushState({ view, course: courseId }, "", next);
+      if (next !== cur) history.pushState({ view, course: courseId, path: subPath }, "", next);
     } catch {}
   }
 
@@ -649,19 +692,30 @@
         courseId,
         onCourseChange(nextId) {
           activeMaterialsCourse = nextId;
+          activeMaterialsPath = "";
           syncSidebarNavUI();
-          updatePortalHistory("downloads", nextId);
+          updatePortalHistory("downloads", nextId, "");
+        },
+        onNavigate({ courseId: nextId, subPath: nextPath }) {
+          activeMaterialsCourse = nextId;
+          activeMaterialsPath = normalizePortalSubPath(nextPath);
+          syncSidebarNavUI();
+          updatePortalHistory("downloads", nextId, activeMaterialsPath);
         },
       });
     }
     return materialsBrowser;
   }
 
-  function setPortalView(view, courseId, { pushHistory = true } = {}) {
+  function setPortalView(view, courseId, { subPath, pushHistory = true } = {}) {
     const isDownloads = view === "downloads";
+    const wasDownloads = activePortalView === "downloads";
+    const prevCourse = activeMaterialsCourse;
     const validCourse = courseId && COURSES.some(c => c.key === courseId)
       ? courseId
       : (activeMaterialsCourse || (COURSES[0] ? COURSES[0].key : ""));
+    const sameCourse = wasDownloads && validCourse === prevCourse;
+
     activePortalView = isDownloads ? "downloads" : "courses";
     if (isDownloads) activeMaterialsCourse = validCourse;
 
@@ -670,12 +724,35 @@
     syncSidebarNavUI();
 
     if (isDownloads) {
+      const hadBrowser = Boolean(materialsBrowser);
       const browser = ensureMaterialsBrowser(validCourse);
-      if (browser) browser.load(validCourse, "", { resetQuery: true });
-      if (portalMain) window.scrollTo({ top: 0, behavior: "auto" });
+      let nextPath = "";
+      if (subPath !== undefined) {
+        nextPath = normalizePortalSubPath(subPath);
+      } else if (sameCourse) {
+        nextPath = browser ? browser.getSubPath() : activeMaterialsPath;
+      } else if (!wasDownloads && validCourse === prevCourse) {
+        nextPath = activeMaterialsPath;
+      }
+      activeMaterialsPath = nextPath;
+
+      if (browser) {
+        const shouldSkipReload =
+          hadBrowser &&
+          sameCourse &&
+          subPath === undefined &&
+          browser.getActiveCourseId() === validCourse &&
+          browser.getSubPath() === nextPath;
+        if (!shouldSkipReload) {
+          browser.load(validCourse, nextPath, { resetQuery: true, notify: false });
+        }
+      }
+      if (portalMain && (!sameCourse || subPath !== undefined)) {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
     }
     if (pushHistory) {
-      updatePortalHistory(activePortalView, isDownloads ? validCourse : "");
+      updatePortalHistory(activePortalView, isDownloads ? validCourse : "", isDownloads ? activeMaterialsPath : "");
     }
   }
 
@@ -693,6 +770,9 @@
   }
   if (portalBackdrop) {
     portalBackdrop.addEventListener("click", () => closeMobileSidebar({ restoreFocus: true }));
+  }
+  if (btnPortalSidebarClose) {
+    btnPortalSidebarClose.addEventListener("click", () => closeMobileSidebar({ restoreFocus: true }));
   }
   if (navPortalCourses) {
     navPortalCourses.addEventListener("click", () => {
@@ -732,7 +812,10 @@
   function applyUrlPortalView({ pushHistory = false } = {}) {
     const params = new URLSearchParams(location.search);
     if (params.get("view") === "downloads") {
-      setPortalView("downloads", params.get("course") || activeMaterialsCourse, { pushHistory });
+      setPortalView("downloads", params.get("course") || activeMaterialsCourse, {
+        subPath: params.get("path") || "",
+        pushHistory,
+      });
     } else {
       setPortalView("courses", "", { pushHistory });
     }
