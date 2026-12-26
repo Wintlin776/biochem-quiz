@@ -926,14 +926,19 @@ try {
       assert.equal(new Set(batch50.created.map(c => c.keyHash)).size, 50);
       assert.equal(roundTrips.length, 4, `batch_create N=50 should take 4 D1 round trips, got ${roundTrips.length}`);
 
-      // Seed sync_users across multiple 90-owner chunks (61 accounts => 305 owners => 4 chunks)
+      // Seed sync_users and rate_limits across 61 accounts (305 owners) to verify folded 5-statement batch
       const firstMemberHash = batch10.created[0].keyHash;
       const lastMemberHash = batch50.created[49].keyHash;
       perfMock.sql.prepare(
         "INSERT INTO sync_users(owner, rev, epoch, meta, token, record_count) VALUES(?, 1, 0, '{}', 't1', 12), (?, 1, 0, '{}', 't2', 34)"
       ).run(`sync:v1:${firstMemberHash}`, `anatomy:v1:${lastMemberHash}`);
+      const todayUtc = new Date().toISOString().slice(0, 10);
+      perfMock.sql.prepare(
+        "INSERT INTO rate_limits(bucket, count, expires_at) VALUES(?, 7, ?)"
+      ).run(`ai:day:${firstMemberHash}:${todayUtc}`, Date.now() + 86_400_000);
 
-      // GET /api/admin with 61 accounts (>18): 3 D1 round trips, chunked sync_users IN (<=90), zero full-table scans
+      // GET /api/admin with 61 accounts: 2 D1 round trips (1 auth batch + 1 5-statement data batch)
+      // and primary-key index lookups for sync_users and rate_limits
       resetTracking();
       const bigDashRes = await adminFn.onRequestGet(perfCtx("/api/admin", "GET", { key: perfAdminKey }));
       assert.equal(bigDashRes.status, 200);
@@ -943,15 +948,62 @@ try {
       assert.equal(bigDash.summary.memberCount, 60);
       assert.equal(bigDash.summary.remainingSlots, 0);
       assert.equal(bigDash.accounts.find(a => a.keyHash === firstMemberHash)?.biochemDone, 12);
+      assert.equal(bigDash.accounts.find(a => a.keyHash === firstMemberHash)?.todayAiCount, 7);
       assert.equal(bigDash.accounts.find(a => a.keyHash === lastMemberHash)?.anatomyDone, 34);
-      assert.equal(roundTrips.length, 3, `GET /api/admin with 61 accounts should take 3 D1 round trips, got ${roundTrips.length}`);
+      assert.equal(roundTrips.length, 2, `GET /api/admin with 61 accounts should take 2 D1 round trips, got ${roundTrips.length}`);
+      assert.equal(roundTrips[0].kind, "batch");
+      assert.equal(roundTrips[0].detail, 3, "Round trip 1 should be the 3-statement auth batch");
+      assert.equal(roundTrips[1].kind, "batch");
+      assert.equal(roundTrips[1].detail, 5, "Round trip 2 should be the 5-statement dashboard data batch");
 
       const syncUserQueries = batchQueryLog.filter(q => /\bFROM\s+sync_users\b/i.test(q));
-      assert.equal(syncUserQueries.length, 4, "305 owners should be split into 4 chunked sync_users queries");
-      for (const q of syncUserQueries) {
-        assert(/\bWHERE\s+owner\s+IN\s*\(/i.test(q), `Unfiltered sync_users scan detected: ${q}`);
-        const placeholders = (q.match(/\?/g) || []).length;
-        assert(placeholders >= 1 && placeholders <= 90, `Chunk size out of bounds: ${placeholders}`);
+      assert.equal(syncUserQueries.length, 1, "sync_users should be queried once via indexed subquery");
+      assert(/\bWHERE\s+owner\s+IN\s*\(/i.test(syncUserQueries[0]), `Unfiltered sync_users scan detected: ${syncUserQueries[0]}`);
+      const syncPlan = perfMock.sql.prepare(`EXPLAIN QUERY PLAN ${syncUserQueries[0]}`)
+        .all(...Object.values(COURSE_SYNC_NAMESPACES).map(ns => `${ns}:v1:`));
+      const syncPlanText = syncPlan.map(r => r.detail).join("\n");
+      assert(/SEARCH\s+sync_users\s+USING\s+INDEX\b/i.test(syncPlanText), `sync_users query must use primary-key index:\n${syncPlanText}`);
+      assert(!/\bSCAN\s+sync_users\b/i.test(syncPlanText), `sync_users query must not full-table scan:\n${syncPlanText}`);
+
+      const rateLimitQueries = batchQueryLog.filter(q => /\bFROM\s+rate_limits\b/i.test(q) && /\bWHERE\s+bucket\s+IN\s*\(/i.test(q));
+      assert.equal(rateLimitQueries.length, 1, "rate_limits should be queried once via indexed subquery");
+      const ratePlan = perfMock.sql.prepare(`EXPLAIN QUERY PLAN ${rateLimitQueries[0]}`)
+        .all(todayUtc, Date.now());
+      const ratePlanText = ratePlan.map(r => r.detail).join("\n");
+      assert(/SEARCH\s+rate_limits\s+USING\s+INDEX\b/i.test(ratePlanText), `rate_limits query must use primary-key index:\n${ratePlanText}`);
+      assert(!/\bSCAN\s+rate_limits\b/i.test(ratePlanText), `rate_limits query must not full-table scan:\n${ratePlanText}`);
+
+      // Fallback when optional tables (user_reactions or sync_users) are absent on GET /api/admin
+      for (const dropSpec of [
+        { name: "user_reactions", re: /CREATE TABLE IF NOT EXISTS user_reactions[\s\S]*?;\s*/ },
+        { name: "sync_users", re: /CREATE TABLE IF NOT EXISTS sync_users[\s\S]*?;\s*/ },
+      ]) {
+        const missingTblMock = createMockD1({
+          transformSchema: schema => schema.replace(dropSpec.re, ""),
+        });
+        try {
+          missingTblMock.sql.prepare(
+            `INSERT INTO passphrase_accounts (
+              key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+              ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+              last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+            ) VALUES (?, '管理员', '主口令', 'active', 1, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+          ).run(perfAdminHash, t, t);
+          const fbRes = await adminFn.onRequestGet({
+            request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+              method: "GET",
+              headers: { "X-Sync-Key": perfAdminKey, "CF-Connecting-IP": "198.51.100.98" },
+            }),
+            env: { SYNC_DB: missingTblMock.db },
+            waitUntil: p => waitUntilPromises.push(p),
+          });
+          assert.equal(fbRes.status, 200, `GET /api/admin should succeed when ${dropSpec.name} table is missing`);
+          const fbBody = await fbRes.json();
+          assert.equal(fbBody.ok, true);
+          assert.equal(fbBody.accounts.length, 1);
+        } finally {
+          missingTblMock.sql.close();
+        }
       }
 
       // PATCH /api/admin: 3 D1 round trips (1 auth batch + 1 target lookup + 1 UPDATE RETURNING)
@@ -1028,6 +1080,176 @@ try {
       }
     } finally {
       perfMock.sql.close();
+    }
+  }
+
+  // Regression: shared member upsert helper (409 conflicts, aiDailyLimit normalization, deleted-member reactivation)
+  {
+    const upsertMock = createMockD1();
+    try {
+      const uAdminKey = "upsert-admin-pass-2026";
+      const uAdminHash = sha256(uAdminKey);
+      const t = Date.now();
+      upsertMock.sql.prepare(
+        `INSERT INTO passphrase_accounts (
+          key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+          ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+          last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+        ) VALUES (?, '管理员', '主口令', 'active', 1, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+      ).run(uAdminHash, t, t);
+
+      const uEnv = {
+        SYNC_DB: upsertMock.db,
+        MAX_MEMBER_KEYS: "30",
+        DISABLE_NEW_SYNC_KEYS: "1",
+      };
+      const uCtx = (method, body, ip = "198.51.100.120") => ({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Sync-Key": uAdminKey,
+            "CF-Connecting-IP": ip,
+          },
+          body: JSON.stringify(body),
+        }),
+        env: uEnv,
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+
+      // Single-member creation with fractional aiDailyLimit -> floored integer
+      const activeKey = "upsert-active-member-01";
+      const activeHash = sha256(activeKey);
+      const createActiveRes = await adminFn.onRequestPost(uCtx("POST", {
+        action: "create",
+        label: "初始成员",
+        passphrase: activeKey,
+        syncEnabled: true,
+        aiEnabled: true,
+        aiDailyLimit: 12.9,
+      }));
+      assert.equal(createActiveRes.status, 201);
+      const createActiveBody = await createActiveRes.json();
+      assert.equal(createActiveBody.created.length, 1);
+      assert.deepEqual(Object.keys(createActiveBody.created[0]).sort(), [
+        "aiDailyLimit",
+        "aiEnabled",
+        "keyHash",
+        "keyHint",
+        "label",
+        "passphrase",
+        "status",
+        "syncEnabled",
+      ]);
+      assert.equal(createActiveBody.created[0].aiDailyLimit, 12);
+      assert.equal(
+        upsertMock.sql.prepare("SELECT ai_daily_limit FROM passphrase_accounts WHERE key_hash = ?").get(activeHash).ai_daily_limit,
+        12
+      );
+
+      // 409 conflict against active member, pending member, and admin account
+      const pendingKey = "upsert-pending-member-01";
+      const pendingHash = sha256(pendingKey);
+      upsertMock.sql.prepare(
+        `INSERT INTO passphrase_accounts (
+          key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+          ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+          last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+        ) VALUES (?, '待审成员', 'up****01', 'pending', 0, 1, 0, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+      ).run(pendingHash, t, t);
+
+      for (const [desc, conflictKey] of [
+        ["active member", activeKey],
+        ["pending member", pendingKey],
+        ["admin account", uAdminKey],
+      ]) {
+        const conflictRes = await adminFn.onRequestPost(uCtx("POST", {
+          action: "create",
+          label: `冲突-${desc}`,
+          passphrase: conflictKey,
+        }));
+        assert.equal(conflictRes.status, 409, `Expected 409 when creating duplicate ${desc}`);
+        const conflictBody = await conflictRes.json();
+        assert.equal(conflictBody.error, "该口令已存在，请更换");
+      }
+
+      // aiDailyLimit normalization parity across single create and batch_create
+      const limitCases = [
+        { input: 0, expected: null, tag: "zero" },
+        { input: -5, expected: null, tag: "negative" },
+        { input: "not-a-number", expected: null, tag: "non-numeric" },
+        { input: 19.8, expected: 19, tag: "fractional" },
+        { input: "25", expected: 25, tag: "numeric-string" },
+      ];
+      for (const { input, expected, tag } of limitCases) {
+        const singlePass = `upsert-limit-single-${tag}`;
+        const singleRes = await adminFn.onRequestPost(uCtx("POST", {
+          action: "create",
+          label: `单条-${tag}`,
+          passphrase: singlePass,
+          aiDailyLimit: input,
+        }));
+        assert.equal(singleRes.status, 201);
+        const singleMember = (await singleRes.json()).created[0];
+        assert.equal(singleMember.aiDailyLimit, expected, `single create aiDailyLimit mismatch for ${tag}`);
+        assert.equal(
+          upsertMock.sql.prepare("SELECT ai_daily_limit FROM passphrase_accounts WHERE key_hash = ?").get(singleMember.keyHash).ai_daily_limit,
+          expected
+        );
+
+        const batchRes = await adminFn.onRequestPost(uCtx("POST", {
+          action: "batch_create",
+          prefix: `批量-${tag}`,
+          count: 2,
+          aiDailyLimit: input,
+        }));
+        assert.equal(batchRes.status, 201);
+        const batchMembers = (await batchRes.json()).created;
+        assert.equal(batchMembers.length, 2);
+        for (const m of batchMembers) {
+          assert.equal(m.aiDailyLimit, expected, `batch_create aiDailyLimit mismatch for ${tag}`);
+          assert.equal(
+            upsertMock.sql.prepare("SELECT ai_daily_limit FROM passphrase_accounts WHERE key_hash = ?").get(m.keyHash).ai_daily_limit,
+            expected
+          );
+        }
+      }
+
+      // Deleted-member reactivation runs UPDATE branch and refreshes fields
+      const beforeCount = upsertMock.sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts").get().n;
+      assert.equal((await adminFn.onRequestDelete(uCtx("DELETE", { keyHash: activeHash }))).status, 200);
+      assert.equal(
+        upsertMock.sql.prepare("SELECT status FROM passphrase_accounts WHERE key_hash = ?").get(activeHash).status,
+        "deleted"
+      );
+
+      const reactivateRes = await adminFn.onRequestPost(uCtx("POST", {
+        action: "create",
+        label: "已恢复成员",
+        passphrase: activeKey,
+        syncEnabled: false,
+        aiEnabled: true,
+        aiDailyLimit: 18.7,
+      }));
+      assert.equal(reactivateRes.status, 201);
+      const reactivated = (await reactivateRes.json()).created[0];
+      assert.equal(reactivated.keyHash, activeHash);
+      assert.equal(reactivated.label, "已恢复成员");
+      assert.equal(reactivated.status, "active");
+      assert.equal(reactivated.syncEnabled, false);
+      assert.equal(reactivated.aiEnabled, true);
+      assert.equal(reactivated.aiDailyLimit, 18);
+      assert.equal(upsertMock.sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts").get().n, beforeCount);
+      const reactivatedRow = upsertMock.sql.prepare(
+        "SELECT label, status, sync_enabled, ai_enabled, ai_daily_limit FROM passphrase_accounts WHERE key_hash = ?"
+      ).get(activeHash);
+      assert.equal(reactivatedRow.label, "已恢复成员");
+      assert.equal(reactivatedRow.status, "active");
+      assert.equal(reactivatedRow.sync_enabled, 0);
+      assert.equal(reactivatedRow.ai_enabled, 1);
+      assert.equal(reactivatedRow.ai_daily_limit, 18);
+    } finally {
+      upsertMock.sql.close();
     }
   }
 

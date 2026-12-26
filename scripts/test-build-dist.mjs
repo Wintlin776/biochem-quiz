@@ -14,6 +14,7 @@ import {
   ALLOWLISTED_ROOT_FILES,
   DEFAULT_ROOT_DIR,
   buildDist,
+  getExpectedRoutesExclude,
   verifyDist,
 } from "./build-dist.mjs";
 
@@ -62,6 +63,7 @@ try {
     "histology/subject.html",
     "theme.js",
     "histology/microscopy/index.html",
+    "histology/microscopy/electron.html",
     "histology/microscopy/microscopy.js",
     "immunology/index.html",
     "immunology/data/manifest.json",
@@ -144,11 +146,55 @@ try {
     assert.equal(verifyDist(realOut).ok, true);
   }
 
+  // 2c. Verify verifyDist() rejects an out-of-sync or unsafe _routes.json
+  {
+    const routesPath = path.join(realOut, "_routes.json");
+    const originalRoutes = readFileSync(routesPath, "utf8");
+    try {
+      const parsed = JSON.parse(originalRoutes);
+      const missingAppJs = {
+        ...parsed,
+        exclude: parsed.exclude.filter((p) => p !== "/app.js"),
+      };
+      writeFileSync(routesPath, JSON.stringify(missingAppJs, null, 2));
+      assert.throws(
+        () => verifyDist(realOut),
+        /missing allowlisted static exclusion: \/app\.js/,
+        "verifyDist must reject _routes.json missing an allowlisted static file",
+      );
+
+      const unsafeWildcard = {
+        ...parsed,
+        exclude: [...parsed.exclude, "/histology/*"],
+      };
+      writeFileSync(routesPath, JSON.stringify(unsafeWildcard, null, 2));
+      assert.throws(
+        () => verifyDist(realOut),
+        /must not exclude wildcard parent prefix: \/histology\/\*/,
+        "verifyDist must reject unsafe wildcard course exclusions in _routes.json",
+      );
+    } finally {
+      writeFileSync(routesPath, originalRoutes);
+    }
+    assert.equal(verifyDist(realOut).ok, true);
+  }
+
   // 3. Isolated fixture test with synthetic raw/ and dotfile canaries in course dirs
   const fixtureRoot = path.join(tmpBase, "fixture-root");
   const fixtureOut = path.join(tmpBase, "fixture-dist");
 
   function fixtureContent(rel) {
+    if (rel === "_routes.json") {
+      return JSON.stringify(
+        {
+          version: 1,
+          include: ["/*"],
+          exclude: getExpectedRoutesExclude(),
+        },
+        null,
+        2,
+      );
+    }
     if (rel.endsWith(".html")) {
       const depth = rel.split("/").length - 1;
       const src = `${"../".repeat(depth)}christmas-skater.js`;
@@ -174,6 +220,7 @@ try {
     "histology/index.html",
     "histology/subject.html",
     "histology/microscopy/index.html",
+    "histology/microscopy/electron.html",
     "histology/data/raw/canary.txt",
     "immunology/index.html",
     "mayuan/index.html",

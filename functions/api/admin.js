@@ -10,11 +10,9 @@ import {
   MAX_PASSPHRASE_LEN,
   MIN_PASSPHRASE_LEN,
   checkAllowedOrigin,
-  consumeRateLimit,
   createOptionsHandler,
   ensureSyncRecordCountColumn,
   generateReadablePassphrase,
-  getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   isAdminAccount,
@@ -24,15 +22,10 @@ import {
   jsonWithSecurity,
   logError,
   maskPassphrase,
-  parseConsumeRateLimitRow,
-  parsePeekRateLimitRow,
   parsePositiveInt,
-  peekRateLimit,
-  prepareConsumeRateLimit,
-  prepareGetPassphraseAccount,
-  preparePeekRateLimit,
   readJsonBody,
   requireSyncDb,
+  runAuthPreflight,
   serializeAccount,
   sha256Hex,
   syncOwnersForHash,
@@ -44,6 +37,12 @@ const ADMIN_IP_RPM = 60;
 const ADMIN_AUTH_FAIL_LIMIT = 15;
 const MINUTE_MS = 60_000;
 const AUTH_FAIL_WINDOW_MS = 600_000;
+const SYNC_OWNER_PREFIXES = Object.freeze(
+  Object.values(COURSE_SYNC_NAMESPACES).map(ns => `${ns}:v1:`)
+);
+const SYNC_OWNER_PREFIX_UNION_SQL = SYNC_OWNER_PREFIXES
+  .map((_, i) => (i === 0 ? "SELECT ? AS prefix" : "UNION ALL SELECT ?"))
+  .join(" ");
 
 async function authorizeAdmin(context) {
   const { request, env } = context;
@@ -53,71 +52,31 @@ async function authorizeAdmin(context) {
   if (dbError) return { errorResponse: dbError };
 
   const db = env.SYNC_DB;
-  const nowMs = Date.now();
-  const rawKey = request.headers.get("X-Sync-Key");
-  const trimmedKey = typeof rawKey === "string" ? rawKey.trim() : "";
-  const hasValidKeyFormat = trimmedKey.length >= MIN_PASSPHRASE_LEN && trimmedKey.length <= MAX_PASSPHRASE_LEN;
-
-  const [ipHash, keyHash] = await Promise.all([
-    getClientIpHash(request),
-    hasValidKeyFormat ? sha256Hex(trimmedKey) : Promise.resolve(""),
-  ]);
-
-  const ipBucket = `admin:ip:${ipHash}`;
-  const ipExpiresAtMs = nowMs + MINUTE_MS;
-  const failBucket = `admin:authfail:${ipHash}`;
-
-  let ipRate;
-  let failLock;
-  let account = null;
-  let hasPrefetchedAccount = false;
-
-  if (typeof db.batch === "function") {
-    try {
-      const preflightQueries = [
-        prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
-        preparePeekRateLimit(db, failBucket),
-      ];
-      if (keyHash) {
-        preflightQueries.push(prepareGetPassphraseAccount(db, keyHash));
-      }
-      const preflightResults = await db.batch(preflightQueries);
-      ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ADMIN_IP_RPM, ipExpiresAtMs, nowMs);
-      failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], ADMIN_AUTH_FAIL_LIMIT, nowMs);
-      if (keyHash) {
-        account = preflightResults[2]?.results?.[0] || null;
-        hasPrefetchedAccount = true;
-      }
-    } catch (err) {
-      if (!isMissingTableError(err)) throw err;
-      ipRate = await consumeRateLimit(db, ipBucket, ADMIN_IP_RPM, ipExpiresAtMs, nowMs);
-      failLock = await peekRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs);
-    }
-  } else {
-    ipRate = await consumeRateLimit(db, ipBucket, ADMIN_IP_RPM, ipExpiresAtMs, nowMs);
-    failLock = await peekRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs);
-  }
-
-  if (!ipRate.allowed) {
-    return {
-      errorResponse: jsonWithSecurity({
-        error: `请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-      }, 429, request, METHODS, { "Retry-After": String(ipRate.retryAfterSec) }),
-    };
-  }
-
-  if (!failLock.allowed) {
-    return {
-      errorResponse: jsonWithSecurity({
-        error: `管理员口令校验失败次数过多，请 ${failLock.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-      }, 429, request, METHODS, { "Retry-After": String(failLock.retryAfterSec) }),
-    };
-  }
+  const preflight = await runAuthPreflight({
+    request,
+    db,
+    ipBucketPrefix: "admin:ip",
+    authFailBucketPrefix: "admin:authfail",
+    ipRpmLimit: ADMIN_IP_RPM,
+    authFailLimit: ADMIN_AUTH_FAIL_LIMIT,
+    ipWindowMs: MINUTE_MS,
+    authFailWindowMs: AUTH_FAIL_WINDOW_MS,
+    methods: METHODS,
+    ipLimitMessage: retryAfterSec => `请求过于频繁，请 ${retryAfterSec} 秒后再试`,
+    authFailMessage: retryAfterSec => `管理员口令校验失败次数过多，请 ${retryAfterSec} 秒后再试`,
+  });
+  if (preflight.errorResponse) return { errorResponse: preflight.errorResponse };
+  const {
+    keyHash,
+    hasValidKeyFormat,
+    hasPrefetchedAccount,
+    nowMs,
+    noteAuthFailure,
+  } = preflight;
+  let account = preflight.account;
 
   if (!hasValidKeyFormat) {
-    await consumeRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
+    await noteAuthFailure();
     return { errorResponse: jsonWithSecurity({ error: "请先输入管理员口令" }, 401, request, METHODS) };
   }
 
@@ -125,7 +84,7 @@ async function authorizeAdmin(context) {
     account = await getPassphraseAccount(db, keyHash);
   }
   if (!isAdminAccount(env, account, keyHash)) {
-    const failRate = await consumeRateLimit(db, failBucket, ADMIN_AUTH_FAIL_LIMIT, nowMs + AUTH_FAIL_WINDOW_MS, nowMs);
+    const failRate = await noteAuthFailure();
     if (!failRate.allowed) {
       return {
         errorResponse: jsonWithSecurity({
@@ -148,45 +107,66 @@ async function getMemberCount(db) {
   return Number(row?.cnt || 0);
 }
 
-async function insertMemberAccount(db, { label, passphrase, syncEnabled, aiEnabled, aiDailyLimit, nowMs }) {
-  const keyHash = await sha256Hex(passphrase);
-  const exists = await db.prepare(
-    "SELECT status, is_admin FROM passphrase_accounts WHERE key_hash = ? LIMIT 1"
-  ).bind(keyHash).first();
+function normalizeAiDailyLimit(aiDailyLimit) {
+  const parsed = Number(aiDailyLimit);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null;
+}
+
+function prepareMemberUpsert(db, { keyHash, exists, label, passphrase, syncEnabled, aiEnabled, aiDailyLimit, nowMs }) {
   if (exists && (exists.status !== "deleted" || Number(exists.is_admin) === 1)) {
     throw Object.assign(new Error("该口令已存在，请更换"), { status: 409 });
   }
   const keyHint = maskPassphrase(passphrase);
-  const dailyVal = (Number.isFinite(Number(aiDailyLimit)) && Number(aiDailyLimit) > 0)
-    ? Math.floor(Number(aiDailyLimit))
-    : null;
-  if (exists) {
-    await db.prepare(
+  const syncFlag = syncEnabled ? 1 : 0;
+  const aiFlag = aiEnabled ? 1 : 0;
+  const dailyVal = normalizeAiDailyLimit(aiDailyLimit);
+  const statement = exists
+    ? db.prepare(
       `UPDATE passphrase_accounts
        SET label = ?, key_hint = ?, status = 'active', sync_enabled = ?, ai_enabled = ?,
            ai_daily_limit = ?, updated_at = ?
        WHERE key_hash = ? AND status = 'deleted'`
-    ).bind(label, keyHint, syncEnabled ? 1 : 0, aiEnabled ? 1 : 0, dailyVal, nowMs, keyHash).run();
-  } else {
-    await db.prepare(
+    ).bind(label, keyHint, syncFlag, aiFlag, dailyVal, nowMs, keyHash)
+    : db.prepare(
       `INSERT INTO passphrase_accounts (
         key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
         ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
         last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
       ) VALUES (?, ?, ?, 'active', 0, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?, ?)`
-    ).bind(keyHash, label, keyHint, syncEnabled ? 1 : 0, aiEnabled ? 1 : 0, dailyVal, nowMs, nowMs).run();
-  }
+    ).bind(keyHash, label, keyHint, syncFlag, aiFlag, dailyVal, nowMs, nowMs);
 
   return {
-    keyHash,
-    label,
-    keyHint,
-    passphrase,
-    status: "active",
-    syncEnabled: !!syncEnabled,
-    aiEnabled: !!aiEnabled,
-    aiDailyLimit: dailyVal,
+    statement,
+    member: {
+      keyHash,
+      label,
+      keyHint,
+      passphrase,
+      status: "active",
+      syncEnabled: !!syncEnabled,
+      aiEnabled: !!aiEnabled,
+      aiDailyLimit: dailyVal,
+    },
   };
+}
+
+async function insertMemberAccount(db, { label, passphrase, syncEnabled, aiEnabled, aiDailyLimit, nowMs }) {
+  const keyHash = await sha256Hex(passphrase);
+  const exists = await db.prepare(
+    "SELECT status, is_admin FROM passphrase_accounts WHERE key_hash = ? LIMIT 1"
+  ).bind(keyHash).first();
+  const { statement, member } = prepareMemberUpsert(db, {
+    keyHash,
+    exists,
+    label,
+    passphrase,
+    syncEnabled,
+    aiEnabled,
+    aiDailyLimit,
+    nowMs,
+  });
+  await statement.run();
+  return member;
 }
 
 export const onRequestOptions = createOptionsHandler(METHODS);
@@ -276,121 +256,105 @@ export async function onRequestGet(context) {
                 CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
                 created_at DESC`
     );
-    const ventStmt = db.prepare("SELECT key_hash, course, thumbs_down, poop FROM user_reactions");
-    let acctRes, ventRes, actRes;
-    try {
-      [acctRes, ventRes, actRes] = await batchRead(db, [acctStmt, ventStmt, actStmt]);
-    } catch (err) {
-      if (!isMissingTableError(err)) throw err;
-      [acctRes, ventRes, actRes] = await Promise.all([
+    const buildVentStmt = () => db.prepare("SELECT key_hash, course, thumbs_down, poop FROM user_reactions");
+    const buildSyncStmt = () => db.prepare(
+      `SELECT owner, record_count
+       FROM sync_users
+       WHERE owner IN (
+         SELECT ns.prefix || pa.key_hash
+         FROM passphrase_accounts pa
+         CROSS JOIN (${SYNC_OWNER_PREFIX_UNION_SQL}) ns
+         WHERE pa.status <> 'deleted'
+       )`
+    ).bind(...SYNC_OWNER_PREFIXES);
+    const buildRateStmt = () => db.prepare(
+      `SELECT bucket, count
+       FROM rate_limits
+       WHERE bucket IN (
+         SELECT 'ai:day:' || key_hash || ':' || ?
+         FROM passphrase_accounts
+         WHERE status <> 'deleted'
+       ) AND expires_at > ?`
+    ).bind(todayKey, nowMs);
+
+    const runDashboardBatch = () => batchRead(db, [acctStmt, buildVentStmt(), actStmt, buildSyncStmt(), buildRateStmt()]);
+    const runDashboardFallback = async () => {
+      const readOptionalTable = async buildStmt => {
+        try {
+          return await buildStmt().all();
+        } catch (err) {
+          if (isMissingTableError(err)) return { results: [] };
+          throw err;
+        }
+      };
+      const readSyncFallback = async () => {
+        try {
+          return await buildSyncStmt().all();
+        } catch (syncErr) {
+          if (isMissingColumnError(syncErr)) {
+            if (await ensureSyncRecordCountColumn(db)) {
+              return await buildSyncStmt().all();
+            }
+            try {
+              const cntRes = await db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all();
+              return {
+                results: (cntRes?.results || []).map(r => ({ owner: r.owner, record_count: Number(r.cnt || 0) })),
+              };
+            } catch (cntErr) {
+              if (isMissingTableError(cntErr)) return { results: [] };
+              throw cntErr;
+            }
+          }
+          if (isMissingTableError(syncErr)) return { results: [] };
+          throw syncErr;
+        }
+      };
+      return Promise.all([
         acctStmt.all(),
-        ventStmt.all().catch(() => ({ results: [] })),
+        readOptionalTable(buildVentStmt),
         actStmt.all(),
+        readSyncFallback(),
+        readOptionalTable(buildRateStmt),
       ]);
+    };
+
+    let acctRes, ventRes, actRes, syncRes, rateRes;
+    try {
+      [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardBatch();
+    } catch (err) {
+      if (isMissingColumnError(err)) {
+        const migrated = await ensureSyncRecordCountColumn(db);
+        if (migrated) {
+          try {
+            [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardBatch();
+          } catch (retryErr) {
+            if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
+            [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+          }
+        } else {
+          [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+        }
+      } else if (isMissingTableError(err)) {
+        [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+      } else {
+        throw err;
+      }
     }
 
     const accountRows = acctRes?.results || [];
     const recordCounts = new Map();
+    for (const r of (syncRes?.results || [])) {
+      recordCounts.set(r.owner, Number(r.record_count || 0));
+    }
+
     const todayAiCounts = new Map();
-
-    if (accountRows.length > 0) {
-      const keyHashes = accountRows.map(r => r.key_hash);
-      const owners = [];
-      for (const h of keyHashes) {
-        owners.push(...syncOwnersForHash(h));
-      }
-
-      const CHUNK_SIZE = 90;
-      const buildSyncStmts = () => {
-        const stmts = [];
-        for (let i = 0; i < owners.length; i += CHUNK_SIZE) {
-          const chunk = owners.slice(i, i + CHUNK_SIZE);
-          const placeholders = chunk.map(() => "?").join(", ");
-          stmts.push(
-            db.prepare(`SELECT owner, record_count FROM sync_users WHERE owner IN (${placeholders})`).bind(...chunk)
-          );
-        }
-        return stmts;
-      };
-      const rateStmts = [];
-      const rateBuckets = keyHashes.map(h => `ai:day:${h}:${todayKey}`);
-      for (let i = 0; i < rateBuckets.length; i += CHUNK_SIZE) {
-        const chunk = rateBuckets.slice(i, i + CHUNK_SIZE);
-        const placeholders = chunk.map(() => "?").join(", ");
-        rateStmts.push(
-          db.prepare(
-            `SELECT bucket, count FROM rate_limits WHERE bucket IN (${placeholders}) AND expires_at > ?`
-          ).bind(...chunk, nowMs)
-        );
-      }
-
-      const runSecondBatch = async () => {
-        const syncStmts = buildSyncStmts();
-        const results = await batchRead(db, [...syncStmts, ...rateStmts]);
-        return {
-          syncResults: results.slice(0, syncStmts.length),
-          rateResults: results.slice(syncStmts.length),
-        };
-      };
-
-      let syncResults;
-      let rateResults;
-      const runSecondFallback = async () => {
-        let sResults;
-        try {
-          sResults = await Promise.all(buildSyncStmts().map(s => s.all()));
-        } catch (syncErr) {
-          if (!isMissingColumnError(syncErr)) throw syncErr;
-          if (await ensureSyncRecordCountColumn(db)) {
-            sResults = await Promise.all(buildSyncStmts().map(s => s.all()));
-          } else {
-            const cntRes = await db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all();
-            sResults = [{
-              results: (cntRes?.results || []).map(r => ({ owner: r.owner, record_count: Number(r.cnt || 0) })),
-            }];
-          }
-        }
-        const rRes = await Promise.all(rateStmts.map(s => s.all().catch(() => ({ results: [] }))));
-        return { sResults, rRes };
-      };
-      try {
-        ({ syncResults, rateResults } = await runSecondBatch());
-      } catch (err) {
-        if (isMissingColumnError(err)) {
-          const migrated = await ensureSyncRecordCountColumn(db);
-          if (migrated) {
-            try {
-              ({ syncResults, rateResults } = await runSecondBatch());
-            } catch (retryErr) {
-              if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
-              ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
-            }
-          } else {
-            ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
-          }
-        } else if (isMissingTableError(err)) {
-          ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
-        } else {
-          throw err;
-        }
-      }
-
-      for (const res of syncResults) {
-        for (const r of (res?.results || [])) {
-          recordCounts.set(r.owner, Number(r.record_count || 0));
-        }
-      }
-
-      const prefix = "ai:day:";
-      const suffix = `:${todayKey}`;
-      for (const res of rateResults) {
-        for (const r of (res?.results || [])) {
-          const b = String(r.bucket || "");
-          if (b.startsWith(prefix) && b.endsWith(suffix)) {
-            const hash = b.slice(prefix.length, b.length - suffix.length);
-            todayAiCounts.set(hash, Number(r.count || 0));
-          }
-        }
+    const prefix = "ai:day:";
+    const suffix = `:${todayKey}`;
+    for (const r of (rateRes?.results || [])) {
+      const b = String(r.bucket || "");
+      if (b.startsWith(prefix) && b.endsWith(suffix)) {
+        const hash = b.slice(prefix.length, b.length - suffix.length);
+        todayAiCounts.set(hash, Number(r.count || 0));
       }
     }
 
@@ -488,9 +452,6 @@ export async function onRequestPost(context) {
         }, 403, request, METHODS);
       }
       const prefix = (typeof body?.prefix === "string" && body.prefix.trim() ? body.prefix.trim() : "成员").slice(0, 20);
-      const dailyVal = (Number.isFinite(Number(aiDailyLimit)) && Number(aiDailyLimit) > 0)
-        ? Math.floor(Number(aiDailyLimit))
-        : null;
       const seenPassphrases = new Set();
       const candidates = [];
       for (let i = 1; i <= count; i++) {
@@ -525,48 +486,23 @@ export async function onRequestPost(context) {
         }
       }
 
-      const syncFlag = syncEnabled ? 1 : 0;
-      const aiFlag = aiEnabled ? 1 : 0;
       const writeStmts = [];
       const created = [];
       for (let i = 0; i < candidates.length; i++) {
         const { label, passphrase } = candidates[i];
         const keyHash = keyHashes[i];
-        const exists = existingByHash.get(keyHash);
-        if (exists && (exists.status !== "deleted" || Number(exists.is_admin) === 1)) {
-          throw Object.assign(new Error("该口令已存在，请更换"), { status: 409 });
-        }
-        const keyHint = maskPassphrase(passphrase);
-        if (exists) {
-          writeStmts.push(
-            db.prepare(
-              `UPDATE passphrase_accounts
-               SET label = ?, key_hint = ?, status = 'active', sync_enabled = ?, ai_enabled = ?,
-                   ai_daily_limit = ?, updated_at = ?
-               WHERE key_hash = ? AND status = 'deleted'`
-            ).bind(label, keyHint, syncFlag, aiFlag, dailyVal, nowMs, keyHash)
-          );
-        } else {
-          writeStmts.push(
-            db.prepare(
-              `INSERT INTO passphrase_accounts (
-                key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
-                ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
-                last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
-              ) VALUES (?, ?, ?, 'active', 0, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?, ?)`
-            ).bind(keyHash, label, keyHint, syncFlag, aiFlag, dailyVal, nowMs, nowMs)
-          );
-        }
-        created.push({
+        const { statement, member } = prepareMemberUpsert(db, {
           keyHash,
+          exists: existingByHash.get(keyHash),
           label,
-          keyHint,
           passphrase,
-          status: "active",
-          syncEnabled: !!syncEnabled,
-          aiEnabled: !!aiEnabled,
-          aiDailyLimit: dailyVal,
+          syncEnabled,
+          aiEnabled,
+          aiDailyLimit,
+          nowMs,
         });
+        writeStmts.push(statement);
+        created.push(member);
       }
 
       if (typeof db.batch === "function") {

@@ -68,6 +68,8 @@ const REQUIRED_HTML_ROUTES = [
   "/histology/subject.html",
   "/histology/microscopy/",
   "/histology/microscopy/index.html",
+  "/histology/microscopy/electron",
+  "/histology/microscopy/electron.html",
   "/immunology/",
   "/immunology/index.html",
   "/mayuan/",
@@ -128,6 +130,7 @@ const STATIC_ASSETS = [
   "/course-config.js",
   "/course-loader.js",
   "/theme.js",
+  "/utils.js",
   "/christmas-skater.js",
 ];
 
@@ -146,6 +149,7 @@ const HTML_FILES = [
   "histology/index.html",
   "histology/subject.html",
   "histology/microscopy/index.html",
+  "histology/microscopy/electron.html",
   "immunology/index.html",
   "mayuan/index.html",
   "anatomy/index.html",
