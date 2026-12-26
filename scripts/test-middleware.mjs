@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { onRequest } from "../functions/_middleware.js";
+import {
+  ALLOWLISTED_ROOT_FILES,
+  MAX_ROUTES_RULES,
+  REQUIRED_COURSE_ENTRY_FILES,
+  getExpectedRoutesExclude,
+  matchesRoutesPattern,
+  validateRoutesConfig,
+} from "./build-dist.mjs";
 
 async function invoke(path) {
   let nextCalled = false;
@@ -29,7 +37,7 @@ async function assertAllowed(path, label = path) {
 }
 
 // 1. Canonical blocked paths
-for (const path of [
+const CANONICAL_BLOCKED_PATHS = [
   "/AGENTS.md",
   "/agents.md",
   "/README.md",
@@ -53,13 +61,14 @@ for (const path of [
   "/histology/data/raw/source.pdf",
   "/immunology/data/raw/source.pdf",
   "/mayuan/data/raw/source.pdf",
-]) {
+];
+for (const path of CANONICAL_BLOCKED_PATHS) {
   await assertBlocked(path);
 }
 
 // 2. Non-canonical bypass variants: repeated slashes, trailing slashes, mixed case,
 //    backslashes, dot segments, multi-encoding, null bytes, and malformed encoding
-for (const path of [
+const BYPASS_BLOCKED_PATHS = [
   "//scripts/d1-schema.sql",
   "///scripts///d1-schema.sql",
   "//AGENTS.md",
@@ -97,7 +106,8 @@ for (const path of [
   "/scripts/%252e%252e/index.html",
   "/AGENTS.md%00",
   "/index.html%00",
-]) {
+];
+for (const path of BYPASS_BLOCKED_PATHS) {
   await assertBlocked(path);
 }
 
@@ -137,13 +147,30 @@ for (const path of [
   await assertAllowed(path);
 }
 
-// 4. Verify _routes.json routes wildcard paths through middleware and only excludes safe public folders
+// 4. Verify _routes.json routes wildcard paths through middleware and stays synced with build-dist.mjs
 const routes = JSON.parse(
   readFileSync(new URL("../_routes.json", import.meta.url), "utf8"),
 );
 assert.equal(routes.version, 1);
 assert.ok(Array.isArray(routes.include) && routes.include.includes("/*"));
 assert.ok(Array.isArray(routes.exclude));
+const totalRules = routes.include.length + routes.exclude.length;
+assert.ok(
+  totalRules <= MAX_ROUTES_RULES,
+  `Expected <= ${MAX_ROUTES_RULES} total rules in _routes.json, got ${totalRules}`,
+);
+assert.equal(totalRules, 54, `Expected 54 total rules in _routes.json, got ${totalRules}`);
+assert.deepEqual(
+  validateRoutesConfig(routes),
+  [],
+  `Expected _routes.json to pass validateRoutesConfig(): ${validateRoutesConfig(routes).join("; ")}`,
+);
+assert.deepEqual(
+  routes.exclude,
+  getExpectedRoutesExclude(),
+  "_routes.json exclude rules must match getExpectedRoutesExclude() from scripts/build-dist.mjs",
+);
+
 for (const pattern of routes.exclude) {
   assert.ok(pattern.startsWith("/"), `Exclude pattern must start with /: ${pattern}`);
   assert.ok(!pattern.startsWith("/scripts"), `Must not exclude /scripts: ${pattern}`);
@@ -153,4 +180,99 @@ for (const pattern of routes.exclude) {
   assert.ok(!pattern.includes("/api/"), `Must not exclude API route: ${pattern}`);
 }
 
-console.log("OK: middleware canonicalization, fail-closed decoding, public route allowlist, and _routes.json invariants");
+function isExcludedByRoutes(pathname) {
+  return routes.exclude.some((pattern) => matchesRoutesPattern(pattern, pathname));
+}
+
+// 5. Verify no blocked path or bypass variant matches any _routes.json exclude rule
+for (const blockedPath of [...CANONICAL_BLOCKED_PATHS, ...BYPASS_BLOCKED_PATHS]) {
+  assert.equal(
+    isExcludedByRoutes(blockedPath),
+    false,
+    `Blocked path must not match _routes.json exclude: ${blockedPath}`,
+  );
+  const parsedPathname = new URL(`https://example.test${blockedPath}`).pathname;
+  assert.equal(
+    isExcludedByRoutes(parsedPathname),
+    false,
+    `Parsed blocked pathname must not match _routes.json exclude: ${parsedPathname}`,
+  );
+}
+
+// 6. Verify no API route matches any _routes.json exclude rule
+for (const apiPath of [
+  "/api/sync",
+  "/api/ai",
+  "/api/admin",
+  "/api/reactions",
+  "/api/passphrase-apply",
+  "/histology/api/sync",
+  "/immunology/api/sync",
+  "/mayuan/api/sync",
+  "/anatomy/api/sync",
+]) {
+  assert.equal(
+    isExcludedByRoutes(apiPath),
+    false,
+    `API route must not match _routes.json exclude: ${apiPath}`,
+  );
+}
+
+// 7. Verify every public static asset loaded by all 9 HTML pages matches an exclude rule
+const ROOT_URL = new URL("../", import.meta.url);
+const HTML_PAGES = [
+  ...ALLOWLISTED_ROOT_FILES.filter((file) => file.endsWith(".html")),
+  ...REQUIRED_COURSE_ENTRY_FILES,
+];
+const QUIZ_PAGES = new Set([
+  "biochem.html",
+  "histology/index.html",
+  "immunology/index.html",
+  "mayuan/index.html",
+  "anatomy/index.html",
+]);
+
+for (const page of HTML_PAGES) {
+  const html = readFileSync(new URL(page, ROOT_URL), "utf8");
+  const baseUrl = new URL(`https://example.test/${page}`);
+  const assets = [`/${page}`];
+
+  for (const match of html.matchAll(/<link\b[^>]*\bhref=["']([^"']+)["']/gi)) {
+    const href = match[1];
+    if (href.startsWith("data:") || /^https?:/i.test(href)) continue;
+    assets.push(new URL(href, baseUrl).pathname);
+  }
+  for (const match of html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)) {
+    const src = match[1];
+    if (src.startsWith("data:") || /^https?:/i.test(src)) continue;
+    assets.push(new URL(src, baseUrl).pathname);
+  }
+  if (QUIZ_PAGES.has(page)) {
+    assets.push(new URL("data/manifest.json", baseUrl).pathname);
+    assets.push(new URL("data/questions.js", baseUrl).pathname);
+    assets.push(new URL("data/shards/ch01.json", baseUrl).pathname);
+  }
+  if (page === "histology/microscopy/index.html") {
+    assets.push("/histology/microscopy/light.js");
+    assets.push("/histology/microscopy/electron.js");
+  }
+
+  for (const assetPath of assets) {
+    assert.equal(
+      isExcludedByRoutes(assetPath),
+      true,
+      `Static asset loaded by ${page} must be excluded in _routes.json: ${assetPath}`,
+    );
+  }
+}
+
+// 8. Verify drift detection when a new allowlisted root file is missing from _routes.json
+const driftViolations = validateRoutesConfig(routes, {
+  rootFiles: [...ALLOWLISTED_ROOT_FILES, "unexcluded-test-asset.js"],
+});
+assert.ok(
+  driftViolations.some((msg) => msg.includes("/unexcluded-test-asset.js")),
+  `Expected drift check to flag missing /unexcluded-test-asset.js, got: ${driftViolations.join("; ")}`,
+);
+
+console.log("OK: middleware canonicalization, fail-closed decoding, public route allowlist, and _routes.json sync & coverage invariants");
