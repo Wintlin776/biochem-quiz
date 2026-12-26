@@ -104,7 +104,7 @@ window.QuizCourses = {
     portalPrefix: "ana",
     portalTitle: "人体解剖学（中英双语）",
     portalEntry: "anatomy/",
-    totalQuestions: 918,
+    totalQuestions: 904,
     syncEndpoint: "/anatomy/api/sync",
     searchPlaceholder: "中英文搜索题干、选项、答案或解析",
     globalKey: "ANATOMY_DATA",
