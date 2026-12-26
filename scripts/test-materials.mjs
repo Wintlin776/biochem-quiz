@@ -230,4 +230,67 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
   assert.ok(rNet.message.includes("无法连接"));
 }
 
-console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, and API fallback states");
+// 6. Verify format capabilities (inline-viewable vs download-only) and streaming threshold
+{
+  const { api } = createHarness();
+  const { getFileCapabilities, getFileExtension, BLOB_STREAM_MAX_BYTES } = api._internals;
+
+  assert.equal(BLOB_STREAM_MAX_BYTES, 25 * 1024 * 1024);
+  assert.equal(getFileExtension("lecture.PDF"), "pdf");
+  assert.equal(getFileExtension("README"), "");
+  assert.equal(getFileExtension(".gitignore"), "");
+
+  for (const name of [
+    "ch1.pdf",
+    "fig.PNG",
+    "slide.jpg",
+    "slide.jpeg",
+    "anim.gif",
+    "photo.webp",
+    "diagram.svg",
+    "notes.md",
+    "readme.txt",
+    "table.csv",
+  ]) {
+    assert.equal(
+      getFileCapabilities(name).canInlinePreview,
+      true,
+      `Expected ${name} to support inline preview`,
+    );
+  }
+
+  for (const name of [
+    "slides.ppt",
+    "slides.pptx",
+    "outline.doc",
+    "outline.docx",
+    "sheet.xls",
+    "sheet.xlsx",
+    "archive.zip",
+    "cards.apkg",
+    "bundle.7z",
+    "noext",
+  ]) {
+    assert.equal(
+      getFileCapabilities(name).canInlinePreview,
+      false,
+      `Expected ${name} to be download-only`,
+    );
+  }
+}
+
+// 7. Verify Histology entry and microscopy status copy omit GitHub infrastructure strings
+{
+  const subjectHtml = readFileSync(new URL("../histology/subject.html", import.meta.url), "utf8");
+  const microscopyJs = readFileSync(new URL("../histology/microscopy/microscopy.js", import.meta.url), "utf8");
+
+  assert.ok(subjectHtml.includes("<p>课件、图谱与复习资料</p>"));
+  assert.equal(subjectHtml.includes("GitHub"), false);
+  assert.equal(subjectHtml.includes("直链"), false);
+
+  assert.ok(microscopyJs.includes("正在加载标本图片…"));
+  assert.ok(microscopyJs.includes("无法加载标本图片。"));
+  assert.equal(microscopyJs.includes("从 GitHub"), false);
+}
+
+console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, format capabilities, and API fallback states");
