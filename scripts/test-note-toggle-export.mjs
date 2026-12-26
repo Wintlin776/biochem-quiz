@@ -15,9 +15,10 @@ const COURSE_HTML_FILES = [
 ];
 const REQUIRED_IDS = [
   "notesExportBar",
-  "notesExportCount",
-  "btnExportNotesMd",
-  "btnExportNotesAnki",
+  "btnOpenStudyExport",
+  "btnOpenStudyExportLabel",
+  "studyExportDrawer",
+  "studyExportBackdrop",
   "btnToggleNote",
   "noteToggleLabel",
   "noteSavedTag",
@@ -106,12 +107,14 @@ const appSrc = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
     q3: { note: "second note" },
   };
   const state = {
+    view: "quiz",
     mode: "practice",
     list: [{ id: "q1" }, { id: "q2" }, { id: "q3" }],
     index: 0,
     noteState: null,
     noteQuestionId: null,
     clearedNoteUndo: null,
+    exportDrawer: { open: false },
   };
 
   const ctx = {
@@ -119,6 +122,11 @@ const appSrc = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
     state,
     isExcluded: () => false,
     getRec: id => records[id] || { note: "" },
+    syncStudyExportTrigger: () => {
+      const count = ctx.getExportableCurrentNotes().length;
+      $("btnOpenStudyExportLabel").textContent = count > 0 ? `导出学习资料 (${count})` : "导出学习资料";
+      $("btnOpenStudyExport").setAttribute("aria-expanded", String(!!state.exportDrawer.open));
+    },
     setExpandedState: (btn, open, controlsId) => {
       btn.setAttribute("aria-expanded", String(!!open));
       btn.setAttribute("aria-controls", controlsId);
@@ -161,9 +169,8 @@ const appSrc = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
   // 2e. Notes Mode live exportable count & cleared ghost card filtering
   state.mode = "notes";
   ctx.syncNotesExportBar();
-  assert.equal($("notesExportCount").textContent, "可导出 2 题");
-  assert.equal($("btnExportNotesMd").disabled, false);
-  assert.equal($("btnExportNotesAnki").disabled, false);
+  assert.equal($("notesExportBar").classList.contains("hidden"), false);
+  assert.equal($("btnOpenStudyExportLabel").textContent, "导出学习资料 (2)");
   assert.deepEqual(ctx.getExportableCurrentNotes().map(q => q.id), ["q1", "q3"]);
 
   // Clear q1 note -> exportable count drops to 1 and undo notice displays
@@ -171,31 +178,31 @@ const appSrc = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
   state.clearedNoteUndo = { qid: "q1", text: "existing note" };
   ctx.syncNotesExportBar();
   ctx.syncNoteSectionUI({ id: "q1" }, records.q1);
-  assert.equal($("notesExportCount").textContent, "可导出 1 题");
+  assert.equal($("btnOpenStudyExportLabel").textContent, "导出学习资料 (1)");
   assert.equal($("noteClearedNotice").classList.contains("hidden"), false);
   assert.equal($("noteExportHint").classList.contains("hidden"), false);
   assert.deepEqual(ctx.getExportableCurrentNotes().map(q => q.id), ["q3"]);
 
-  // Clear q3 note -> exportable count drops to 0 and export buttons disable
+  // Clear q3 note -> exportable count drops to 0 and trigger label resets
   records.q3.note = "   ";
   ctx.syncNotesExportBar();
-  assert.equal($("notesExportCount").textContent, "可导出 0 题");
-  assert.equal($("btnExportNotesMd").disabled, true);
-  assert.equal($("btnExportNotesAnki").disabled, true);
+  assert.equal($("btnOpenStudyExportLabel").textContent, "导出学习资料");
   assert.deepEqual(ctx.getExportableCurrentNotes(), []);
 }
 
-// 3. Verify export serializer pre-escaping & Anki/Markdown helpers in app.js
+// 3. Verify StudyExport DOM serializer & lossy strip removal across app.js and study-export.js
 {
-  assert.ok(appSrc.includes('"#separator:tab"'), "Anki TSV export must include #separator:tab header");
-  assert.ok(appSrc.includes('"#html:true"'), "Anki TSV export must include #html:true header");
+  const studyExportSrc = fs.readFileSync(path.join(ROOT, "study-export.js"), "utf8");
+  assert.ok(studyExportSrc.includes('"#separator:tab"'), "Anki TSV export must include #separator:tab header");
+  assert.ok(studyExportSrc.includes('"#html:true"'), "Anki TSV export must include #html:true header");
   assert.ok(!appSrc.includes("function stripHtmlTagsOnce("), "Lossy stripHtmlTagsOnce should be removed");
   assert.ok(!appSrc.includes("function htmlToPlainText("), "Lossy htmlToPlainText should be removed");
-  assert.ok(appSrc.includes("function serializeHtmlForAnki("), "serializeHtmlForAnki must exist");
-  assert.ok(appSrc.includes("function serializeHtmlForMarkdown("), "serializeHtmlForMarkdown must exist");
+  assert.ok(studyExportSrc.includes("function htmlToAnkiHtml("), "htmlToAnkiHtml must exist in study-export.js");
+  assert.ok(studyExportSrc.includes("function htmlToMarkdown("), "htmlToMarkdown must exist in study-export.js");
+  assert.ok(studyExportSrc.includes("function filterExportableQuestions("), "filterExportableQuestions must exist in study-export.js");
   assert.ok(
-    appSrc.includes('const list = scope === "currentNotes" ? getExportableCurrentNotes() : collectQuestionsByScope(scope);'),
-    "runStudyExport must filter currentNotes through getExportableCurrentNotes()"
+    appSrc.includes("window.StudyExport?.filterExportableQuestions"),
+    "app.js must filter exportable questions via StudyExport.filterExportableQuestions"
   );
 }
 
