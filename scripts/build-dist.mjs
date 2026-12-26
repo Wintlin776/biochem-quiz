@@ -103,6 +103,7 @@ export const REQUIRED_COURSE_ENTRY_FILES = [
   "histology/index.html",
   "histology/subject.html",
   "histology/microscopy/index.html",
+  "histology/microscopy/electron.html",
   "immunology/index.html",
   "mayuan/index.html",
 ];
