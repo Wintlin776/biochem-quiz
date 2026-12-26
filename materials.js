@@ -4,6 +4,19 @@
 
   const CACHE_PREFIX = "med_quiz_materials_v1:";
   const CACHE_TTL_MS = 5 * 60 * 1000;
+  const BLOB_STREAM_MAX_BYTES = 25 * 1024 * 1024;
+  const INLINE_PREVIEW_EXTS = new Set([
+    "pdf",
+    "png",
+    "jpg",
+    "jpeg",
+    "gif",
+    "webp",
+    "svg",
+    "md",
+    "txt",
+    "csv",
+  ]);
   const memoryCache = new Map();
 
   const ICONS = {
@@ -209,10 +222,23 @@
     return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
   }
 
-  function getFileBadge(filename) {
-    const name = String(filename || "");
+  function getFileExtension(filename) {
+    const name = String(filename || "").trim();
     const dot = name.lastIndexOf(".");
-    const ext = dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : "";
+    return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : "";
+  }
+
+  function getFileCapabilities(filename) {
+    const ext = getFileExtension(filename);
+    const canInlinePreview = Boolean(ext && INLINE_PREVIEW_EXTS.has(ext));
+    return {
+      ext,
+      canInlinePreview,
+    };
+  }
+
+  function getFileBadge(filename) {
+    const ext = getFileExtension(filename);
 
     if (ext === "pdf") return { label: "PDF", category: "pdf" };
     if (["ppt", "pptx", "key", "odp"].includes(ext)) return { label: "PPT", category: "ppt" };
@@ -350,44 +376,232 @@
     }
   }
 
-  function announce(msg) {
+  function announce(msg, priority = "polite") {
     if (msg && window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
-      window.LiveAnnouncer.announce(msg, "polite");
+      window.LiveAnnouncer.announce(msg, priority === "assertive" ? "assertive" : "polite");
     }
   }
 
-  async function downloadFileViaBlob(url, filename, btn) {
+  function triggerDirectDownload(url, filename) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "download";
+    a.rel = "noopener noreferrer";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function clearRowAlert(row) {
+    if (!row) return;
+    row.querySelector(".materials-row-alert")?.remove();
+  }
+
+  function renderRowAlert(row, { filename, summary, directUrl, onRetry }) {
+    if (!row) return null;
+    clearRowAlert(row);
+    const alertEl = document.createElement("div");
+    alertEl.className = "materials-row-alert";
+    alertEl.setAttribute("role", "alert");
+    alertEl.innerHTML = `
+      <div class="materials-row-alert-msg">
+        <span class="materials-row-alert-icon" aria-hidden="true">${ICONS.warn}</span>
+        <span>${escapeHtml(summary)}</span>
+      </div>
+      <div class="materials-row-alert-actions">
+        <button type="button" class="materials-row-retry-btn" aria-label="重试下载 ${escapeHtml(filename || "文件")}">重试</button>
+        <a class="materials-row-direct-link" href="${escapeHtml(directUrl)}" target="_blank" rel="noopener noreferrer">直接打开原链接</a>
+      </div>
+    `;
+    const retryBtn = alertEl.querySelector(".materials-row-retry-btn");
+    if (retryBtn && typeof onRetry === "function") {
+      retryBtn.addEventListener("click", () => {
+        clearRowAlert(row);
+        onRetry();
+      });
+    }
+    row.appendChild(alertEl);
+    return alertEl;
+  }
+
+  function createProgressUi(filename, onCancel) {
+    const wrap = document.createElement("div");
+    wrap.className = "materials-progress-wrap";
+    wrap.innerHTML = `
+      <div class="materials-progress-meta">
+        <div class="materials-progress-track" role="progressbar" aria-label="正在下载 ${escapeHtml(filename || "文件")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="materials-progress-bar" style="width: 0%;"></div>
+        </div>
+        <span class="materials-progress-text">下载中…</span>
+      </div>
+      <button type="button" class="materials-cancel-btn" aria-label="取消下载 ${escapeHtml(filename || "文件")}">取消</button>
+    `;
+    const trackEl = wrap.querySelector(".materials-progress-track");
+    const barEl = wrap.querySelector(".materials-progress-bar");
+    const textEl = wrap.querySelector(".materials-progress-text");
+    const cancelBtn = wrap.querySelector(".materials-cancel-btn");
+    if (cancelBtn && typeof onCancel === "function") {
+      cancelBtn.addEventListener("click", onCancel);
+    }
+
+    function update(loadedBytes, totalBytes) {
+      if (Number.isFinite(totalBytes) && totalBytes > 0) {
+        const pct = Math.max(0, Math.min(100, Math.round((loadedBytes / totalBytes) * 100)));
+        barEl.classList.remove("is-indeterminate");
+        barEl.style.width = `${pct}%`;
+        trackEl.setAttribute("aria-valuenow", String(pct));
+        trackEl.setAttribute("aria-valuetext", `已下载 ${pct}%`);
+        textEl.textContent = `已下载 ${pct}%`;
+      } else {
+        barEl.classList.add("is-indeterminate");
+        barEl.style.width = "";
+        trackEl.removeAttribute("aria-valuenow");
+        const loadedText = loadedBytes > 0 ? `已下载 ${formatBytes(loadedBytes)}` : "下载中…";
+        trackEl.setAttribute("aria-valuetext", loadedText);
+        textEl.textContent = loadedText;
+      }
+    }
+
+    return { wrap, cancelBtn, update };
+  }
+
+  async function downloadFileViaBlob(url, filename, btn, options = {}) {
     if (!url) return;
     if (btn && (btn.disabled || btn.getAttribute("aria-disabled") === "true" || btn.dataset.downloading === "1")) return;
 
+    const row = options.row || (btn && typeof btn.closest === "function" ? btn.closest(".materials-row") : null);
+    const knownSize = Number(options.size);
+    const activeControllers = options.activeControllers instanceof Set ? options.activeControllers : null;
+    const directUrl = options.directUrl || url;
+
+    clearRowAlert(row);
+
+    const canStream =
+      typeof fetch === "function" &&
+      typeof AbortController === "function" &&
+      typeof ReadableStream !== "undefined" &&
+      typeof URL !== "undefined" &&
+      typeof URL.createObjectURL === "function";
+
+    if ((Number.isFinite(knownSize) && knownSize > BLOB_STREAM_MAX_BYTES) || !canStream) {
+      triggerDirectDownload(url, filename);
+      announce(`已交由浏览器直接下载 ${filename || "文件"}`, "polite");
+      return;
+    }
+
+    const actionsEl = row ? row.querySelector(".materials-row-actions") : null;
+    const dlTriggerEl = row ? row.querySelector(".materials-file-dl-trigger") : null;
     const labelEl = btn ? btn.querySelector("span") : null;
     const prevLabel = labelEl ? labelEl.textContent : "";
+    const activeEl = document.activeElement;
+    const shouldManageFocus = Boolean(
+      activeEl &&
+      ((btn && activeEl === btn) ||
+        (row && row.contains(activeEl) && !activeEl.classList.contains("materials-file-dl-trigger")))
+    );
+
     if (btn) {
       btn.dataset.downloading = "1";
       btn.setAttribute("aria-disabled", "true");
       btn.setAttribute("aria-busy", "true");
       if (labelEl) labelEl.textContent = "下载中…";
     }
+    if (dlTriggerEl) {
+      dlTriggerEl.disabled = true;
+    }
+
+    const controller = new AbortController();
+    if (activeControllers) activeControllers.add(controller);
+
+    let cancelled = false;
+    let handedOffToNative = false;
+    let progressUi = null;
+    const hiddenControls = [];
+
+    if (actionsEl) {
+      Array.from(actionsEl.children).forEach(child => {
+        if (!child.classList.contains("hidden")) {
+          child.classList.add("hidden");
+          hiddenControls.push(child);
+        }
+      });
+      progressUi = createProgressUi(filename, () => {
+        cancelled = true;
+        controller.abort();
+      });
+      actionsEl.appendChild(progressUi.wrap);
+      progressUi.update(0, Number.isFinite(knownSize) && knownSize > 0 ? knownSize : 0);
+      if (shouldManageFocus && progressUi.cancelBtn) {
+        progressUi.cancelBtn.focus();
+      }
+    }
 
     let objectUrl = "";
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: controller.signal });
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+        const httpErr = new Error(`HTTP ${res.status}`);
+        httpErr.httpStatus = res.status;
+        throw httpErr;
       }
-      const blob = await res.blob();
-      if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
-        throw new Error("Blob URL unavailable");
+
+      const contentLengthHeader = res.headers && typeof res.headers.get === "function"
+        ? Number(res.headers.get("content-length"))
+        : NaN;
+      const totalBytes = Number.isFinite(contentLengthHeader) && contentLengthHeader > 0
+        ? contentLengthHeader
+        : (Number.isFinite(knownSize) && knownSize > 0 ? knownSize : 0);
+
+      if (totalBytes > BLOB_STREAM_MAX_BYTES) {
+        handedOffToNative = true;
+        controller.abort();
+        triggerDirectDownload(url, filename);
+        announce(`已交由浏览器直接下载 ${filename || "文件"}`, "polite");
+        return;
       }
+
+      if (!res.body || typeof res.body.getReader !== "function") {
+        handedOffToNative = true;
+        controller.abort();
+        triggerDirectDownload(url, filename);
+        announce(`已交由浏览器直接下载 ${filename || "文件"}`, "polite");
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const chunks = [];
+      let loadedBytes = 0;
+      if (progressUi) progressUi.update(0, totalBytes);
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          loadedBytes += value.byteLength;
+          if (loadedBytes > BLOB_STREAM_MAX_BYTES) {
+            handedOffToNative = true;
+            try {
+              await reader.cancel();
+            } catch {
+              // ignore cancel errors
+            }
+            controller.abort();
+            triggerDirectDownload(url, filename);
+            announce(`已交由浏览器直接下载 ${filename || "文件"}`, "polite");
+            return;
+          }
+          chunks.push(value);
+          if (progressUi) progressUi.update(loadedBytes, totalBytes);
+        }
+      }
+
+      const contentType = res.headers && typeof res.headers.get === "function"
+        ? (res.headers.get("content-type") || "application/octet-stream")
+        : "application/octet-stream";
+      const blob = new Blob(chunks, { type: contentType });
       objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objectUrl;
-      a.download = filename || "download";
-      a.rel = "noopener noreferrer";
-      a.style.display = "none";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      triggerDirectDownload(objectUrl, filename);
       const urlToRevoke = objectUrl;
       objectUrl = "";
       window.setTimeout(() => {
@@ -397,8 +611,8 @@
           // ignore revoke errors
         }
       }, 1000);
-      announce(`开始下载 ${filename || "文件"}`);
-    } catch {
+      announce(`开始下载 ${filename || "文件"}`, "polite");
+    } catch (err) {
       if (objectUrl) {
         try {
           URL.revokeObjectURL(objectUrl);
@@ -406,14 +620,50 @@
           // ignore revoke errors
         }
       }
-      window.open(url, "_blank", "noopener,noreferrer");
-      announce(`已在新标签打开 ${filename || "文件"}`);
+      if (handedOffToNative) {
+        return;
+      }
+      if (cancelled || (err && err.name === "AbortError")) {
+        if (cancelled) {
+          announce(`已取消下载 ${filename || "文件"}`, "polite");
+        }
+        return;
+      }
+
+      const status = err && err.httpStatus ? err.httpStatus : null;
+      const summary = status
+        ? `下载失败（HTTP ${status}），请重试或直接打开原链接。`
+        : "下载失败（网络异常），请重试或直接打开原链接。";
+
+      renderRowAlert(row, {
+        filename,
+        summary,
+        directUrl,
+        onRetry: () => {
+          downloadFileViaBlob(url, filename, btn, options);
+        },
+      });
+      announce(`${filename || "文件"} ${summary}`, "assertive");
     } finally {
+      if (activeControllers) activeControllers.delete(controller);
+      const focusWasOnCancel = Boolean(
+        progressUi && progressUi.cancelBtn && document.activeElement === progressUi.cancelBtn
+      );
+      if (progressUi && progressUi.wrap.parentNode) {
+        progressUi.wrap.remove();
+      }
+      hiddenControls.forEach(child => child.classList.remove("hidden"));
       if (btn) {
         delete btn.dataset.downloading;
         btn.removeAttribute("aria-disabled");
         btn.removeAttribute("aria-busy");
         if (labelEl) labelEl.textContent = prevLabel || "下载";
+      }
+      if (dlTriggerEl) {
+        dlTriggerEl.disabled = false;
+      }
+      if (focusWasOnCancel && btn && btn.isConnected) {
+        btn.focus();
       }
     }
   }
@@ -435,6 +685,18 @@
     let requestToken = 0;
     let isLoading = false;
     let pendingFocusRestore = null;
+    const activeDownloadControllers = new Set();
+
+    function abortActiveDownloads() {
+      activeDownloadControllers.forEach(ctrl => {
+        try {
+          ctrl.abort();
+        } catch {
+          // ignore abort errors
+        }
+      });
+      activeDownloadControllers.clear();
+    }
 
     container.classList.add("materials-browser");
     container.innerHTML = "";
@@ -618,6 +880,7 @@
     }
 
     function renderBody(source) {
+      abortActiveDownloads();
       bodyEl.innerHTML = "";
       searchClearBtn.classList.toggle("hidden", !query);
 
@@ -748,25 +1011,49 @@
         } else {
           const badge = getFileBadge(item.name);
           const sizeText = formatBytes(item.size);
-          const previewUrl = urls.rawUrl || urls.blobUrl;
+          const capabilities = getFileCapabilities(item.name);
+          const downloadUrl = urls.rawUrl || urls.blobUrl;
+          const canPreview = Boolean(capabilities.canInlinePreview && urls.blobUrl);
+          const previewUrl = canPreview ? urls.blobUrl : "";
+
+          const fileNameMarkup = canPreview
+            ? `<a class="materials-item-name materials-file-link" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener noreferrer" title="在线查看文件">${escapeHtml(item.name)}</a>`
+            : `<button type="button" class="materials-item-name materials-file-link materials-file-dl-trigger" title="下载文件">${escapeHtml(item.name)}</button>`;
+
+          const previewActionMarkup = canPreview
+            ? `<a class="materials-gh-btn" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener noreferrer" title="在线查看文件" aria-label="在线查看 ${escapeHtml(item.name)}">${ICONS.external}<span>在线查看</span></a>`
+            : "";
+
           li.innerHTML = `
-            <div class="materials-file-info">
-              <span class="materials-badge materials-badge-${escapeHtml(badge.category)}">${escapeHtml(badge.label)}</span>
-              <div class="materials-item-main">
-                <a class="materials-item-name materials-file-link" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener noreferrer" title="在新标签预览文件">${escapeHtml(item.name)}</a>
-                <span class="materials-item-meta">${escapeHtml(sizeText)}</span>
+            <div class="materials-file-main">
+              <div class="materials-file-info">
+                <span class="materials-badge materials-badge-${escapeHtml(badge.category)}">${escapeHtml(badge.label)}</span>
+                <div class="materials-item-main">
+                  ${fileNameMarkup}
+                  <span class="materials-item-meta">${escapeHtml(sizeText)}</span>
+                </div>
               </div>
-            </div>
-            <div class="materials-row-actions">
-              <button type="button" class="materials-dl-btn" aria-label="下载 ${escapeHtml(item.name)}">${ICONS.download}<span>下载</span></button>
-              <a class="materials-gh-btn" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener noreferrer" title="在新标签预览文件" aria-label="新标签预览 ${escapeHtml(item.name)}">${ICONS.external}<span>新标签预览</span></a>
+              <div class="materials-row-actions">
+                <button type="button" class="materials-dl-btn" aria-label="下载 ${escapeHtml(item.name)}">${ICONS.download}<span>下载</span></button>
+                ${previewActionMarkup}
+              </div>
             </div>
           `;
           const dlBtn = li.querySelector(".materials-dl-btn");
-          if (dlBtn) {
-            dlBtn.addEventListener("click", () => {
-              downloadFileViaBlob(urls.rawUrl || previewUrl, item.name, dlBtn);
+          const triggerDownload = () => {
+            downloadFileViaBlob(downloadUrl, item.name, dlBtn, {
+              size: item.size,
+              row: li,
+              directUrl: downloadUrl,
+              activeControllers: activeDownloadControllers,
             });
+          };
+          if (dlBtn) {
+            dlBtn.addEventListener("click", triggerDownload);
+          }
+          const dlTrigger = li.querySelector(".materials-file-dl-trigger");
+          if (dlTrigger) {
+            dlTrigger.addEventListener("click", triggerDownload);
           }
         }
         list.appendChild(li);
@@ -900,9 +1187,12 @@
       buildEntryUrls,
       filterAndSortEntries,
       formatBytes,
+      getFileExtension,
+      getFileCapabilities,
       getFileBadge,
       escapeHtml,
       isSafeGitHubHostUrl,
+      BLOB_STREAM_MAX_BYTES,
       downloadFileViaBlob,
       CACHE_TTL_MS,
       CACHE_PREFIX,
