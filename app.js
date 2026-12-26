@@ -158,8 +158,36 @@
   let renderedSheetWindowEnd = 0;
   let sheetScrollPending = false;
   let cachedGlobalStats = null;
+  let cachedGlobalStatsAt = 0;
+  let cachedNextDueAt = Infinity;
   const cachedChapterStats = new Map();
+  let chapterTreeDirty = true;
   let renderedSheetStats = null;
+
+  function recordGlobalStatsTiming(now, nextDueAt) {
+    cachedGlobalStatsAt = now;
+    cachedNextDueAt = nextDueAt;
+  }
+
+  function isGlobalStatsCacheFresh(now = Date.now()) {
+    return Boolean(cachedGlobalStats) && now < cachedNextDueAt;
+  }
+
+  function invalidateGlobalStatsCache() {
+    cachedGlobalStats = null;
+    cachedGlobalStatsAt = 0;
+    cachedNextDueAt = Infinity;
+  }
+
+  function invalidateStatsCache(chNum) {
+    invalidateGlobalStatsCache();
+    if (chNum === undefined || chNum === null) {
+      cachedChapterStats.clear();
+    } else {
+      cachedChapterStats.delete(chNum);
+    }
+    chapterTreeDirty = true;
+  }
 
   function stripHtml(html) {
     return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -783,6 +811,7 @@
       state.sessionAnswers = {};
     }
     memory = mergeMemories(memory, remoteData);
+    invalidateStatsCache();
     saveMemory(true);
     saveSession(true);
     applyPrefs();
@@ -953,6 +982,7 @@
     const rec = ensureRec(q.id);
     rec[tag] = !rec[tag];
     touchRec(rec, q.id);
+    invalidateStatsCache(q.chapter);
     saveMemory(false, { sync: "scheduled" });
     const name = tag === "outOfScope" ? "超纲" : "💩";
     if (rec[tag]) {
@@ -975,6 +1005,7 @@
     if (next.outOfScope || next.poop) memory.prefs.chapterTags[key] = next;
     else delete memory.prefs.chapterTags[key];
     memory.prefsUpdatedAt = Date.now();
+    invalidateStatsCache(chNum);
     saveMemory(false, { sync: "scheduled" });
     const name = tag === "outOfScope" ? "超纲" : "💩";
     showToast(next[tag] ? `已将整章标为${name}（刷题与组卷自动跳过）` : `已取消整章${name}标记`);
@@ -1349,6 +1380,7 @@
     const now = Date.now();
     let activeTotal = 0, done = 0, good = 0, bad = 0, fuzzy = 0, wrongBook = 0, bookmarks = 0, due = 0, notes = 0;
     let excluded = 0, outOfScope = 0, poop = 0;
+    let nextDueAt = Infinity;
     QUESTIONS.forEach(q => {
       const oos = hasEffectiveTag(q, "outOfScope");
       const pp = hasEffectiveTag(q, "poop");
@@ -1366,11 +1398,16 @@
       if (isFuzzy(r)) fuzzy++;
       if (isActiveWrong(r)) wrongBook++;
       if (r.bookmarked) bookmarks++;
-      if (isDueForReview(r, now)) due++;
+      if (isDueForReview(r, now)) {
+        due++;
+      } else if (r.status !== "unseen" && r.nextReviewAt > now && r.nextReviewAt < nextDueAt) {
+        nextDueAt = r.nextReviewAt;
+      }
       if (r.note && r.note.trim()) notes++;
     });
     const stats = { total: activeTotal, rawTotal: QUESTIONS.length, done, good, bad, fuzzy, wrongBook, bookmarks, due, notes, excluded, outOfScope, poop };
     cachedGlobalStats = { ...stats };
+    if (typeof recordGlobalStatsTiming === "function") recordGlobalStatsTiming(now, nextDueAt);
     return stats;
   }
 
@@ -1411,6 +1448,7 @@
       fuzzy: isFuzzy(r),
       activeWrong: isActiveWrong(r),
       due: isDueForReview(r, now),
+      nextReviewAt: r.nextReviewAt || 0,
     };
   }
 
@@ -1512,6 +1550,7 @@
     let hasGranularMcq = false;
     let activeTotal = 0, done = 0, good = 0, bad = 0, fuzzy = 0, wrongBook = 0, bookmarks = 0, due = 0, notes = 0;
     let excluded = 0, outOfScope = 0, poop = 0;
+    let nextDueAt = Infinity;
     const records = memory.records;
 
     for (let i = 0; i < QUESTIONS.length; i++) {
@@ -1598,7 +1637,11 @@
         }
         if (isActiveWrong(r)) wrongBook++;
         if (r.bookmarked) bookmarks++;
-        if (isDueForReview(r, now)) due++;
+        if (isDueForReview(r, now)) {
+          due++;
+        } else if (r.status !== "unseen" && r.nextReviewAt > now && r.nextReviewAt < nextDueAt) {
+          nextDueAt = r.nextReviewAt;
+        }
         if (r.note && r.note.trim()) notes++;
 
         if (r.status !== "unseen" && r.nextReviewAt > 0) {
@@ -1695,6 +1738,7 @@
       poop,
     };
     cachedGlobalStats = { ...globalStats };
+    if (typeof recordGlobalStatsTiming === "function") recordGlobalStatsTiming(now, nextDueAt);
     cachedChapterStats.clear();
     chapters.forEach((stats, chNum) => {
       cachedChapterStats.set(chNum, { ...stats });
@@ -1735,7 +1779,8 @@
   }
 
   function applyGlobalStatsDelta(beforeFlags, afterFlags) {
-    if (!cachedGlobalStats) {
+    if (!isGlobalStatsCacheFresh()) {
+      invalidateGlobalStatsCache();
       updateSidebarCounters();
       return;
     }
@@ -1746,6 +1791,9 @@
     cachedGlobalStats.fuzzy += Number(afterFlags.fuzzy) - Number(beforeFlags.fuzzy);
     cachedGlobalStats.wrongBook += Number(afterFlags.activeWrong) - Number(beforeFlags.activeWrong);
     cachedGlobalStats.due += Number(afterFlags.due) - Number(beforeFlags.due);
+    if (afterFlags.nextReviewAt > 0 && !afterFlags.due && afterFlags.nextReviewAt < cachedNextDueAt) {
+      cachedNextDueAt = afterFlags.nextReviewAt;
+    }
     syncSidebarCounterBadges(cachedGlobalStats);
   }
 
@@ -1755,6 +1803,7 @@
     const container = $("chapterTree");
     const btn = container ? container.querySelector(`.ch-item[data-chapter="${chNum}"]`) : null;
     if (!cs || !btn) {
+      chapterTreeDirty = true;
       renderChapterTree();
       return;
     }
@@ -1769,7 +1818,10 @@
   }
 
   function updateSidebarCounters(globalStats) {
-    const st = globalStats || computeGlobalStats();
+    const hasFreshCache = typeof isGlobalStatsCacheFresh === "function"
+      ? isGlobalStatsCacheFresh()
+      : Boolean(cachedGlobalStats);
+    const st = globalStats || (hasFreshCache ? cachedGlobalStats : computeGlobalStats());
     if (globalStats) cachedGlobalStats = { ...globalStats };
     syncSidebarCounterBadges(st);
     const isMaterials = state.view === "materials";
@@ -2008,6 +2060,40 @@
   // Render chapter tree in left sidebar
   function renderChapterTree(chapterStatsMap, chapterTagMap) {
     const container = $("chapterTree");
+    const isTreeDirty = typeof chapterTreeDirty !== "undefined" ? chapterTreeDirty : true;
+    if (!chapterStatsMap && !chapterTagMap && !isTreeDirty && container && container.children && container.children.length > 0) {
+      const isActiveQuiz = state.view === "quiz" && state.mode !== "exam";
+      const activeChObj = isActiveQuiz && state.chapter > 0 && typeof CHAPTER_MAP !== "undefined"
+        ? CHAPTER_MAP.get(state.chapter)
+        : null;
+      const activePart = activeChObj ? String(activeChObj.part) : null;
+      container.querySelectorAll(".ch-item").forEach(btn => {
+        const active = isActiveQuiz && Number(btn.dataset.chapter) === state.chapter;
+        btn.classList.toggle("active", active);
+        if (active) btn.setAttribute("aria-current", "true");
+        else btn.removeAttribute("aria-current");
+      });
+      container.querySelectorAll(".part-group").forEach(group => {
+        const partKey = String(group.dataset.part ?? "");
+        const collapsed = !openChapterParts.has(partKey);
+        group.classList.toggle("collapsed", collapsed);
+        const toggle = group.querySelector(".part-toggle");
+        if (!toggle) return;
+        toggle.setAttribute("aria-expanded", String(!collapsed));
+        const containsCurrent = activePart !== null && partKey === activePart;
+        const badge = toggle.querySelector(".part-current");
+        if (containsCurrent && !badge) {
+          const span = document.createElement("span");
+          span.className = "part-current";
+          span.textContent = "当前章节";
+          toggle.appendChild(span);
+        } else if (!containsCurrent && badge) {
+          badge.remove();
+        }
+      });
+      return;
+    }
+
     const byPart = new Map();
     CHAPTERS.forEach(c => {
       if (!byPart.has(c.part)) byPart.set(c.part, { title: c.partTitle, items: [] });
@@ -2028,7 +2114,7 @@
       group.items.forEach(c => {
         const precomputed = chapterStatsMap && chapterStatsMap.get(c.chapter);
         if (precomputed) cachedChapterStats.set(c.chapter, { ...precomputed });
-        const cs = precomputed || computeChapterStats(c.chapter);
+        const cs = precomputed || cachedChapterStats.get(c.chapter) || computeChapterStats(c.chapter);
         const ct = (chapterTagMap && chapterTagMap.get(c.chapter)) || getChapterTag(c.chapter);
         const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
@@ -2049,6 +2135,7 @@
     preserveContainerFocus(container, () => {
       container.innerHTML = html;
     });
+    if (typeof chapterTreeDirty !== "undefined") chapterTreeDirty = false;
   }
 
   // Filtering logic
@@ -3467,6 +3554,7 @@
     memory.examHistory.unshift(summary);
     memory.examHistory = memory.examHistory.slice(0, 20);
     saveMemory(true, { sync: "scheduled" });
+    invalidateStatsCache();
     state.view = "examResult";
     render();
   }
@@ -5281,6 +5369,7 @@
       }
       state.mode = mode;
       state.view = "quiz";
+      if (mode === "review") invalidateGlobalStatsCache();
       if (chapterOverride !== undefined) {
         if (state.sharedSet) state.sharedSet.active = false;
         state.chapter = chapterOverride;
@@ -5954,6 +6043,7 @@
       const rec = ensureRec(q.id);
       rec.bookmarked = !rec.bookmarked;
       touchRec(rec, q.id);
+      invalidateStatsCache(q.chapter);
       saveMemory(false, { sync: "scheduled" });
       updateSidebarCounters();
       renderQuizView();
@@ -6028,6 +6118,7 @@
       const rec = ensureRec(q.id);
       rec.wrongResolved = true;
       touchRec(rec, q.id);
+      invalidateStatsCache(q.chapter);
       saveMemory(false, { sync: "scheduled" });
       showToast("已移出错题本");
       if (state.mode === "wrong") rebuildListAndRender(false);
@@ -6098,7 +6189,10 @@
       const hasNoteNow = !!(rec.note && rec.note.trim());
       touchRec(rec, q.id);
       saveMemory(false, { sync: "scheduled" });
-      if (hadNote !== hasNoteNow) updateSidebarCounters();
+      if (hadNote !== hasNoteNow) {
+        invalidateStatsCache(q.chapter);
+        updateSidebarCounters();
+      }
       const savedTag = $("noteSavedTag");
       const savedTagWasHidden = savedTag.classList.contains("hidden");
       savedTag.classList.remove("hidden");
@@ -6468,6 +6562,7 @@
       };
       state.multiDrafts = {};
       state.sessionAnswers = {};
+      invalidateStatsCache();
       saveMemory(true, { sync: "force" });
       saveSession(true);
       applyPrefs();
@@ -6549,6 +6644,7 @@
           delete state.sessionAnswers[q.id];
         }
       });
+      invalidateStatsCache(state.chapter);
       saveMemory(true, { sync: "force" });
       rebuildListAndRender(true);
       openDataModal();
@@ -6562,6 +6658,7 @@
       memory.prefs = prefs;
       state.multiDrafts = {};
       state.sessionAnswers = {};
+      invalidateStatsCache();
       saveMemory(true, { sync: "force" });
       saveSession(true);
       rebuildListAndRender(true);
@@ -6714,6 +6811,7 @@
           const clean = String(text || "").trim();
           rec.note = rec.note && rec.note.trim() ? `${rec.note.trim()}\n\n[AI 助教]\n${clean}` : `[AI 助教]\n${clean}`;
           touchRec(rec, q.id);
+          invalidateStatsCache(q.chapter);
           saveMemory(false, { sync: "scheduled" });
           updateSidebarCounters();
           state.noteOpen = true;
@@ -7571,8 +7669,7 @@
       if (added > 0) {
         CHAPTER_QUESTIONS.set(chNum, bucket);
         searchIndexCache = null;
-        cachedGlobalStats = null;
-        cachedChapterStats.delete(chNum);
+        invalidateStatsCache(chNum);
         const isPrefetch = prefetchInFlight && (!meta || meta.source !== "demand");
         if (isPrefetch) {
           prefetchAddedCount += added;
