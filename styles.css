@@ -1330,14 +1330,7 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 
 /* Subjective Area */
 .subjective-area { margin-top: 6px; }
-.field-label {
-  display: block;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--muted);
-  margin-bottom: 6px;
-}
-.draft-input, .note-input {
+.note-input {
   width: 100%;
   padding: 10px 13px;
   border: var(--border-width) solid var(--border-control);
@@ -1349,11 +1342,10 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   resize: vertical;
   transition: border-color 140ms var(--ease), background 140ms var(--ease);
 }
-.draft-input:focus, .note-input:focus {
+.note-input:focus {
   border-color: var(--accent);
   background: var(--surface);
 }
-.draft-input:focus:not(:focus-visible),
 .note-input:focus:not(:focus-visible) {
   outline: none;
 }
@@ -2622,7 +2614,7 @@ dialog.lightbox[open]::backdrop {
   .filter-bar { gap: 7px; }
   .filter-group { gap: 5px; }
   .compact-select { height: 34px; }
-  .draft-input, .note-input, .sync-input, .exam-custom-size input, #globalSearch { font-size: 16px; }
+  .note-input, .sync-input, .exam-custom-size input, #globalSearch { font-size: 16px; }
   #globalSearch { height: 36px; }
   .home-metrics, .exam-score-grid { grid-template-columns: repeat(2, 1fr); }
   .home-ch-row { grid-template-columns: minmax(0, 1fr) 64px; }

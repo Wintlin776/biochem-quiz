@@ -4493,11 +4493,6 @@
     const optMap = q.type === "mcq" ? getDisplayOptionMap(q) : null;
     const mcqWrap = $("mcqOptions");
     if (q.type === "mcq") {
-      const prevMcqEl = $("mcqOptions");
-      const activeOptBtn = typeof document !== "undefined"
-        ? document.activeElement?.closest?.("#mcqOptions [data-opt]")
-        : null;
-      const focusedOptKey = activeOptBtn && prevMcqEl.dataset.qid === String(q.id) ? activeOptBtn.dataset.opt : null;
       $("subjectiveArea").classList.add("hidden");
       mcqWrap.classList.remove("hidden");
       const entries = optMap.entries;
