@@ -311,9 +311,10 @@ class FakeDocument {
   }
 }
 
-function createEnv({ narrowViewport = true } = {}) {
+function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" } = {}) {
   const doc = new FakeDocument();
   const storage = new Map();
+  let currentGridTemplateColumns = gridTemplateColumns;
   const mediaListeners = [];
   const mediaQuery = {
     matches: narrowViewport,
@@ -341,11 +342,17 @@ function createEnv({ narrowViewport = true } = {}) {
       setItem: (k, v) => storage.set(k, String(v)),
     },
     matchMedia: () => mediaQuery,
-    getComputedStyle: el => ({
-      display: el.classList.contains("hidden") ? "none" : "block",
-      visibility: "visible",
-      position: "static",
-    }),
+    getComputedStyle: el => {
+      const style = {
+        display: el.classList.contains("hidden") ? "none" : "block",
+        visibility: "visible",
+        position: "static",
+      };
+      if (el.classList.contains("theme-menu-list") && currentGridTemplateColumns !== undefined) {
+        style.gridTemplateColumns = currentGridTemplateColumns;
+      }
+      return style;
+    },
     requestAnimationFrame: fn => {
       rafQueue.push(fn);
       return rafQueue.length;
@@ -426,7 +433,11 @@ function createEnv({ narrowViewport = true } = {}) {
     (winListeners.get("resize") || []).forEach(fn => fn({}));
   }
 
-  return { doc, win, btnOverflow, overflowMenu, btnTheme, outsideBtn, flushRaf, setNarrow };
+  function setGridTemplateColumns(val) {
+    currentGridTemplateColumns = val;
+  }
+
+  return { doc, win, btnOverflow, overflowMenu, btnTheme, outsideBtn, flushRaf, setNarrow, setGridTemplateColumns };
 }
 
 // 1. ARIA structure: role="menu" only has role="menuitemradio" direct children and valid aria-labelledby
@@ -579,4 +590,61 @@ function createEnv({ narrowViewport = true } = {}) {
   assert.equal(env3.btnTheme.getAttribute("aria-expanded"), "false");
 }
 
-console.log("OK: theme menu ARIA roles, aria-labelledby, keyboard announcements, nested Escape, and overflow close synchronization verified");
+// 5. 2D grid arrow navigation (2-column, 1-column, and missing/none style fallback)
+{
+  const { doc, btnTheme, setGridTemplateColumns } = createEnv({
+    narrowViewport: false,
+    gridTemplateColumns: "210px 210px",
+  });
+  const menuOuter = doc.getElementById("btnThemeMenu");
+  const options = menuOuter.querySelector('[role="menu"]').children;
+
+  doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[0], "ArrowDown on trigger opens and focuses first item");
+
+  // 5a. 2-column grid: ArrowDown/ArrowUp step by +/-2, ArrowRight/ArrowLeft step by +/-1
+  doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[2], "2-col ArrowDown should move from index 0 to index 2");
+  doc.dispatchEvent(options[2], "keydown", { key: "ArrowRight" });
+  assert.equal(doc.activeElement, options[3], "2-col ArrowRight should move from index 2 to index 3");
+  doc.dispatchEvent(options[3], "keydown", { key: "ArrowUp" });
+  assert.equal(doc.activeElement, options[1], "2-col ArrowUp should move from index 3 to index 1");
+  doc.dispatchEvent(options[1], "keydown", { key: "ArrowUp" });
+  assert.equal(doc.activeElement, options[11], "2-col ArrowUp from index 1 should wrap to index 11");
+  doc.dispatchEvent(options[11], "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[1], "2-col ArrowDown from index 11 should wrap to index 1");
+  doc.dispatchEvent(options[1], "keydown", { key: "ArrowLeft" });
+  assert.equal(doc.activeElement, options[0], "2-col ArrowLeft should move from index 1 to index 0");
+  doc.dispatchEvent(options[0], "keydown", { key: "ArrowUp" });
+  assert.equal(doc.activeElement, options[10], "2-col ArrowUp from index 0 should wrap to index 10");
+  doc.dispatchEvent(options[10], "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[0], "2-col ArrowDown from index 10 should wrap to index 0");
+
+  // 5b. 1-column reflow layout: ArrowDown/ArrowUp and ArrowRight/ArrowLeft step by +/-1
+  setGridTemplateColumns("288px");
+  options[0].focus();
+  doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[1], "1-col ArrowDown should move from index 0 to index 1");
+  doc.dispatchEvent(options[1], "keydown", { key: "ArrowUp" });
+  assert.equal(doc.activeElement, options[0], "1-col ArrowUp should move from index 1 to index 0");
+  doc.dispatchEvent(options[0], "keydown", { key: "ArrowUp" });
+  assert.equal(doc.activeElement, options[11], "1-col ArrowUp from index 0 should wrap to index 11");
+  doc.dispatchEvent(options[11], "keydown", { key: "ArrowDown" });
+  assert.equal(doc.activeElement, options[0], "1-col ArrowDown from index 11 should wrap to index 0");
+  doc.dispatchEvent(options[0], "keydown", { key: "ArrowRight" });
+  assert.equal(doc.activeElement, options[1], "1-col ArrowRight should move from index 0 to index 1");
+  doc.dispatchEvent(options[1], "keydown", { key: "ArrowLeft" });
+  assert.equal(doc.activeElement, options[0], "1-col ArrowLeft should move from index 1 to index 0");
+
+  // 5c. Missing, empty, or 'none' gridTemplateColumns fall back to 1 column
+  for (const fallbackVal of [undefined, "", "none"]) {
+    setGridTemplateColumns(fallbackVal);
+    options[0].focus();
+    doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
+    assert.equal(doc.activeElement, options[1], `Fallback (${String(fallbackVal)}) ArrowDown should step by +1`);
+    doc.dispatchEvent(options[1], "keydown", { key: "ArrowUp" });
+    assert.equal(doc.activeElement, options[0], `Fallback (${String(fallbackVal)}) ArrowUp should step by -1`);
+  }
+}
+
+console.log("OK: theme menu ARIA roles, aria-labelledby, keyboard announcements, 2D grid navigation, nested Escape, and overflow close synchronization verified");
