@@ -122,19 +122,34 @@ async function withMocks({ fetchImpl, enableCache = false }, fn) {
   }
 }
 
-// 3. GET /api/materials?action=tree uses GITHUB_TOKEN, caches in Cloudflare Cache API, and sets edge cache headers
+// 3. GET /api/materials?action=tree verifies public visibility anonymously before using GITHUB_TOKEN, caches in Cloudflare Cache API, and sets edge cache headers
 {
-  let fetchCalls = 0;
-  let capturedAuth = "";
+  const fetchLog = [];
   const waitUntilPromises = [];
 
   await withMocks(
     {
       enableCache: true,
       fetchImpl: async (url, init = {}) => {
-        fetchCalls += 1;
-        capturedAuth = init.headers?.Authorization || "";
-        assert.ok(String(url).includes("/git/trees/main?recursive=1"));
+        const urlStr = String(url);
+        fetchLog.push({
+          url: urlStr,
+          auth: init.headers?.Authorization || "",
+          redirect: init.redirect,
+        });
+        if (urlStr.endsWith("/repos/Wintlin776/med-quiz-materials")) {
+          return new Response(
+            JSON.stringify({ private: false, visibility: "public" }),
+            {
+              status: 200,
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": "public, max-age=60",
+              },
+            },
+          );
+        }
+        assert.ok(urlStr.includes("/git/trees/main?recursive=1"));
         return new Response(
           JSON.stringify({
             truncated: false,
@@ -143,11 +158,17 @@ async function withMocks({ fetchImpl, enableCache = false }, fn) {
               { path: "histology/ch2.md", type: "blob", size: 456 },
             ],
           }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": "private, max-age=60, s-maxage=60",
+            },
+          },
         );
       },
     },
-    async () => {
+    async ({ cacheStore }) => {
       const req1 = new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=tree", {
         headers: { Origin: "https://biochem-quiz-alo.pages.dev" },
       });
@@ -162,50 +183,355 @@ async function withMocks({ fetchImpl, enableCache = false }, fn) {
       assert.equal(res1.headers.get("Cache-Control"), EDGE_CACHE_CONTROL);
       assert.equal(res1.headers.get("X-Content-Type-Options"), "nosniff");
       assert.equal(res1.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
-      assert.equal(capturedAuth, "Bearer ghp_secret_test_token");
-      assert.equal(fetchCalls, 1);
+      assert.equal(fetchLog.length, 2);
+      // 1st call: anonymous public visibility check with manual redirects
+      assert.ok(fetchLog[0].url.endsWith("/repos/Wintlin776/med-quiz-materials"));
+      assert.equal(fetchLog[0].auth, "");
+      assert.equal(fetchLog[0].redirect, "manual");
+      // 2nd call: credentialed tree fetch with manual redirects
+      assert.ok(fetchLog[1].url.includes("/git/trees/main?recursive=1"));
+      assert.equal(fetchLog[1].auth, "Bearer ghp_secret_test_token");
+      assert.equal(fetchLog[1].redirect, "manual");
 
       const json1 = await res1.json();
       assert.equal(json1.ok, true);
       assert.equal(json1.courses.biochem.entries.length, 1);
       assert.equal(json1.courses.histology.entries.length, 1);
 
-      // Second request should be served from Cloudflare edge cache without calling GitHub
+      // Cached entry must NOT retain request-specific Access-Control-Allow-Origin
+      assert.equal(cacheStore.size, 1);
+      const cachedEntry = [...cacheStore.values()][0];
+      assert.equal(cachedEntry.headers.get("Access-Control-Allow-Origin"), null);
+
+      // Second request (without Origin) should hit edge cache without calling GitHub or leaking Origin from req1
       const req2 = new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=tree&nocache=1");
       const res2 = await onRequestGet({
         request: req2,
         env: { GITHUB_TOKEN: "ghp_secret_test_token" },
       });
       assert.equal(res2.status, 200);
-      assert.equal(fetchCalls, 1);
+      assert.equal(res2.headers.get("Access-Control-Allow-Origin"), null);
+      assert.equal(fetchLog.length, 2);
+
+      // Third request (from a different allowed Origin) should get its own Access-Control-Allow-Origin
+      const req3 = new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=tree", {
+        headers: { Origin: "https://preview-1.biochem-quiz-alo.pages.dev" },
+      });
+      const res3 = await onRequestGet({
+        request: req3,
+        env: { GITHUB_TOKEN: "ghp_secret_test_token" },
+      });
+      assert.equal(res3.status, 200);
+      assert.equal(res3.headers.get("Access-Control-Allow-Origin"), "https://preview-1.biochem-quiz-alo.pages.dev");
+      assert.equal(fetchLog.length, 2);
     },
   );
 }
 
-// 4. GET /api/materials?action=tree handles upstream rate limit (403/429) cleanly without leaking secrets
+// 4. GET /api/materials?action=tree handles upstream rate limit (403/429) cleanly without leaking secrets or caching
 {
   await withMocks(
     {
+      enableCache: true,
       fetchImpl: async () =>
         new Response("rate limited", {
           status: 403,
           headers: { "X-RateLimit-Remaining": "0", "Retry-After": "120" },
         }),
     },
-    async () => {
+    async ({ cacheStore }) => {
       const res = await onRequestGet({
         request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=tree"),
         env: { GITHUB_TOKEN: "ghp_must_never_leak" },
       });
       assert.equal(res.status, 429);
       assert.equal(res.headers.get("Retry-After"), "120");
+      assert.equal(res.headers.get("Cache-Control"), "no-store");
+      assert.equal(cacheStore.size, 0);
       const text = await res.text();
       assert.ok(!text.includes("ghp_must_never_leak"));
     },
   );
 }
 
-// 5. GET /api/materials?action=file streams allowlisted files inline and enforces security guardrails
+// 5. Non-public repository is refused even when GITHUB_TOKEN is configured, and never enters public cache
+{
+  for (const scenario of [
+    {
+      name: "private: true metadata",
+      metaRes: () => new Response(JSON.stringify({ private: true, visibility: "private" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    },
+    {
+      name: "internal visibility metadata",
+      metaRes: () => new Response(JSON.stringify({ private: false, visibility: "internal" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    },
+    {
+      name: "404 on anonymous repo lookup (private repo)",
+      metaRes: () => new Response(JSON.stringify({ message: "Not Found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      }),
+    },
+    {
+      name: "private Cache-Control on anonymous repo lookup",
+      metaRes: () => new Response(JSON.stringify({ private: false, visibility: "public" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Cache-Control": "private, max-age=60" },
+      }),
+    },
+  ]) {
+    let treeApiCalled = false;
+    await withMocks(
+      {
+        enableCache: true,
+        fetchImpl: async (url, init = {}) => {
+          const urlStr = String(url);
+          assert.equal(init.redirect, "manual", `redirect must be manual (${scenario.name})`);
+          if (urlStr.endsWith("/repos/Wintlin776/med-quiz-materials")) {
+            assert.equal(init.headers?.Authorization, undefined, `visibility check must be anonymous (${scenario.name})`);
+            return scenario.metaRes();
+          }
+          treeApiCalled = true;
+          return new Response(JSON.stringify({ tree: [{ path: "biochem/secret.pdf", type: "blob", size: 99 }] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      },
+      async ({ cacheStore }) => {
+        const res = await onRequestGet({
+          request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=tree"),
+          env: { GITHUB_TOKEN: "ghp_privileged_private_reader" },
+        });
+        assert.equal(res.status, 403, `Expected 403 for ${scenario.name}`);
+        assert.equal(res.headers.get("Cache-Control"), "no-store", `Expected no-store for ${scenario.name}`);
+        assert.equal(treeApiCalled, false, `Must not call credentialed tree API for ${scenario.name}`);
+        assert.equal(cacheStore.size, 0, `Must not cache non-public response for ${scenario.name}`);
+        const body = await res.text();
+        assert.ok(!body.includes("ghp_privileged_private_reader"));
+        assert.ok(!body.includes("secret.pdf"));
+      },
+    );
+  }
+}
+
+// 6. Redirects are blocked on visibility checks, credentialed tree requests, and anonymous file requests
+{
+  // 6a. Redirect on credentialed tree request after public visibility check passes
+  await withMocks(
+    {
+      enableCache: true,
+      fetchImpl: async (url, init = {}) => {
+        const urlStr = String(url);
+        assert.equal(init.redirect, "manual");
+        if (urlStr.endsWith("/repos/Wintlin776/med-quiz-materials")) {
+          return new Response(JSON.stringify({ private: false, visibility: "public" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        assert.equal(init.headers?.Authorization, "Bearer ghp_redirect_guard");
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "https://evil.example.com/steal-token" },
+        });
+      },
+    },
+    async ({ cacheStore }) => {
+      const res = await onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=tree"),
+        env: { GITHUB_TOKEN: "ghp_redirect_guard" },
+      });
+      assert.equal(res.status, 502);
+      assert.equal(res.headers.get("Cache-Control"), "no-store");
+      assert.equal(cacheStore.size, 0);
+      const body = await res.text();
+      assert.ok(!body.includes("ghp_redirect_guard"));
+    },
+  );
+
+  // 6b. Redirect on anonymous visibility check stops before credentialed tree call
+  {
+    let treeCalled = false;
+    await withMocks(
+      {
+        enableCache: true,
+        fetchImpl: async (url, init = {}) => {
+          assert.equal(init.redirect, "manual");
+          if (String(url).endsWith("/repos/Wintlin776/med-quiz-materials")) {
+            return new Response(null, {
+              status: 301,
+              headers: { Location: "https://api.github.com/repos/other/private-repo" },
+            });
+          }
+          treeCalled = true;
+          return new Response(JSON.stringify({ tree: [] }), { status: 200 });
+        },
+      },
+      async ({ cacheStore }) => {
+        const res = await onRequestGet({
+          request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=tree"),
+          env: { GITHUB_TOKEN: "ghp_redirect_guard" },
+        });
+        assert.equal(res.status, 502);
+        assert.equal(res.headers.get("Cache-Control"), "no-store");
+        assert.equal(treeCalled, false);
+        assert.equal(cacheStore.size, 0);
+      },
+    );
+  }
+
+  // 6c. Redirect on anonymous file fetch (and defensive response.redirected check)
+  await withMocks(
+    {
+      enableCache: true,
+      fetchImpl: async (url, init = {}) => {
+        assert.equal(init.redirect, "manual");
+        assert.equal(init.headers?.Authorization, undefined);
+        if (String(url).includes("redir302.pdf")) {
+          return new Response(null, {
+            status: 302,
+            headers: { Location: "https://evil.example.com/payload.pdf" },
+          });
+        }
+        const res = new Response("%PDF-1.7", { status: 200, headers: { "Content-Type": "application/pdf" } });
+        Object.defineProperty(res, "redirected", { value: true });
+        return res;
+      },
+    },
+    async ({ cacheStore }) => {
+      const res302 = await onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=biochem/redir302.pdf"),
+        env: { GITHUB_TOKEN: "ghp_must_not_be_used_for_files" },
+      });
+      assert.equal(res302.status, 502);
+      assert.equal(res302.headers.get("Cache-Control"), "no-store");
+
+      const resRedirected = await onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=biochem/redirflag.pdf"),
+        env: { GITHUB_TOKEN: "ghp_must_not_be_used_for_files" },
+      });
+      assert.equal(resRedirected.status, 502);
+      assert.equal(resRedirected.headers.get("Cache-Control"), "no-store");
+      assert.equal(cacheStore.size, 0);
+    },
+  );
+}
+
+// 7. File proxy always reads anonymously (never sends GITHUB_TOKEN), rejects non-public files, and isolates cache entries
+{
+  const fetchCalls = [];
+  const waitUntilPromises = [];
+  await withMocks(
+    {
+      enableCache: true,
+      fetchImpl: async (url, init = {}) => {
+        const urlStr = String(url);
+        fetchCalls.push({ url: urlStr, auth: init.headers?.Authorization || "", redirect: init.redirect });
+        assert.ok(urlStr.startsWith("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/"));
+        assert.equal(init.headers?.Authorization, undefined);
+        assert.equal(init.redirect, "manual");
+
+        if (urlStr.includes("private-header.pdf")) {
+          return new Response("%PDF-1.7 private", {
+            status: 200,
+            headers: { "Content-Type": "application/pdf", "Cache-Control": "private, max-age=60" },
+          });
+        }
+        if (urlStr.includes("missing-private.pdf")) {
+          return new Response("Not Found", { status: 404 });
+        }
+        if (urlStr.includes("histology/note.md")) {
+          return new Response("# Histology Note", {
+            status: 200,
+            headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=300" },
+          });
+        }
+        return new Response("%PDF-1.7 biochem", {
+          status: 200,
+          headers: { "Content-Type": "application/pdf", "Cache-Control": "public, max-age=300" },
+        });
+      },
+    },
+    async ({ cacheStore }) => {
+      // Non-public Cache-Control on file upstream -> 403, no-store, not cached
+      const privRes = await onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=biochem/private-header.pdf"),
+        env: { GITHUB_TOKEN: "ghp_unused_token" },
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      assert.equal(privRes.status, 403);
+      assert.equal(privRes.headers.get("Cache-Control"), "no-store");
+      assert.equal(cacheStore.size, 0);
+
+      // 404 (e.g. private repo file on anonymous raw.githubusercontent.com) -> 404, no-store, not cached
+      const missRes = await onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=biochem/missing-private.pdf"),
+        env: { GITHUB_TOKEN: "ghp_unused_token" },
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      assert.equal(missRes.status, 404);
+      assert.equal(missRes.headers.get("Cache-Control"), "no-store");
+      assert.equal(cacheStore.size, 0);
+
+      // Public file inline vs attachment vs different path must be cached under isolated keys
+      const inlineRes = await onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=biochem/ch1.pdf", {
+          headers: { Origin: "https://biochem-quiz-alo.pages.dev" },
+        }),
+        env: { GITHUB_TOKEN: "ghp_unused_token" },
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      await Promise.all(waitUntilPromises);
+      assert.equal(inlineRes.status, 200);
+      assert.ok(inlineRes.headers.get("Content-Disposition").startsWith("inline;"));
+      assert.equal(inlineRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+      assert.equal(cacheStore.size, 1);
+
+      // Download variant uses separate cache entry (not collided with inline)
+      const dlRes = await onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&download=1&path=biochem/ch1.pdf"),
+        env: { GITHUB_TOKEN: "ghp_unused_token" },
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      await Promise.all(waitUntilPromises);
+      assert.equal(dlRes.status, 200);
+      assert.ok(dlRes.headers.get("Content-Disposition").startsWith("attachment;"));
+      assert.equal(dlRes.headers.get("Access-Control-Allow-Origin"), null);
+      assert.equal(cacheStore.size, 2);
+
+      // Different path uses separate cache entry
+      const histRes = await onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=histology/note.md"),
+        env: { GITHUB_TOKEN: "ghp_unused_token" },
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+      await Promise.all(waitUntilPromises);
+      assert.equal(histRes.status, 200);
+      assert.equal(await histRes.text(), "# Histology Note");
+      assert.equal(cacheStore.size, 3);
+
+      // Repeat inline request hits cache without new fetch and without leaking previous Origin header
+      const countBeforeHit = fetchCalls.length;
+      const inlineHit = await onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=biochem/ch1.pdf"),
+        env: { GITHUB_TOKEN: "ghp_unused_token" },
+      });
+      assert.equal(inlineHit.status, 200);
+      assert.equal(inlineHit.headers.get("Access-Control-Allow-Origin"), null);
+      assert.equal(await inlineHit.text(), "%PDF-1.7 biochem");
+      assert.equal(fetchCalls.length, countBeforeHit);
+    },
+  );
+}
+
+// 8. GET /api/materials?action=file streams allowlisted files inline and enforces security guardrails
 {
   const pdfBytes = new TextEncoder().encode("%PDF-1.7 mock content");
   let lastUpstreamUrl = "";
