@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
+const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
 const courseConfigSource = readFileSync(path.join(repoRoot, "course-config.js"), "utf8");
 const biochemDataSource = readFileSync(path.join(repoRoot, "data/questions.js"), "utf8");
 
@@ -373,7 +374,7 @@ function instrumentAppSource(src) {
   );
   out = out.replace(
     "init();",
-    "window.__appInternals = { state, getMemory: () => memory, openChapterParts, selectChapter, switchMode, toggleChapterTag, submitExam, applyCloudData, render, updateSidebarCounters, renderChapterTree, computeGlobalStats, computeChapterStats, invalidateStatsCache }; init();"
+    "window.__appInternals = { state, getMemory: () => memory, getCacheState: () => ({ cachedGlobalStats, cachedGlobalStatsAt, cachedNextDueAt, cachedChapterStats, chapterTreeDirty }), openChapterParts, selectChapter, switchMode, toggleChapterTag, submitExam, applyCloudData, render, updateSidebarCounters, renderChapterTree, computeGlobalStats, computeChapterStats, invalidateStatsCache }; init();"
   );
   return out;
 }
@@ -618,6 +619,7 @@ function createAppHarness({
     SyntaxError,
   };
   vm.createContext(ctx);
+  vm.runInContext(utilsSource, ctx, { filename: "utils.js" });
   vm.runInContext(courseConfigSource, ctx, { filename: "course-config.js" });
   vm.runInContext(INSTRUMENTED_APP_SOURCE, ctx, { filename: "app.js" });
 
@@ -838,13 +840,14 @@ function assertSidebarMatchesGroundTruth(h, label) {
   const ch3Ratio = h.$("chapterTree").querySelector('.ch-item[data-chapter="3"] .ch-ratio').textContent;
   assert(ch3Ratio.startsWith("2/"), `submitExam must update chapter 3 ratio, got ${ch3Ratio}`);
 
-  // 2h. applyCloudData
-  const ch4Q = BIOCHEM_DATA.questions.find(q => q.chapter === 4);
+  // 2h. applyCloudData (chapter counts + future due-time cache refresh)
+  const ch4Qs = BIOCHEM_DATA.questions.filter(q => q.chapter === 4).slice(0, 2);
+  const cloudFutureDueAt = h.getNow() + 60_000;
   internals.applyCloudData({
     version: 1,
     updatedAt: h.getNow() + 1000,
     records: {
-      [ch4Q.id]: {
+      [ch4Qs[0].id]: {
         status: "wrong",
         wrongCount: 1,
         wrongResolved: false,
@@ -853,11 +856,23 @@ function assertSidebarMatchesGroundTruth(h, label) {
         nextReviewAt: h.getNow(),
         updatedAt: h.getNow() + 1000,
       },
+      [ch4Qs[1].id]: {
+        status: "mastered",
+        nextReviewAt: cloudFutureDueAt,
+        updatedAt: h.getNow() + 1000,
+      },
     },
   }, false, 0, new Set());
   assertSidebarMatchesGroundTruth(h, "applyCloudData");
   const ch4Ratio = h.$("chapterTree").querySelector('.ch-item[data-chapter="4"] .ch-ratio').textContent;
-  assert(ch4Ratio.startsWith("1/"), `applyCloudData must update chapter 4 ratio, got ${ch4Ratio}`);
+  assert(ch4Ratio.startsWith("2/"), `applyCloudData must update chapter 4 ratio, got ${ch4Ratio}`);
+  const cloudCacheAfter = internals.getCacheState();
+  assert.equal(cloudCacheAfter.cachedChapterStats.get(4)?.done, 2, "applyCloudData must refresh cachedChapterStats for chapter 4");
+  assert.equal(cloudCacheAfter.cachedNextDueAt, cloudFutureDueAt, "applyCloudData must refresh cachedNextDueAt from cloud record");
+  const dueBeforeBoundary = h.$("dueCountBadge").textContent;
+  h.setNow(cloudFutureDueAt + 1000);
+  internals.updateSidebarCounters();
+  assert.equal(h.$("dueCountBadge").textContent, dueBeforeBoundary + 1, "advancing past cloud-synced cachedNextDueAt must refresh due count");
 
   // 2i. applyImportedBackup (via #importJsonInput + #btnConfirmImport)
   const ch5Q = BIOCHEM_DATA.questions.find(q => q.chapter === 5);
