@@ -420,6 +420,142 @@ export async function getPassphraseAccount(db, keyHash) {
   }
 }
 
+const DEFAULT_PREFLIGHT_IP_WINDOW_MS = 60_000;
+const DEFAULT_PREFLIGHT_AUTH_FAIL_WINDOW_MS = 600_000;
+
+export async function runAuthPreflight({
+  request,
+  db,
+  nowMs = Date.now(),
+  ipBucketPrefix,
+  authFailBucketPrefix,
+  ipRpmLimit,
+  authFailLimit,
+  ipWindowMs = DEFAULT_PREFLIGHT_IP_WINDOW_MS,
+  authFailWindowMs = DEFAULT_PREFLIGHT_AUTH_FAIL_WINDOW_MS,
+  methods = "GET, POST, OPTIONS",
+  extraHeaders = {},
+  ipLimitMessage = retryAfterSec => `请求过于频繁，请 ${retryAfterSec} 秒后再试`,
+  authFailMessage = retryAfterSec => `口令校验失败次数过多，请 ${retryAfterSec} 秒后再试`,
+  includeRetryAfterBody = false,
+  extraBatchQueries = null,
+  onMissingColumn = null,
+}) {
+  const rawKey = request?.headers?.get?.("X-Sync-Key");
+  const trimmedKey = typeof rawKey === "string" ? rawKey.trim() : "";
+  const hasValidKeyFormat =
+    trimmedKey.length >= MIN_PASSPHRASE_LEN && trimmedKey.length <= MAX_PASSPHRASE_LEN;
+  const [ipHash, keyHash] = await Promise.all([
+    getClientIpHash(request),
+    hasValidKeyFormat ? sha256Hex(trimmedKey) : Promise.resolve(""),
+  ]);
+
+  const ipBucket = `${ipBucketPrefix}:${ipHash}`;
+  const ipExpiresAtMs = nowMs + ipWindowMs;
+  const failBucket = `${authFailBucketPrefix}:${ipHash}`;
+
+  let ipRate;
+  let failLock;
+  let account = null;
+  let hasPrefetchedAccount = false;
+  let extraResults = [];
+
+  if (db && typeof db.batch === "function") {
+    try {
+      const preflightQueries = [
+        prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
+        preparePeekRateLimit(db, failBucket),
+      ];
+      if (keyHash) {
+        preflightQueries.push(prepareGetPassphraseAccount(db, keyHash));
+      }
+      const baseQueryCount = preflightQueries.length;
+      const extraQueries = typeof extraBatchQueries === "function"
+        ? (extraBatchQueries({ db, ipHash, keyHash, hasValidKeyFormat, nowMs }) || [])
+        : Array.isArray(extraBatchQueries)
+          ? extraBatchQueries
+          : [];
+      if (extraQueries.length > 0) {
+        preflightQueries.push(...extraQueries);
+      }
+      const preflightResults = await db.batch(preflightQueries);
+      ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
+      failLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
+      if (keyHash) {
+        account = preflightResults[2]?.results?.[0] || null;
+        hasPrefetchedAccount = true;
+      }
+      if (extraQueries.length > 0) {
+        extraResults = preflightResults.slice(baseQueryCount);
+      }
+    } catch (err) {
+      if (typeof onMissingColumn === "function" && isMissingColumnError(err)) {
+        await onMissingColumn(err);
+      } else if (!isMissingTableError(err)) {
+        throw err;
+      }
+      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+      failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
+    }
+  } else {
+    ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
+    failLock = await peekRateLimit(db, failBucket, authFailLimit, nowMs);
+  }
+
+  const buildRateLimitResponse = (message, retryAfterSec) => jsonWithSecurity(
+    {
+      error: message,
+      code: "rate_limited",
+      ...(includeRetryAfterBody ? { retryAfter: retryAfterSec } : {}),
+    },
+    429,
+    request,
+    methods,
+    {
+      ...extraHeaders,
+      "Retry-After": String(retryAfterSec),
+    }
+  );
+
+  if (!ipRate.allowed) {
+    return {
+      errorResponse: buildRateLimitResponse(
+        typeof ipLimitMessage === "function" ? ipLimitMessage(ipRate.retryAfterSec) : ipLimitMessage,
+        ipRate.retryAfterSec
+      ),
+    };
+  }
+
+  if (!failLock.allowed) {
+    return {
+      errorResponse: buildRateLimitResponse(
+        typeof authFailMessage === "function" ? authFailMessage(failLock.retryAfterSec) : authFailMessage,
+        failLock.retryAfterSec
+      ),
+    };
+  }
+
+  const noteAuthFailure = () => consumeRateLimit(
+    db,
+    failBucket,
+    authFailLimit,
+    nowMs + authFailWindowMs,
+    nowMs
+  );
+
+  return {
+    errorResponse: null,
+    ipHash,
+    keyHash,
+    hasValidKeyFormat,
+    account,
+    hasPrefetchedAccount,
+    extraResults,
+    nowMs,
+    noteAuthFailure,
+  };
+}
+
 export async function hasLegacySyncProfile(
   env,
   keyHash,
