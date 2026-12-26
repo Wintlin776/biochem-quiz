@@ -148,14 +148,7 @@
     return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   }
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   // Allowlist HTML sanitizer for rich textbook content (tables, sub/sup, fractions)
   function sanitizeRichHtml(input) {
@@ -1024,6 +1017,7 @@
     searchQuery: "",
     sharedSet: null, // { title, ids, missingCount, active }
     tagPopoverOpen: false,
+    mobileFiltersOpen: false,
     list: [],
     index: 0,
     revealed: false,
@@ -2016,7 +2010,7 @@
           </button>
           <div class="home-ch-tags">
             <button type="button" class="ch-tag-btn tag-oos${ct.outOfScope ? " active" : ""}" data-ch-tag-oos="${c.chapter}" aria-pressed="${ct.outOfScope}">超纲</button>
-            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-pressed="${ct.poop}">💩</button>
+            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-label="将「${escapeHtml(c.title)}」标为排除章节（刷题与组卷自动跳过）" aria-pressed="${ct.poop}"><span aria-hidden="true">💩</span></button>
           </div>
         </div>`;
       });
@@ -2036,10 +2030,11 @@
     const forecastBarsHtml = forecast.days.map(d => {
       const pct = forecast.max > 0 ? Math.round((d.count / forecast.max) * 100) : 0;
       const barClass = d.count > 0 ? "forecast-bar" : "forecast-bar is-zero";
-      return `<div class="forecast-col" title="${escapeHtml(d.label)}待复习 ${d.count} 题">
-        <span class="forecast-val">${d.count}</span>
-        <div class="forecast-track"><div class="${barClass}" style="height:${d.count > 0 ? Math.max(pct, 8) : 3}%"></div></div>
-        <span class="forecast-day">${escapeHtml(d.label)}</span>
+      return `<div class="forecast-col" role="listitem" title="${escapeHtml(d.label)}待复习 ${d.count} 题">
+        <span class="sr-only">${escapeHtml(d.label)}待复习 ${d.count} 题</span>
+        <span class="forecast-val" aria-hidden="true">${d.count}</span>
+        <div class="forecast-track" aria-hidden="true"><div class="${barClass}" style="height:${d.count > 0 ? Math.max(pct, 8) : 3}%"></div></div>
+        <span class="forecast-day" aria-hidden="true">${escapeHtml(d.label)}</span>
       </div>`;
     }).join("");
 
@@ -2149,7 +2144,7 @@
             <h2>未来 7 天复习预测</h2>
             <span class="analytics-panel-meta">总计 ${forecast.total} 题</span>
           </div>
-          <div class="forecast-chart" role="img" aria-label="未来7天复习预测，总计${forecast.total}题">${forecastBarsHtml}</div>
+          <div class="forecast-chart" role="list" aria-label="未来7天复习预测，总计${forecast.total}题">${forecastBarsHtml}</div>
         </div>
 
         <div class="analytics-panel">
@@ -3121,9 +3116,18 @@
   function setTagPopoverOpen(open, { focus = false } = {}) {
     const pop = $("tagPopover");
     const btn = $("btnTagPopover");
-    state.tagPopoverOpen = !!open;
+    const row = $("qCustomTagsRow");
+    const isActiveExam = state.mode === "exam" && state.exam.active;
+    state.tagPopoverOpen = !isActiveExam && !!open;
     if (pop) pop.classList.toggle("hidden", !state.tagPopoverOpen);
     if (btn) setExpandedState(btn, state.tagPopoverOpen, "tagPopover");
+    if (row) {
+      const q = state.list[state.index];
+      const rec = q ? getRec(q.id) : null;
+      const hasTags = Array.isArray(rec && rec.tags) && rec.tags.length > 0;
+      row.classList.toggle("hidden", isActiveExam || !q || (!hasTags && !state.tagPopoverOpen));
+      row.classList.toggle("is-empty", !hasTags);
+    }
     if (state.tagPopoverOpen) {
       renderTagSuggestions();
       if (focus) {
@@ -3166,18 +3170,18 @@
     if (!row || !listEl) return;
     if (isActiveExam || !q) {
       row.classList.add("hidden");
+      row.classList.remove("is-empty");
       setTagPopoverOpen(false);
       return;
     }
-    row.classList.remove("hidden");
     const tags = Array.isArray(rec && rec.tags) ? rec.tags : [];
     const pillsHtml = tags
       .map(t => `<span class="custom-tag-pill"><span>${escapeHtml(t)}</span><button type="button" class="custom-tag-remove" data-remove-tag="${escapeHtml(t)}" aria-label="移除标签 ${escapeHtml(t)}">×</button></span>`)
       .join("");
-    const addBtnHtml = tags.length < MAX_TAGS_PER_QUESTION
-      ? `<button type="button" id="btnAddTagInline" class="custom-tag-add-btn">+ 添加标签</button>`
-      : "";
-    listEl.innerHTML = pillsHtml + addBtnHtml;
+    listEl.innerHTML = pillsHtml;
+    const showRow = tags.length > 0 || state.tagPopoverOpen;
+    row.classList.toggle("hidden", !showRow);
+    row.classList.toggle("is-empty", tags.length === 0);
     const hint = $("tagPopoverHint");
     if (hint) {
       hint.textContent = `已添加 ${tags.length} / ${MAX_TAGS_PER_QUESTION} 个标签，单个不超过 ${MAX_TAG_LENGTH} 字`;
@@ -3515,6 +3519,68 @@
     rebuildListAndRender(true);
   }
 
+  const MOBILE_STATUS_LABELS = {
+    unseen: "未作答",
+    wrong: "答错",
+    fuzzy: "模糊",
+    mastered: "已掌握",
+    due: "待复习",
+  };
+  const MOBILE_EXCLUDED_LABELS = {
+    outOfScope: "仅超纲",
+    poop: "仅 💩",
+  };
+
+  function getActiveMobileFilterParts() {
+    const parts = [];
+    if (state.typeFilter && state.typeFilter !== "all") {
+      const sel = $("typeSelect");
+      const opt = sel && sel.options ? Array.from(sel.options).find(o => o.value === state.typeFilter) : null;
+      const label = opt ? opt.textContent.replace(/^题型[:：]\s*/, "").trim() : state.typeFilter;
+      parts.push(label || state.typeFilter);
+    }
+    if (state.statusFilter && state.statusFilter !== "all") {
+      parts.push(MOBILE_STATUS_LABELS[state.statusFilter] || state.statusFilter);
+    }
+    if (state.tagFilter) {
+      parts.push(`#${state.tagFilter}`);
+    }
+    if (state.mode === "excluded" && state.excludedFilter && state.excludedFilter !== "all") {
+      parts.push(MOBILE_EXCLUDED_LABELS[state.excludedFilter] || state.excludedFilter);
+    }
+    return parts;
+  }
+
+  function syncMobileFilterDisclosureUI() {
+    const quizView = $("quizView");
+    const toggleBtn = $("btnMobileFiltersToggle");
+    const summaryEl = $("mobileFilterSummary");
+    const badgeEl = $("mobileFilterCountBadge");
+    const isExam = state.mode === "exam";
+    const isOpen = !isExam && !!state.mobileFiltersOpen;
+    if (quizView) quizView.classList.toggle("mobile-filters-open", isOpen);
+    if (!toggleBtn) return;
+    toggleBtn.classList.toggle("hidden", isExam);
+    setExpandedState(toggleBtn, isOpen, "filterBar chapterTagBar");
+    const activeParts = getActiveMobileFilterParts();
+    const hasActive = activeParts.length > 0;
+    toggleBtn.classList.toggle("has-active-filters", hasActive);
+    if (summaryEl) {
+      summaryEl.textContent = hasActive ? activeParts.join(" · ") : "";
+      summaryEl.classList.toggle("hidden", !hasActive);
+    }
+    if (badgeEl) {
+      badgeEl.textContent = hasActive ? String(activeParts.length) : "0";
+      badgeEl.classList.toggle("hidden", !hasActive);
+    }
+    toggleBtn.title = hasActive ? `筛选条件：${activeParts.join("、")}` : "展开或收起筛选栏";
+  }
+
+  function setMobileFiltersOpen(open) {
+    state.mobileFiltersOpen = !!open;
+    syncMobileFilterDisclosureUI();
+  }
+
   function syncFilterUI() {
     document.querySelectorAll("#typeFilters .chip").forEach(btn => {
       setPressedState(btn, btn.dataset.type === state.typeFilter);
@@ -3535,6 +3601,7 @@
       shareBtn.disabled = !state.list.length;
     }
     syncResumeHintUI();
+    if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
   }
 
   function syncNoteToggleUI(isOpen) {
@@ -3600,6 +3667,7 @@
     }
 
     syncFilterUI();
+    if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
     if (typeof renderSharedSetBanner === "function") renderSharedSetBanner();
 
     if (!total) {
@@ -4923,6 +4991,9 @@
         rebuildListAndRender(true);
       });
     });
+    $("btnMobileFiltersToggle")?.addEventListener("click", () => {
+      setMobileFiltersOpen(!state.mobileFiltersOpen);
+    });
     $("btnChOutOfScope").addEventListener("click", () => {
       if (state.chapter > 0) toggleChapterTag(state.chapter, "outOfScope");
     });
@@ -4987,11 +5058,6 @@
       if (rmBtn) {
         e.stopPropagation();
         removeQuestionTag(state.list[state.index], rmBtn.dataset.removeTag);
-        return;
-      }
-      if (e.target.closest?.("#btnAddTagInline")) {
-        e.stopPropagation();
-        setTagPopoverOpen(true, { focus: true });
       }
     });
     $("tagInput")?.addEventListener("input", () => {
@@ -5036,12 +5102,10 @@
       const pop = $("tagPopover");
       const row = $("qCustomTagsRow");
       const trigger = $("btnTagPopover");
-      const addInline = $("btnAddTagInline");
       const path = typeof e.composedPath === "function" ? e.composedPath() : [];
       if (pop && (path.includes(pop) || pop.contains(e.target))) return;
       if (row && (path.includes(row) || row.contains(e.target))) return;
       if (trigger && (path.includes(trigger) || trigger.contains(e.target))) return;
-      if (addInline && (path.includes(addInline) || addInline.contains(e.target))) return;
       setTagPopoverOpen(false);
     });
 
