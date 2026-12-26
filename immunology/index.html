@@ -23,7 +23,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
           <span>首页</span>
         </a>
-        <button id="btnGoHome" class="brand" type="button" title="返回学习总览" aria-label="返回学习总览">
+        <button id="btnGoHome" class="brand" type="button" title="返回学习总览">
           <svg class="brand-overview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>
             <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
@@ -34,6 +34,7 @@
           <span class="brand-text">
             <strong>医学免疫学题库</strong>
           </span>
+          <span class="sr-only"> 返回学习总览</span>
         </button>
       </div>
 
@@ -183,6 +184,13 @@
               <h1 id="stageTitle" class="stage-title">第一章 免疫学概论</h1>
               <span id="stageMeta" class="stage-meta"></span>
             </div>
+            <button id="btnMobileFiltersToggle" class="mobile-filter-toggle" type="button" aria-expanded="false" aria-controls="filterBar chapterTagBar">
+              <svg class="mobile-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h18l-6.5 7.5v6.5l-5 2v-8.5L3 4.5z"/></svg>
+              <span id="mobileFilterToggleLabel" class="mobile-filter-label">筛选</span>
+              <span id="mobileFilterSummary" class="mobile-filter-summary hidden"></span>
+              <span id="mobileFilterCountBadge" class="mobile-filter-badge hidden">0</span>
+              <span class="mobile-filter-caret" aria-hidden="true">▾</span>
+            </button>
             <div id="chapterTagBar" class="chapter-tag-bar hidden" role="group" aria-label="本章标签">
               <button id="btnChapterMaterials" class="ch-materials-btn hidden" type="button" title="查看本章配套课件与讲义">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -274,7 +282,7 @@
                 <span id="qRecoveredBadge" class="q-badge recovered hidden" title="原书未提供此题参考答案，可结合教材或点击 AI 助教解析">原书未提供答案</span>
               </div>
               <div class="q-actions">
-                <button id="btnWrongResolve" class="tool-btn hidden" title="将此题移出错题本">
+                <button id="btnWrongResolve" class="tool-btn hidden" title="将此题移出错题本" aria-label="移出错题">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
                   <span>移出错题</span>
                 </button>
@@ -285,18 +293,18 @@
                 <button id="btnTagOutOfScope" class="tool-btn tag-oos" type="button" title="标为超纲（刷题与组卷将跳过）" aria-pressed="false">
                   <span>超纲</span>
                 </button>
-                <button id="btnTagPoop" class="tool-btn tag-poop" type="button" title="标为 💩（刷题与组卷将跳过）" aria-pressed="false">
-                  <span>💩</span>
+                <button id="btnTagPoop" class="tool-btn tag-poop" type="button" title="标为 💩（刷题与组卷将跳过）" aria-label="标为排除题（刷题与组卷将跳过）" aria-pressed="false">
+                  <span aria-hidden="true">💩</span>
                 </button>
-                <button id="btnBookmark" class="tool-btn" title="收藏题目（F）" aria-pressed="false">
+                <button id="btnBookmark" class="tool-btn" title="收藏题目（F）" aria-label="收藏" aria-pressed="false">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
                   <span>收藏</span>
                 </button>
-                <button id="btnCopyLink" class="tool-btn tool-btn-outline" type="button" title="复制本题直达链接">
+                <button id="btnCopyLink" class="tool-btn tool-btn-outline" type="button" title="复制本题直达链接" aria-label="复制链接">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
                   <span>复制链接</span>
                 </button>
-                <button id="btnTagPopover" class="tool-btn tool-btn-outline" type="button" title="管理自定义标签" aria-expanded="false" aria-controls="tagPopover">
+                <button id="btnTagPopover" class="tool-btn tool-btn-outline" type="button" title="管理自定义标签" aria-label="标签" aria-expanded="false" aria-controls="tagPopover">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
                   <span>标签</span>
                 </button>
@@ -432,6 +440,7 @@
           <span><i class="dot good"></i>掌握</span>
           <span><i class="dot mid"></i>模糊</span>
           <span><i class="dot bad"></i>错题</span>
+          <span id="sheetLegendPending" class="hidden"><i class="dot pending"></i>待自评</span>
         </div>
 
         <div class="sheet-title-row">
@@ -560,6 +569,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
+  <script defer src="../utils.js"></script>
   <script defer src="../live-announcer.js"></script>
   <script defer src="../course-loader.js"></script>
   <script defer src="../focus-manager.js"></script>

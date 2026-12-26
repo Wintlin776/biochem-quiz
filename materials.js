@@ -49,14 +49,7 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   };
 
-  function escapeHtml(str) {
-    return String(str == null ? "" : str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   function normalizeRelPath(rawPath) {
     if (rawPath === undefined || rawPath === null) return "";
@@ -769,13 +762,13 @@
 
   async function downloadFileViaBlob(url, filename, btn) {
     if (!url) return;
-    if (btn && (btn.disabled || btn.dataset.downloading === "1")) return;
+    if (btn && (btn.disabled || btn.getAttribute("aria-disabled") === "true" || btn.dataset.downloading === "1")) return;
 
     const labelEl = btn ? btn.querySelector("span") : null;
     const prevLabel = labelEl ? labelEl.textContent : "";
     if (btn) {
       btn.dataset.downloading = "1";
-      btn.disabled = true;
+      btn.setAttribute("aria-disabled", "true");
       btn.setAttribute("aria-busy", "true");
       if (labelEl) labelEl.textContent = "下载中…";
     }
@@ -822,7 +815,7 @@
     } finally {
       if (btn) {
         delete btn.dataset.downloading;
-        btn.disabled = false;
+        btn.removeAttribute("aria-disabled");
         btn.removeAttribute("aria-busy");
         if (labelEl) labelEl.textContent = prevLabel || "直链下载";
       }
@@ -1501,9 +1494,9 @@
             </div>
             <div class="materials-row-actions">
               ${canInlinePreview
-                ? `<button type="button" class="materials-preview-btn${isSelected ? " active" : ""}">${ICONS.eye}<span>预览</span></button>`
+                ? `<button type="button" class="materials-preview-btn${isSelected ? " active" : ""}" aria-label="预览 ${escapeHtml(item.name)}">${ICONS.eye}<span>预览</span></button>`
                 : ""}
-              <button type="button" class="materials-dl-btn">${ICONS.download}<span>直链下载</span></button>
+              <button type="button" class="materials-dl-btn" aria-label="下载 ${escapeHtml(item.name)}">${ICONS.download}<span>直链下载</span></button>
             </div>
           `;
 
@@ -1888,9 +1881,9 @@
         </div>
         <div class="materials-row-actions">
           ${canInlinePreview
-            ? `<button type="button" class="materials-preview-btn">${ICONS.eye}<span>预览</span></button>`
+            ? `<button type="button" class="materials-preview-btn" aria-label="预览 ${escapeHtml(file.name)}">${ICONS.eye}<span>预览</span></button>`
             : ""}
-          <button type="button" class="materials-dl-btn">${ICONS.download}<span>下载</span></button>
+          <button type="button" class="materials-dl-btn" aria-label="下载 ${escapeHtml(file.name)}">${ICONS.download}<span>下载</span></button>
         </div>
       `;
 
@@ -1941,6 +1934,7 @@
       toChineseNumeral,
       escapeHtml,
       isSafeGitHubHostUrl,
+      downloadFileViaBlob,
       CACHE_TTL_MS,
       CACHE_PREFIX,
     },

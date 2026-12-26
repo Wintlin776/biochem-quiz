@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
+const utilsSrc = readFileSync(new URL("../utils.js", import.meta.url), "utf8");
 const courseConfigSrc = readFileSync(new URL("../course-config.js", import.meta.url), "utf8");
 const materialsSrc = readFileSync(new URL("../materials.js", import.meta.url), "utf8");
 
-function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
+function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, windowExtra } = {}) {
   const storageMap = new Map();
   const fakeSessionStorage = sessionStorageImpl || {
     getItem: k => (storageMap.has(k) ? storageMap.get(k) : null),
@@ -16,15 +17,20 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
   };
   const win = {
     sessionStorage: fakeSessionStorage,
+    setTimeout: fn => { fn(); return 1; },
+    open: () => null,
+    ...(windowExtra || {}),
   };
   const context = {
     window: win,
-    URL,
+    document: documentImpl,
+    URL: urlImpl || URL,
     Date,
     console,
     fetch: fetchImpl || (async () => { throw new Error("unexpected fetch"); }),
   };
   vm.createContext(context);
+  vm.runInContext(utilsSrc, context, { filename: "utils.js" });
   vm.runInContext(courseConfigSrc, context, { filename: "course-config.js" });
   vm.runInContext(materialsSrc, context, { filename: "materials.js" });
   return { window: win, api: win.QuizMaterials, storageMap };
@@ -93,7 +99,7 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
 
 // 3. Verify encoding and unsafe URL rejection / canonical fallback
 {
-  const { api } = createHarness();
+  const { window: win, api } = createHarness();
   const { encodeGitHubPath, buildEntryUrls, escapeHtml } = api._internals;
   const src = api.resolveSource("biochem");
 
@@ -126,7 +132,14 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
   assert.ok(rawWithWrongHost.rawUrl.startsWith("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/"));
   assert.ok(rawWithWrongHost.blobUrl.startsWith("https://github.com/Wintlin776/med-quiz-materials/blob/"));
 
+  assert.equal(escapeHtml, win.QuizUtils.escapeHtml, "materials._internals.escapeHtml must reference window.QuizUtils.escapeHtml");
   assert.equal(escapeHtml(`<img src=x onerror="alert('1')">&`), "&lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt;&amp;");
+  assert.equal(win.QuizUtils.escapeHtml("&<>\"'"), "&amp;&lt;&gt;&quot;&#39;");
+  assert.equal(win.QuizUtils.escapeHtml(null), "");
+  assert.equal(win.QuizUtils.escapeHtml(undefined), "");
+  assert.equal(win.QuizUtils.escapeHtml(""), "");
+  assert.equal(win.QuizUtils.escapeHtml(0), "0");
+  assert.equal(win.QuizUtils.escapeHtml(false), "false");
 }
 
 // 4. Verify dotfile filtering, directory-first sorting, numeric Chinese sorting, badges & bytes
@@ -397,4 +410,250 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
   );
 }
 
-console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, tree index, search, chapter matching, and API fallback states");
+// 9. Verify downloadFileViaBlob uses aria-disabled + aria-busy (never native disabled), blocks duplicates, and cleans up on success/error
+{
+  function createMockButton(initialText = "下载") {
+    const attrs = new Map();
+    const span = { textContent: initialText };
+    let disabledMutated = false;
+    return {
+      dataset: {},
+      get disabled() { return false; },
+      set disabled(_v) { disabledMutated = true; },
+      get _disabledMutated() { return disabledMutated; },
+      setAttribute(name, val) { attrs.set(name, String(val)); },
+      getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
+      removeAttribute(name) { attrs.delete(name); },
+      querySelector(sel) { return sel === "span" ? span : null; },
+      _span: span,
+    };
+  }
+
+  let resolveFetch = null;
+  let fetchCalls = 0;
+  let clickedAnchors = [];
+  let openedUrls = [];
+  let revokedUrls = [];
+  let announcements = [];
+  let throwCreateObjectUrl = false;
+
+  const mockDocument = {
+    body: {
+      appendChild(el) { this._last = el; },
+    },
+    createElement(tag) {
+      return {
+        tagName: tag.toUpperCase(),
+        style: {},
+        click() { clickedAnchors.push({ href: this.href, download: this.download }); },
+        remove() {},
+      };
+    },
+  };
+
+  class MockURL extends URL {
+    static createObjectURL() {
+      if (throwCreateObjectUrl) throw new Error("createObjectURL failed");
+      return "blob:mock-1";
+    }
+    static revokeObjectURL(u) {
+      revokedUrls.push(u);
+    }
+  }
+
+  const { api } = createHarness({
+    documentImpl: mockDocument,
+    urlImpl: MockURL,
+    windowExtra: {
+      open: (url, target, features) => openedUrls.push({ url, target, features }),
+      LiveAnnouncer: { announce: (msg, politeness) => announcements.push({ msg, politeness }) },
+    },
+    fetchImpl: () => {
+      fetchCalls += 1;
+      return new Promise((resolve, reject) => {
+        resolveFetch = { resolve, reject };
+      });
+    },
+  });
+
+  const { downloadFileViaBlob } = api._internals;
+  const btn = createMockButton("下载");
+
+  // Start first download (stays pending)
+  const p1 = downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/ch1.pdf", "ch1.pdf", btn);
+  assert.equal(fetchCalls, 1);
+  assert.equal(btn._disabledMutated, false, "downloadFileViaBlob must never mutate native btn.disabled");
+  assert.equal(btn.disabled, false);
+  assert.equal(btn.getAttribute("aria-disabled"), "true");
+  assert.equal(btn.getAttribute("aria-busy"), "true");
+  assert.equal(btn.dataset.downloading, "1");
+  assert.equal(btn._span.textContent, "下载中…");
+
+  // Duplicate click while in-flight must be blocked
+  await downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/ch1.pdf", "ch1.pdf", btn);
+  assert.equal(fetchCalls, 1, "Duplicate click while downloading must not trigger a second fetch");
+
+  // Resolve first download
+  resolveFetch.resolve({ ok: true, status: 200, blob: async () => ({ size: 12 }) });
+  await p1;
+
+  assert.equal(btn._disabledMutated, false, "finally must not mutate native btn.disabled");
+  assert.equal(btn.getAttribute("aria-disabled"), null);
+  assert.equal(btn.getAttribute("aria-busy"), null);
+  assert.equal(btn.dataset.downloading, undefined);
+  assert.equal(btn._span.textContent, "下载");
+  assert.equal(clickedAnchors.length, 1);
+  assert.equal(clickedAnchors[0].download, "ch1.pdf");
+  assert.deepEqual(revokedUrls, ["blob:mock-1"]);
+  assert.equal(announcements[0].msg, "开始下载 ch1.pdf");
+
+  // Pre-existing aria-disabled="true" guard blocks click even without dataset.downloading
+  btn.setAttribute("aria-disabled", "true");
+  await downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/ch1.pdf", "ch1.pdf", btn);
+  assert.equal(fetchCalls, 1, "aria-disabled=\"true\" alone must block download");
+  btn.removeAttribute("aria-disabled");
+
+  // Failure path (fetch rejects): falls back to window.open and cleans up attributes
+  const pFail = downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/fail.pdf", "fail.pdf", btn);
+  assert.equal(fetchCalls, 2);
+  assert.equal(btn.getAttribute("aria-disabled"), "true");
+  assert.equal(btn.getAttribute("aria-busy"), "true");
+  resolveFetch.reject(new TypeError("network down"));
+  await pFail;
+
+  assert.equal(btn._disabledMutated, false);
+  assert.equal(btn.getAttribute("aria-disabled"), null);
+  assert.equal(btn.getAttribute("aria-busy"), null);
+  assert.equal(btn.dataset.downloading, undefined);
+  assert.equal(btn._span.textContent, "下载");
+  assert.equal(openedUrls.length, 1);
+  assert.equal(announcements[1].msg, "已在新标签打开 fail.pdf");
+
+  // Failure path (URL.createObjectURL throws): cleans up attributes
+  throwCreateObjectUrl = true;
+  const pBlobFail = downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/blobfail.pdf", "blobfail.pdf", btn);
+  resolveFetch.resolve({ ok: true, status: 200, blob: async () => ({ size: 12 }) });
+  await pBlobFail;
+
+  assert.equal(btn._disabledMutated, false);
+  assert.equal(btn.getAttribute("aria-disabled"), null);
+  assert.equal(btn.getAttribute("aria-busy"), null);
+  assert.equal(btn.dataset.downloading, undefined);
+  assert.equal(btn._span.textContent, "下载");
+  assert.equal(openedUrls.length, 2);
+}
+
+// 10. Verify createBrowser renders escaped file-specific aria-label on .materials-dl-btn and .materials-preview-btn
+{
+  class MiniEl {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase();
+      this.className = "";
+      this.children = [];
+      this.dataset = {};
+      this._attrs = new Map();
+      this._classes = new Set();
+      this._html = "";
+      this.value = "";
+      this.textContent = "";
+    }
+    get innerHTML() { return this._html; }
+    set innerHTML(v) { this._html = String(v); }
+    get classList() {
+      return {
+        add: (...names) => names.forEach(n => this._classes.add(n)),
+        remove: (...names) => names.forEach(n => this._classes.delete(n)),
+        toggle: (n, force) => (force === undefined ? (this._classes.has(n) ? this._classes.delete(n) : this._classes.add(n)) : (force ? this._classes.add(n) : this._classes.delete(n))),
+        contains: n => this._classes.has(n),
+      };
+    }
+    setAttribute(k, v) { this._attrs.set(k, String(v)); }
+    getAttribute(k) { return this._attrs.has(k) ? this._attrs.get(k) : null; }
+    removeAttribute(k) { this._attrs.delete(k); }
+    appendChild(child) { this.children.push(child); return child; }
+    addEventListener() {}
+    focus() {}
+    querySelector(sel) {
+      if (this._queryCache && this._queryCache.has(sel)) return this._queryCache.get(sel);
+      const stub = new MiniEl("div");
+      if (!this._queryCache) this._queryCache = new Map();
+      this._queryCache.set(sel, stub);
+      return stub;
+    }
+    querySelectorAll() { return []; }
+  }
+
+  const createdLis = [];
+  const mockDoc = {
+    createElement(tag) {
+      const el = new MiniEl(tag);
+      if (tag === "li") createdLis.push(el);
+      return el;
+    },
+  };
+
+  const specialName = `第1章 "重点" & <测试>'notes'.pdf`;
+  const { api } = createHarness({
+    documentImpl: mockDoc,
+    fetchImpl: async (url) => {
+      if (String(url).includes("/api/materials?action=tree")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            owner: "Wintlin776",
+            repo: "med-quiz-materials",
+            branch: "main",
+            courses: {
+              biochem: {
+                basePath: "biochem",
+                entries: [
+                  {
+                    name: specialName,
+                    type: "file",
+                    path: `biochem/${specialName}`,
+                    relPath: specialName,
+                    dir: "",
+                    size: 2048,
+                  },
+                ],
+              },
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "59" },
+        json: async () => [
+          {
+            name: specialName,
+            type: "file",
+            path: `biochem/${specialName}`,
+            size: 2048,
+          },
+        ],
+      };
+    },
+  });
+
+  const container = new MiniEl("div");
+  const browser = api.createBrowser(container, { mode: "single", courseId: "biochem" });
+  await browser.load("biochem", "");
+
+  assert.equal(createdLis.length, 1, "Expected one file row <li> to be rendered");
+  const rowHtml = createdLis[0].innerHTML;
+  const escaped = api._internals.escapeHtml(specialName);
+  assert.ok(
+    rowHtml.includes(`<button type="button" class="materials-dl-btn" aria-label="下载 ${escaped}">`),
+    `Expected escaped aria-label on .materials-dl-btn, got: ${rowHtml}`,
+  );
+  assert.ok(
+    rowHtml.includes(`class="materials-preview-btn"`) && rowHtml.includes(`aria-label="预览 ${escaped}"`),
+    `Expected escaped aria-label on .materials-preview-btn, got: ${rowHtml}`,
+  );
+}
+
+console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, tree index, search, chapter matching, API fallbacks, aria-disabled download focus, and row aria-labels");
