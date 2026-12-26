@@ -163,39 +163,28 @@ function prepareConsumeDayRateLimitGated(
   interactionId = "",
   keyHash = ""
 ) {
-  if (interactionId) {
-    return db.prepare(
-      `INSERT INTO rate_limits(bucket, count, expires_at)
-       SELECT ?, 1, ?
-       WHERE EXISTS (
+  const ownershipPredicate = interactionId
+    ? `EXISTS (
          SELECT 1 FROM ai_interactions
          WHERE interaction_id = ? AND key_hash = ?
        )
-       AND EXISTS (
-         SELECT 1 FROM rate_limits
-         WHERE bucket = ? AND count <= ? AND expires_at > ?
-       )
-       ON CONFLICT(bucket) DO UPDATE SET
-         count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
-         expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
-       RETURNING count, expires_at`
-    ).bind(
-      dayBucket,
-      dayExpiresAtMs,
-      interactionId,
-      keyHash,
-      rpmBucket,
-      userRpmLimit,
-      nowMs,
-      nowMs,
-      nowMs,
-      dayExpiresAtMs
-    );
-  }
+       AND `
+    : "";
+  const bindings = [
+    dayBucket,
+    dayExpiresAtMs,
+    ...(interactionId ? [interactionId, keyHash] : []),
+    rpmBucket,
+    userRpmLimit,
+    nowMs,
+    nowMs,
+    nowMs,
+    dayExpiresAtMs,
+  ];
   return db.prepare(
     `INSERT INTO rate_limits(bucket, count, expires_at)
      SELECT ?, 1, ?
-     WHERE EXISTS (
+     WHERE ${ownershipPredicate}EXISTS (
        SELECT 1 FROM rate_limits
        WHERE bucket = ? AND count <= ? AND expires_at > ?
      )
@@ -203,16 +192,7 @@ function prepareConsumeDayRateLimitGated(
        count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
        expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
      RETURNING count, expires_at`
-  ).bind(
-    dayBucket,
-    dayExpiresAtMs,
-    rpmBucket,
-    userRpmLimit,
-    nowMs,
-    nowMs,
-    nowMs,
-    dayExpiresAtMs
-  );
+  ).bind(...bindings);
 }
 
 async function verifyInteractionOwner(db, interactionId, keyHash) {
@@ -674,6 +654,14 @@ export async function onRequestPost(context) {
     };
 
     const runPostAuthChecks = async () => {
+      const parseBatchQuotaResults = (batchResults, rpmIndex, dayIndex) => {
+        const userRpm = parseConsumeRateLimitRow(batchResults[rpmIndex]?.results?.[0], userRpmLimit, rpmExpiresAtMs, nowMs);
+        if (!userRpm.allowed) {
+          return { owned: true, userRpm, userDay: null };
+        }
+        const userDay = parseConsumeRateLimitRow(batchResults[dayIndex]?.results?.[0], userDailyLimit, dayExpiresAtMs, nowMs);
+        return { owned: true, userRpm, userDay };
+      };
       if (db && typeof db.batch === "function") {
         try {
           if (prevIdRaw) {
@@ -695,23 +683,13 @@ export async function onRequestPost(context) {
             if (!ownerRow || ownerRow.key_hash !== auth.hex) {
               return { owned: false, userRpm: null, userDay: null };
             }
-            const userRpm = parseConsumeRateLimitRow(batchResults[1]?.results?.[0], userRpmLimit, rpmExpiresAtMs, nowMs);
-            if (!userRpm.allowed) {
-              return { owned: true, userRpm, userDay: null };
-            }
-            const userDay = parseConsumeRateLimitRow(batchResults[2]?.results?.[0], userDailyLimit, dayExpiresAtMs, nowMs);
-            return { owned: true, userRpm, userDay };
+            return parseBatchQuotaResults(batchResults, 1, 2);
           }
           const batchResults = await db.batch([
             prepareConsumeRateLimit(db, rpmBucket, rpmExpiresAtMs, nowMs),
             prepareConsumeDayRateLimitGated(db, dayBucket, dayExpiresAtMs, nowMs, rpmBucket, userRpmLimit),
           ]);
-          const userRpm = parseConsumeRateLimitRow(batchResults[0]?.results?.[0], userRpmLimit, rpmExpiresAtMs, nowMs);
-          if (!userRpm.allowed) {
-            return { owned: true, userRpm, userDay: null };
-          }
-          const userDay = parseConsumeRateLimitRow(batchResults[1]?.results?.[0], userDailyLimit, dayExpiresAtMs, nowMs);
-          return { owned: true, userRpm, userDay };
+          return parseBatchQuotaResults(batchResults, 0, 1);
         } catch (err) {
           if (!isMissingTableError(err)) throw err;
           return runSequentialPostAuthChecks();
@@ -863,6 +841,18 @@ export async function onRequestPost(context) {
         await writer.write(encoder.encode(formatSseEvent(event, data)));
       };
 
+      const emitMetaOnce = async () => {
+        if (sentMeta) return;
+        sentMeta = true;
+        await emit("meta", {
+          interactionId,
+          model: requestedModel,
+          attachedImages: allImages.length,
+          assetImages: assetImages.length,
+          userImages: userAttachments.length,
+        });
+      };
+
       const heartbeatTimer = setInterval(() => {
         if (streamClosed) return;
         writer.write(encoder.encode(": keep-alive\n\n")).catch(() => {});
@@ -896,29 +886,11 @@ export async function onRequestPost(context) {
         if (eventType === "interaction.created") {
           interactionId = parsed.interaction?.id || parsed.id || interactionId;
           ensureInteractionRecorded(interactionId);
-          if (!sentMeta) {
-            sentMeta = true;
-            await emit("meta", {
-              interactionId,
-              model: requestedModel,
-              attachedImages: allImages.length,
-              assetImages: assetImages.length,
-              userImages: userAttachments.length,
-            });
-          }
+          await emitMetaOnce();
         } else if (eventType === "step.delta") {
           const delta = parsed.delta;
           if (delta && delta.type === "text" && typeof delta.text === "string" && delta.text) {
-            if (!sentMeta) {
-              sentMeta = true;
-              await emit("meta", {
-                interactionId,
-                model: requestedModel,
-                attachedImages: allImages.length,
-                assetImages: assetImages.length,
-                userImages: userAttachments.length,
-              });
-            }
+            await emitMetaOnce();
             await emit("delta", { text: delta.text });
           }
         } else if (eventType === "interaction.status_update") {
