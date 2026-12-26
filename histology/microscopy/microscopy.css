@@ -366,3 +366,21 @@ html[data-theme="brutalist"] .microscopy-tabs a[aria-current] {
   .microscopy-intro { gap: 10px; }
   .microscopy-shortcuts { display: none; }
 }
+
+@media (max-width: 480px) {
+  .portal-header-inner:has(.microscopy-header-nav) {
+    padding: 8px 12px;
+  }
+  .microscopy-header-nav {
+    gap: 4px 10px;
+  }
+  .microscopy-portal-link {
+    padding: 3px 9px;
+  }
+}
+
+@media (max-width: 380px) {
+  .microscopy-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
