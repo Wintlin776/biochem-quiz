@@ -4344,35 +4344,16 @@ dialog.lightbox[open]::backdrop {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .forecast-bar,
-  .type-acc-fill,
-  .workspace,
-  .drawer-backdrop,
-  .sidebar-left,
-  .sidebar-right,
-  .sidebar-ai,
-  .part-items,
-  .part-chevron,
-  .home-part-panel::details-content,
-  dialog.lightbox,
-  dialog.lightbox::backdrop,
-  .toast,
-  .chip {
-    transition: none !important;
+  .home-part-panel::details-content {
+    transition-duration: 0.01ms !important;
   }
-  .topbar.search-open .topbar-center,
-  .quiz-view:not(.hidden),
-  .home-view:not(.hidden),
-  .exam-setup-view:not(.hidden),
-  .exam-result-view:not(.hidden),
-  .materials-view:not(.hidden),
-  .note-editor-wrap:not(.hidden),
-  .answer-panel,
-  .home-part-panel[open] .home-ch-table,
-  .sidebar-ai {
-    animation: none !important;
+  .sync-btn[data-state="syncing"] .sync-dot {
+    opacity: 1;
+    box-shadow: 0 0 0 2px var(--mid-soft);
   }
-  .chip:active:not(:disabled) {
+  .chip:active:not(:disabled),
+  html[data-theme="brutalist"] .option-btn:hover,
+  html[data-theme="brutalist"] .option-btn:active {
     transform: none;
   }
 }

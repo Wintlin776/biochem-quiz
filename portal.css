@@ -1132,10 +1132,6 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
 .admin-limit-input[aria-busy="true"] {
   cursor: wait;
 }
-@media (prefers-reduced-motion: reduce) {
-  .sync-pill-btn.is-loading svg,
-  .admin-spinner { animation: none; }
-}
 .admin-title {
   font-size: 0.98rem;
   font-weight: 700;
@@ -2353,20 +2349,28 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .portal-shell,
-  .portal-sidebar,
-  .portal-drawer-backdrop,
-  .portal-stats-details::details-content,
-  .course-card-link,
-  .admin-toast,
-  .admin-mini-btn {
-    transition: none !important;
+  .portal-stats-details::details-content {
+    transition-duration: 0.01ms !important;
   }
-  .portal-stats-details[open] .portal-stats,
-  .sync-tab-panel,
-  #portalCoursesView:not(.hidden),
-  .portal-downloads-view:not(.hidden) {
-    animation: none !important;
+  .admin-spinner {
+    width: 24px;
+    height: 24px;
+    padding: 3px;
+    border-radius: 99px;
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent-border);
+    opacity: 1;
+  }
+  .sync-pill-btn.is-loading svg {
+    opacity: 1;
+  }
+  .sync-pill-btn[data-state="syncing"] .sync-dot {
+    opacity: 1;
+    box-shadow: 0 0 0 2px var(--mid-soft);
+  }
+  html[data-theme="brutalist"] .resume-btn:hover,
+  html[data-theme="brutalist"] .resume-btn:active {
+    transform: none;
   }
 }
 

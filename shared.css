@@ -2234,32 +2234,38 @@ dialog.modal-dialog[open]::backdrop {
   to { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root {
+  :root,
+  html[data-theme] {
     --motion-instant: 0.01ms;
     --motion-fast: 0.01ms;
     --motion-base: 0.01ms;
     --motion-slow: 0.01ms;
+    --card-hover-transform: none;
   }
-  .materials-spinner,
-  .header-overflow-menu .theme-menu {
-    animation: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-  dialog.modal-dialog,
-  dialog.modal-dialog::backdrop,
-  .theme-menu,
-  .theme-trigger-caret,
-  .theme-option-check,
-  .header-overflow-menu,
-  .icon-btn,
-  .btn-primary,
-  .btn-secondary,
-  .btn-danger-outline {
-    transition: none !important;
+  dialog::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .materials-spinner {
+    opacity: 1;
   }
   .icon-btn:active:not(:disabled),
   .btn-primary:active:not(:disabled),
   .btn-secondary:active:not(:disabled),
-  .btn-danger-outline:active:not(:disabled) {
+  .btn-danger-outline:active:not(:disabled),
+  html[data-theme="brutalist"] .btn-primary:hover:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:hover:not(:disabled),
+  html[data-theme="brutalist"] .btn-primary:active:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
     transform: none;
   }
 }
