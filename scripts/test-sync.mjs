@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { createMockD1, createMockDb, sha256 } from "./_lib/mock-d1.mjs";
 import { getClientIpHash } from "../functions/_lib/accounts.js";
 import { onRequestGet, onRequestPut } from "../functions/api/sync.js";
@@ -744,5 +746,342 @@ for (const row of sql.prepare("SELECT owner, record_count FROM sync_users").all(
   }
 }
 
+// 11) summary=1 query mode: zero sync_records scans, empty profiles, legacy KV migration, schema fallback, auth parity, PUT ignores summary=1, and portal.js integration
+{
+  const sumD1 = createMockD1();
+  const sumKv = new Map();
+  try {
+    const executedSql = [];
+    const baseDb = createMockDb(sumD1.sql, (kind, info) => {
+      if (typeof info === "string") executedSql.push(info);
+    });
+    const trackedDb = {
+      prepare(text) {
+        executedSql.push(text);
+        return baseDb.prepare(text);
+      },
+      batch(items) {
+        return baseDb.batch(items);
+      },
+    };
+    const sumEnv = { SYNC_DB: trackedDb, SYNC_KV: { get: async k => sumKv.get(k) }, SYNC_AUTH_FAIL_LIMIT: "100" };
+    const openSumEnv = { ...sumEnv, ALLOW_NEW_SYNC_KEYS: "1" };
+
+    // Seed five courses with different record counts for one shared passphrase
+    const sumKey = "summary-mode-shared-key";
+    const expectedCounts = [
+      [onRequestGet, onRequestPut, "/api/sync", { q1: rec(1), q2: rec(2), q3: rec(3) }],
+      [histoGet, histoPut, "/histology/api/sync", { h1: rec(1), h2: rec(2) }],
+      [immunoGet, immunoPut, "/immunology/api/sync", { i1: rec(1) }],
+      [mayuanGet, mayuanPut, "/mayuan/api/sync", {}],
+      [anatomyGet, anatomyPut, "/anatomy/api/sync", { a1: rec(1), a2: rec(2), a3: rec(3), a4: rec(4) }],
+    ];
+    const revs = [];
+    for (const [getFn, putFn, path, recs] of expectedCounts) {
+      const putRes = await apiWithEnv(getFn, putFn, openSumEnv, sumKey, path, { records: recs });
+      revs.push(putRes.rev);
+    }
+
+    // 11a) GET ?summary=1 across all 5 courses returns exact recordCount, data: null, and NEVER queries sync_records
+    for (let i = 0; i < expectedCounts.length; i++) {
+      const [getFn, , path, recs] = expectedCounts[i];
+      const expectedCount = Object.keys(recs).length;
+      const bg = [];
+      executedSql.length = 0;
+      const res = await getFn({
+        env: sumEnv,
+        request: new Request(`https://quiz.test${path}?summary=1`, {
+          headers: { "X-Sync-Key": sumKey, Origin: "https://quiz.test" },
+        }),
+        waitUntil: p => bg.push(p),
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://quiz.test");
+      assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+      const body = await res.json();
+      assert.deepEqual(body, {
+        backend: "d1",
+        ok: true,
+        exists: true,
+        updatedAt: revs[i],
+        rev: revs[i],
+        recordCount: expectedCount,
+        data: null,
+      });
+      const syncRecordsQueries = executedSql.filter(q => /\bsync_records\b/i.test(q));
+      assert.deepEqual(
+        syncRecordsQueries,
+        [],
+        `GET ${path}?summary=1 must NOT query sync_records, saw: ${syncRecordsQueries.join("; ")}`
+      );
+      await Promise.all(bg);
+    }
+
+    // 11b) Non-summary GET preserves exact existing payload shape (no recordCount, includes data.records)
+    const fullGet = await apiWithEnv(onRequestGet, onRequestPut, sumEnv, sumKey, "/api/sync");
+    assert.equal("recordCount" in fullGet, false);
+    assert.equal(Object.keys(fullGet.data.records).length, 3);
+
+    // 11c) Empty/new profile with ?summary=1 returns exists: false, recordCount: 0, data: null, zero sync_records queries
+    executedSql.length = 0;
+    const emptySum = await rawApiWith(onRequestGet, onRequestPut, openSumEnv, "brand-new-summary-key", "/api/sync?summary=1");
+    assert.equal(emptySum.status, 200);
+    assert.deepEqual(emptySum.body, {
+      backend: "d1",
+      ok: true,
+      exists: false,
+      updatedAt: 0,
+      rev: 0,
+      recordCount: 0,
+      data: null,
+    });
+    assert.deepEqual(executedSql.filter(q => /\bsync_records\b/i.test(q)), []);
+
+    // 11d) Legacy KV migration on biochem with ?summary=1 migrates to D1 and returns migrated recordCount without scanning sync_records
+    const kvSumKey = "kv-summary-migrate-key";
+    const kvSumOwner = "sync:v1:" + sha256(kvSumKey);
+    sumKv.set(kvSumOwner, JSON.stringify(legacy));
+    executedSql.length = 0;
+    const kvSumRes = await rawApiWith(onRequestGet, onRequestPut, sumEnv, kvSumKey, "/api/sync?summary=1");
+    assert.equal(kvSumRes.status, 200);
+    assert.equal(kvSumRes.body.backend, "d1");
+    assert.equal(kvSumRes.body.ok, true);
+    assert.equal(kvSumRes.body.exists, true);
+    assert.equal(kvSumRes.body.recordCount, 2);
+    assert.equal(kvSumRes.body.data, null);
+    assert(kvSumRes.body.rev > 0);
+    assert.equal(kvSumRes.body.updatedAt, kvSumRes.body.rev);
+    assert.deepEqual(
+      executedSql.filter(q => /SELECT\s+qid,\s*body\s+FROM\s+sync_records/i.test(q)),
+      [],
+      "Legacy KV migration with ?summary=1 must not scan sync_records bodies"
+    );
+    assert.equal(sumD1.sql.prepare("SELECT record_count FROM sync_users WHERE owner = ?").get(kvSumOwner)?.record_count, 2);
+
+    // 11e) PUT with ?summary=1 ignores summary=1 and follows normal delta contract
+    const putWithSummary = await rawApiWith(onRequestGet, onRequestPut, sumEnv, sumKey, `/api/sync?since=${revs[0]}&summary=1`, {
+      records: { q4: rec(40) },
+    });
+    assert.equal(putWithSummary.status, 200);
+    assert.equal("recordCount" in putWithSummary.body, false);
+    assert.deepEqual(Object.keys(putWithSummary.body.data.records), ["q4"]);
+
+    // 11f) Auth failures & origin checks behave identically with ?summary=1
+    const unregSum = await rawApiWith(onRequestGet, onRequestPut, sumEnv, "unregistered-summary-key", "/api/sync?summary=1");
+    assert.equal(unregSum.status, 403);
+    assert.equal(unregSum.body.code, "registration_paused");
+
+    const pendingSumKey = "pending-summary-key";
+    const disabledSumKey = "disabled-summary-key";
+    sumD1.sql.prepare(
+      `INSERT INTO passphrase_accounts (key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled, created_at, updated_at)
+       VALUES (?, 'Pending', 'pe****ey', 'pending', 0, 1, 0, 1, 1),
+              (?, 'Disabled', 'di****ey', 'active', 0, 0, 0, 1, 1)`
+    ).run(sha256(pendingSumKey), sha256(disabledSumKey));
+    const pendSum = await rawApiWith(onRequestGet, onRequestPut, sumEnv, pendingSumKey, "/api/sync?summary=1");
+    assert.equal(pendSum.status, 403);
+    assert.equal(pendSum.body.code, "passphrase_pending");
+    const disSum = await rawApiWith(onRequestGet, onRequestPut, sumEnv, disabledSumKey, "/api/sync?summary=1");
+    assert.equal(disSum.status, 403);
+    assert.equal(disSum.body.code, "sync_disabled");
+
+    const badOriginSum = await onRequestGet({
+      env: sumEnv,
+      request: new Request("https://quiz.test/api/sync?summary=1", {
+        headers: { "X-Sync-Key": sumKey, Origin: "https://evil.example" },
+      }),
+    });
+    assert.equal(badOriginSum.status, 403);
+    assert.equal((await badOriginSum.json()).code, "forbidden_origin");
+
+    // 11g) Schema fallback: if sync_users lacks record_count AND ALTER TABLE fails, summary=1 uses SELECT COUNT(*) without fetching bodies
+    const fallbackD1 = createMockD1({
+      transformSchema: schema => schema.replace(/,\s*record_count INTEGER NOT NULL DEFAULT 0/, ""),
+    });
+    try {
+      const fbKey = "schema-fallback-summary-key";
+      const fbOwner = `sync:v1:${sha256(fbKey)}`;
+      fallbackD1.sql.prepare(
+        "INSERT INTO sync_users(owner, rev, epoch, meta, token) VALUES(?, 100, 0, ?, 't0')"
+      ).run(fbOwner, JSON.stringify({ version: 1, updatedAt: 100, prefsUpdatedAt: 0, sessionUpdatedAt: 0, prefs: {}, lastSession: {}, examHistory: [] }));
+      fallbackD1.sql.prepare(
+        "INSERT INTO sync_records(owner, qid, rev, body) VALUES(?, 'q1', 100, ?), (?, 'q2', 100, ?), (?, 'q3', 100, ?)"
+      ).run(fbOwner, JSON.stringify(rec(1)), fbOwner, JSON.stringify(rec(2)), fbOwner, JSON.stringify(rec(3)));
+
+      const fbQueries = [];
+      const fbDb = {
+        prepare(text) {
+          fbQueries.push(text);
+          if (/ALTER TABLE\s+sync_users/i.test(text)) {
+            const fail = async () => { throw new Error("read-only schema"); };
+            return { first: fail, all: fail, run: fail, bind: () => ({ first: fail, all: fail, run: fail }) };
+          }
+          return fallbackD1.db.prepare(text);
+        },
+        batch(items) {
+          return fallbackD1.db.batch(items);
+        },
+      };
+      const fbRes = await rawApiWith(onRequestGet, onRequestPut, { SYNC_DB: fbDb, SYNC_AUTH_FAIL_LIMIT: "100" }, fbKey, "/api/sync?summary=1");
+      assert.equal(fbRes.status, 200);
+      assert.deepEqual(fbRes.body, {
+        backend: "d1",
+        ok: true,
+        exists: true,
+        updatedAt: 100,
+        rev: 100,
+        recordCount: 3,
+        data: null,
+      });
+      assert(
+        fbQueries.some(q => /SELECT\s+COUNT\(\*\)/i.test(q) && /\bsync_records\b/i.test(q)),
+        "Schema fallback must count rows via SELECT COUNT(*) FROM sync_records"
+      );
+      assert.deepEqual(
+        fbQueries.filter(q => /SELECT\s+qid,\s*body\s+FROM\s+sync_records/i.test(q)),
+        [],
+        "Schema fallback must NOT fetch record bodies"
+      );
+    } finally {
+      fallbackD1.sql.close();
+    }
+
+    // 11h) portal.js #btnPortalSyncSave sends ?summary=1, reads json.recordCount, and falls back to json.data.records
+    const portalSource = readFileSync(new URL("../portal.js", import.meta.url), "utf8");
+    const courseConfigSource = readFileSync(new URL("../course-config.js", import.meta.url), "utf8");
+
+    async function runPortalSaveTest(responseBuilder) {
+      const elements = new Map();
+      const storage = new Map();
+      const fetched = [];
+      const makeEl = id => {
+        const listeners = new Map();
+        const classes = new Set();
+        const attrs = new Map();
+        return {
+          id,
+          textContent: "",
+          innerHTML: "",
+          href: "",
+          title: "",
+          type: "",
+          value: "",
+          disabled: false,
+          dataset: {},
+          style: {},
+          classList: {
+            add: (...n) => n.forEach(x => classes.add(x)),
+            remove: (...n) => n.forEach(x => classes.delete(x)),
+            toggle: (n, f) => (f === undefined ? (classes.has(n) ? (classes.delete(n), false) : (classes.add(n), true)) : (f ? classes.add(n) : classes.delete(n), Boolean(f))),
+            contains: n => classes.has(n),
+          },
+          get className() { return [...classes].join(" "); },
+          set className(v) { classes.clear(); String(v || "").split(/\s+/).filter(Boolean).forEach(x => classes.add(x)); },
+          setAttribute: (k, v) => attrs.set(k, String(v)),
+          getAttribute: k => (attrs.has(k) ? attrs.get(k) : null),
+          removeAttribute: k => attrs.delete(k),
+          addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+          trigger: t => Promise.all((listeners.get(t) || []).map(fn => fn({ currentTarget: elements.get(id) }))),
+          appendChild: c => c,
+          querySelector: () => null,
+          querySelectorAll: () => [],
+          closest: () => null,
+          focus() {},
+          select() {},
+        };
+      };
+      const getEl = id => { if (!elements.has(id)) elements.set(id, makeEl(id)); return elements.get(id); };
+      const windowObj = {
+        FocusManager: { initHeaderOverflowMenus() {}, openModalDialog() {}, closeModalDialog() {}, setOverlayDrawerState() {} },
+        LiveAnnouncer: { announce() {} },
+        innerWidth: 1440,
+        scrollTo() {},
+        confirm: () => false,
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        addEventListener() {},
+      };
+      const ctx = vm.createContext({
+        window: windowObj,
+        document: {
+          head: makeEl("head"),
+          activeElement: null,
+          getElementById: getEl,
+          querySelector: () => null,
+          createElement: makeEl,
+          addEventListener() {},
+        },
+        location: { protocol: "https:", href: "https://quiz.test/", pathname: "/", search: "", hash: "" },
+        localStorage: {
+          getItem: k => (storage.has(k) ? storage.get(k) : null),
+          setItem: (k, v) => storage.set(k, String(v)),
+        },
+        history: { replaceState() {}, pushState() {} },
+        URL,
+        URLSearchParams,
+        HTMLElement: class {},
+        crypto: globalThis.crypto,
+        fetch: async (url, opts) => {
+          fetched.push({ url, opts });
+          if (url === "/api/reactions" || url === "/api/admin?ping=1") {
+            return { ok: false, status: 404, async json() { return {}; } };
+          }
+          return responseBuilder(url, opts);
+        },
+        console,
+      });
+      vm.runInContext(courseConfigSource, ctx, { filename: "course-config.js" });
+      vm.runInContext(portalSource, ctx, { filename: "portal.js" });
+      getEl("portalSyncInput").value = "portal-test-key";
+      await getEl("btnPortalSyncSave").trigger("click");
+      return { fetched, status: getEl("portalSyncStatus").textContent, savedKey: storage.get("medical_quiz_shared_sync_key_v1") };
+    }
+
+    const summaryCountsByUrl = {
+      "/api/sync?summary=1": 12,
+      "/histology/api/sync?summary=1": 5,
+      "/immunology/api/sync?summary=1": 0,
+      "/mayuan/api/sync?summary=1": 3,
+      "/anatomy/api/sync?summary=1": 7,
+    };
+    const portalSumRes = await runPortalSaveTest(url => ({
+      ok: true,
+      status: 200,
+      async json() {
+        return { backend: "d1", ok: true, exists: true, updatedAt: 1, rev: 1, recordCount: summaryCountsByUrl[url], data: null };
+      },
+    }));
+    const syncFetches = portalSumRes.fetched.filter(f => f.url.includes("/api/sync"));
+    assert.deepEqual(
+      syncFetches.map(f => f.url),
+      Object.keys(summaryCountsByUrl),
+      "portal.js must append ?summary=1 to all 5 course sync endpoints"
+    );
+    assert.equal(
+      portalSumRes.status,
+      "校验通过，已开启全部科目同步（生化云端 12 题 · 组织学云端 5 题 · 医学免疫学云端 0 题 · 马克思主义基本原理云端 3 题 · 人体解剖学云端 7 题）。进入题库后自动合并。"
+    );
+    assert.equal(portalSumRes.savedKey, "portal-test-key");
+
+    // Rolling-deployment compatibility: falls back to Object.keys(json.data.records).length if recordCount is absent
+    const portalFallbackRes = await runPortalSaveTest(url => {
+      const n = summaryCountsByUrl[url] || 0;
+      const recs = Object.fromEntries(Array.from({ length: n }, (_, i) => [`q${i}`, { status: "correct" }]));
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { backend: "d1", ok: true, exists: n > 0, updatedAt: 1, rev: 1, data: n > 0 ? { records: recs } : null };
+        },
+      };
+    });
+    assert.equal(
+      portalFallbackRes.status,
+      "校验通过，已开启全部科目同步（生化云端 12 题 · 组织学云端 5 题 · 医学免疫学云端 0 题 · 马克思主义基本原理云端 3 题 · 人体解剖学云端 7 题）。进入题库后自动合并。"
+    );
+  } finally {
+    sumD1.sql.close();
+  }
+}
+
 sql.close();
-console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, custom tags LWW merge & tombstones, examHistory analytics sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback, pre-read auth & 2 MB streaming limit");
+console.log("OK: KV migration, isolation, shared passphrase dual-course isolation, registration pause gating, exclusion tags sync, custom tags LWW merge & tombstones, examHistory analytics sync, concurrent updates, deltas, resets, full quiz, CORS allowlist, brute-force lock, IP rate limit, D1 round-trip budgets, missing-table fallback, pre-read auth & 2 MB streaming limit, summary=1 query mode & portal verification");

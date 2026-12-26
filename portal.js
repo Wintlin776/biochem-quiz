@@ -353,7 +353,8 @@
     setSyncStatus("正在校验云端同步口令…", "mid");
     try {
       const checks = await Promise.all(COURSES.map(async c => {
-        const res = await fetch(c.api, {
+        const summaryUrl = c.api + (c.api.includes("?") ? "&" : "?") + "summary=1";
+        const res = await fetch(summaryUrl, {
           method: "GET",
           headers: { "X-Sync-Key": key },
           cache: "no-store"
@@ -363,7 +364,9 @@
           throw new Error(err.error || (c.label + " HTTP " + res.status));
         }
         const json = await res.json();
-        const count = json && json.data && json.data.records ? Object.keys(json.data.records).length : 0;
+        const count = typeof json?.recordCount === "number" && Number.isFinite(json.recordCount)
+          ? json.recordCount
+          : (json && json.data && json.data.records ? Object.keys(json.data.records).length : 0);
         return c.shortLabel.split("与")[0] + "云端 " + count + " 题";
       }));
       try { localStorage.setItem(SHARED_SYNC_KEY, key); } catch (e) {}
