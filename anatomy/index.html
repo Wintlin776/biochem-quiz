@@ -248,6 +248,28 @@
                   <span>答对自动下一题</span>
                 </span>
               </button>
+              <button id="btnShuffleQuestions" class="auto-next-switch" type="button" role="switch" aria-checked="false" title="随机打乱题目顺序（B1 共用题干组保持连续；背题模式保持教材顺序）">
+                <span class="auto-next-content">
+                  <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
+                    <rect width="38" height="22" rx="11" />
+                    <circle cx="11" cy="11" r="8" />
+                  </svg>
+                  <span>题目乱序</span>
+                </span>
+              </button>
+              <button id="btnShuffleOptions" class="auto-next-switch" type="button" role="switch" aria-checked="false" title="随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）">
+                <span class="auto-next-content">
+                  <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
+                    <rect width="38" height="22" rx="11" />
+                    <circle cx="11" cy="11" r="8" />
+                  </svg>
+                  <span>选项乱序</span>
+                </span>
+              </button>
+              <button id="btnReshuffle" class="reshuffle-btn hidden" type="button" title="重新生成随机顺序">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                <span>重新洗牌</span>
+              </button>
               <button id="btnResumeHint" class="link-btn hidden">回到上次题号</button>
             </div>
           </div>
