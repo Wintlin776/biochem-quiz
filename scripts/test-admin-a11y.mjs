@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 const adminHtml = readFileSync(path.join(repoRoot, "admin.html"), "utf8");
+const utilsJs = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
 const adminJs = readFileSync(path.join(repoRoot, "admin.js"), "utf8");
 
 // 1. Static HTML checks on admin.html
@@ -266,7 +267,9 @@ function createAdminHarness({ fetchImpl, initialKey = "admin-test-key-123456" } 
     },
   };
 
-  vm.runInNewContext(adminJs, sandbox, { filename: "admin.js" });
+  const vmContext = vm.createContext(sandbox);
+  vm.runInContext(utilsJs, vmContext, { filename: "utils.js" });
+  vm.runInContext(adminJs, vmContext, { filename: "admin.js" });
 
   return {
     elements,
