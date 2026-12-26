@@ -85,6 +85,8 @@ html[data-theme="cyberpunk"] {
   --poop-ink: #FFF07C;
   --vent-down-hover-bg: rgba(255, 56, 136, 0.24);
   --vent-poop-hover-bg: rgba(255, 214, 10, 0.22);
+  --option-hover-border: #00F0FF;
+  --option-hover-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
 }
 
 html[data-theme="brutalist"] {
@@ -98,6 +100,14 @@ html[data-theme="brutalist"] {
   --poop-ink: #713F12;
   --vent-down-hover-bg: rgba(217, 30, 24, 0.16);
   --vent-poop-hover-bg: rgba(255, 230, 0, 0.48);
+  --option-border: 2px solid #09090B;
+  --option-border-bottom: 2px solid #09090B;
+  --option-shadow: 3px 3px 0 #09090B;
+  --option-padding-x: 12px;
+  --option-hover-border: #09090B;
+  --option-hover-bg: #FFF9C4;
+  --option-hover-shadow: 4px 4px 0 #09090B;
+  --option-hover-transform: translate(-1px, -1px);
 }
 
 html[data-theme="terminal"] {
@@ -174,10 +184,6 @@ html[data-theme="cyberpunk"] .question-card {
   border-color: rgba(0, 240, 255, 0.4);
   border-top: 2px solid #00F0FF;
 }
-html[data-theme="cyberpunk"] .option-btn:hover {
-  border-color: #00F0FF;
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
-}
 
 html[data-theme="brutalist"] .topbar {
   border-bottom: 2.5px solid #09090B;
@@ -185,15 +191,6 @@ html[data-theme="brutalist"] .topbar {
 html[data-theme="brutalist"] .question-card {
   border: 2.5px solid #09090B;
   box-shadow: 5px 5px 0 #09090B;
-}
-html[data-theme="brutalist"] .option-btn {
-  border: 2px solid #09090B;
-  box-shadow: 3px 3px 0 #09090B;
-}
-html[data-theme="brutalist"] .option-btn:hover {
-  background: #FFF9C4;
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 #09090B;
 }
 html[data-theme="brutalist"] .option-btn.selected {
   background: #FFE600;
@@ -1224,12 +1221,17 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   cursor: pointer;
   -webkit-user-select: text;
   user-select: text;
-  transition: border-color 140ms var(--ease), background 140ms var(--ease);
-  border: 0;
-  border-bottom: var(--border-width) solid var(--border);
+  transition:
+    border-color 140ms var(--ease),
+    background 140ms var(--ease),
+    box-shadow 140ms var(--ease),
+    transform 140ms var(--ease);
+  border: var(--option-border);
+  border-bottom: var(--option-border-bottom);
   border-radius: 0;
   background: transparent;
-  padding: 12px 6px;
+  box-shadow: var(--option-shadow);
+  padding: 12px var(--option-padding-x);
   margin: 0;
   appearance: none;
   -webkit-appearance: none;
@@ -1240,8 +1242,10 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   border-radius: var(--radius-sm);
 }
 .option-btn:hover:not(.is-disabled):not(:disabled) {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
+  border-color: var(--option-hover-border);
+  background: var(--option-hover-bg);
+  box-shadow: var(--option-hover-shadow);
+  transform: var(--option-hover-transform);
 }
 .option-btn.is-disabled,
 .option-btn:disabled {
@@ -2150,7 +2154,7 @@ fieldset.form-row {
 .empty-state p { margin: 0 0 16px; font-size: 0.9rem; }
 
 /* Modals & Lightbox (base styles in shared.css) */
-.modal-card { box-shadow: var(--shadow-lg); }
+.modal-card { box-shadow: var(--modal-shadow, var(--shadow-lg)); }
 .modal-header h2 { font-size: 1.05rem; }
 .modal-body { max-height: 78vh; overflow-y: auto; }
 .modal-subheading {
