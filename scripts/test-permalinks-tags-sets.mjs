@@ -112,6 +112,9 @@ function extractAsyncFunctionSource(src, name) {
     "tagInput",
     "btnTagAddConfirm",
     "tagSuggestions",
+    "btnMobileFiltersToggle",
+    "mobileFilterSummary",
+    "mobileFilterCountBadge",
   ];
   for (const page of coursePages) {
     const html = readFileSync(path.join(repoRoot, page), "utf8");
@@ -390,7 +393,10 @@ function extractAsyncFunctionSource(src, name) {
     },
     getBoundingClientRect: () => rects.pop,
   };
-  const rowEl = { getBoundingClientRect: () => rects.row };
+  const rowEl = {
+    classList: createClassList(["q-custom-tags-row"]),
+    getBoundingClientRect: () => rects.row,
+  };
   const btnEl = {};
   const inputEl = { value: "", focused: false, selected: false, focus() { this.focused = true; }, select() { this.selected = true; } };
   const suggestionsEl = { innerHTML: "" };
@@ -412,7 +418,7 @@ function extractAsyncFunctionSource(src, name) {
   };
 
   const popCtx = {
-    state: { tagPopoverOpen: false, list: [{ id: "q1" }], index: 0 },
+    state: { mode: "practice", exam: { active: false }, tagPopoverOpen: false, list: [{ id: "q1" }], index: 0 },
     window: {
       innerHeight: 568,
       visualViewport: {
@@ -444,6 +450,7 @@ function extractAsyncFunctionSource(src, name) {
     collectAllUserTags: () => [{ tag: "高频", count: 3 }],
     escapeHtml: s => String(s),
     normalizeTagName: s => String(s).trim(),
+    Array,
     Number,
     Math,
     Set,
@@ -524,4 +531,137 @@ function extractAsyncFunctionSource(src, name) {
   assert.equal(listenerCounts.stageScroll, 0);
 }
 
-console.log("OK: course HTML IDs, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, and tag popover placement/button nowrap");
+// 6. Verify renderQuestionTags hides #qCustomTagsRow when empty and omits #btnAddTagInline
+{
+  function makeEl() {
+    const classes = new Set();
+    const attrs = new Map();
+    return {
+      innerHTML: "",
+      textContent: "",
+      title: "",
+      options: [],
+      classList: {
+        add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
+        toggle(c, force) {
+          if (force === undefined) {
+            if (classes.has(c)) classes.delete(c);
+            else classes.add(c);
+          } else if (force) classes.add(c);
+          else classes.delete(c);
+        },
+        contains(c) { return classes.has(c); },
+      },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k); },
+    };
+  }
+
+  const els = {
+    qCustomTagsRow: makeEl(),
+    qCustomTagsList: makeEl(),
+    btnTagPopover: makeEl(),
+    tagPopover: makeEl(),
+    tagPopoverHint: makeEl(),
+    quizView: makeEl(),
+    btnMobileFiltersToggle: makeEl(),
+    mobileFilterSummary: makeEl(),
+    mobileFilterCountBadge: makeEl(),
+    typeSelect: makeEl(),
+  };
+  els.typeSelect.options = [
+    { value: "all", textContent: "全部题型" },
+    { value: "A1", textContent: "题型：A1 型题" },
+  ];
+
+  const uiState = {
+    mode: "practice",
+    typeFilter: "all",
+    statusFilter: "all",
+    tagFilter: "",
+    excludedFilter: "all",
+    tagPopoverOpen: false,
+    mobileFiltersOpen: false,
+    exam: { active: false },
+    list: [{ id: "q1" }],
+    index: 0,
+  };
+  const recs = { q1: { tags: [] } };
+
+  const uiCtx = {
+    $: id => els[id] || null,
+    state: uiState,
+    MAX_TAGS_PER_QUESTION: 10,
+    MAX_TAG_LENGTH: 24,
+    MOBILE_STATUS_LABELS: { unseen: "未作答", wrong: "答错", fuzzy: "模糊", mastered: "已掌握", due: "待复习" },
+    MOBILE_EXCLUDED_LABELS: { outOfScope: "仅超纲", poop: "仅 💩" },
+    escapeHtml: s => String(s || ""),
+    getRec: id => recs[id] || { tags: [] },
+    renderTagSuggestions() {},
+    positionTagPopover() {},
+    syncTagPopoverListeners() {},
+    resetTagPopoverPlacement() {},
+    Object,
+    Array,
+    String,
+  };
+  vm.createContext(uiCtx);
+  vm.runInContext(
+    [
+      extractFunctionSource(appSrc, "setExpandedState"),
+      extractFunctionSource(appSrc, "setTagPopoverOpen"),
+      extractFunctionSource(appSrc, "renderQuestionTags"),
+      extractFunctionSource(appSrc, "getActiveMobileFilterParts"),
+      extractFunctionSource(appSrc, "syncMobileFilterDisclosureUI"),
+      extractFunctionSource(appSrc, "setMobileFiltersOpen"),
+    ].join("\n"),
+    uiCtx,
+    { filename: "mobile-header-ui-subset.js" }
+  );
+
+  // Zero tags -> row hidden, no #btnAddTagInline
+  uiCtx.renderQuestionTags({ id: "q1" }, recs.q1);
+  assert.equal(els.qCustomTagsRow.classList.contains("hidden"), true, "#qCustomTagsRow must be hidden when question has 0 tags");
+  assert.equal(els.qCustomTagsList.innerHTML.includes("btnAddTagInline"), false, "Must not render #btnAddTagInline");
+
+  // Opening tag popover on 0-tag question reveals row with is-empty class, closing re-hides it
+  uiCtx.setTagPopoverOpen(true);
+  assert.equal(els.qCustomTagsRow.classList.contains("hidden"), false, "Opening #tagPopover must reveal #qCustomTagsRow");
+  assert.equal(els.qCustomTagsRow.classList.contains("is-empty"), true, "0-tag popover open state must mark #qCustomTagsRow as is-empty");
+  assert.equal(els.tagPopover.classList.contains("hidden"), false, "#tagPopover must be visible when open");
+  uiCtx.setTagPopoverOpen(false);
+  assert.equal(els.qCustomTagsRow.classList.contains("hidden"), true, "Closing #tagPopover on 0-tag question must re-hide #qCustomTagsRow");
+
+  // With tags -> row visible, pills rendered, still no #btnAddTagInline
+  recs.q1.tags = ["高频", "重点"];
+  uiCtx.renderQuestionTags({ id: "q1" }, recs.q1);
+  assert.equal(els.qCustomTagsRow.classList.contains("hidden"), false, "#qCustomTagsRow must be visible when tags exist");
+  assert.equal(els.qCustomTagsRow.classList.contains("is-empty"), false);
+  assert(els.qCustomTagsList.innerHTML.includes("高频") && els.qCustomTagsList.innerHTML.includes("重点"));
+  assert.equal(els.qCustomTagsList.innerHTML.includes("btnAddTagInline"), false, "Must not render #btnAddTagInline even when tags exist");
+
+  // Mobile filter disclosure: default collapsed, active filter summary + badge, expand/collapse, exam hiding
+  uiCtx.syncMobileFilterDisclosureUI();
+  assert.equal(els.quizView.classList.contains("mobile-filters-open"), false);
+  assert.equal(els.btnMobileFiltersToggle.getAttribute("aria-expanded"), "false");
+  assert.equal(els.mobileFilterCountBadge.classList.contains("hidden"), true);
+  assert.equal(els.mobileFilterSummary.classList.contains("hidden"), true);
+
+  uiState.typeFilter = "A1";
+  uiState.statusFilter = "wrong";
+  uiState.tagFilter = "高频";
+  uiCtx.setMobileFiltersOpen(true);
+  assert.equal(els.quizView.classList.contains("mobile-filters-open"), true);
+  assert.equal(els.btnMobileFiltersToggle.getAttribute("aria-expanded"), "true");
+  assert.equal(els.mobileFilterCountBadge.textContent, "3");
+  assert.equal(els.mobileFilterCountBadge.classList.contains("hidden"), false);
+  assert.equal(els.mobileFilterSummary.textContent, "A1 型题 · 答错 · #高频");
+
+  uiState.mode = "exam";
+  uiCtx.syncMobileFilterDisclosureUI();
+  assert.equal(els.btnMobileFiltersToggle.classList.contains("hidden"), true, "Exam mode must hide #btnMobileFiltersToggle");
+  assert.equal(els.quizView.classList.contains("mobile-filters-open"), false, "Exam mode must keep mobile-filters-open off");
+}
+
+console.log("OK: course HTML IDs, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, tag popover placement/button nowrap, and mobile filter/tag UI");
