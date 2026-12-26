@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
+const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
 
 function createClassList(el) {
@@ -577,6 +578,7 @@ function createHarness(opts = {}) {
     context.__perfCounts = perfCounts;
   }
 
+  vm.runInContext(utilsSource, context, { filename: "utils.js" });
   vm.runInContext(sourceToRun, context, { filename: "app.js" });
   if (!opts.skipInitialAllChapters) {
     document.getElementById("btnAllChapters").click();
