@@ -1360,7 +1360,7 @@ dialog.modal-dialog[open]::backdrop {
   max-width: calc(100vw - 16px);
   max-height: min(76vh, 540px);
   max-height: min(76dvh, 540px);
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
   padding: 10px;
   border-radius: min(var(--card-radius), 18px);
@@ -1380,6 +1380,30 @@ dialog.modal-dialog[open]::backdrop {
     opacity var(--motion-fast) var(--ease-out),
     transform var(--motion-fast) var(--ease-out),
     visibility 0s linear 0s;
+}
+.theme-menu::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44px;
+  pointer-events: none;
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+  background: linear-gradient(to top, var(--surface) 22%, transparent 100%);
+  background: linear-gradient(
+    to top,
+    var(--surface) 20%,
+    color-mix(in srgb, var(--surface) 78%, transparent) 58%,
+    transparent 100%
+  );
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out);
+  z-index: 2;
+}
+.theme-menu.has-scroll-bottom::after {
+  opacity: 1;
 }
 .theme-menu.hidden {
   display: flex !important;
@@ -1406,6 +1430,11 @@ dialog.modal-dialog[open]::backdrop {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
 }
 .theme-option {
   display: flex;
@@ -1499,12 +1528,10 @@ dialog.modal-dialog[open]::backdrop {
 
 @media (max-width: 520px) {
   .theme-menu {
-    width: min(366px, calc(100vw - 16px));
+    width: min(374px, calc(100vw - 16px));
+    max-height: min(72vh, 460px);
     max-height: min(72dvh, 460px);
     padding: 8px;
-  }
-  .theme-menu-list {
-    grid-template-columns: 1fr;
   }
   .theme-option {
     gap: 7px;
@@ -1527,6 +1554,50 @@ dialog.modal-dialog[open]::backdrop {
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
+    line-height: 1.28;
+  }
+  .theme-option-check {
+    display: none;
+  }
+  .theme-option.is-active .theme-option-check {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 380px) {
+  .theme-menu-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .theme-option {
+    gap: 10px;
+    padding: 7px 10px;
+    min-height: 48px;
+  }
+  .theme-option-swatch {
+    width: 34px;
+    height: 34px;
+    padding: 0 2px 4px;
+  }
+  .theme-option-swatch-glyph {
+    font-size: 0.74rem;
+  }
+  .theme-option-name {
+    font-size: 0.84rem;
+  }
+  .theme-option-desc {
+    font-size: 0.72rem;
+    line-height: 1.3;
+  }
+  .theme-option-check {
+    display: inline-flex;
+  }
+}
+
+@media (max-height: 500px) {
+  .theme-menu {
+    max-height: min(68vh, calc(100vh - 84px));
+    max-height: min(68dvh, calc(100dvh - 84px));
   }
 }
 
@@ -1553,11 +1624,12 @@ dialog.modal-dialog[open]::backdrop {
     border-color: var(--border-strong);
   }
   .header-overflow-menu .theme-menu {
-    position: static;
+    position: relative;
     width: 100%;
     max-width: none;
+    max-height: 52vh;
     max-height: 52dvh;
-    overflow-y: auto;
+    overflow: hidden;
     overscroll-behavior: contain;
     margin-top: 4px;
     padding: 6px;
@@ -1568,6 +1640,16 @@ dialog.modal-dialog[open]::backdrop {
     transform: none !important;
     transition: none;
     animation: inlineMenuReveal var(--motion-fast) var(--ease-out);
+  }
+  .header-overflow-menu .theme-menu::after {
+    height: 32px;
+    background: linear-gradient(to top, var(--bg) 22%, transparent 100%);
+    background: linear-gradient(
+      to top,
+      var(--bg) 20%,
+      color-mix(in srgb, var(--bg) 78%, transparent) 58%,
+      transparent 100%
+    );
   }
   .header-overflow-menu .theme-menu.hidden {
     display: none !important;
@@ -2396,6 +2478,7 @@ dialog.modal-dialog[open]::backdrop {
   dialog.modal-dialog,
   dialog.modal-dialog::backdrop,
   .theme-menu,
+  .theme-menu::after,
   .theme-trigger-caret,
   .theme-option-check,
   .header-overflow-menu,

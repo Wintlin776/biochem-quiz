@@ -534,6 +534,35 @@
     wrapper.appendChild(menu);
 
     let isOpen = false;
+    let scrollCueRaf = 0;
+
+    function updateScrollCue() {
+      if (!isOpen) {
+        menu.classList.remove("has-scroll-bottom");
+        return;
+      }
+      const scrollHeight = Number(menuList.scrollHeight) || 0;
+      const clientHeight = Number(menuList.clientHeight) || 0;
+      const scrollTop = Number(menuList.scrollTop) || 0;
+      const maxScroll = scrollHeight - clientHeight;
+      const hasMoreBelow = maxScroll > 2 && scrollTop < maxScroll - 2;
+      menu.classList.toggle("has-scroll-bottom", hasMoreBelow);
+    }
+
+    function scheduleScrollCue() {
+      updateScrollCue();
+      if (typeof requestAnimationFrame === "function") {
+        if (scrollCueRaf && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(scrollCueRaf);
+        }
+        scrollCueRaf = requestAnimationFrame(() => {
+          scrollCueRaf = 0;
+          updateScrollCue();
+        });
+      }
+    }
+
+    menuList.addEventListener("scroll", updateScrollCue, { passive: true });
 
     function clampMenuPosition() {
       const setShiftX = val => {
@@ -542,7 +571,8 @@
         }
       };
       setShiftX("0px");
-      if (window.getComputedStyle(menu).position === "static") return;
+      const pos = window.getComputedStyle(menu).position;
+      if (pos !== "absolute" && pos !== "fixed") return;
       const rect = menu.getBoundingClientRect();
       const width = menu.offsetWidth || rect.width;
       const right = rect.right;
@@ -567,6 +597,7 @@
       menu.classList.remove("hidden");
       triggerEl.setAttribute("aria-expanded", "true");
       activeMenuCloser = closeMenu;
+      menuList.scrollTop = 0;
       clampMenuPosition();
 
       if (focusTarget === "first") {
@@ -577,11 +608,17 @@
         const active = items.find(i => i.dataset.themeId === currentTheme) || items[0];
         active.focus();
       }
+      scheduleScrollCue();
     }
 
     function closeMenu(restoreFocus) {
       if (!isOpen) return;
       isOpen = false;
+      if (scrollCueRaf && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(scrollCueRaf);
+        scrollCueRaf = 0;
+      }
+      menu.classList.remove("has-scroll-bottom");
       menu.classList.add("hidden");
       triggerEl.setAttribute("aria-expanded", "false");
       if (activeMenuCloser === closeMenu) {
