@@ -115,7 +115,8 @@ const fnNames = [
   "formatExamCountdown",
   "scheduleNextReview",
   "formatRelativeReview",
-  "computeReviewForecast",
+  "computeDashboardSnapshot",
+  "getActiveQuestion",
   "buildFilteredList",
   "postponeReviewBacklog",
   "handleMcqConfidenceOverride",
@@ -171,6 +172,11 @@ const ctx = {
   VALID_REVIEW_CAPS: new Set([0, 20, 30, 50]),
   QUESTIONS,
   QUESTION_MAP,
+  CHAPTERS: [1, 2, 3, 4, 5].map(ch => ({ chapter: ch, title: `Ch ${ch}` })),
+  CHAPTER_QUESTIONS: new Map([1, 2, 3, 4, 5].map(ch => [ch, QUESTIONS.filter(q => q.chapter === ch)])),
+  CHAPTER_MAP: new Map([1, 2, 3, 4, 5].map(ch => [ch, { chapter: ch, title: `Ch ${ch}` }])),
+  course: { filters: { mcq: "选择题" } },
+  loader: null,
   cachedGlobalStats: null,
   cachedChapterStats: new Map(),
   memory: null,
@@ -187,6 +193,7 @@ const ctx = {
     uncappedTotal: 0,
     randomOrderMap: new Map(),
     index: 0,
+    b1PeekQuestion: null,
     exam: { active: false, submitted: false, questions: [] },
   },
   getSearchIndex: () => new Map(),
@@ -371,13 +378,13 @@ assert.equal(list.length, 50);
 // ---------------------------------------------------------------------------
 ctx.memory.prefs.dailyReviewCap = 30;
 ctx.memory.prefs.examDate = isoOffsetDays(fixedNow, 10);
-const forecastBefore = ctx.computeReviewForecast(7);
+const forecastBefore = ctx.computeDashboardSnapshot(7).forecast;
 assert.equal(forecastBefore.days[0].count, 50);
 assert.equal(forecastBefore.days[1].count, 0);
 
 const postponedCount = ctx.postponeReviewBacklog();
 assert.equal(postponedCount, 20);
-const forecastAfter = ctx.computeReviewForecast(7);
+const forecastAfter = ctx.computeDashboardSnapshot(7).forecast;
 assert.equal(forecastAfter.days[0].count, 30);
 assert.equal(forecastAfter.days[1].count + forecastAfter.days[2].count + forecastAfter.days[3].count, 20);
 assert.equal(forecastAfter.days[1].count, 7);
@@ -399,7 +406,7 @@ ctx.memory.prefs.dailyReviewCap = 20;
 ctx.memory.prefs.examDate = isoOffsetDays(fixedNow, 3);
 const postponedNearExam = ctx.postponeReviewBacklog();
 assert.equal(postponedNearExam, 20);
-const forecastNearExam = ctx.computeReviewForecast(7);
+const forecastNearExam = ctx.computeDashboardSnapshot(7).forecast;
 assert.equal(forecastNearExam.days[0].count, 20);
 assert.equal(forecastNearExam.days[1].count, 10);
 assert.equal(forecastNearExam.days[2].count, 10);
