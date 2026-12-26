@@ -482,10 +482,14 @@
                 </button>
                 <button id="btnClearNote" class="note-clear-btn hidden" type="button">清空笔记</button>
               </div>
+              <div id="noteClearedNotice" class="note-cleared-notice hidden" role="status" aria-live="polite">
+                <span class="note-cleared-text">已清空本题笔记，导出将自动跳过此题</span>
+                <button id="btnUndoClearNote" class="note-undo-btn" type="button">撤销</button>
+              </div>
               <div id="noteEditorWrap" class="note-editor-wrap hidden">
                 <label for="noteInput" class="form-label">个人笔记</label>
                 <textarea id="noteInput" class="note-input" rows="3" placeholder="记录易错点、记忆口诀或教材页码（实时保存在浏览器本地）"></textarea>
-                <p class="note-export-hint">导出将保留上下标、表格与 &lt; &gt; 符号，清空后的题目会自动跳过</p>
+                <p id="noteExportHint" class="note-export-hint hidden">导出将保留上下标、表格与 &lt; &gt; 符号，清空后的题目会自动跳过</p>
                 <div id="notePreview" class="note-preview hidden"></div>
               </div>
             </div>

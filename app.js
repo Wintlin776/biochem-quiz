@@ -1142,10 +1142,12 @@
     multiDrafts: {},
     sessionAnswers: {}, // for practice/review/wrong instant answers during current view
     shuffleSeed: ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 1,
+    noteState: null, // null | "collapsed" | "reading" | "editing"
+    noteQuestionId: null,
+    clearedNoteUndo: null, // null | { qid: string, text: string }
     b1CompareOpen: false,
     b1LastGroupKey: "",
     b1PeekQuestion: null,
-    noteOpen: null,
     exportDrawer: {
       open: false,
       scope: "notes",
@@ -1204,6 +1206,12 @@
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2200);
   }
 
+  function resetNoteState() {
+    state.noteState = null;
+    state.noteQuestionId = null;
+    state.clearedNoteUndo = null;
+  }
+
   let autoNextTimer = null;
   function cancelAutoNext() {
     if (autoNextTimer !== null) {
@@ -1230,7 +1238,7 @@
       if (state.index < state.list.length - 1) {
         state.index++;
         state.revealed = false;
-        state.noteOpen = null;
+        resetNoteState();
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -2327,8 +2335,8 @@
       state.index = Math.max(0, state.list.length - 1);
     }
     state.revealed = false;
+    resetNoteState();
     state.b1PeekQuestion = null;
-    state.noteOpen = null;
     render();
   }
 
@@ -3368,10 +3376,10 @@
     state.list = picked;
     state.index = 0;
     state.revealed = false;
+    resetNoteState();
     state.b1PeekQuestion = null;
     state.b1CompareOpen = false;
     state.b1LastGroupKey = "";
-    state.noteOpen = null;
     closeMobileDrawers();
     startExamTimer();
     render();
@@ -4717,10 +4725,66 @@
     if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
   }
 
+  function getExportableCurrentNotes() {
+    return state.list.filter(q => {
+      if (isExcluded(q)) return false;
+      const r = getRec(q.id);
+      return !!(r && r.note && r.note.trim());
+    });
+  }
+
+  function syncNotesExportBar() {
+    const notesExportBar = $("notesExportBar");
+    if (!notesExportBar) return;
+    const showNotesExport = state.mode === "notes" || state.mode === "wrong" || state.mode === "bookmark";
+    notesExportBar.classList.toggle("hidden", !showNotesExport);
+    if (!showNotesExport) return;
+    if (typeof syncStudyExportTrigger === "function") syncStudyExportTrigger();
+  }
+
+  function getInitialNoteState(hasNote) {
+    return hasNote ? "editing" : "collapsed";
+  }
+
+  function getNoteToggleLabelText(noteState, hasNote) {
+    if (noteState === "editing") return "收起个人笔记";
+    if (noteState === "reading") return "编辑个人笔记";
+    return hasNote ? "展开个人笔记" : "添加个人笔记";
+  }
+
   function syncNoteToggleUI(isOpen) {
     const open = !!isOpen;
     $("noteEditorWrap").classList.toggle("hidden", !open);
     setExpandedState($("btnToggleNote"), open, "noteEditorWrap");
+  }
+
+  function syncNoteSectionUI(q, rec) {
+    const hasNote = !!(rec && rec.note && rec.note.trim());
+    const qid = q ? q.id : null;
+    if (!q || state.noteQuestionId !== qid || !state.noteState) {
+      state.noteQuestionId = qid;
+      state.noteState = getInitialNoteState(hasNote);
+      if (state.clearedNoteUndo && state.clearedNoteUndo.qid !== qid) {
+        state.clearedNoteUndo = null;
+      }
+    }
+    const noteState = state.noteState;
+    const isOpen = noteState === "editing" || noteState === "reading";
+    const isReading = noteState === "reading";
+    syncNoteToggleUI(isOpen);
+    $("noteEditorWrap")?.closest?.(".note-section")?.classList.toggle("note-reading-mode", isReading);
+    $("noteToggleLabel").textContent = getNoteToggleLabelText(noteState, hasNote);
+    const clearBtn = $("btnClearNote");
+    if (clearBtn) clearBtn.classList.toggle("hidden", !hasNote);
+    const hintEl = $("noteExportHint");
+    if (hintEl) hintEl.classList.toggle("hidden", state.mode !== "notes");
+    const clearedNotice = $("noteClearedNotice");
+    if (clearedNotice) {
+      const showNotice = state.mode === "notes"
+        && !hasNote
+        && !!(state.clearedNoteUndo && state.clearedNoteUndo.qid === qid);
+      clearedNotice.classList.toggle("hidden", !showNotice);
+    }
   }
 
   function syncVentVisibility() {
@@ -4904,7 +4968,7 @@
       state.b1PeekQuestion = null;
       state.index = idx;
       state.revealed = false;
-      state.noteOpen = null;
+      resetNoteState();
       renderQuizView();
       renderRightSheet(state.list, { onlyCurrent: true });
       $("mainStage").scrollTop = 0;
@@ -4914,7 +4978,7 @@
     if (!targetQ) return;
     state.b1PeekQuestion = targetQ;
     state.revealed = false;
-    state.noteOpen = null;
+    resetNoteState();
     renderQuizView(false);
     $("mainStage").scrollTop = 0;
   }
@@ -4970,14 +5034,7 @@
       }
     }
 
-    const notesExportBar = $("notesExportBar");
-    if (notesExportBar) {
-      const showNotesExport = state.mode === "notes" || state.mode === "wrong" || state.mode === "bookmark";
-      notesExportBar.classList.toggle("hidden", !showNotesExport);
-      if (showNotesExport && typeof syncStudyExportTrigger === "function") {
-        syncStudyExportTrigger();
-      }
-    }
+    if (typeof syncNotesExportBar === "function") syncNotesExportBar();
 
     syncFilterUI();
     if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
@@ -5386,20 +5443,9 @@
     }
 
     // Personal Note (strictly escaped / Markdown + KaTeX preview)
-    const hasNote = !!(rec.note && rec.note.trim());
-    if (state.noteOpen === null || prevRenderedQid !== q.id) {
-      state.noteOpen = hasNote;
-    }
-    const isNoteOpen = !!state.noteOpen;
-    $("noteToggleLabel").textContent = isNoteOpen
-      ? "收起个人笔记"
-      : (hasNote ? "展开个人笔记" : "添加个人笔记");
     $("noteInput").value = rec.note || "";
     renderNotePreview(rec.note || "");
-    syncNoteToggleUI(isNoteOpen);
-    $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
-    const clearNoteBtn = $("btnClearNote");
-    if (clearNoteBtn) clearNoteBtn.classList.toggle("hidden", !hasNote);
+    if (typeof syncNoteSectionUI === "function") syncNoteSectionUI(q, rec);
     $("noteSavedTag").classList.add("hidden");
     if (aiTutor) aiTutor.syncContext();
 
@@ -6678,7 +6724,7 @@
       state.b1PeekQuestion = null;
       state.index = parseInt(cell.dataset.goto, 10);
       state.revealed = false;
-      state.noteOpen = null;
+      resetNoteState();
       if (state.view === "quiz") {
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
@@ -7291,7 +7337,7 @@
         cancelAutoNext();
         state.b1PeekQuestion = null;
         state.revealed = false;
-        state.noteOpen = null;
+        resetNoteState();
         renderQuizView(false);
         return;
       }
@@ -7314,27 +7360,36 @@
       const q = getActiveQuestion();
       const rec = q ? getRec(q.id) : null;
       const hasNote = !!(rec && rec.note && rec.note.trim());
-      const currentOpen = state.noteOpen === null ? hasNote : !!state.noteOpen;
-      state.noteOpen = !currentOpen;
-      syncNoteToggleUI(state.noteOpen);
-      $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
-      $("noteToggleLabel").textContent = state.noteOpen
-        ? "收起个人笔记"
-        : (hasNote ? "展开个人笔记" : "添加个人笔记");
-      if (state.noteOpen) $("noteInput").focus();
+      if (!state.noteState || (q && state.noteQuestionId !== q.id)) {
+        state.noteQuestionId = q ? q.id : null;
+        state.noteState = getInitialNoteState(hasNote);
+      }
+      if (state.noteState === "editing") {
+        state.noteState = "collapsed";
+      } else {
+        state.noteState = "editing";
+      }
+      syncNoteSectionUI(q, rec);
+      if (state.noteState === "editing") $("noteInput").focus();
     });
-    const applyNoteChange = nextValue => {
-      const q = getActiveQuestion();
+    function applyNoteValueChange(q, nextValue, opts = {}) {
       if (!q) return;
       const rec = ensureRec(q.id);
-      const hadNote = !!(rec.note && rec.note.trim());
+      const prevNote = rec.note || "";
+      const hadNote = !!prevNote.trim();
       rec.note = nextValue;
       const hasNoteNow = !!(rec.note && rec.note.trim());
+      if (state.mode === "notes" && hadNote && !hasNoteNow) {
+        state.clearedNoteUndo = { qid: q.id, text: prevNote };
+      } else if (hasNoteNow && state.clearedNoteUndo && state.clearedNoteUndo.qid === q.id) {
+        state.clearedNoteUndo = null;
+      }
       touchRec(rec, q.id);
       saveMemory(false, { sync: "scheduled" });
       if (hadNote !== hasNoteNow) {
         invalidateStatsCache(q.chapter);
         updateSidebarCounters();
+        syncNotesExportBar();
       }
       const savedTag = $("noteSavedTag");
       const savedTagWasHidden = savedTag.classList.contains("hidden");
@@ -7355,33 +7410,41 @@
           }
         }, 1200);
       }
-      const isNoteOpen = state.noteOpen === null ? hasNoteNow : !!state.noteOpen;
-      $("noteToggleLabel").textContent = isNoteOpen
-        ? "收起个人笔记"
-        : (hasNoteNow ? "展开个人笔记" : "添加个人笔记");
-      const clearNoteBtn = $("btnClearNote");
-      if (clearNoteBtn) clearNoteBtn.classList.toggle("hidden", !hasNoteNow);
+      syncNoteSectionUI(q, rec);
       if (typeof syncStudyExportTrigger === "function") syncStudyExportTrigger();
       if (state.exportDrawer && state.exportDrawer.open && typeof renderStudyExportDrawer === "function") {
         renderStudyExportDrawer();
       }
-      clearTimeout(notePreviewTimer);
-      const nextNote = rec.note;
-      notePreviewTimer = setTimeout(() => {
-        notePreviewTimer = null;
-        renderNotePreview(nextNote);
-      }, 140);
-    };
+      if (opts.immediatePreview) {
+        renderNotePreview(rec.note);
+      } else {
+        clearTimeout(notePreviewTimer);
+        const nextNote = rec.note;
+        notePreviewTimer = setTimeout(() => {
+          notePreviewTimer = null;
+          renderNotePreview(nextNote);
+        }, 140);
+      }
+    }
     $("noteInput").addEventListener("input", e => {
-      applyNoteChange(e.target.value);
+      const q = getActiveQuestion();
+      applyNoteValueChange(q, e.target.value, { immediatePreview: false });
     });
     $("btnClearNote")?.addEventListener("click", () => {
-      const input = $("noteInput");
-      if (input) {
-        input.value = "";
-        input.focus();
-      }
-      applyNoteChange("");
+      const q = getActiveQuestion();
+      if (!q) return;
+      $("noteInput").value = "";
+      applyNoteValueChange(q, "", { immediatePreview: true });
+      $("noteInput").focus();
+    });
+    $("btnUndoClearNote")?.addEventListener("click", () => {
+      const q = getActiveQuestion();
+      if (!q || !state.clearedNoteUndo || state.clearedNoteUndo.qid !== q.id) return;
+      const restored = state.clearedNoteUndo.text;
+      state.clearedNoteUndo = null;
+      $("noteInput").value = restored;
+      applyNoteValueChange(q, restored, { immediatePreview: true });
+      showToast("已恢复本题笔记");
     });
 
     // Prev / Next
@@ -7391,7 +7454,7 @@
         state.b1PeekQuestion = null;
         state.index--;
         state.revealed = false;
-        state.noteOpen = null;
+        resetNoteState();
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -7403,7 +7466,7 @@
         state.b1PeekQuestion = null;
         state.index++;
         state.revealed = false;
-        state.noteOpen = null;
+        resetNoteState();
         renderQuizView();
         renderRightSheet(state.list, { onlyCurrent: true });
         $("mainStage").scrollTop = 0;
@@ -7793,15 +7856,19 @@
           invalidateStatsCache(q.chapter);
           saveMemory(false, { sync: "scheduled" });
           updateSidebarCounters();
-          state.noteOpen = true;
+          syncNotesExportBar();
+          if (state.clearedNoteUndo && state.clearedNoteUndo.qid === q.id) {
+            state.clearedNoteUndo = null;
+          }
+          state.noteQuestionId = q.id;
+          state.noteState = "editing";
           $("noteInput").value = rec.note;
-          syncNoteToggleUI(true);
-          $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
+          syncNoteSectionUI(q, rec);
           $("noteSavedTag").classList.remove("hidden");
-          $("noteToggleLabel").textContent = "收起个人笔记";
-          const clearNoteBtn = $("btnClearNote");
-          if (clearNoteBtn) clearNoteBtn.classList.remove("hidden");
           if (typeof syncStudyExportTrigger === "function") syncStudyExportTrigger();
+          if (state.exportDrawer && state.exportDrawer.open && typeof renderStudyExportDrawer === "function") {
+            renderStudyExportDrawer();
+          }
           renderNotePreview(rec.note);
           showToast("已写入本题个人笔记");
         },
