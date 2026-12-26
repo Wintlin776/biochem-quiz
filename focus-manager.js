@@ -16,6 +16,7 @@
 
   const dialogStates = new WeakMap();
   const drawerStates = new WeakMap();
+  const popoverStates = new WeakMap();
   const inertOwners = new WeakMap();
   const tablistStates = new WeakMap();
 
@@ -666,6 +667,97 @@
     }
   }
 
+  function resolvePopoverTrigger(trigger, triggerId, fallbackTrigger) {
+    const direct = resolveElement(trigger);
+    if (direct && direct.isConnected && isElementVisible(direct)) return direct;
+    if (triggerId) {
+      const byId = document.getElementById(triggerId);
+      if (byId && byId.isConnected && isElementVisible(byId)) return byId;
+    }
+    const fallback = resolveElement(fallbackTrigger);
+    if (fallback && fallback.isConnected && isElementVisible(fallback)) return fallback;
+    return direct || fallback || null;
+  }
+
+  function setPopoverState(popoverEl, isOpen, options) {
+    if (!popoverEl) return;
+    const opts = options || {};
+    const existing = popoverStates.get(popoverEl);
+
+    if (isOpen) {
+      const explicitTrigger = resolveElement(opts.trigger);
+      const fallbackActive = document.activeElement instanceof HTMLElement && !popoverEl.contains(document.activeElement)
+        ? document.activeElement
+        : null;
+
+      if (existing && existing.open) {
+        if (typeof opts.onClose === "function") existing.onClose = opts.onClose;
+        if (opts.fallbackTrigger !== undefined) existing.fallbackTrigger = opts.fallbackTrigger;
+        if (explicitTrigger && !popoverEl.contains(explicitTrigger)) {
+          existing.trigger = explicitTrigger;
+          existing.triggerId = explicitTrigger.id || null;
+        }
+        if (opts.initialFocus) {
+          focusInitialTarget(popoverEl, opts.initialFocus);
+        }
+        return;
+      }
+
+      const trigger = (explicitTrigger && !popoverEl.contains(explicitTrigger))
+        ? explicitTrigger
+        : fallbackActive;
+      const triggerId = trigger && trigger.id ? trigger.id : null;
+
+      const onKeyDown = event => {
+        const current = popoverStates.get(popoverEl);
+        if (!current || !current.open || event.defaultPrevented) return;
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key !== "Escape") return;
+        const active = document.activeElement;
+        const activeInside = active instanceof Node && popoverEl.contains(active);
+        const targetInside = event.target instanceof Node && popoverEl.contains(event.target);
+        if (!activeInside && !targetInside) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (typeof current.onClose === "function") {
+          current.onClose({ restoreFocus: true });
+        } else {
+          setPopoverState(popoverEl, false, { restoreFocus: true });
+        }
+      };
+
+      const state = {
+        open: true,
+        trigger,
+        triggerId,
+        fallbackTrigger: opts.fallbackTrigger || null,
+        onClose: typeof opts.onClose === "function" ? opts.onClose : null,
+        onKeyDown,
+      };
+      popoverStates.set(popoverEl, state);
+      document.addEventListener("keydown", onKeyDown, true);
+      if (opts.initialFocus) {
+        focusInitialTarget(popoverEl, opts.initialFocus);
+      }
+      return;
+    }
+
+    if (!existing || !existing.open) return;
+    existing.open = false;
+    document.removeEventListener("keydown", existing.onKeyDown, true);
+    popoverStates.delete(popoverEl);
+
+    if (opts.restoreFocus) {
+      const explicitTarget = resolveElement(opts.trigger);
+      const target = resolvePopoverTrigger(
+        explicitTarget || existing.trigger,
+        explicitTarget ? (explicitTarget.id || null) : existing.triggerId,
+        opts.fallbackTrigger !== undefined ? opts.fallbackTrigger : existing.fallbackTrigger
+      );
+      restoreTriggerFocus(target);
+    }
+  }
+
   const overflowMenus = new WeakSet();
 
   function initHeaderOverflowMenu(triggerEl, menuEl, options) {
@@ -939,6 +1031,7 @@
     openModalDialog,
     closeModalDialog,
     setOverlayDrawerState,
+    setPopoverState,
     initHeaderOverflowMenu,
     initHeaderOverflowMenus,
     initTablist,
