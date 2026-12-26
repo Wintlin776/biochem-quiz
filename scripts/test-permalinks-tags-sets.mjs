@@ -840,7 +840,6 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
   assert.equal(els.quizView.classList.contains("mobile-filters-open"), false, "Exam mode must keep mobile-filters-open off");
 }
 
-<<<<<<< HEAD
 // 8. Verify copyTextToClipboard uses navigator.clipboard.writeText exclusively without document.execCommand
 {
   const copySrc = extractAsyncFunctionSource(appSrc, "copyTextToClipboard");
@@ -917,7 +916,4 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
   assert.equal(missingNavigatorRes.createElementCalls, 0, "Must not create temporary textarea when navigator is undefined");
 }
 
-console.log("OK: course HTML IDs, hidden quizView, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, cloud sync loading guard, deep-link URL cleanup, mobile filter/tag UI, and clipboard copyTextToClipboard");
-=======
-console.log("OK: course HTML IDs, hidden quizView, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, cloud sync loading guard, deep-link URL cleanup, tag popover placement/button nowrap, and mobile filter/tag UI");
->>>>>>> refs/recheck/182
+console.log("OK: course HTML IDs, hidden quizView, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set codec, cloud sync loading guard, deep-link URL cleanup, tag popover placement, mobile filter UI, and clipboard copyTextToClipboard");
