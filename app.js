@@ -3628,7 +3628,9 @@
         $("emptyDesc").textContent = "试试切换筛选条件、清空搜索关键词或选择其他章节。";
       }
       const emptyMsg = ($("emptyTitle").textContent || "").trim();
-      if (emptyMsg && emptyMsg !== renderQuizView._lastEmptyAnnouncement) {
+      if (renderQuizView._suppressEmptyAnnouncement) {
+        renderQuizView._lastEmptyAnnouncement = emptyMsg;
+      } else if (emptyMsg && emptyMsg !== renderQuizView._lastEmptyAnnouncement) {
         renderQuizView._lastEmptyAnnouncement = emptyMsg;
         if (typeof window !== "undefined") window.LiveAnnouncer?.announce(emptyMsg, "polite");
       }
@@ -4761,8 +4763,49 @@
       if (topbarEl.contains(e.target)) return;
       if (!$("globalSearch").value.trim()) setSearchOpen(false);
     });
+    const SEARCH_ANNOUNCE_KEY = "globalSearch";
+    const SEARCH_ANNOUNCE_DELAY_MS = 300;
+    function announceSearchStatus(msg, { immediate = false } = {}) {
+      if (typeof window === "undefined" || !window.LiveAnnouncer) return;
+      if (!msg) {
+        window.LiveAnnouncer.cancelDebounced?.(SEARCH_ANNOUNCE_KEY);
+        return;
+      }
+      if (immediate) {
+        window.LiveAnnouncer.cancelDebounced?.(SEARCH_ANNOUNCE_KEY);
+        window.LiveAnnouncer.announce?.(msg, "polite");
+        return;
+      }
+      if (typeof window.LiveAnnouncer.announceDebounced === "function") {
+        window.LiveAnnouncer.announceDebounced(SEARCH_ANNOUNCE_KEY, msg, SEARCH_ANNOUNCE_DELAY_MS);
+      } else {
+        window.LiveAnnouncer.announce?.(msg, "polite");
+      }
+    }
+    function buildSearchResultMessage(trimmedQuery, count) {
+      if (state.mode === "notes") {
+        return count > 0
+          ? `找到 ${count} 道匹配的笔记题目`
+          : `未找到与“${trimmedQuery}”匹配的笔记题目`;
+      }
+      return count > 0
+        ? `找到 ${count} 道匹配题目`
+        : `未找到与“${trimmedQuery}”匹配的题目`;
+    }
+    function buildSearchClearedMessage() {
+      if (state.view === "home") return "已清空搜索，已返回学习总览";
+      if (state.view === "materials") return "已清空搜索，已返回资料下载";
+      if (state.view === "examSetup") return "已清空搜索，已返回模拟自测设置";
+      if (state.view === "examResult") return "已清空搜索，已返回自测成绩单";
+      const count = state.list.length;
+      const contextLabel = getStageTitle();
+      return count > 0
+        ? `已清空搜索，当前显示${contextLabel}，共 ${count} 题`
+        : `已清空搜索，当前${contextLabel}暂无题目`;
+    }
     function restorePreSearchContext({ closeSearch = false, focusSearch = false } = {}) {
       clearTimeout(searchTimer);
+      announceSearchStatus("");
       const hadSearchQuery = Boolean(state.searchQuery.trim());
       $("globalSearch").value = "";
       $("btnClearSearch").classList.add("hidden");
@@ -4780,20 +4823,34 @@
         state.excludedFilter = snap.excludedFilter;
         state.view = snap.view;
         if (snap.view === "quiz") {
-          rebuildListAndRender(true, snap.questionId);
+          renderQuizView._suppressEmptyAnnouncement = hadSearchQuery;
+          try {
+            rebuildListAndRender(true, snap.questionId);
+          } finally {
+            renderQuizView._suppressEmptyAnnouncement = false;
+          }
         } else {
           render();
         }
       } else if (hadSearchQuery) {
-        rebuildListAndRender(true);
+        renderQuizView._suppressEmptyAnnouncement = true;
+        try {
+          rebuildListAndRender(true);
+        } finally {
+          renderQuizView._suppressEmptyAnnouncement = false;
+        }
       } else {
         syncResumeHintUI();
+      }
+      if (hadSearchQuery) {
+        announceSearchStatus(buildSearchClearedMessage(), { immediate: true });
       }
       if (focusSearch) $("globalSearch").focus();
     }
 
     function applySearchQuery(v) {
-      if (!v.trim()) {
+      const trimmed = String(v == null ? "" : v).trim();
+      if (!trimmed) {
         restorePreSearchContext();
         return;
       }
@@ -4806,7 +4863,13 @@
       state.chapter = 0;
       state.typeFilter = "all";
       state.statusFilter = "all";
-      rebuildListAndRender(true);
+      renderQuizView._suppressEmptyAnnouncement = true;
+      try {
+        rebuildListAndRender(true);
+      } finally {
+        renderQuizView._suppressEmptyAnnouncement = false;
+      }
+      announceSearchStatus(buildSearchResultMessage(trimmed, state.list.length));
     }
 
     $("globalSearch").addEventListener("input", e => {
@@ -4913,10 +4976,13 @@
         switchMode("excluded", state.chapter);
         return;
       }
-      if (state.searchQuery.trim() && preSearchContext) {
+      const hadSearchQuery = Boolean(state.searchQuery.trim());
+      if (hadSearchQuery && preSearchContext) {
         restorePreSearchContext({ closeSearch: true });
         return;
       }
+      clearTimeout(searchTimer);
+      announceSearchStatus("");
       state.typeFilter = "all";
       state.statusFilter = "all";
       state.tagFilter = "";
@@ -4928,7 +4994,15 @@
       $("btnClearSearch").classList.add("hidden");
       syncSearchIndicator();
       setSearchOpen(false);
-      rebuildListAndRender(true);
+      renderQuizView._suppressEmptyAnnouncement = hadSearchQuery;
+      try {
+        rebuildListAndRender(true);
+      } finally {
+        renderQuizView._suppressEmptyAnnouncement = false;
+      }
+      if (hadSearchQuery) {
+        announceSearchStatus(buildSearchClearedMessage(), { immediate: true });
+      }
     });
 
     // Question actions
