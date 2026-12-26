@@ -4,6 +4,7 @@
 // Protected by the admin passphrase (is_admin=1 in passphrase_accounts, or ADMIN_PASSPHRASE_HASH).
 
 import {
+  COURSE_ID_SET,
   COURSE_SYNC_NAMESPACES,
   DEFAULT_MAX_MEMBER_KEYS,
   LEGACY_KV_NAMESPACE,
@@ -30,6 +31,19 @@ import {
   sha256Hex,
   syncOwnersForHash,
 } from "../_lib/accounts.js";
+import {
+  MAX_MAINTENANCE_MESSAGE_LEN,
+  getAllCourseSiteStatuses,
+  normalizeSiteStatuses,
+  setCourseSiteStatus,
+} from "../_lib/site-status.js";
+import {
+  createNotice,
+  deleteNotice,
+  listNotices,
+  serializeNotice,
+  updateNotice,
+} from "../_lib/notices.js";
 
 const METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
 const MAX_BODY_BYTES = 16 * 1024; // 16 KB
@@ -37,6 +51,12 @@ const ADMIN_IP_RPM = 60;
 const ADMIN_AUTH_FAIL_LIMIT = 15;
 const MINUTE_MS = 60_000;
 const AUTH_FAIL_WINDOW_MS = 600_000;
+const SYNC_OWNER_PREFIXES = Object.freeze(
+  Object.values(COURSE_SYNC_NAMESPACES).map(ns => `${ns}:v1:`)
+);
+const SYNC_OWNER_PREFIX_UNION_SQL = SYNC_OWNER_PREFIXES
+  .map((_, i) => (i === 0 ? "SELECT ? AS prefix" : "UNION ALL SELECT ?"))
+  .join(" ");
 
 async function authorizeAdmin(context) {
   const { request, env } = context;
@@ -250,121 +270,124 @@ export async function onRequestGet(context) {
                 CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
                 created_at DESC`
     );
-    const ventStmt = db.prepare("SELECT key_hash, course, thumbs_down, poop FROM user_reactions");
-    let acctRes, ventRes, actRes;
-    try {
-      [acctRes, ventRes, actRes] = await batchRead(db, [acctStmt, ventStmt, actStmt]);
-    } catch (err) {
-      if (!isMissingTableError(err)) throw err;
-      [acctRes, ventRes, actRes] = await Promise.all([
+    const buildVentStmt = () => db.prepare("SELECT key_hash, course, thumbs_down, poop FROM user_reactions");
+    const buildSyncStmt = () => db.prepare(
+      `SELECT owner, record_count
+       FROM sync_users
+       WHERE owner IN (
+         SELECT ns.prefix || pa.key_hash
+         FROM passphrase_accounts pa
+         CROSS JOIN (${SYNC_OWNER_PREFIX_UNION_SQL}) ns
+         WHERE pa.status <> 'deleted'
+       )`
+    ).bind(...SYNC_OWNER_PREFIXES);
+    const buildRateStmt = () => db.prepare(
+      `SELECT bucket, count
+       FROM rate_limits
+       WHERE bucket IN (
+         SELECT 'ai:day:' || key_hash || ':' || ?
+         FROM passphrase_accounts
+         WHERE status <> 'deleted'
+       ) AND expires_at > ?`
+    ).bind(todayKey, nowMs);
+    const buildSiteStatusStmt = () => db.prepare("SELECT course, is_open, maintenance_message, updated_at FROM course_site_status");
+    const buildNoticesStmt = () => db.prepare(
+      `SELECT id, title, content, is_active, created_at, updated_at
+       FROM admin_notices
+       ORDER BY updated_at DESC, id DESC
+       LIMIT 20`
+    );
+
+    const runDashboardBatch = () => batchRead(db, [
+      acctStmt,
+      buildVentStmt(),
+      actStmt,
+      buildSyncStmt(),
+      buildRateStmt(),
+      buildSiteStatusStmt(),
+      buildNoticesStmt(),
+    ]);
+    const runDashboardFallback = async () => {
+      const readOptionalTable = async buildStmt => {
+        try {
+          return await buildStmt().all();
+        } catch (err) {
+          if (isMissingTableError(err)) return { results: [] };
+          throw err;
+        }
+      };
+      const readSyncFallback = async () => {
+        try {
+          return await buildSyncStmt().all();
+        } catch (syncErr) {
+          if (isMissingColumnError(syncErr)) {
+            if (await ensureSyncRecordCountColumn(db)) {
+              return await buildSyncStmt().all();
+            }
+            try {
+              const cntRes = await db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all();
+              return {
+                results: (cntRes?.results || []).map(r => ({ owner: r.owner, record_count: Number(r.cnt || 0) })),
+              };
+            } catch (cntErr) {
+              if (isMissingTableError(cntErr)) return { results: [] };
+              throw cntErr;
+            }
+          }
+          if (isMissingTableError(syncErr)) return { results: [] };
+          throw syncErr;
+        }
+      };
+      return Promise.all([
         acctStmt.all(),
-        ventStmt.all().catch(() => ({ results: [] })),
+        readOptionalTable(buildVentStmt),
         actStmt.all(),
+        readSyncFallback(),
+        readOptionalTable(buildRateStmt),
+        readOptionalTable(buildSiteStatusStmt),
+        readOptionalTable(buildNoticesStmt),
       ]);
+    };
+
+    let acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes;
+    try {
+      [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardBatch();
+    } catch (err) {
+      if (isMissingColumnError(err)) {
+        const migrated = await ensureSyncRecordCountColumn(db);
+        if (migrated) {
+          try {
+            [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardBatch();
+          } catch (retryErr) {
+            if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
+            [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardFallback();
+          }
+        } else {
+          [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardFallback();
+        }
+      } else if (isMissingTableError(err)) {
+        [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardFallback();
+      } else {
+        throw err;
+      }
     }
+    const siteStatuses = normalizeSiteStatuses(siteStatusRes?.results || []);
+    const notices = (noticesRes?.results || []).map(serializeNotice);
 
     const accountRows = acctRes?.results || [];
     const recordCounts = new Map();
+    for (const r of (syncRes?.results || [])) {
+      recordCounts.set(r.owner, Number(r.record_count || 0));
+    }
+
     const todayAiCounts = new Map();
-
-    if (accountRows.length > 0) {
-      const keyHashes = accountRows.map(r => r.key_hash);
-      const owners = [];
-      for (const h of keyHashes) {
-        owners.push(...syncOwnersForHash(h));
-      }
-
-      const CHUNK_SIZE = 90;
-      const buildSyncStmts = () => {
-        const stmts = [];
-        for (let i = 0; i < owners.length; i += CHUNK_SIZE) {
-          const chunk = owners.slice(i, i + CHUNK_SIZE);
-          const placeholders = chunk.map(() => "?").join(", ");
-          stmts.push(
-            db.prepare(`SELECT owner, record_count FROM sync_users WHERE owner IN (${placeholders})`).bind(...chunk)
-          );
-        }
-        return stmts;
-      };
-      const rateStmts = [];
-      const rateBuckets = keyHashes.map(h => `ai:day:${h}:${todayKey}`);
-      for (let i = 0; i < rateBuckets.length; i += CHUNK_SIZE) {
-        const chunk = rateBuckets.slice(i, i + CHUNK_SIZE);
-        const placeholders = chunk.map(() => "?").join(", ");
-        rateStmts.push(
-          db.prepare(
-            `SELECT bucket, count FROM rate_limits WHERE bucket IN (${placeholders}) AND expires_at > ?`
-          ).bind(...chunk, nowMs)
-        );
-      }
-
-      const runSecondBatch = async () => {
-        const syncStmts = buildSyncStmts();
-        const results = await batchRead(db, [...syncStmts, ...rateStmts]);
-        return {
-          syncResults: results.slice(0, syncStmts.length),
-          rateResults: results.slice(syncStmts.length),
-        };
-      };
-
-      let syncResults;
-      let rateResults;
-      const runSecondFallback = async () => {
-        let sResults;
-        try {
-          sResults = await Promise.all(buildSyncStmts().map(s => s.all()));
-        } catch (syncErr) {
-          if (!isMissingColumnError(syncErr)) throw syncErr;
-          if (await ensureSyncRecordCountColumn(db)) {
-            sResults = await Promise.all(buildSyncStmts().map(s => s.all()));
-          } else {
-            const cntRes = await db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all();
-            sResults = [{
-              results: (cntRes?.results || []).map(r => ({ owner: r.owner, record_count: Number(r.cnt || 0) })),
-            }];
-          }
-        }
-        const rRes = await Promise.all(rateStmts.map(s => s.all().catch(() => ({ results: [] }))));
-        return { sResults, rRes };
-      };
-      try {
-        ({ syncResults, rateResults } = await runSecondBatch());
-      } catch (err) {
-        if (isMissingColumnError(err)) {
-          const migrated = await ensureSyncRecordCountColumn(db);
-          if (migrated) {
-            try {
-              ({ syncResults, rateResults } = await runSecondBatch());
-            } catch (retryErr) {
-              if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
-              ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
-            }
-          } else {
-            ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
-          }
-        } else if (isMissingTableError(err)) {
-          ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
-        } else {
-          throw err;
-        }
-      }
-
-      for (const res of syncResults) {
-        for (const r of (res?.results || [])) {
-          recordCounts.set(r.owner, Number(r.record_count || 0));
-        }
-      }
-
-      const prefix = "ai:day:";
-      const suffix = `:${todayKey}`;
-      for (const res of rateResults) {
-        for (const r of (res?.results || [])) {
-          const b = String(r.bucket || "");
-          if (b.startsWith(prefix) && b.endsWith(suffix)) {
-            const hash = b.slice(prefix.length, b.length - suffix.length);
-            todayAiCounts.set(hash, Number(r.count || 0));
-          }
-        }
+    const prefix = "ai:day:";
+    const suffix = `:${todayKey}`;
+    for (const r of (rateRes?.results || [])) {
+      const b = String(r.bucket || "");
+      if (b.startsWith(prefix) && b.endsWith(suffix)) {
+        const hash = b.slice(prefix.length, b.length - suffix.length);
+        todayAiCounts.set(hash, Number(r.count || 0));
       }
     }
 
@@ -417,7 +440,7 @@ export async function onRequestGet(context) {
       totalAiTokens: accounts.reduce((s, a) => s + a.aiTokensTotal, 0),
     };
 
-    return jsonWithSecurity({ ok: true, summary, accounts, activities }, 200, request, METHODS);
+    return jsonWithSecurity({ ok: true, summary, accounts, activities, siteStatuses, notices }, 200, request, METHODS);
   } catch (err) {
     logError("admin_get_failed", err);
     const status = err?.status === 503 ? 503 : 500;
@@ -440,6 +463,24 @@ export async function onRequestPost(context) {
       return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
+
+    if (body?.action === "notice_create") {
+      try {
+        const notice = await createNotice(db, {
+          title: body?.title,
+          content: body?.content,
+          isActive: body?.isActive !== false,
+          nowMs,
+        });
+        const notices = await listNotices(db, { limit: 20 });
+        return jsonWithSecurity({ ok: true, notice, notices }, 201, request, METHODS);
+      } catch (err) {
+        if (err?.status === 400) {
+          return jsonWithSecurity({ error: err.message }, 400, request, METHODS);
+        }
+        throw err;
+      }
+    }
 
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const currentCount = await getMemberCount(db);
@@ -580,6 +621,52 @@ export async function onRequestPatch(context) {
     }
     const body = parsed.data;
 
+    if (body?.action === "site_status") {
+      const course = typeof body?.course === "string" ? body.course.trim() : "";
+      if (!COURSE_ID_SET.has(course)) {
+        return jsonWithSecurity({ error: "无效的学科 ID" }, 400, request, METHODS);
+      }
+      if (body.isOpen !== undefined && typeof body.isOpen !== "boolean") {
+        return jsonWithSecurity({ error: "站点开关状态必须为布尔值" }, 400, request, METHODS);
+      }
+      if (body.maintenanceMessage !== undefined && typeof body.maintenanceMessage !== "string") {
+        return jsonWithSecurity({ error: "维护提示语必须为文本" }, 400, request, METHODS);
+      }
+      if (typeof body.maintenanceMessage === "string" && body.maintenanceMessage.trim().length > MAX_MAINTENANCE_MESSAGE_LEN) {
+        return jsonWithSecurity({ error: `维护提示语不能超过 ${MAX_MAINTENANCE_MESSAGE_LEN} 个字符` }, 400, request, METHODS);
+      }
+      const siteStatus = await setCourseSiteStatus(db, {
+        course,
+        isOpen: body.isOpen,
+        maintenanceMessage: body.maintenanceMessage,
+        nowMs,
+      });
+      const siteStatuses = await getAllCourseSiteStatuses(db);
+      return jsonWithSecurity({ ok: true, siteStatus, siteStatuses }, 200, request, METHODS);
+    }
+
+    if (body?.action === "notice_update") {
+      try {
+        const notice = await updateNotice(db, {
+          id: body?.id,
+          title: body?.title,
+          content: body?.content,
+          isActive: body?.isActive,
+          nowMs,
+        });
+        if (!notice) {
+          return jsonWithSecurity({ error: "未找到该通知记录" }, 404, request, METHODS);
+        }
+        const notices = await listNotices(db, { limit: 20 });
+        return jsonWithSecurity({ ok: true, notice, notices }, 200, request, METHODS);
+      } catch (err) {
+        if (err?.status === 400) {
+          return jsonWithSecurity({ error: err.message }, 400, request, METHODS);
+        }
+        throw err;
+      }
+    }
+
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {
       return jsonWithSecurity({ error: "无效的口令 ID" }, 400, request, METHODS);
@@ -679,6 +766,22 @@ export async function onRequestDelete(context) {
       return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
+
+    if (body?.action === "notice_delete") {
+      try {
+        const deleted = await deleteNotice(db, body?.id);
+        if (!deleted) {
+          return jsonWithSecurity({ error: "未找到该通知记录" }, 404, request, METHODS);
+        }
+        const notices = await listNotices(db, { limit: 20 });
+        return jsonWithSecurity({ ok: true, notices }, 200, request, METHODS);
+      } catch (err) {
+        if (err?.status === 400) {
+          return jsonWithSecurity({ error: err.message }, 400, request, METHODS);
+        }
+        throw err;
+      }
+    }
 
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {

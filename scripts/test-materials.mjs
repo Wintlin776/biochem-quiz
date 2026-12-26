@@ -25,6 +25,10 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
     window: win,
     document: documentImpl,
     URL: urlImpl || URL,
+    AbortController,
+    ReadableStream,
+    Blob,
+    Uint8Array,
     Date,
     console,
     fetch: fetchImpl || (async () => { throw new Error("unexpected fetch"); }),
@@ -55,7 +59,6 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
     assert.equal(src.basePath, id);
     assert.equal(src.fullPath, id);
     assert.equal(src.apiUrl, `https://api.github.com/repos/Wintlin776/med-quiz-materials/contents/${id}?ref=main`);
-    assert.equal(src.treeUrl, `https://github.com/Wintlin776/med-quiz-materials/tree/main/${id}`);
     assert.ok(src.description.length > 0, `Missing materials description for ${id}`);
   }
 }
@@ -243,7 +246,237 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   assert.ok(rNet.message.includes("无法连接"));
 }
 
-// 6. Verify downloadFileViaBlob uses aria-disabled + aria-busy (never native disabled), blocks duplicates, and cleans up on success/error
+// 6. Verify preview kind detection, proxy URL building, and XSS-safe Markdown rendering
+{
+  const { api } = createHarness();
+  const { getPreviewKind, buildProxyFileUrl, renderMarkdownSafe } = api._internals;
+
+  assert.equal(getPreviewKind("lecture.PDF"), "pdf");
+  assert.equal(getPreviewKind("diagram.png"), "image");
+  assert.equal(getPreviewKind("photo.jpeg"), "image");
+  assert.equal(getPreviewKind("notes.md"), "markdown");
+  assert.equal(getPreviewKind("summary.txt"), "text");
+  assert.equal(getPreviewKind("slides.pptx"), null);
+  assert.equal(getPreviewKind("deck.apkg"), null);
+  assert.equal(getPreviewKind("evil.html"), null);
+
+  assert.equal(
+    buildProxyFileUrl("biochem/第一篇/第1章.pdf"),
+    "/api/materials?action=file&path=biochem%2F%E7%AC%AC%E4%B8%80%E7%AF%87%2F%E7%AC%AC1%E7%AB%A0.pdf",
+  );
+  assert.equal(
+    buildProxyFileUrl("biochem/ch1.pdf", { download: true }),
+    "/api/materials?action=file&path=biochem%2Fch1.pdf&download=1",
+  );
+  assert.equal(buildProxyFileUrl("../etc/passwd"), "");
+
+  const safeHtml = renderMarkdownSafe(
+    '# Title <script>alert(1)</script>\n\n- **Bold** & `code`\n- <img src=x onerror=alert(2)>\n\n> Tip',
+  );
+  assert.ok(!safeHtml.includes("<script>"));
+  assert.ok(!safeHtml.includes("<img"));
+  assert.ok(safeHtml.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+  assert.ok(safeHtml.includes("&lt;img src=x onerror=alert(2)&gt;"));
+  assert.ok(safeHtml.includes("<strong>Bold</strong>"));
+  assert.ok(safeHtml.includes("<code>code</code>"));
+  assert.ok(safeHtml.includes("<blockquote>Tip</blockquote>"));
+}
+
+// 7. Verify tree index fetching, caching, unavailable fallback, and recursive/cross-subject search
+{
+  let calls = 0;
+  let treePayload = {
+    ok: true,
+    owner: "Wintlin776",
+    repo: "med-quiz-materials",
+    branch: "main",
+    courses: {
+      biochem: {
+        basePath: "biochem",
+        entries: [
+          { type: "dir", name: "第一篇", path: "biochem/第一篇", relPath: "第一篇", dir: "", size: 0 },
+          { type: "file", name: "第1章-蛋白质结构与功能精讲.pdf", path: "biochem/第一篇/第1章-蛋白质结构与功能精讲.pdf", relPath: "第一篇/第1章-蛋白质结构与功能精讲.pdf", dir: "第一篇", size: 2400000 },
+          { type: "file", name: "第10章-糖代谢.pdf", path: "biochem/第二篇/第10章-糖代谢.pdf", relPath: "第二篇/第10章-糖代谢.pdf", dir: "第二篇", size: 1800000 },
+        ],
+      },
+      histology: {
+        basePath: "histology",
+        entries: [
+          { type: "file", name: "重点复习提纲.md", path: "histology/笔记/重点复习提纲.md", relPath: "笔记/重点复习提纲.md", dir: "笔记", size: 12000 },
+        ],
+      },
+      anatomy: {
+        basePath: "anatomy",
+        entries: [
+          { type: "file", name: "Anki_上肢神经.apkg", path: "anatomy/Anki/Anki_上肢神经.apkg", relPath: "Anki/Anki_上肢神经.apkg", dir: "Anki", size: 5000000 },
+        ],
+      },
+    },
+  };
+  let nextStatus = 200;
+
+  const { api } = createHarness({
+    fetchImpl: async (url) => {
+      calls += 1;
+      assert.ok(String(url).includes("/api/materials?action=tree"));
+      return {
+        ok: nextStatus === 200,
+        status: nextStatus,
+        json: async () => treePayload,
+      };
+    },
+  });
+
+  const t1 = await api.fetchTreeIndex();
+  assert.equal(t1.status, "ok");
+  assert.equal(t1.cached, false);
+  assert.equal(calls, 1);
+
+  // Cached hit
+  const t2 = await api.fetchTreeIndex();
+  assert.equal(t2.status, "ok");
+  assert.equal(t2.cached, true);
+  assert.equal(calls, 1);
+
+  const { searchTreeEntries } = api._internals;
+  // Recursive search within biochem finds nested files
+  const courseHits = searchTreeEntries(t1.data, { scope: "course", courseId: "biochem", query: "蛋白质" });
+  assert.equal(courseHits.length, 1);
+  assert.equal(courseHits[0].relPath, "第一篇/第1章-蛋白质结构与功能精讲.pdf");
+
+  // Cross-subject search across all courses
+  const allHits = searchTreeEntries(t1.data, { scope: "all", courseId: "biochem", query: "anki" });
+  assert.equal(allHits.length, 1);
+  assert.equal(allHits[0].courseId, "anatomy");
+  assert.equal(allHits[0].courseShortName, "解剖");
+
+  // Fallback status when Pages Function returns 404
+  api.clearCache();
+  nextStatus = 404;
+  const t404 = await api.fetchTreeIndex();
+  assert.equal(t404.status, "unavailable");
+}
+
+// 8. Verify chapter matching (Arabic/Chinese numbers, non-collision ch1 vs ch10, Mayuan, chapterMap overrides)
+{
+  const { window: win, api } = createHarness();
+  const { matchChapterFiles } = api._internals;
+
+  const biochemEntries = [
+    { type: "file", name: "第1章-蛋白质结构与功能.pdf", relPath: "第一篇/第1章-蛋白质结构与功能.pdf" },
+    { type: "file", name: "氨基酸速记表.md", relPath: "第一篇/氨基酸速记表.md" },
+    { type: "file", name: "第10章-脂质代谢.pdf", relPath: "第二篇/第10章-脂质代谢.pdf" },
+    { type: "file", name: "ch01_slides.pdf", relPath: "slides/ch01_slides.pdf" },
+    { type: "file", name: "ch11_dna.pdf", relPath: "slides/ch11_dna.pdf" },
+  ];
+
+  // Chapter 1 must match 第1章 and ch01, but NOT 第10章 or ch11
+  const ch1Matches = matchChapterFiles(
+    biochemEntries,
+    { chapter: 1, title: "第一章 蛋白质的结构与功能" },
+    win.QuizCourses.biochem,
+  );
+  assert.deepEqual(
+    ch1Matches.map(f => f.name),
+    ["第1章-蛋白质结构与功能.pdf", "ch01_slides.pdf"],
+  );
+
+  // Custom chapterMap override in course-config.js
+  win.QuizCourses.biochem.materials.chapterMap = { 1: ["氨基酸速记表"] };
+  const ch1WithMap = matchChapterFiles(
+    biochemEntries,
+    { chapter: 1, title: "第一章 蛋白质的结构与功能" },
+    win.QuizCourses.biochem,
+  );
+  assert.deepEqual(
+    ch1WithMap.map(f => f.name),
+    ["第1章-蛋白质结构与功能.pdf", "氨基酸速记表.md", "ch01_slides.pdf"],
+  );
+
+  // Mayuan chapter 1 (导论) and chapter 2 (Textbook 第1章)
+  const mayuanEntries = [
+    { type: "file", name: "导论复习提纲.md", relPath: "讲义/导论复习提纲.md" },
+    { type: "file", name: "第一章 世界的物质性.pdf", relPath: "讲义/第一章 世界的物质性.pdf" },
+    { type: "file", name: "2025考研真题解析.pdf", relPath: "真题/2025考研真题解析.pdf" },
+  ];
+  assert.deepEqual(
+    matchChapterFiles(mayuanEntries, { chapter: 1, title: "导论" }, win.QuizCourses.mayuan).map(f => f.name),
+    ["导论复习提纲.md"],
+  );
+  assert.deepEqual(
+    matchChapterFiles(mayuanEntries, { chapter: 2, title: "第一章 世界的物质性及发展规律" }, win.QuizCourses.mayuan).map(f => f.name),
+    ["第一章 世界的物质性.pdf"],
+  );
+  assert.deepEqual(
+    matchChapterFiles(mayuanEntries, { chapter: 9, title: "2025 考研真题" }, win.QuizCourses.mayuan).map(f => f.name),
+    ["2025考研真题解析.pdf"],
+  );
+}
+
+// 9. Verify format capabilities (inline-viewable vs download-only) and streaming threshold
+{
+  const { api } = createHarness();
+  const { getFileCapabilities, getFileExtension, BLOB_STREAM_MAX_BYTES } = api._internals;
+
+  assert.equal(BLOB_STREAM_MAX_BYTES, 25 * 1024 * 1024);
+  assert.equal(getFileExtension("lecture.PDF"), "pdf");
+  assert.equal(getFileExtension("README"), "");
+  assert.equal(getFileExtension(".gitignore"), "");
+
+  for (const name of [
+    "ch1.pdf",
+    "fig.PNG",
+    "slide.jpg",
+    "slide.jpeg",
+    "anim.gif",
+    "photo.webp",
+    "diagram.svg",
+    "notes.md",
+    "readme.txt",
+    "table.csv",
+  ]) {
+    assert.equal(
+      getFileCapabilities(name).canInlinePreview,
+      true,
+      `Expected ${name} to support inline preview`,
+    );
+  }
+
+  for (const name of [
+    "slides.ppt",
+    "slides.pptx",
+    "outline.doc",
+    "outline.docx",
+    "sheet.xls",
+    "sheet.xlsx",
+    "archive.zip",
+    "cards.apkg",
+    "bundle.7z",
+    "noext",
+  ]) {
+    assert.equal(
+      getFileCapabilities(name).canInlinePreview,
+      false,
+      `Expected ${name} to be download-only`,
+    );
+  }
+}
+
+// 10. Verify Histology entry and microscopy status copy omit GitHub infrastructure strings
+{
+  const subjectHtml = readFileSync(new URL("../histology/subject.html", import.meta.url), "utf8");
+  const microscopyJs = readFileSync(new URL("../histology/microscopy/microscopy.js", import.meta.url), "utf8");
+
+  assert.ok(subjectHtml.includes("<p>课件、图谱与复习资料</p>"));
+  assert.equal(subjectHtml.includes("GitHub"), false);
+  assert.equal(subjectHtml.includes("直链"), false);
+
+  assert.ok(microscopyJs.includes("正在加载标本图片…"));
+  assert.ok(microscopyJs.includes("无法加载标本图片。"));
+  assert.equal(microscopyJs.includes("从 GitHub"), false);
+}
+
+// 11. Verify downloadFileViaBlob uses aria-disabled + aria-busy (never native disabled), blocks duplicates, avoids window.open on error, and cleans up on success/error
 {
   function createMockButton(initialText = "下载") {
     const attrs = new Map();
@@ -262,6 +495,31 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
     };
   }
 
+  function makeStreamResponse(bytes = new Uint8Array([1, 2, 3, 4])) {
+    let sent = false;
+    return {
+      ok: true,
+      status: 200,
+      headers: {
+        get: name => (name.toLowerCase() === "content-length" ? String(bytes.byteLength) : "application/pdf"),
+      },
+      body: {
+        getReader() {
+          return {
+            async read() {
+              if (!sent) {
+                sent = true;
+                return { done: false, value: bytes };
+              }
+              return { done: true, value: undefined };
+            },
+            async cancel() {},
+          };
+        },
+      },
+    };
+  }
+
   let resolveFetch = null;
   let fetchCalls = 0;
   let clickedAnchors = [];
@@ -271,6 +529,7 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   let throwCreateObjectUrl = false;
 
   const mockDocument = {
+    activeElement: null,
     body: {
       appendChild(el) { this._last = el; },
     },
@@ -327,7 +586,7 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   assert.equal(fetchCalls, 1, "Duplicate click while downloading must not trigger a second fetch");
 
   // Resolve first download
-  resolveFetch.resolve({ ok: true, status: 200, blob: async () => ({ size: 12 }) });
+  resolveFetch.resolve(makeStreamResponse());
   await p1;
 
   assert.equal(btn._disabledMutated, false, "finally must not mutate native btn.disabled");
@@ -346,7 +605,7 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   assert.equal(fetchCalls, 1, "aria-disabled=\"true\" alone must block download");
   btn.removeAttribute("aria-disabled");
 
-  // Failure path (fetch rejects): falls back to window.open and cleans up attributes
+  // Failure path (fetch rejects): never opens a tab automatically, announces failure assertively, and cleans up attributes
   const pFail = downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/fail.pdf", "fail.pdf", btn);
   assert.equal(fetchCalls, 2);
   assert.equal(btn.getAttribute("aria-disabled"), "true");
@@ -359,13 +618,14 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   assert.equal(btn.getAttribute("aria-busy"), null);
   assert.equal(btn.dataset.downloading, undefined);
   assert.equal(btn._span.textContent, "下载");
-  assert.equal(openedUrls.length, 1);
-  assert.equal(announcements[1].msg, "已在新标签打开 fail.pdf");
+  assert.equal(openedUrls.length, 0, "download failure must not call window.open automatically");
+  assert.equal(announcements[1].politeness, "assertive");
+  assert.ok(announcements[1].msg.includes("fail.pdf") && announcements[1].msg.includes("下载失败"));
 
-  // Failure path (URL.createObjectURL throws): cleans up attributes
+  // Failure path (URL.createObjectURL throws): cleans up attributes without calling window.open
   throwCreateObjectUrl = true;
   const pBlobFail = downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/blobfail.pdf", "blobfail.pdf", btn);
-  resolveFetch.resolve({ ok: true, status: 200, blob: async () => ({ size: 12 }) });
+  resolveFetch.resolve(makeStreamResponse());
   await pBlobFail;
 
   assert.equal(btn._disabledMutated, false);
@@ -373,10 +633,10 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   assert.equal(btn.getAttribute("aria-busy"), null);
   assert.equal(btn.dataset.downloading, undefined);
   assert.equal(btn._span.textContent, "下载");
-  assert.equal(openedUrls.length, 2);
+  assert.equal(openedUrls.length, 0, "blob failure must not call window.open automatically");
 }
 
-// 7. Verify createBrowser renders escaped file-specific aria-label on .materials-dl-btn and .materials-gh-btn
+// 12. Verify createBrowser renders escaped file-specific aria-label on .materials-dl-btn and .materials-preview-btn (and omits preview on download-only files)
 {
   class MiniEl {
     constructor(tag) {
@@ -426,38 +686,94 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   };
 
   const specialName = `第1章 "重点" & <测试>'notes'.pdf`;
+  const binaryName = `课件 "精选" & <复习>.pptx`;
   const { api } = createHarness({
     documentImpl: mockDoc,
-    fetchImpl: async () => ({
-      ok: true,
-      status: 200,
-      headers: { get: () => "59" },
-      json: async () => [
-        {
-          name: specialName,
-          type: "file",
-          path: `biochem/${specialName}`,
-          size: 2048,
-        },
-      ],
-    }),
+    fetchImpl: async (url) => {
+      if (String(url).includes("/api/materials?action=tree")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            owner: "Wintlin776",
+            repo: "med-quiz-materials",
+            branch: "main",
+            courses: {
+              biochem: {
+                basePath: "biochem",
+                entries: [
+                  {
+                    name: specialName,
+                    type: "file",
+                    path: `biochem/${specialName}`,
+                    relPath: specialName,
+                    dir: "",
+                    size: 2048,
+                  },
+                  {
+                    name: binaryName,
+                    type: "file",
+                    path: `biochem/${binaryName}`,
+                    relPath: binaryName,
+                    dir: "",
+                    size: 4096,
+                  },
+                ],
+              },
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "59" },
+        json: async () => [
+          {
+            name: specialName,
+            type: "file",
+            path: `biochem/${specialName}`,
+            size: 2048,
+          },
+          {
+            name: binaryName,
+            type: "file",
+            path: `biochem/${binaryName}`,
+            size: 4096,
+          },
+        ],
+      };
+    },
   });
 
   const container = new MiniEl("div");
   const browser = api.createBrowser(container, { mode: "single", courseId: "biochem" });
   await browser.load("biochem", "");
 
-  assert.equal(createdLis.length, 1, "Expected one file row <li> to be rendered");
-  const rowHtml = createdLis[0].innerHTML;
-  const escaped = api._internals.escapeHtml(specialName);
+  assert.equal(createdLis.length, 2, "Expected two file row <li>s to be rendered");
+  const pdfRowHtml = createdLis.find(li => li.innerHTML.includes(".pdf")).innerHTML;
+  const escapedPdf = api._internals.escapeHtml(specialName);
   assert.ok(
-    rowHtml.includes(`<button type="button" class="materials-dl-btn" aria-label="下载 ${escaped}">`),
-    `Expected escaped aria-label on .materials-dl-btn, got: ${rowHtml}`,
+    pdfRowHtml.includes(`<button type="button" class="materials-dl-btn" aria-label="下载 ${escapedPdf}">`),
+    `Expected escaped aria-label on .materials-dl-btn, got: ${pdfRowHtml}`,
   );
   assert.ok(
-    rowHtml.includes(`class="materials-gh-btn"`) && rowHtml.includes(`aria-label="新标签预览 ${escaped}"`),
-    `Expected escaped aria-label on .materials-gh-btn, got: ${rowHtml}`,
+    pdfRowHtml.includes(`class="materials-preview-btn"`) && pdfRowHtml.includes(`aria-label="预览 ${escapedPdf}"`),
+    `Expected escaped aria-label on .materials-preview-btn, got: ${pdfRowHtml}`,
+  );
+
+  const pptxRowHtml = createdLis.find(li => li.innerHTML.includes(".pptx")).innerHTML;
+  const escapedPptx = api._internals.escapeHtml(binaryName);
+  assert.ok(
+    pptxRowHtml.includes(`<button type="button" class="materials-dl-btn" aria-label="下载 ${escapedPptx}">`),
+    `Expected escaped aria-label on download-only .materials-dl-btn, got: ${pptxRowHtml}`,
+  );
+  assert.equal(
+    pptxRowHtml.includes(`class="materials-preview-btn"`) || pptxRowHtml.includes(`class="materials-gh-btn"`),
+    false,
+    "Download-only .pptx row must not render preview action button",
   );
 }
 
-console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, API fallbacks, aria-disabled download focus, and row aria-labels");
+console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, tree index, search, chapter matching, format capabilities, API fallbacks, aria-disabled download focus, and row aria-labels");

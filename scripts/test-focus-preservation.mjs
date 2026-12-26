@@ -10,6 +10,14 @@ const focusManagerSrc = readFileSync(path.join(repoRoot, "focus-manager.js"), "u
 
 function createMiniDom() {
   const docListeners = new Map();
+  const stats = {
+    getComputedStyleCalls: 0,
+    getClientRectsCalls: 0,
+    reset() {
+      this.getComputedStyleCalls = 0;
+      this.getClientRectsCalls = 0;
+    },
+  };
 
   class MiniNode {}
 
@@ -23,6 +31,8 @@ function createMiniDom() {
       this.inert = false;
       this.disabled = false;
       this.isConnected = false;
+      this.style = { display: "", visibility: "" };
+      this._zeroRects = false;
       this._attrs = new Map();
       this._classes = new Set();
       this.dataset = {};
@@ -127,7 +137,8 @@ function createMiniDom() {
     }
 
     getClientRects() {
-      return this.hidden ? [] : [{ width: 100, height: 30 }];
+      stats.getClientRectsCalls++;
+      return (this.hidden || this._zeroRects) ? [] : [{ width: 100, height: 30 }];
     }
 
     focus(opts) {
@@ -222,7 +233,11 @@ function createMiniDom() {
     Element: MiniElement,
     HTMLElement: MiniElement,
     getComputedStyle(el) {
-      return { display: el.hidden ? "none" : "block", visibility: "visible" };
+      stats.getComputedStyleCalls++;
+      return {
+        display: el.style?.display || (el.hidden ? "none" : "block"),
+        visibility: el.style?.visibility || "visible",
+      };
     },
     matchMedia() {
       return { matches: false, addEventListener() {} };
@@ -238,7 +253,23 @@ function createMiniDom() {
     queueMicrotask,
   }, { filename: "focus-manager.js" });
 
-  return { window, document, FocusManager: window.FocusManager };
+  function dispatchKeydown(key, { shiftKey = false } = {}) {
+    let defaultPrevented = false;
+    let propagationStopped = false;
+    const event = {
+      key,
+      shiftKey,
+      get defaultPrevented() { return defaultPrevented; },
+      preventDefault() { defaultPrevented = true; },
+      stopPropagation() { propagationStopped = true; },
+      stopImmediatePropagation() { propagationStopped = true; },
+    };
+    const listeners = docListeners.get("keydown") || [];
+    listeners.slice().forEach(fn => fn(event));
+    return { event, defaultPrevented, propagationStopped };
+  }
+
+  return { window, document, FocusManager: window.FocusManager, stats, dispatchKeydown };
 }
 
 // 1. Synchronous preserveFocus matches by id and data-* with preventScroll: true
@@ -389,4 +420,236 @@ function createMiniDom() {
   assert.equal(container.getAttribute("tabindex"), "-1");
 }
 
-console.log("OK: FocusManager.preserveFocus and captureFocus unit tests passed (id/data-* matching, row/heading/container fallbacks, async user focus safety)");
+// 6. getFirstFocusableElement & getFocusableElements preserve exact visibility/focusability predicates
+{
+  const { document, FocusManager } = createMiniDom();
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+
+  const disabledBtn = document.createElement("button");
+  disabledBtn.disabled = true;
+  const hiddenBtn = document.createElement("button");
+  hiddenBtn.hidden = true;
+  const inertWrap = document.createElement("div");
+  inertWrap.inert = true;
+  const inertBtn = document.createElement("button");
+  inertWrap.appendChild(inertBtn);
+  const displayNoneBtn = document.createElement("button");
+  displayNoneBtn.style.display = "none";
+  const visibilityHiddenBtn = document.createElement("button");
+  visibilityHiddenBtn.style.visibility = "hidden";
+  const zeroRectBtn = document.createElement("button");
+  zeroRectBtn._zeroRects = true;
+  const closedDetails = document.createElement("details");
+  const closedDetailsBtn = document.createElement("button");
+  closedDetails.appendChild(closedDetailsBtn);
+  const visibleSummary = document.createElement("summary");
+  closedDetails.appendChild(visibleSummary);
+  const visibleBtn = document.createElement("button");
+  visibleBtn.id = "firstVisibleBtn";
+
+  container.appendChild(disabledBtn);
+  container.appendChild(hiddenBtn);
+  container.appendChild(inertWrap);
+  container.appendChild(displayNoneBtn);
+  container.appendChild(visibilityHiddenBtn);
+  container.appendChild(zeroRectBtn);
+  container.appendChild(closedDetails);
+  container.appendChild(visibleBtn);
+
+  assert.equal(typeof FocusManager.getFirstFocusableElement, "function", "FocusManager must export getFirstFocusableElement");
+  assert.equal(FocusManager.getFirstFocusableElement(container), visibleSummary, "Summary in closed details is focusable; hidden/disabled/inert/zero-rect/closed-details descendants are excluded");
+  assert.deepEqual(Array.from(FocusManager.getFocusableElements(container)), [visibleSummary, visibleBtn]);
+}
+
+// 7. Regression: focusInitialTarget / setOverlayDrawerState and trapTabWithin short-circuit on 2,174 buttons
+{
+  const { document, FocusManager, stats, dispatchKeydown } = createMiniDom();
+  const drawer = document.createElement("aside");
+  drawer.id = "rightSidebar";
+  const grid = document.createElement("div");
+  grid.id = "questionGrid";
+  drawer.appendChild(grid);
+  document.body.appendChild(drawer);
+
+  const buttons = [];
+  for (let i = 0; i < 2174; i++) {
+    const btn = document.createElement("button");
+    btn.classList.add("grid-cell");
+    btn.setAttribute("data-idx", String(i));
+    grid.appendChild(btn);
+    buttons.push(btn);
+  }
+
+  stats.reset();
+  FocusManager.setOverlayDrawerState(drawer, true, { label: "答题卡" });
+  assert.equal(document.activeElement, buttons[0], "Opening drawer should focus first visible button");
+  assert.ok(stats.getComputedStyleCalls <= 2, `setOverlayDrawerState should run <= 2 getComputedStyle calls, got ${stats.getComputedStyleCalls}`);
+  assert.ok(stats.getClientRectsCalls <= 2, `setOverlayDrawerState should run <= 2 getClientRects calls, got ${stats.getClientRectsCalls}`);
+
+  // Forward Tab on middle button: no wrap, <= 1 read
+  buttons[500].focus();
+  stats.reset();
+  let res = dispatchKeydown("Tab", { shiftKey: false });
+  assert.equal(res.defaultPrevented, false);
+  assert.ok(stats.getComputedStyleCalls <= 1, `Non-wrapping Tab should run <= 1 getComputedStyle call, got ${stats.getComputedStyleCalls}`);
+  assert.ok(stats.getClientRectsCalls <= 1, `Non-wrapping Tab should run <= 1 getClientRects call, got ${stats.getClientRectsCalls}`);
+
+  // Shift+Tab on middle button: no wrap, <= 1 read
+  stats.reset();
+  res = dispatchKeydown("Tab", { shiftKey: true });
+  assert.equal(res.defaultPrevented, false);
+  assert.ok(stats.getComputedStyleCalls <= 1, `Non-wrapping Shift+Tab should run <= 1 getComputedStyle call, got ${stats.getComputedStyleCalls}`);
+  assert.ok(stats.getClientRectsCalls <= 1, `Non-wrapping Shift+Tab should run <= 1 getClientRects call, got ${stats.getClientRectsCalls}`);
+
+  // Forward Tab on last button: wraps to first, <= 2 reads
+  buttons[2173].focus();
+  stats.reset();
+  res = dispatchKeydown("Tab", { shiftKey: false });
+  assert.equal(res.defaultPrevented, true);
+  assert.equal(document.activeElement, buttons[0], "Tab on last button should wrap to first");
+  assert.ok(stats.getComputedStyleCalls <= 2, `Wrapping Tab should run <= 2 getComputedStyle calls, got ${stats.getComputedStyleCalls}`);
+  assert.ok(stats.getClientRectsCalls <= 2, `Wrapping Tab should run <= 2 getClientRects calls, got ${stats.getClientRectsCalls}`);
+
+  // Shift+Tab on first button: wraps to last, <= 2 reads
+  stats.reset();
+  res = dispatchKeydown("Tab", { shiftKey: true });
+  assert.equal(res.defaultPrevented, true);
+  assert.equal(document.activeElement, buttons[2173], "Shift+Tab on first button should wrap to last");
+  assert.ok(stats.getComputedStyleCalls <= 2, `Wrapping Shift+Tab should run <= 2 getComputedStyle calls, got ${stats.getComputedStyleCalls}`);
+  assert.ok(stats.getClientRectsCalls <= 2, `Wrapping Shift+Tab should run <= 2 getClientRects calls, got ${stats.getClientRectsCalls}`);
+
+  // Shift+Tab on container itself: wraps to last, <= 1 read
+  drawer.setAttribute("tabindex", "-1");
+  drawer.focus();
+  stats.reset();
+  res = dispatchKeydown("Tab", { shiftKey: true });
+  assert.equal(res.defaultPrevented, true);
+  assert.equal(document.activeElement, buttons[2173], "Shift+Tab on container should wrap to last");
+  assert.ok(stats.getComputedStyleCalls <= 1);
+  assert.ok(stats.getClientRectsCalls <= 1);
+
+  // Focus outside drawer: Tab moves to first, Shift+Tab moves to last, <= 1 read each
+  document.activeElement = document.body;
+  stats.reset();
+  res = dispatchKeydown("Tab", { shiftKey: false });
+  assert.equal(res.defaultPrevented, true);
+  assert.equal(document.activeElement, buttons[0]);
+  assert.ok(stats.getComputedStyleCalls <= 1);
+  assert.ok(stats.getClientRectsCalls <= 1);
+
+  document.activeElement = document.body;
+  stats.reset();
+  res = dispatchKeydown("Tab", { shiftKey: true });
+  assert.equal(res.defaultPrevented, true);
+  assert.equal(document.activeElement, buttons[2173]);
+  assert.ok(stats.getComputedStyleCalls <= 1);
+  assert.ok(stats.getClientRectsCalls <= 1);
+
+  // Hidden/disabled leading and trailing controls are skipped when wrapping
+  buttons[0].disabled = true;
+  buttons[1].hidden = true;
+  buttons[2173].style.display = "none";
+  buttons[2172].disabled = true;
+  buttons[2171].focus();
+  res = dispatchKeydown("Tab", { shiftKey: false });
+  assert.equal(res.defaultPrevented, true);
+  assert.equal(document.activeElement, buttons[2], "Tab should skip hidden/disabled boundary controls and wrap to first visible");
+  res = dispatchKeydown("Tab", { shiftKey: true });
+  assert.equal(res.defaultPrevented, true);
+  assert.equal(document.activeElement, buttons[2171], "Shift+Tab should skip hidden/disabled boundary controls and wrap to last visible");
+
+  FocusManager.setOverlayDrawerState(drawer, false, { restoreFocus: false });
+}
+
+// 8. Regression: keyed captureFocus executes 0 style/layout reads on large containers
+{
+  const { document, FocusManager, stats } = createMiniDom();
+  const grid = document.createElement("div");
+  document.body.appendChild(grid);
+  const buttons = [];
+  for (let i = 0; i < 2174; i++) {
+    const btn = document.createElement("button");
+    btn.setAttribute("data-idx", String(i));
+    grid.appendChild(btn);
+    buttons.push(btn);
+  }
+  buttons[1000].focus();
+
+  stats.reset();
+  const restore = FocusManager.captureFocus(grid);
+  assert.equal(restore.wasInside, true);
+  assert.equal(stats.getComputedStyleCalls, 0, "Keyed captureFocus must run 0 getComputedStyle calls");
+  assert.equal(stats.getClientRectsCalls, 0, "Keyed captureFocus must run 0 getClientRects calls");
+  restore.cancel();
+
+  // Also verify 600-control table (#accountsTbody)
+  const tbody = document.createElement("tbody");
+  document.body.appendChild(tbody);
+  let targetBtn = null;
+  for (let r = 0; r < 100; r++) {
+    const tr = document.createElement("tr");
+    tr.setAttribute("data-key-hash", `hash-${r}`);
+    for (let c = 0; c < 6; c++) {
+      const btn = document.createElement("button");
+      btn.setAttribute("data-toggle-sync", `hash-${r}-${c}`);
+      tr.appendChild(btn);
+      if (r === 50 && c === 2) targetBtn = btn;
+    }
+    tbody.appendChild(tr);
+  }
+  targetBtn.focus();
+  stats.reset();
+  const restoreTable = FocusManager.captureFocus(tbody);
+  assert.equal(restoreTable.wasInside, true);
+  assert.equal(stats.getComputedStyleCalls, 0, "Table keyed captureFocus must run 0 getComputedStyle calls");
+  assert.equal(stats.getClientRectsCalls, 0, "Table keyed captureFocus must run 0 getClientRects calls");
+  restoreTable.cancel();
+}
+
+// 9. Regression: unkeyed captureFocus and restore() bound scans to activeIndex without scanning trailing controls
+{
+  const { document, FocusManager, stats } = createMiniDom();
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const buttons = [];
+  for (let i = 0; i < 200; i++) {
+    const btn = document.createElement("button");
+    container.appendChild(btn);
+    buttons.push(btn);
+  }
+  buttons[3].focus();
+
+  stats.reset();
+  const restore = FocusManager.captureFocus(container);
+  assert.equal(restore.wasInside, true);
+  assert.ok(stats.getComputedStyleCalls <= 4, `Unkeyed captureFocus at index 3 should scan <= 4 elements, got ${stats.getComputedStyleCalls}`);
+  assert.ok(stats.getClientRectsCalls <= 4, `Unkeyed captureFocus at index 3 should scan <= 4 elements, got ${stats.getClientRectsCalls}`);
+
+  // Re-render without old buttons, keeping 199 unkeyed buttons
+  container.clearChildren();
+  const rebuilt = [];
+  for (let i = 0; i < 199; i++) {
+    const btn = document.createElement("button");
+    container.appendChild(btn);
+    rebuilt.push(btn);
+  }
+
+  stats.reset();
+  assert.equal(restore(), true);
+  assert.equal(document.activeElement, rebuilt[3], "Should restore unkeyed focus to bounded index 3");
+  assert.ok(stats.getComputedStyleCalls <= 5, `Bounded restore at index 3 should scan <= 5 elements, got ${stats.getComputedStyleCalls}`);
+  assert.ok(stats.getClientRectsCalls <= 5, `Bounded restore at index 3 should scan <= 5 elements, got ${stats.getClientRectsCalls}`);
+
+  // Re-render shrinking container to 2 buttons -> clamps to last remaining button
+  const restoreShrink = FocusManager.captureFocus(container);
+  container.clearChildren();
+  const shrunk0 = document.createElement("button");
+  const shrunk1 = document.createElement("button");
+  container.appendChild(shrunk0);
+  container.appendChild(shrunk1);
+  assert.equal(restoreShrink(), true);
+  assert.equal(document.activeElement, shrunk1, "Should clamp unkeyed index to last remaining button");
+}
+
+console.log("OK: FocusManager.preserveFocus, captureFocus, short-circuit boundary scans, and Tab trap unit tests passed");

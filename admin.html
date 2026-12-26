@@ -16,14 +16,14 @@
     <div class="portal-header-inner">
       <div class="admin-head-left">
         <a href="index.html" class="sync-pill-btn admin-back-link" title="返回题库首页">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
           <span>返回首页</span>
         </a>
         <strong class="admin-title">口令与 Gemini 权限管理后台</strong>
       </div>
       <div class="portal-header-right">
-        <button id="btnAdminRefresh" class="sync-pill-btn hidden" type="button" title="刷新数据" aria-label="刷新数据">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+        <button id="btnAdminRefresh" class="sync-pill-btn hidden" type="button" title="刷新数据">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
           <span>刷新数据</span>
         </button>
         <button id="btnPortalTheme" class="icon-btn" type="button" data-theme-picker="icon" title="切换外观主题" aria-label="切换外观主题"></button>
@@ -98,6 +98,37 @@
           <span id="pendingBadge" class="admin-badge warn">0</span>
         </div>
         <div id="pendingList" class="admin-pending-list"></div>
+      </section>
+
+      <!-- Course Site Availability -->
+      <section id="siteStatusSection" class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>站点开放与维护管理</h2>
+          <span class="admin-muted">开关即时生效，关闭后访客将看到「正在维护中」提示</span>
+        </div>
+        <div id="siteStatusList" class="admin-site-list"></div>
+      </section>
+
+      <!-- Admin Notices for Passphrase Holders -->
+      <section id="noticeSection" class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>口令成员弹窗通知</h2>
+          <span class="admin-muted">仅向已登录有效口令的成员弹窗展示，确认后本机不再重复弹出</span>
+        </div>
+        <div class="admin-notice-compose">
+          <div class="form-field">
+            <label for="noticeTitleInput" class="form-label">通知标题（选填）</label>
+            <input id="noticeTitleInput" type="text" maxlength="80" class="sync-input" placeholder="留空默认显示「管理员通知」" autocomplete="off" />
+          </div>
+          <div class="form-field">
+            <label for="noticeContentInput" class="form-label">通知内容</label>
+            <textarea id="noticeContentInput" maxlength="2000" rows="3" class="admin-notice-textarea" placeholder="输入要推送给有口令成员的通知内容（支持换行）"></textarea>
+          </div>
+          <div class="admin-notice-actions">
+            <button id="btnPublishNotice" class="sync-pill-btn admin-action-btn" type="button">发布弹窗通知</button>
+          </div>
+        </div>
+        <div id="noticeList" class="admin-notice-list"></div>
       </section>
 
       <!-- Create / Batch Create -->
@@ -203,7 +234,7 @@
       <div class="modal-header">
         <h2 id="renameModalTitle">修改成员备注名</h2>
         <button id="btnCloseRenameModal" class="icon-btn" type="button" aria-label="关闭">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <form id="renameForm" class="modal-body" novalidate>
@@ -226,7 +257,7 @@
       <div class="modal-header">
         <h2 id="createdModalTitle">新生成的成员口令（仅显示这一次）</h2>
         <button id="btnCloseCreatedModal" class="icon-btn" type="button" aria-label="关闭">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body">

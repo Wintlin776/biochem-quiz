@@ -240,6 +240,7 @@
   const modal = document.getElementById("portalSyncModal");
   const keyInput = document.getElementById("portalSyncInput");
   const visBtn = document.getElementById("btnPortalSyncVis");
+  const syncTabsEl = modal.querySelector(".sync-mode-tabs");
   const tabSyncLogin = document.getElementById("tabSyncLogin");
   const tabSyncApply = document.getElementById("tabSyncApply");
   const loginPanel = document.getElementById("syncTabLoginPanel");
@@ -250,22 +251,47 @@
     if (visBtn) visBtn.setAttribute("aria-pressed", visible ? "true" : "false");
   }
 
+  let syncTablist = null;
+
   function setSyncTab(mode) {
     const isApply = mode === "apply";
-    tabSyncLogin.setAttribute("aria-selected", String(!isApply));
-    tabSyncApply.setAttribute("aria-selected", String(isApply));
+    const activeTab = isApply ? tabSyncApply : tabSyncLogin;
+    if (syncTablist) {
+      syncTablist.setActiveTab(activeTab);
+    } else {
+      tabSyncLogin.setAttribute("aria-selected", String(!isApply));
+      tabSyncApply.setAttribute("aria-selected", String(isApply));
+      tabSyncLogin.setAttribute("tabindex", isApply ? "-1" : "0");
+      tabSyncApply.setAttribute("tabindex", isApply ? "0" : "-1");
+    }
     loginPanel.classList.toggle("hidden", isApply);
     applyPanel.classList.toggle("hidden", !isApply);
   }
 
-  tabSyncLogin.addEventListener("click", () => {
-    setSyncTab("login");
-    keyInput.focus();
-  });
-  tabSyncApply.addEventListener("click", () => {
-    setSyncTab("apply");
-    document.getElementById("applyLabelInput").focus();
-  });
+  if (syncTabsEl && window.FocusManager && typeof window.FocusManager.initTablist === "function") {
+    syncTablist = window.FocusManager.initTablist(syncTabsEl, {
+      onSelect(tab, { source }) {
+        const mode = tab === tabSyncApply ? "apply" : "login";
+        setSyncTab(mode);
+        if (source === "click") {
+          if (mode === "apply") {
+            document.getElementById("applyLabelInput")?.focus();
+          } else {
+            keyInput.focus();
+          }
+        }
+      },
+    });
+  } else {
+    tabSyncLogin.addEventListener("click", () => {
+      setSyncTab("login");
+      keyInput.focus();
+    });
+    tabSyncApply.addEventListener("click", () => {
+      setSyncTab("apply");
+      document.getElementById("applyLabelInput")?.focus();
+    });
+  }
 
   function openSyncModal(trigger) {
     activeSharedKey = resolveSharedKey();
@@ -327,7 +353,8 @@
     setSyncStatus("正在校验云端同步口令…", "mid");
     try {
       const checks = await Promise.all(COURSES.map(async c => {
-        const res = await fetch(c.api, {
+        const summaryUrl = c.api + (c.api.includes("?") ? "&" : "?") + "summary=1";
+        const res = await fetch(summaryUrl, {
           method: "GET",
           headers: { "X-Sync-Key": key },
           cache: "no-store"
@@ -337,7 +364,9 @@
           throw new Error(err.error || (c.label + " HTTP " + res.status));
         }
         const json = await res.json();
-        const count = json && json.data && json.data.records ? Object.keys(json.data.records).length : 0;
+        const count = typeof json?.recordCount === "number" && Number.isFinite(json.recordCount)
+          ? json.recordCount
+          : (json && json.data && json.data.records ? Object.keys(json.data.records).length : 0);
         return c.shortLabel.split("与")[0] + "云端 " + count + " 题";
       }));
       try { localStorage.setItem(SHARED_SYNC_KEY, key); } catch (e) {}
@@ -346,6 +375,7 @@
       refreshSyncIndicators(key);
       setSyncStatus("校验通过，已开启全部科目同步（" + checks.join(" · ") + "）。进入题库后自动合并。", "good");
       checkAdminBadge(key);
+      window.QuizNotices?.check();
     } catch (err) {
       setSyncStatus("未保存口令：" + (err && err.message ? err.message : "网络异常，请稍后重试"), "bad");
     } finally {
@@ -454,13 +484,112 @@
 
   const resumeBtn = document.getElementById("resumePrimaryBtn");
   const resumeLabel = document.getElementById("resumePrimaryLabel");
-  if (resumeCourse) {
-    resumeBtn.href = resumeCourse.c.href;
-    resumeLabel.textContent = `继续上次学习 · ${resumeCourse.c.label}`;
-  } else if (COURSES[0]) {
-    resumeBtn.href = COURSES[0].href;
-    resumeLabel.textContent = `开始刷题 · ${COURSES[0].label}`;
+  const courseActivityList = COURSES.map((c, idx) => ({
+    c,
+    st: computeStats(courseMems[idx], courseSessions[idx]),
+  }));
+
+  function updateResumePrimaryBtn(statusMap) {
+    const isOpen = courseKey => {
+      if (!statusMap || !statusMap[courseKey]) return true;
+      return statusMap[courseKey].isOpen !== false;
+    };
+    let best = null;
+    courseActivityList.forEach(item => {
+      if (!isOpen(item.c.key)) return;
+      if (item.st.done > 0 && (!best || item.st.latestTs > best.ts)) {
+        best = { c: item.c, ts: item.st.latestTs };
+      }
+    });
+    const fallbackOpen = COURSES.find(c => isOpen(c.key)) || COURSES[0];
+    if (best) {
+      resumeBtn.href = best.c.href;
+      resumeLabel.textContent = `继续上次学习 · ${best.c.label}`;
+    } else if (fallbackOpen) {
+      resumeBtn.href = fallbackOpen.href;
+      resumeLabel.textContent = `开始刷题 · ${fallbackOpen.label}`;
+    }
   }
+  updateResumePrimaryBtn(null);
+
+  let siteStatusMap = {
+    anatomy: { isOpen: false, maintenanceMessage: "人体解剖学题库正在维护中，请稍后再来访问。" },
+  };
+  let inFlightSiteStatusPromise = null;
+
+  function applySiteStatuses(map) {
+    if (map && typeof map === "object") {
+      siteStatusMap = map;
+    }
+    COURSES.forEach(c => {
+      const entry = siteStatusMap[c.key];
+      const isClosed = Boolean(entry && entry.isOpen === false);
+      const enterEl = document.getElementById(c.pfx + "EnterLink");
+      const card = enterEl ? enterEl.closest(".course-card") : null;
+      if (!card) return;
+
+      card.classList.toggle("is-maintenance", isClosed);
+      const heading = enterEl.closest("h3");
+      if (heading) {
+        let badge = heading.querySelector(".course-maintenance-badge");
+        if (isClosed) {
+          if (!badge) {
+            badge = document.createElement("span");
+            badge.className = "course-maintenance-badge";
+            badge.textContent = "正在维护中";
+            heading.appendChild(badge);
+          }
+        } else if (badge) {
+          badge.remove();
+        }
+      }
+
+      let note = card.querySelector(".course-maintenance-note");
+      if (isClosed) {
+        const msg = (entry && typeof entry.maintenanceMessage === "string" && entry.maintenanceMessage.trim())
+          ? entry.maintenanceMessage.trim()
+          : "正在维护中，请稍后再来访问。";
+        if (!note) {
+          note = document.createElement("p");
+          note.className = "course-maintenance-note";
+          const top = card.querySelector(".course-top");
+          if (top && top.parentNode === card) {
+            top.insertAdjacentElement("afterend", note);
+          } else {
+            card.appendChild(note);
+          }
+        }
+        note.textContent = msg;
+      } else if (note) {
+        note.remove();
+      }
+    });
+    updateResumePrimaryBtn(siteStatusMap);
+  }
+
+  function loadSiteStatuses() {
+    if (!CLOUD_SUPPORTED) {
+      applySiteStatuses(siteStatusMap);
+      return Promise.resolve();
+    }
+    if (inFlightSiteStatusPromise) return inFlightSiteStatusPromise;
+    const req = (async () => {
+      try {
+        const res = await fetch("/api/site-status", { method: "GET", cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.courses && typeof data.courses === "object" && !Array.isArray(data.courses)) {
+          applySiteStatuses(data.courses);
+        }
+      } catch {}
+    })().finally(() => {
+      if (inFlightSiteStatusPromise === req) inFlightSiteStatusPromise = null;
+    });
+    inFlightSiteStatusPromise = req;
+    return req;
+  }
+  applySiteStatuses(siteStatusMap);
+  loadSiteStatuses();
 
   let inFlightReactionsPromise = null;
   function loadCourseReactions() {
@@ -493,7 +622,10 @@
   }
   loadCourseReactions();
   window.addEventListener("pageshow", event => {
-    if (event && event.persisted) return loadCourseReactions();
+    if (event && event.persisted) {
+      loadSiteStatuses();
+      return loadCourseReactions();
+    }
   });
 
   // Intent prefetch: warm tiny manifest.json (~1.5 KB br) when hovering/touching a course entry
@@ -524,6 +656,7 @@
   const portalSidebar = document.getElementById("portalSidebar");
   const portalBackdrop = document.getElementById("portalDrawerBackdrop");
   const btnPortalNav = document.getElementById("btnPortalNav");
+  const btnPortalSidebarClose = document.getElementById("btnPortalSidebarClose");
   const navPortalCourses = document.getElementById("navPortalCourses");
   const navPortalDownloads = document.getElementById("navPortalDownloads");
   const portalSideMaterials = document.getElementById("portalSideMaterials");
@@ -714,7 +847,7 @@
           browser.getActiveCourseId() === validCourse &&
           browser.getSubPath() === nextPath;
         if (!shouldSkipReload) {
-          browser.load(validCourse, nextPath, { resetQuery: true, notify: false });
+          browser.load(validCourse, nextPath, { resetQuery: false, notify: false });
         }
       }
       if (portalMain && (!sameCourse || subPath !== undefined)) {
@@ -740,6 +873,9 @@
   }
   if (portalBackdrop) {
     portalBackdrop.addEventListener("click", () => closeMobileSidebar({ restoreFocus: true }));
+  }
+  if (btnPortalSidebarClose) {
+    btnPortalSidebarClose.addEventListener("click", () => closeMobileSidebar({ restoreFocus: true }));
   }
   if (navPortalCourses) {
     navPortalCourses.addEventListener("click", () => {
