@@ -1,121 +1,21 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { extractFunctionSource } from "./_lib/source-extract.mjs";
+import { createMockElement as createBaseMockElement } from "./_lib/mock-dom.mjs";
 
 const utilsSrc = readFileSync(new URL("../utils.js", import.meta.url), "utf8");
 const aiTutorSrc = readFileSync(new URL("../ai-tutor.js", import.meta.url), "utf8");
 const appSrc = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const katexSrc = readFileSync(new URL("../vendor/katex/katex.min.js", import.meta.url), "utf8");
 
-function extractFunctionSource(src, name) {
-  const sig = `function ${name}(`;
-  const start = src.indexOf(sig);
-  assert(start >= 0, `Could not find ${sig} in source`);
-  const braceStart = src.indexOf("{", start);
-  let depth = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inTemplate = false;
-  let escaped = false;
-  for (let i = braceStart; i < src.length; i++) {
-    const ch = src[i];
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (ch === "\\" && (inSingle || inDouble || inTemplate)) {
-      escaped = true;
-      continue;
-    }
-    if (inSingle) {
-      if (ch === "'") inSingle = false;
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '"') inDouble = false;
-      continue;
-    }
-    if (inTemplate) {
-      if (ch === "`") inTemplate = false;
-      continue;
-    }
-    if (ch === "'") inSingle = true;
-    else if (ch === '"') inDouble = true;
-    else if (ch === "`") inTemplate = true;
-    else if (ch === "{") depth++;
-    else if (ch === "}") {
-      depth--;
-      if (depth === 0) return src.slice(start, i + 1);
-    }
-  }
-  throw new Error(`Unclosed function ${name}`);
-}
-
 function createMockElement(tagName, stats, id = "") {
-  const attrs = new Map();
-  const classes = new Set();
-  const listeners = new Map();
-  let _innerHTML = "";
-  let _textContent = "";
-  const children = [];
-
-  const el = {
+  return createBaseMockElement(tagName, {
     id,
-    tagName: tagName.toUpperCase(),
-    nodeType: 1,
-    style: {
-      removeProperty() {},
-      setProperty() {},
-    },
-    dataset: {},
-    value: "",
-    disabled: false,
-    scrollTop: 0,
-    scrollHeight: 800,
-    clientHeight: 400,
-    className: "",
-    tabIndex: 0,
-    classList: {
-      add(...cls) { cls.forEach(c => classes.add(c)); },
-      remove(...cls) { cls.forEach(c => classes.delete(c)); },
-      toggle(c, force) {
-        if (force === undefined) {
-          if (classes.has(c)) classes.delete(c);
-          else classes.add(c);
-        } else if (force) classes.add(c);
-        else classes.delete(c);
-      },
-      contains(c) { return classes.has(c); },
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.get(k) ?? null; },
-    removeAttribute(k) { attrs.delete(k); },
-    addEventListener(ev, fn) {
-      if (!listeners.has(ev)) listeners.set(ev, []);
-      listeners.get(ev).push(fn);
-    },
-    click() {
-      (listeners.get("click") || []).forEach(fn => fn({ type: "click", preventDefault() {} }));
-    },
-    appendChild(child) {
-      children.push(child);
-      return child;
-    },
-    replaceChildren() { children.length = 0; },
-    contains(node) { return children.includes(node); },
-    focus() {},
-    querySelector(sel) {
-      if (sel.startsWith("#")) return el._byId.get(sel.slice(1)) || null;
-      return null;
-    },
-    querySelectorAll() { return []; },
-    _byId: new Map(),
-    get innerHTML() { return _innerHTML; },
-    set innerHTML(v) {
-      _innerHTML = String(v);
+    onInnerHTML(el, html) {
       if (tagName === "template") {
         stats.templateParses++;
-        const plain = _innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
         el.content = {
           nodeType: 11,
           childNodes: [{ nodeType: 3, nodeValue: plain }],
@@ -124,10 +24,21 @@ function createMockElement(tagName, stats, id = "") {
         stats.messagesInnerHtmlWrites++;
       }
     },
-    get textContent() { return _textContent; },
-    set textContent(v) { _textContent = String(v); },
-  };
-  return el;
+    props: {
+      style: {
+        removeProperty() {},
+        setProperty() {},
+      },
+      scrollHeight: 800,
+      clientHeight: 400,
+      tabIndex: 0,
+      _byId: new Map(),
+      querySelector(sel) {
+        if (sel.startsWith("#")) return this._byId.get(sel.slice(1)) || null;
+        return null;
+      },
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +115,26 @@ function createMockElement(tagName, stats, id = "") {
     Number,
     Math,
   };
+  appCtx.memory = { prefs: { shuffleOptions: false } };
   vm.createContext(appCtx);
+  const shuffleSrc = appSrc.slice(appSrc.indexOf("const DISPLAY_OPTION_LETTERS"), appSrc.indexOf("function syncShuffleUI"));
+  vm.runInContext(shuffleSrc, appCtx);
+  const sample = { id: "sample", type: "mcq", options: { A: "one", B: "two", C: "three" } };
+  assert.equal(appCtx.getDisplayOptionMap(sample, 10).orderSignature, "A,B,C");
+  appCtx.memory.prefs.shuffleOptions = true;
+  const orders = new Set();
+  for (let seed = 1; seed <= 32; seed++) {
+    const map = appCtx.getDisplayOptionMap(sample, seed);
+    orders.add(map.orderSignature);
+    const displayed = appCtx.formatAnswerForDisplay(sample, "AC", map);
+    assert.equal([...displayed].map(k => map.displayToCanonical[k]).sort().join(""), "AC");
+    const sibling = { ...sample, subType: "B1", groupId: "shared" };
+    assert.equal(appCtx.getDisplayOptionMap(sibling, seed).orderSignature,
+      appCtx.getDisplayOptionMap({ ...sibling, id: "other" }, seed).orderSignature);
+  }
+  assert.ok(orders.size > 1);
+  assert.equal(appCtx.getDisplayOptionMap({ ...sample, options: { ...sample.options, D: "以上均是" } }, 5).shuffled, false);
+  appCtx.memory.prefs.shuffleOptions = false;
   vm.runInContext(`${renderSrc}\n${renderQuizViewSrc}`, appCtx, { filename: "app-render-subset.js" });
 
   // 1a. Quiz view with non-empty list: syncContext called ONCE
@@ -310,6 +240,7 @@ function createTutorHarness(opts = {}) {
       innerHeight: 900,
       matchMedia: () => ({ matches: false }),
       addEventListener() {},
+      ...(Object.hasOwn(opts, "quizCourses") ? { QuizCourses: opts.quizCourses } : {}),
     },
     document: {
       currentScript: null,
@@ -800,7 +731,140 @@ async function runTutorTests() {
     assert(htmlNet.includes("data-restore-idx"), "Network error must retain restore-to-input button");
   }
 
-  console.log("OK: tutor syncContext deduplication, empty-list sync, metadata decoupling, renderMessages gating, completed HTML caching, Clear reset, onKatexReady cache invalidation, Markdown link URL isolation, consolidated unavailable notices, and auth error classification");
+  // 9. Course lookup via Object.hasOwn in mount() and buildQuestionPayload()
+  {
+    async function mountAndSend(quizCourses, mountCourse, afterMount) {
+      const hCourse = createTutorHarness({ quizCourses });
+      const tutorCourse = hCourse.ctx.window.QuizAiTutor.mount({
+        course: mountCourse,
+        getContext: () => ({
+          q: Q1,
+          chapterTitle: "第 3 章 酶",
+          language: "zh",
+          localChoice: "",
+          note: "",
+          showAnsPanel: false,
+          isExamActive: false,
+        }),
+      });
+      if (typeof afterMount === "function") afterMount(hCourse);
+      tutorCourse.toggle();
+      tutorCourse.syncContext();
+      hCourse.container.querySelector("#aiPromptInput").value = "测试课程解析";
+      hCourse.container.querySelector("#aiSendBtn").click();
+      await new Promise(r => setTimeout(r, 20));
+      assert.equal(hCourse.stats.fetchPayloads.length, 1, "Expected one /api/ai request");
+      return {
+        body: hCourse.stats.fetchPayloads[0],
+        hCourse,
+      };
+    }
+
+    // 9a. Valid course key in window.QuizCourses
+    {
+      const { body } = await mountAndSend(
+        {
+          biochem: { name: "生物化学", aiLabel: "生物化学与分子生物学" },
+          histology: { name: "组织学与胚胎学", aiLabel: "组织学与胚胎学（自定义）" },
+        },
+        "histology"
+      );
+      assert.equal(body.course, "histology", "Valid course key must be preserved by mount()");
+      assert.equal(body.question.courseLabel, "组织学与胚胎学（自定义）", "buildQuestionPayload() must resolve courseCfg.aiLabel");
+      assert.deepEqual(body.question.assetImages, ["histology/assets/enzyme-curve.png"], "Non-biochem course must prefix relative asset paths");
+    }
+
+    // 9b. Null-prototype window.QuizCourses map
+    {
+      const nullProtoCourses = Object.create(null);
+      nullProtoCourses.immunology = { name: "医学免疫学" };
+      const { body } = await mountAndSend(nullProtoCourses, "immunology");
+      assert.equal(body.course, "immunology", "Null-prototype QuizCourses must work with Object.hasOwn in mount()");
+      assert.equal(body.question.courseLabel, "医学免疫学", "Null-prototype QuizCourses must work with Object.hasOwn in buildQuestionPayload()");
+      assert.deepEqual(body.question.assetImages, ["immunology/assets/enzyme-curve.png"]);
+    }
+
+    // 9c. Unknown course key falls back to "biochem"
+    {
+      const { body } = await mountAndSend(
+        {
+          biochem: { name: "生物化学", aiLabel: "生化定制标签" },
+          histology: { name: "组织学与胚胎学" },
+        },
+        "unknown-course"
+      );
+      assert.equal(body.course, "biochem", "Unknown course key must fall back to biochem");
+      assert.equal(body.question.courseLabel, "生化定制标签", "Fallback biochem course must resolve its own QuizCourses entry");
+      assert.deepEqual(body.question.assetImages, ["assets/enzyme-curve.png"], "Fallback biochem course must not prefix asset paths");
+    }
+
+    // 9d. Inherited prototype keys (e.g. "toString") must NOT match in mount() or buildQuestionPayload()
+    {
+      const protoCourses = Object.create({
+        biochem: { name: "Inherited Biochem" },
+        histology: { name: "Inherited Histology" },
+      });
+      const { body } = await mountAndSend(protoCourses, "toString");
+      assert.equal(body.course, "biochem", "Inherited prototype key 'toString' must fall back to biochem");
+      assert.equal(
+        body.question.courseLabel,
+        "生物化学与分子生物学",
+        "Inherited 'biochem' on QuizCourses prototype must not be used by buildQuestionPayload()"
+      );
+
+      // Also verify inherited course key on QuizCourses prototype is ignored by mount()
+      const { body: bodyInheritedCourse } = await mountAndSend(protoCourses, "histology");
+      assert.equal(bodyInheritedCourse.course, "biochem", "Inherited course key on prototype must not match in mount()");
+      assert.equal(bodyInheritedCourse.question.courseLabel, "生物化学与分子生物学");
+
+      // And verify non-biochem portalSyncHref fallback when no_key state is rendered for inherited key
+      const hProtoNoKey = createTutorHarness({ syncKey: "", quizCourses: { histology: { name: "组织学与胚胎学" } } });
+      const tutorProtoNoKey = hProtoNoKey.ctx.window.QuizAiTutor.mount({
+        course: "toString",
+        getContext: () => ({
+          q: Q1,
+          chapterTitle: "第 3 章 酶",
+          language: "zh",
+          localChoice: "",
+          note: "",
+          showAnsPanel: false,
+          isExamActive: false,
+        }),
+      });
+      tutorProtoNoKey.toggle();
+      tutorProtoNoKey.syncContext();
+      assert(
+        hProtoNoKey.container.querySelector("#aiMessages").innerHTML.includes('href="index.html?sync=1"'),
+        "Inherited key 'toString' must fall back to biochem portalSyncHref"
+      );
+    }
+
+    // 9e. Missing window.QuizCourses (undefined at mount and/or at payload build time)
+    {
+      const { body } = await mountAndSend(undefined, "histology");
+      assert.equal(body.course, "biochem", "Missing window.QuizCourses must fall back to biochem");
+      assert.equal(
+        body.question.courseLabel,
+        "生物化学与分子生物学",
+        "Missing window.QuizCourses must fall back to default courseLabel"
+      );
+
+      // Present at mount, removed before buildQuestionPayload()
+      const { body: bodyRemovedAfterMount } = await mountAndSend(
+        { histology: { name: "组织学与胚胎学" } },
+        "histology",
+        hCourse => { hCourse.ctx.window.QuizCourses = undefined; }
+      );
+      assert.equal(bodyRemovedAfterMount.course, "histology");
+      assert.equal(
+        bodyRemovedAfterMount.question.courseLabel,
+        "生物化学与分子生物学",
+        "Removing window.QuizCourses before send must safely fall back to default courseLabel"
+      );
+    }
+  }
+
+  console.log("OK: tutor syncContext deduplication, empty-list sync, metadata decoupling, renderMessages gating, completed HTML caching, Clear reset, onKatexReady cache invalidation, Markdown link URL isolation, consolidated unavailable notices, auth error classification, and Object.hasOwn course lookups");
 }
 
 // ---------------------------------------------------------------------------

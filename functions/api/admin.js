@@ -37,6 +37,12 @@ const ADMIN_IP_RPM = 60;
 const ADMIN_AUTH_FAIL_LIMIT = 15;
 const MINUTE_MS = 60_000;
 const AUTH_FAIL_WINDOW_MS = 600_000;
+const SYNC_OWNER_PREFIXES = Object.freeze(
+  Object.values(COURSE_SYNC_NAMESPACES).map(ns => `${ns}:v1:`)
+);
+const SYNC_OWNER_PREFIX_UNION_SQL = SYNC_OWNER_PREFIXES
+  .map((_, i) => (i === 0 ? "SELECT ? AS prefix" : "UNION ALL SELECT ?"))
+  .join(" ");
 
 async function authorizeAdmin(context) {
   const { request, env } = context;
@@ -250,121 +256,105 @@ export async function onRequestGet(context) {
                 CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
                 created_at DESC`
     );
-    const ventStmt = db.prepare("SELECT key_hash, course, thumbs_down, poop FROM user_reactions");
-    let acctRes, ventRes, actRes;
-    try {
-      [acctRes, ventRes, actRes] = await batchRead(db, [acctStmt, ventStmt, actStmt]);
-    } catch (err) {
-      if (!isMissingTableError(err)) throw err;
-      [acctRes, ventRes, actRes] = await Promise.all([
+    const buildVentStmt = () => db.prepare("SELECT key_hash, course, thumbs_down, poop FROM user_reactions");
+    const buildSyncStmt = () => db.prepare(
+      `SELECT owner, record_count
+       FROM sync_users
+       WHERE owner IN (
+         SELECT ns.prefix || pa.key_hash
+         FROM passphrase_accounts pa
+         CROSS JOIN (${SYNC_OWNER_PREFIX_UNION_SQL}) ns
+         WHERE pa.status <> 'deleted'
+       )`
+    ).bind(...SYNC_OWNER_PREFIXES);
+    const buildRateStmt = () => db.prepare(
+      `SELECT bucket, count
+       FROM rate_limits
+       WHERE bucket IN (
+         SELECT 'ai:day:' || key_hash || ':' || ?
+         FROM passphrase_accounts
+         WHERE status <> 'deleted'
+       ) AND expires_at > ?`
+    ).bind(todayKey, nowMs);
+
+    const runDashboardBatch = () => batchRead(db, [acctStmt, buildVentStmt(), actStmt, buildSyncStmt(), buildRateStmt()]);
+    const runDashboardFallback = async () => {
+      const readOptionalTable = async buildStmt => {
+        try {
+          return await buildStmt().all();
+        } catch (err) {
+          if (isMissingTableError(err)) return { results: [] };
+          throw err;
+        }
+      };
+      const readSyncFallback = async () => {
+        try {
+          return await buildSyncStmt().all();
+        } catch (syncErr) {
+          if (isMissingColumnError(syncErr)) {
+            if (await ensureSyncRecordCountColumn(db)) {
+              return await buildSyncStmt().all();
+            }
+            try {
+              const cntRes = await db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all();
+              return {
+                results: (cntRes?.results || []).map(r => ({ owner: r.owner, record_count: Number(r.cnt || 0) })),
+              };
+            } catch (cntErr) {
+              if (isMissingTableError(cntErr)) return { results: [] };
+              throw cntErr;
+            }
+          }
+          if (isMissingTableError(syncErr)) return { results: [] };
+          throw syncErr;
+        }
+      };
+      return Promise.all([
         acctStmt.all(),
-        ventStmt.all().catch(() => ({ results: [] })),
+        readOptionalTable(buildVentStmt),
         actStmt.all(),
+        readSyncFallback(),
+        readOptionalTable(buildRateStmt),
       ]);
+    };
+
+    let acctRes, ventRes, actRes, syncRes, rateRes;
+    try {
+      [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardBatch();
+    } catch (err) {
+      if (isMissingColumnError(err)) {
+        const migrated = await ensureSyncRecordCountColumn(db);
+        if (migrated) {
+          try {
+            [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardBatch();
+          } catch (retryErr) {
+            if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
+            [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+          }
+        } else {
+          [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+        }
+      } else if (isMissingTableError(err)) {
+        [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+      } else {
+        throw err;
+      }
     }
 
     const accountRows = acctRes?.results || [];
     const recordCounts = new Map();
+    for (const r of (syncRes?.results || [])) {
+      recordCounts.set(r.owner, Number(r.record_count || 0));
+    }
+
     const todayAiCounts = new Map();
-
-    if (accountRows.length > 0) {
-      const keyHashes = accountRows.map(r => r.key_hash);
-      const owners = [];
-      for (const h of keyHashes) {
-        owners.push(...syncOwnersForHash(h));
-      }
-
-      const CHUNK_SIZE = 90;
-      const buildSyncStmts = () => {
-        const stmts = [];
-        for (let i = 0; i < owners.length; i += CHUNK_SIZE) {
-          const chunk = owners.slice(i, i + CHUNK_SIZE);
-          const placeholders = chunk.map(() => "?").join(", ");
-          stmts.push(
-            db.prepare(`SELECT owner, record_count FROM sync_users WHERE owner IN (${placeholders})`).bind(...chunk)
-          );
-        }
-        return stmts;
-      };
-      const rateStmts = [];
-      const rateBuckets = keyHashes.map(h => `ai:day:${h}:${todayKey}`);
-      for (let i = 0; i < rateBuckets.length; i += CHUNK_SIZE) {
-        const chunk = rateBuckets.slice(i, i + CHUNK_SIZE);
-        const placeholders = chunk.map(() => "?").join(", ");
-        rateStmts.push(
-          db.prepare(
-            `SELECT bucket, count FROM rate_limits WHERE bucket IN (${placeholders}) AND expires_at > ?`
-          ).bind(...chunk, nowMs)
-        );
-      }
-
-      const runSecondBatch = async () => {
-        const syncStmts = buildSyncStmts();
-        const results = await batchRead(db, [...syncStmts, ...rateStmts]);
-        return {
-          syncResults: results.slice(0, syncStmts.length),
-          rateResults: results.slice(syncStmts.length),
-        };
-      };
-
-      let syncResults;
-      let rateResults;
-      const runSecondFallback = async () => {
-        let sResults;
-        try {
-          sResults = await Promise.all(buildSyncStmts().map(s => s.all()));
-        } catch (syncErr) {
-          if (!isMissingColumnError(syncErr)) throw syncErr;
-          if (await ensureSyncRecordCountColumn(db)) {
-            sResults = await Promise.all(buildSyncStmts().map(s => s.all()));
-          } else {
-            const cntRes = await db.prepare("SELECT owner, COUNT(*) AS cnt FROM sync_records GROUP BY owner").all();
-            sResults = [{
-              results: (cntRes?.results || []).map(r => ({ owner: r.owner, record_count: Number(r.cnt || 0) })),
-            }];
-          }
-        }
-        const rRes = await Promise.all(rateStmts.map(s => s.all().catch(() => ({ results: [] }))));
-        return { sResults, rRes };
-      };
-      try {
-        ({ syncResults, rateResults } = await runSecondBatch());
-      } catch (err) {
-        if (isMissingColumnError(err)) {
-          const migrated = await ensureSyncRecordCountColumn(db);
-          if (migrated) {
-            try {
-              ({ syncResults, rateResults } = await runSecondBatch());
-            } catch (retryErr) {
-              if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
-              ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
-            }
-          } else {
-            ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
-          }
-        } else if (isMissingTableError(err)) {
-          ({ sResults: syncResults, rRes: rateResults } = await runSecondFallback());
-        } else {
-          throw err;
-        }
-      }
-
-      for (const res of syncResults) {
-        for (const r of (res?.results || [])) {
-          recordCounts.set(r.owner, Number(r.record_count || 0));
-        }
-      }
-
-      const prefix = "ai:day:";
-      const suffix = `:${todayKey}`;
-      for (const res of rateResults) {
-        for (const r of (res?.results || [])) {
-          const b = String(r.bucket || "");
-          if (b.startsWith(prefix) && b.endsWith(suffix)) {
-            const hash = b.slice(prefix.length, b.length - suffix.length);
-            todayAiCounts.set(hash, Number(r.count || 0));
-          }
-        }
+    const prefix = "ai:day:";
+    const suffix = `:${todayKey}`;
+    for (const r of (rateRes?.results || [])) {
+      const b = String(r.bucket || "");
+      if (b.startsWith(prefix) && b.endsWith(suffix)) {
+        const hash = b.slice(prefix.length, b.length - suffix.length);
+        todayAiCounts.set(hash, Number(r.count || 0));
       }
     }
 
