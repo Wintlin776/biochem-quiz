@@ -42,6 +42,7 @@ function createStatsHarness({ data, course, loadedChapters = null, fixedNow = 17
     "isDone",
     "isActiveWrong",
     "isDueForReview",
+    "computeAccuracy",
     "computeGlobalStats",
     "computeChapterStats",
     "computeWeakChapters",
@@ -208,6 +209,7 @@ function assertSnapshotOutputs(harness, label, expected) {
 
   assert.deepEqual(snap.global, activeGlobal, `${label}: global stats mismatch`);
   assert.deepEqual(structuredClone(snap.forecast), expected.forecast, `${label}: forecast mismatch`);
+  assert.equal(snap.forecast.days[0].count, snap.global.due, `${label}: forecast Today bucket must equal global.due`);
   assert.deepEqual(structuredClone(snap.typeAccuracy), expected.typeAccuracy, `${label}: typeAccuracy mismatch`);
   assert.deepEqual(snap.weakChapters, activeWeak, `${label}: weakChapters mismatch`);
 
@@ -226,7 +228,7 @@ function assertSnapshotOutputs(harness, label, expected) {
   const h = createStatsHarness({ data: BIOCHEM_DATA, course: QUIZ_COURSES.biochem });
   assert.equal(h.QUESTIONS.length, 2174, "Expected 2,174 biochem questions");
   assertSnapshotOutputs(h, "0% answered (full biochem)", {
-    forecast: { days: makeForecastDays([0, 0, 0, 0, 0, 0, 0]), total: 0, max: 0 },
+    forecast: { days: makeForecastDays([0, 0, 0, 0, 0, 0, 0]), total: 0, max: 0, laterToday: 0 },
     typeAccuracy: [
       { key: "A1", label: "A1 型题", total: 1115, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
       { key: "A2", label: "A2 型题", total: 157, done: 0, good: 0, bad: 0, fuzzy: 0, acc: null },
@@ -279,7 +281,7 @@ function assertSnapshotOutputs(harness, label, expected) {
     "9": { outOfScope: true, poop: true },
   };
   assertSnapshotOutputs(h, "50% answered + exclusions", {
-    forecast: { days: makeForecastDays([292, 0, 147, 0, 145, 0, 146]), total: 730, max: 292 },
+    forecast: { days: makeForecastDays([292, 0, 147, 0, 145, 0, 146]), total: 730, max: 292, laterToday: 0 },
     typeAccuracy: [
       { key: "A1", label: "A1 型题", total: 880, done: 437, good: 175, bad: 175, fuzzy: 87, acc: 40 },
       { key: "A2", label: "A2 型题", total: 129, done: 65, good: 23, bad: 29, fuzzy: 13, acc: 35 },
@@ -307,10 +309,12 @@ function assertSnapshotOutputs(harness, label, expected) {
   todayStart.setHours(0, 0, 0, 0);
   const todayEnd = todayStart.getTime() + DAY_MS;
   let expectedToday = 0;
+  let expectedLaterToday = 0;
   let expectedTomorrow = 0;
   for (let i = 0; i < Math.min(20, h.QUESTIONS.length); i++) {
     const nextReviewAt = fixedNow + i * 3600000;
-    if (nextReviewAt < todayEnd) expectedToday++;
+    if (nextReviewAt <= fixedNow) expectedToday++;
+    else if (nextReviewAt < todayEnd) expectedLaterToday++;
     else expectedTomorrow++;
     h.memory.records[h.QUESTIONS[i].id] = {
       status: i % 3 === 0 ? "wrong" : "correct",
@@ -323,8 +327,9 @@ function assertSnapshotOutputs(harness, label, expected) {
   assertSnapshotOutputs(h, "partial shard loading (ch1 only)", {
     forecast: {
       days: makeForecastDays([expectedToday, expectedTomorrow, 0, 0, 0, 0, 0]),
-      total: 20,
+      total: expectedToday + expectedTomorrow,
       max: Math.max(expectedToday, expectedTomorrow),
+      laterToday: expectedLaterToday,
     },
     typeAccuracy: [
       { key: "A1", label: "A1 型题", total: 59, done: 6, good: 4, bad: 2, fuzzy: 0, acc: 67 },
@@ -354,7 +359,7 @@ function assertSnapshotOutputs(harness, label, expected) {
   h.memory.records.q2 = { status: "wrong" };
   h.memory.records.q3 = { status: "fuzzy" };
   assertSnapshotOutputs(h, "non-granular MCQ fallback", {
-    forecast: { days: makeForecastDays([0, 0, 0, 0, 0, 0, 0]), total: 0, max: 0 },
+    forecast: { days: makeForecastDays([0, 0, 0, 0, 0, 0, 0]), total: 0, max: 0, laterToday: 0 },
     typeAccuracy: [
       { key: "mcq", label: "选择题", total: 2, done: 2, good: 1, bad: 1, fuzzy: 0, acc: 50 },
       { key: "term", label: "名词解释", total: 1, done: 1, good: 0, bad: 0, fuzzy: 1, acc: 0 },
@@ -379,7 +384,7 @@ function assertSnapshotOutputs(harness, label, expected) {
   h.memory.records.q1 = { status: "correct", outOfScope: true };
   h.memory.records.q3 = { status: "mastered" };
   assertSnapshotOutputs(h, "granular MCQ only on excluded question", {
-    forecast: { days: makeForecastDays([0, 0, 0, 0, 0, 0, 0]), total: 0, max: 0 },
+    forecast: { days: makeForecastDays([0, 0, 0, 0, 0, 0, 0]), total: 0, max: 0, laterToday: 0 },
     typeAccuracy: [
       { key: "term", label: "名词解释", total: 1, done: 1, good: 1, bad: 0, fuzzy: 0, acc: 100 },
     ],
@@ -421,7 +426,7 @@ function assertSnapshotOutputs(harness, label, expected) {
   h.memory.records.q_zero_review = { status: "correct", nextReviewAt: 0 };
   h.memory.records.q_excluded_due = { status: "correct", nextReviewAt: startMs + 3 * DAY_MS, outOfScope: true };
   assertSnapshotOutputs(h, "forecast boundaries and exclusions", {
-    forecast: { days: makeForecastDays([3, 1, 0, 0, 0, 0, 1]), total: 5, max: 3 },
+    forecast: { days: makeForecastDays([2, 1, 0, 0, 0, 0, 1]), total: 4, max: 2, laterToday: 1 },
     typeAccuracy: [
       { key: "A1", label: "A1 型题", total: 3, done: 3, good: 1, bad: 1, fuzzy: 1, acc: 33 },
       { key: "A2", label: "A2 型题", total: 3, done: 3, good: 2, bad: 1, fuzzy: 0, acc: 67 },
@@ -439,6 +444,7 @@ function assertSnapshotOutputs(harness, label, expected) {
   const syncSidebarBadgesSrc = extractFunctionSource(appSrc, "syncSidebarCounterBadges");
   const updateSidebarSrc = extractFunctionSource(appSrc, "updateSidebarCounters");
   const renderChapterTreeSrc = extractFunctionSource(appSrc, "renderChapterTree");
+  const computeAccuracySrc = extractFunctionSource(appSrc, "computeAccuracy");
   const renderHomeSrc = extractFunctionSource(appSrc, "renderHome");
 
   let snapshotCalls = 0;
@@ -468,7 +474,7 @@ function assertSnapshotOutputs(harness, label, expected) {
     global: { total: 10, rawTotal: 10, done: 2, good: 2, bad: 0, fuzzy: 0, wrongBook: 0, bookmarks: 1, due: 1, notes: 0, excluded: 0, outOfScope: 0, poop: 0 },
     chapters: new Map([[sampleChapter.chapter, { total: 10, done: 2, good: 2, bad: 0, excluded: 0 }]]),
     chapterTags: new Map([[sampleChapter.chapter, { outOfScope: false, poop: false }]]),
-    forecast: { days: [{ offset: 0, label: "今天", count: 1 }], total: 1, max: 1 },
+    forecast: { days: [{ offset: 0, label: "今天", count: 1 }], total: 1, max: 1, laterToday: 0 },
     typeAccuracy: [{ key: "A1", label: "A1 型题", total: 10, done: 2, good: 2, bad: 0, fuzzy: 0, acc: 100 }],
     weakChapters: [],
   };
@@ -491,7 +497,6 @@ function assertSnapshotOutputs(harness, label, expected) {
     escapeHtml: s => String(s ?? ""),
     preserveContainerFocus: (_container, renderFn) => renderFn(),
     setCurrentState() {},
-    preserveContainerFocus: (_container, fn) => fn(),
     languagePicker() {},
     formatExamDate: () => ({ short: "—", full: "" }),
     formatDuration: () => "0:00",
@@ -519,7 +524,7 @@ function assertSnapshotOutputs(harness, label, expected) {
   };
   vm.createContext(ctx);
   vm.runInContext(
-    `${syncSidebarBadgesSrc}\n${updateSidebarSrc}\n${renderChapterTreeSrc}\n${renderHomeSrc}\n${renderSrc}`,
+    `${syncSidebarBadgesSrc}\n${updateSidebarSrc}\n${renderChapterTreeSrc}\n${computeAccuracySrc}\n${renderHomeSrc}\n${renderSrc}`,
     ctx,
     { filename: "app-home-render-subset.js" }
   );

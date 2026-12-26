@@ -146,6 +146,7 @@ function extractFunctionSource(src, name) {
 // 4, 5, 6. app.js: renderHome() emits chapter-specific [data-ch-tag-poop] aria-label and list-based .forecast-chart
 {
   const appSrc = readFile("app.js");
+  const computeAccuracySrc = extractFunctionSource(appSrc, "computeAccuracy");
   const renderHomeSrc = extractFunctionSource(appSrc, "renderHome");
 
   let capturedHtml = "";
@@ -236,7 +237,7 @@ function extractFunctionSource(src, name) {
   };
 
   vm.createContext(sandbox);
-  vm.runInContext(`${renderHomeSrc}\nrenderHome();`, sandbox);
+  vm.runInContext(`${computeAccuracySrc}\n${renderHomeSrc}\nrenderHome();`, sandbox);
 
   // Requirement 4: chapter-specific [data-ch-tag-poop]
   const chPoopBtns = capturedHtml.match(/<button[^>]*data-ch-tag-poop="[^"]+"[\s\S]*?<\/button>/g) || [];
@@ -256,9 +257,9 @@ function extractFunctionSource(src, name) {
   );
   assert.ok(!capturedHtml.includes('class="forecast-chart" role="img"'), ".forecast-chart must not use role=\"img\"");
 
-  // Requirement 6: 7 .forecast-col listitems with date+count text and aria-hidden .forecast-track
-  const forecastCols = capturedHtml.match(/<div class="forecast-col"[\s\S]*?<span class="forecast-day"[^>]*>[^<]*<\/span>\s*<\/div>/g) || [];
-  assert.equal(forecastCols.length, 7, "Expected 7 .forecast-col entries in .forecast-chart");
+  // Requirement 6: 7 .forecast-item listitems with interactive .forecast-col buttons, date+count text and aria-hidden .forecast-track
+  const forecastCols = capturedHtml.match(/<div class="forecast-item"[^>]*>\s*<button[^>]*class="forecast-col[^"]*"[\s\S]*?<span class="forecast-day"[^>]*>[^<]*<\/span>\s*<\/button>\s*<\/div>/g) || [];
+  assert.equal(forecastCols.length, 7, "Expected 7 .forecast-item entries in .forecast-chart");
   const expectedLabels = ["今天待复习 5 题", "明天待复习 2 题", "12/28待复习 0 题", "12/29待复习 3 题", "12/30待复习 1 题", "12/31待复习 0 题", "01/01待复习 1 题"];
   forecastCols.forEach((col, idx) => {
     assert.match(col, /\brole="listitem"/, `Forecast col ${idx} missing role="listitem"`);
