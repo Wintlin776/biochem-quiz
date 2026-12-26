@@ -3,42 +3,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { createMockElement, matchesSelector } from "./_lib/mock-dom.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
-
-function createClassList(el) {
-  const set = new Set();
-  return {
-    add(...names) {
-      for (const n of names) if (n) set.add(n);
-      el._className = [...set].join(" ");
-    },
-    remove(...names) {
-      for (const n of names) set.delete(n);
-      el._className = [...set].join(" ");
-    },
-    toggle(name, force) {
-      const next = force === undefined ? !set.has(name) : Boolean(force);
-      if (next) set.add(name);
-      else set.delete(name);
-      el._className = [...set].join(" ");
-      return next;
-    },
-    contains(name) {
-      return set.has(name);
-    },
-    _syncFromString(str) {
-      set.clear();
-      for (const part of String(str || "").split(/\s+/)) {
-        if (part) set.add(part);
-      }
-      el._className = [...set].join(" ");
-    },
-  };
-}
 
 function parseButtonChildren(html, parent) {
   const nodes = [];
@@ -133,190 +103,28 @@ function parseChapterTreeChildren(html, parent) {
 }
 
 function createElement(tagName = "div", id = "") {
-  const listeners = new Map();
-  const attributes = new Map();
-  const el = {
-    tagName: tagName.toUpperCase(),
+  return createMockElement(tagName, {
     id,
-    dataset: {},
-    style: {},
-    children: [],
-    childNodes: [],
-    parentNode: null,
-    _className: "",
-    _innerHTML: "",
-    _innerHTMLWrites: 0,
-    textContent: "",
-    value: "",
-    disabled: false,
-    inert: false,
-    open: false,
-    scrollTop: 0,
-    checked: false,
-    classList: null,
-    get className() {
-      return this._className;
-    },
-    set className(val) {
-      this.classList._syncFromString(val);
-    },
-    get innerHTML() {
-      return this._innerHTML;
-    },
-    set innerHTML(val) {
-      this._innerHTMLWrites++;
-      this._innerHTML = String(val ?? "");
-      if (this.id === "questionGrid") {
-        this.children = parseButtonChildren(this._innerHTML, this);
-        this.childNodes = this.children;
-      } else if (this.id === "mcqOptions") {
-        this.children = parseOptionChildren(this._innerHTML, this);
-        this.childNodes = this.children;
-      } else if (this.id === "chapterTree") {
-        this.children = parseChapterTreeChildren(this._innerHTML, this);
-        this.childNodes = this.children;
-      } else if (this._innerHTML === "") {
-        this.children = [];
-        this.childNodes = [];
+    syncAttributes: true,
+    matchesSelector,
+    props: { _innerHTMLWrites: 0 },
+    onInnerHTML(el, html) {
+      el._innerHTMLWrites++;
+      if (el.id === "questionGrid") {
+        el.children = parseButtonChildren(html, el);
+        el.childNodes = el.children;
+      } else if (el.id === "mcqOptions") {
+        el.children = parseOptionChildren(html, el);
+        el.childNodes = el.children;
+      } else if (el.id === "chapterTree") {
+        el.children = parseChapterTreeChildren(html, el);
+        el.childNodes = el.children;
+      } else if (html === "") {
+        el.children = [];
+        el.childNodes = [];
       }
     },
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, []);
-      listeners.get(type).push(fn);
-    },
-    removeEventListener(type, fn) {
-      const list = listeners.get(type);
-      if (!list) return;
-      const idx = list.indexOf(fn);
-      if (idx >= 0) list.splice(idx, 1);
-    },
-    dispatchEvent(event) {
-      const ev = {
-        type: event.type,
-        target: event.target || this,
-        currentTarget: this,
-        preventDefault() {},
-        stopPropagation() {},
-        ...event,
-      };
-      const list = listeners.get(ev.type) || [];
-      for (const fn of list) fn(ev);
-      if (this.parentNode && ev.bubbles !== false) {
-        this.parentNode.dispatchEvent({ ...ev, currentTarget: this.parentNode });
-      }
-    },
-    click() {
-      this.dispatchEvent({ type: "click", target: this, bubbles: true });
-    },
-    appendChild(child) {
-      child.parentNode = this;
-      this.children.push(child);
-      this.childNodes = this.children;
-      return child;
-    },
-    replaceChildren(...nodes) {
-      this.children = [];
-      for (const n of nodes) {
-        n.parentNode = this;
-        this.children.push(n);
-      }
-      this.childNodes = this.children;
-    },
-    remove() {
-      if (!this.parentNode) return;
-      const idx = this.parentNode.children.indexOf(this);
-      if (idx >= 0) this.parentNode.children.splice(idx, 1);
-      this.parentNode = null;
-    },
-    setAttribute(k, v) {
-      attributes.set(k, String(v));
-      if (k === "id") this.id = String(v);
-      if (k === "class") this.className = String(v);
-      if (k.startsWith("data-")) {
-        const camel = k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-        this.dataset[camel] = String(v);
-      }
-    },
-    getAttribute(k) {
-      return attributes.has(k) ? attributes.get(k) : null;
-    },
-    removeAttribute(k) {
-      attributes.delete(k);
-    },
-    focus() {},
-    blur() {},
-    select() {},
-    showModal() {
-      this.open = true;
-    },
-    close() {
-      this.open = false;
-    },
-    scrollIntoView() {},
-    getBoundingClientRect() {
-      return { top: 0, bottom: 20, left: 0, right: 20, width: 20, height: 20 };
-    },
-    closest(selector) {
-      let cur = this;
-      while (cur) {
-        if (matchesSelector(cur, selector)) return cur;
-        cur = cur.parentNode;
-      }
-      return null;
-    },
-    contains(node) {
-      let cur = node;
-      while (cur) {
-        if (cur === this) return true;
-        cur = cur.parentNode;
-      }
-      return false;
-    },
-    querySelector(selector) {
-      return this.querySelectorAll(selector)[0] || null;
-    },
-    querySelectorAll(selector) {
-      const out = [];
-      const walk = node => {
-        for (const child of node.children || []) {
-          if (matchesSelector(child, selector)) out.push(child);
-          walk(child);
-        }
-      };
-      walk(this);
-      return out;
-    },
-  };
-  el.classList = createClassList(el);
-  return el;
-}
-
-function matchesSelector(el, selector) {
-  if (!el || !selector) return false;
-  const parts = selector.match(/(\.[a-zA-Z0-9_-]+|#[a-zA-Z0-9_-]+|\[[^\]]+\]|[a-zA-Z][a-zA-Z0-9_-]*)/g);
-  if (!parts || parts.join("") !== selector) return false;
-  for (const part of parts) {
-    if (part.startsWith("[") && part.endsWith("]")) {
-      const attr = part.slice(1, -1);
-      const [name, rawVal] = attr.split("=");
-      if (name.startsWith("data-")) {
-        const camel = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-        if (!(camel in el.dataset)) return false;
-        if (rawVal !== undefined && el.dataset[camel] !== rawVal.replace(/^["']|["']$/g, "")) return false;
-      } else {
-        const v = el.getAttribute(name);
-        if (v === null) return false;
-        if (rawVal !== undefined && v !== rawVal.replace(/^["']|["']$/g, "")) return false;
-      }
-    } else if (part.startsWith(".")) {
-      if (!el.classList.contains(part.slice(1))) return false;
-    } else if (part.startsWith("#")) {
-      if (el.id !== part.slice(1)) return false;
-    } else {
-      if (el.tagName !== part.toUpperCase()) return false;
-    }
-  }
-  return true;
+  });
 }
 
 function createHarness(opts = {}) {

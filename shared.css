@@ -1,5 +1,35 @@
 /* Shared design tokens and UI primitives across portal, admin, microscopy, and course quiz pages. */
 :root {
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+
+  --radius: var(--card-radius);
+  --radius-sm: var(--control-radius);
+
+  --option-border: 0;
+  --option-border-bottom: var(--border-width) solid var(--border);
+  --option-shadow: none;
+  --option-padding-x: 6px;
+  --option-hover-border: var(--accent-border);
+  --option-hover-bg: var(--accent-soft);
+  --option-hover-shadow: var(--option-shadow);
+  --option-hover-transform: none;
+  --modal-backdrop-filter: none;
+
+  /* Shared UI Motion Tokens (inherited across all 5 themes) */
+  --motion-instant: 90ms;
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-slow: 280ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease: var(--ease-out);
+}
+
+:root,
+html[data-theme="dark"] {
   color-scheme: dark;
   /* Default Dark Theme — Deep Charcoal Slate for vivid winter snowfall & ice contrast */
   --bg: #0C1018;
@@ -44,9 +74,6 @@
   --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 20px 52px rgba(0, 0, 0, 0.56);
 
-  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
-
   /* Structural Theme Identity Tokens (Default: dark — Deep Charcoal Night Slate) */
   --font-display: var(--font-sans);
   --font-body: var(--font-sans);
@@ -64,20 +91,6 @@
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
-
-  --radius: var(--card-radius);
-  --radius-sm: var(--control-radius);
-
-  /* Shared UI Motion Tokens (inherited across all 5 themes) */
-  --motion-instant: 90ms;
-  --motion-fast: 150ms;
-  --motion-base: 220ms;
-  --motion-slow: 280ms;
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
-  --ease: var(--ease-out);
 }
 
 html[data-theme="light"] {
@@ -272,69 +285,6 @@ html[data-theme="mint"] {
   --card-hover-transform: translateY(-2px);
 }
 
-html[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #0C1018;
-  --surface: #141A26;
-  --surface-2: #1D2535;
-  --surface-media: #182030;
-  --surface-media-mat: #E8EDF4;
-  --surface-media-border: #37455E;
-  --image-caption-color: #A9B4C6;
-  --media-conceal: #0F141F;
-  --rail-bg: #101520;
-  --ink: #F3F4F6;
-  --ink-2: #D1D5DB;
-  --muted: #9CA3AF;
-  --border: #252F42;
-  --border-strong: #37455E;
-  --border-control: #65748F;
-  --border-control-strong: #7585A1;
-
-  --accent: #93B4F8;
-  --accent-hover: #B4CCFB;
-  --accent-soft: rgba(147, 180, 248, 0.14);
-  --accent-border: #6B93E8;
-  --accent-ink: #B7CEF9;
-  --on-accent: #0B152B;
-
-  --good: #4ADE80;
-  --good-soft: rgba(74, 222, 128, 0.13);
-  --good-border: #38B764;
-  --on-good: #051A0D;
-  --bad: #F87171;
-  --bad-soft: rgba(248, 113, 113, 0.14);
-  --bad-border: #E05A5A;
-  --on-bad: #240909;
-  --mid: #FBBF24;
-  --mid-soft: rgba(251, 191, 36, 0.13);
-  --mid-border: #D99B16;
-  --warn-badge-bg: rgba(251, 191, 36, 0.16);
-  --warn-badge-ink: #FDE68A;
-
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 20px 52px rgba(0, 0, 0, 0.56);
-
-  /* Deep Charcoal Night Slate */
-  --font-display: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-body: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-stem: var(--font-body);
-  --font-meta: var(--font-body);
-  --line-height: 1.62;
-  --line-height-reading: 1.78;
-  --heading-weight: 760;
-
-  --card-radius: 16px;
-  --control-radius: 10px;
-  --border-width: 1px;
-  --card-padding: 22px;
-  --grid-gap: 16px;
-  --card-shadow: var(--shadow-sm);
-  --card-shadow-hover: var(--shadow-md);
-  --card-hover-transform: translateY(-2px);
-}
-
 html[data-theme="midnight"] {
   color-scheme: dark;
   --bg: #0A1422;
@@ -522,6 +472,7 @@ html[data-theme="brutalist"] {
   --card-shadow: 4px 4px 0 #09090B;
   --card-shadow-hover: 6px 6px 0 #09090B;
   --card-hover-transform: translate(-2px, -2px);
+  --modal-shadow: 6px 6px 0 #09090B;
 }
 
 /* ===== Radical Theme 3: Retro Terminal / CRT Phosphor ===== */
@@ -711,6 +662,7 @@ html[data-theme="synthwave"] {
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
+  --modal-backdrop-filter: blur(14px);
 }
 
 /* ===== Radical Theme 6: Bioluminescent / Deep Lab ===== */
@@ -774,6 +726,7 @@ html[data-theme="biolum"] {
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
+  --modal-backdrop-filter: blur(14px);
 }
 
 /* ===== Radical Theme 7: Monochrome Ink / Swiss Minimal ===== */
@@ -891,8 +844,7 @@ html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
     transform: translate(2px, 2px);
   }
 }
-html[data-theme="brutalist"] .theme-menu,
-html[data-theme="brutalist"] dialog.modal-dialog {
+html[data-theme="brutalist"] .theme-menu {
   border: 2.5px solid #09090B;
   box-shadow: 6px 6px 0 #09090B;
 }
@@ -940,8 +892,7 @@ html[data-theme="synthwave"] body {
     radial-gradient(ellipse 75% 50% at 85% 15%, rgba(56, 232, 255, 0.16), transparent 60%),
     radial-gradient(ellipse 90% 55% at 50% 105%, rgba(255, 184, 77, 0.12), transparent 65%);
 }
-html[data-theme="synthwave"] .theme-menu,
-html[data-theme="synthwave"] dialog.modal-dialog {
+html[data-theme="synthwave"] .theme-menu {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -961,8 +912,7 @@ html[data-theme="biolum"] body {
     radial-gradient(ellipse 70% 50% at 15% 5%, rgba(34, 230, 184, 0.14), transparent 60%),
     radial-gradient(ellipse 65% 55% at 88% 90%, rgba(14, 165, 233, 0.14), transparent 62%);
 }
-html[data-theme="biolum"] .theme-menu,
-html[data-theme="biolum"] dialog.modal-dialog {
+html[data-theme="biolum"] .theme-menu {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -1184,7 +1134,9 @@ dialog.modal-dialog[open]::backdrop {
   background: var(--surface);
   border: var(--border-width) solid var(--border);
   border-radius: var(--card-radius);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--modal-shadow, var(--shadow-md));
+  backdrop-filter: var(--modal-backdrop-filter);
+  -webkit-backdrop-filter: var(--modal-backdrop-filter);
   overflow: hidden;
 }
 .modal-header {
@@ -2485,31 +2437,30 @@ dialog.modal-dialog[open]::backdrop {
     --motion-slow: 0.01ms;
     --card-hover-transform: none;
   }
-  .materials-spinner,
-  .materials-progress-bar.is-indeterminate,
-  .header-overflow-menu .theme-menu {
-    animation: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-  .materials-progress-bar {
-    transition: none !important;
+  dialog::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-  dialog.modal-dialog,
-  dialog.modal-dialog::backdrop,
-  .theme-menu,
-  .theme-menu::after,
-  .theme-trigger-caret,
-  .theme-option-check,
-  .header-overflow-menu,
-  .icon-btn,
-  .btn-primary,
-  .btn-secondary,
-  .btn-danger-outline {
-    transition: none !important;
+  .materials-spinner {
+    opacity: 1;
   }
   .icon-btn:active:not(:disabled),
   .btn-primary:active:not(:disabled),
   .btn-secondary:active:not(:disabled),
-  .btn-danger-outline:active:not(:disabled) {
+  .btn-danger-outline:active:not(:disabled),
+  html[data-theme="brutalist"] .btn-primary:hover:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:hover:not(:disabled),
+  html[data-theme="brutalist"] .btn-primary:active:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
     transform: none;
   }
 }

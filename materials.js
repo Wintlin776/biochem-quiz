@@ -372,9 +372,31 @@
     }
   }
 
+  const FILTER_ANNOUNCE_KEY = "materialsSearch";
+  const FILTER_ANNOUNCE_DELAY_MS = 350;
+
   function announce(msg, priority = "polite") {
     if (msg && window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
       window.LiveAnnouncer.announce(msg, priority === "assertive" ? "assertive" : "polite");
+    }
+  }
+
+  function cancelDebouncedAnnouncement(key) {
+    if (window.LiveAnnouncer && typeof window.LiveAnnouncer.cancelDebounced === "function") {
+      window.LiveAnnouncer.cancelDebounced(key);
+    }
+  }
+
+  function announceDebounced(key, msg, delayMs = FILTER_ANNOUNCE_DELAY_MS) {
+    if (!window.LiveAnnouncer) return;
+    if (!msg) {
+      cancelDebouncedAnnouncement(key);
+      return;
+    }
+    if (typeof window.LiveAnnouncer.announceDebounced === "function") {
+      window.LiveAnnouncer.announceDebounced(key, msg, delayMs);
+    } else if (typeof window.LiveAnnouncer.announce === "function") {
+      window.LiveAnnouncer.announce(msg, "polite");
     }
   }
 
@@ -1011,9 +1033,11 @@
           </div>
         `;
         box.querySelector(".materials-clear-filter-btn")?.addEventListener("click", () => {
+          const hadQuery = Boolean(query.trim());
           query = "";
           searchInput.value = "";
           renderBody(source);
+          if (hadQuery) announceFilterCleared();
           searchInput.focus();
         });
         bodyEl.appendChild(box);
@@ -1100,10 +1124,56 @@
       bodyEl.appendChild(list);
     }
 
+    function getFilteredItems(items, rawQuery) {
+      const q = String(rawQuery || "").trim().toLowerCase();
+      return q ? items.filter(item => item.name.toLowerCase().includes(q)) : items;
+    }
+
+    function buildFilterClearedMessage(items) {
+      return items.length > 0
+        ? `已清空筛选，当前目录共 ${items.length} 项`
+        : "已清空筛选，当前目录暂无文件";
+    }
+
+    function announceFilterStatus(prevTrimmed) {
+      if (lastResult.status !== "ok") {
+        cancelDebouncedAnnouncement(FILTER_ANNOUNCE_KEY);
+        return;
+      }
+      const items = Array.isArray(lastResult.items) ? lastResult.items : [];
+      if (items.length === 0) {
+        cancelDebouncedAnnouncement(FILTER_ANNOUNCE_KEY);
+        return;
+      }
+      const trimmed = query.trim();
+      if (!trimmed) {
+        if (prevTrimmed) {
+          announceDebounced(FILTER_ANNOUNCE_KEY, buildFilterClearedMessage(items), FILTER_ANNOUNCE_DELAY_MS);
+        } else {
+          cancelDebouncedAnnouncement(FILTER_ANNOUNCE_KEY);
+        }
+        return;
+      }
+      const filtered = getFilteredItems(items, trimmed);
+      const msg = filtered.length > 0
+        ? `筛选出 ${filtered.length} 项，共 ${items.length} 项`
+        : `没有匹配的文件，当前目录共 ${items.length} 项`;
+      announceDebounced(FILTER_ANNOUNCE_KEY, msg, FILTER_ANNOUNCE_DELAY_MS);
+    }
+
+    function announceFilterCleared() {
+      cancelDebouncedAnnouncement(FILTER_ANNOUNCE_KEY);
+      if (lastResult.status !== "ok") return;
+      const items = Array.isArray(lastResult.items) ? lastResult.items : [];
+      if (items.length === 0) return;
+      announce(buildFilterClearedMessage(items));
+    }
+
     async function load(nextCourseId, nextSubPath = "", opts = {}) {
       const targetCourseId = nextCourseId && courses[nextCourseId] ? nextCourseId : activeCourseId;
       const safeSub = normalizeRelPath(nextSubPath);
       if (safeSub === null) return;
+      cancelDebouncedAnnouncement(FILTER_ANNOUNCE_KEY);
 
       if (pendingFocusRestore) {
         pendingFocusRestore.cancel?.();
@@ -1113,7 +1183,9 @@
         ? window.FocusManager.captureFocus(panel, {
             preferFallbackFirst: true,
             fallback: [
-              () => window.FocusManager.getFocusableElements(bodyEl)[0] || null,
+              () => (typeof window.FocusManager.getFirstFocusableElement === "function"
+                ? window.FocusManager.getFirstFocusableElement(bodyEl)
+                : (window.FocusManager.getFocusableElements(bodyEl)[0] || null)),
               () => {
                 const crumbs = breadcrumbsEl.querySelectorAll(".materials-crumb-btn");
                 return crumbs.length ? crumbs[crumbs.length - 1] : null;
@@ -1181,22 +1253,28 @@
     });
 
     searchInput.addEventListener("input", () => {
+      const prevTrimmed = query.trim();
       query = searchInput.value;
       const source = resolveSource(activeCourseId, subPath);
       if (lastResult.status === "ok") {
         renderBody(source);
+        announceFilterStatus(prevTrimmed);
       } else {
+        cancelDebouncedAnnouncement(FILTER_ANNOUNCE_KEY);
         searchClearBtn.classList.toggle("hidden", !query);
       }
     });
 
     searchClearBtn.addEventListener("click", () => {
+      const hadQuery = Boolean(query.trim());
       query = "";
       searchInput.value = "";
       const source = resolveSource(activeCourseId, subPath);
       if (lastResult.status === "ok") {
         renderBody(source);
+        if (hadQuery) announceFilterCleared();
       } else {
+        cancelDebouncedAnnouncement(FILTER_ANNOUNCE_KEY);
         searchClearBtn.classList.add("hidden");
       }
       searchInput.focus();
