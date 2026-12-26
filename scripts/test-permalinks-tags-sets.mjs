@@ -315,4 +315,80 @@ function extractAsyncFunctionSource(src, name) {
   }
 }
 
-console.log("OK: course HTML IDs, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, and study-set deflate-raw/fallback codec");
+// 5. Verify copyTextToClipboard uses navigator.clipboard.writeText exclusively without document.execCommand
+{
+  const copySrc = extractAsyncFunctionSource(appSrc, "copyTextToClipboard");
+  assert(!copySrc.includes("execCommand"), "copyTextToClipboard must not reference document.execCommand");
+
+  async function runCopyCase(navigatorValue, text) {
+    let execCommandCalls = 0;
+    let createElementCalls = 0;
+    const ctx = {
+      navigator: navigatorValue,
+      document: {
+        execCommand() {
+          execCommandCalls++;
+          return true;
+        },
+        createElement() {
+          createElementCalls++;
+          return {};
+        },
+        body: {
+          appendChild() {},
+          removeChild() {},
+        },
+      },
+    };
+    vm.createContext(ctx);
+    vm.runInContext(copySrc, ctx, { filename: "app-clipboard-subset.js" });
+    const ok = await ctx.copyTextToClipboard(text);
+    return { ok, execCommandCalls, createElementCalls };
+  }
+
+  // Success via navigator.clipboard.writeText
+  const written = [];
+  const okRes = await runCopyCase(
+    {
+      clipboard: {
+        async writeText(val) {
+          written.push(val);
+        },
+      },
+    },
+    "https://example.test/biochem.html?q=ch1-a1-01"
+  );
+  assert.equal(okRes.ok, true, "Should return true when navigator.clipboard.writeText succeeds");
+  assert.deepEqual(written, ["https://example.test/biochem.html?q=ch1-a1-01"]);
+  assert.equal(okRes.execCommandCalls, 0, "Must never call document.execCommand on success");
+  assert.equal(okRes.createElementCalls, 0, "Must never create temporary DOM elements on success");
+
+  // Rejection from navigator.clipboard.writeText
+  const rejectRes = await runCopyCase(
+    {
+      clipboard: {
+        async writeText() {
+          throw new Error("Permission denied");
+        },
+      },
+    },
+    "https://example.test/biochem.html?q=ch1-a1-02"
+  );
+  assert.equal(rejectRes.ok, false, "Should return false when navigator.clipboard.writeText rejects");
+  assert.equal(rejectRes.execCommandCalls, 0, "Must not fall back to document.execCommand on rejection");
+  assert.equal(rejectRes.createElementCalls, 0, "Must not create temporary textarea on rejection");
+
+  // Missing navigator.clipboard (e.g., non-secure HTTP or file://)
+  const missingClipboardRes = await runCopyCase({}, "https://example.test/biochem.html?q=ch1-a1-03");
+  assert.equal(missingClipboardRes.ok, false, "Should return false when navigator.clipboard is missing");
+  assert.equal(missingClipboardRes.execCommandCalls, 0, "Must not call document.execCommand when clipboard is missing");
+  assert.equal(missingClipboardRes.createElementCalls, 0, "Must not create temporary textarea when clipboard is missing");
+
+  // Missing navigator entirely
+  const missingNavigatorRes = await runCopyCase(undefined, "https://example.test/biochem.html?q=ch1-a1-04");
+  assert.equal(missingNavigatorRes.ok, false, "Should return false when navigator is undefined");
+  assert.equal(missingNavigatorRes.execCommandCalls, 0, "Must not call document.execCommand when navigator is undefined");
+  assert.equal(missingNavigatorRes.createElementCalls, 0, "Must not create temporary textarea when navigator is undefined");
+}
+
+console.log("OK: course HTML IDs, course-loader query shard prediction, client/server mergeRecord custom-tag LWW & cap, study-set deflate-raw/fallback codec, and clipboard copyTextToClipboard");
