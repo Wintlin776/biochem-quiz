@@ -121,7 +121,7 @@
     for (let i = 0; i < QUESTIONS.length; i++) {
       const q = QUESTIONS[i];
       const optsText = q.options ? Object.values(q.options).join(" ") : "";
-      const raw = [q.stem, q.stemEn, optsText, ...Object.values(q.optionsEn || {}), q.answer, q.answerEn, q.explanation, q.explanationEn, q.groupPrompt || ""].join(" ");
+      const raw = [q.stem, q.stemEn, optsText, ...Object.values(q.optionsEn || {}), q.answer, q.answerEn, q.explanation, q.explanationEn, q.groupPrompt || "", q.subtopic || ""].join(" ");
       searchIndexCache.set(q.id, stripHtml(raw).toLowerCase());
     }
     return searchIndexCache;
@@ -355,6 +355,27 @@
     return { examDate, srsPreset, reviewSort, dailyReviewCap, mcqGuessOverrideDelayMs };
   }
 
+  function normalizeChapterSubtopicsMap(raw) {
+    const out = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    for (const [k, v] of Object.entries(raw)) {
+      if (!/^\d+$/.test(String(k)) || !v || typeof v !== "object" || Array.isArray(v)) continue;
+      const mode = v.mode === "exclude" ? "exclude" : "include";
+      const include = Array.isArray(v.include)
+        ? [...new Set(v.include.filter(s => typeof s === "string" && s.trim()).map(s => s.trim()))]
+        : [];
+      const exclude = Array.isArray(v.exclude)
+        ? [...new Set(v.exclude.filter(s => typeof s === "string" && s.trim()).map(s => s.trim()))]
+        : [];
+      const includeSet = new Set(include);
+      const cleanExclude = exclude.filter(s => !includeSet.has(s));
+      if (include.length || cleanExclude.length || mode === "exclude") {
+        out[String(k)] = { mode, include, exclude: cleanExclude };
+      }
+    }
+    return out;
+  }
+
   // Memory persistence layer
   function defaultMemory() {
     return {
@@ -368,6 +389,7 @@
         fontSize: "md",
         collapsedParts: {},
         chapterTags: {},
+        chapterSubtopics: {},
         autoNext: false,
         shuffleQuestions: false,
         shuffleOptions: false,
@@ -429,6 +451,9 @@
           prefs: Object.assign(base.prefs, parsed.prefs || {}, {
             chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
               ? parsed.prefs.chapterTags
+              : {},
+            chapterSubtopics: typeof normalizeChapterSubtopicsMap === "function"
+              ? normalizeChapterSubtopicsMap(parsed.prefs && parsed.prefs.chapterSubtopics)
               : {},
             keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
               ? parsed.prefs.keyboardShortcuts
@@ -705,6 +730,9 @@
     const mergedPrefs = Object.assign({}, base.prefs, merged.prefs);
     mergedPrefs.chapterTags = mergedPrefs.chapterTags && typeof mergedPrefs.chapterTags === "object" && !Array.isArray(mergedPrefs.chapterTags)
       ? mergedPrefs.chapterTags
+      : {};
+    mergedPrefs.chapterSubtopics = typeof normalizeChapterSubtopicsMap === "function"
+      ? normalizeChapterSubtopicsMap(mergedPrefs.chapterSubtopics)
       : {};
     mergedPrefs.keyboardShortcuts = typeof mergedPrefs.keyboardShortcuts === "boolean"
       ? mergedPrefs.keyboardShortcuts
@@ -1009,6 +1037,130 @@
     showToast(next[tag] ? `已将整章标为${name}（刷题与组卷自动跳过）` : `已取消整章${name}标记`);
     if (state.view === "home") render();
     else rebuildListAndRender(true);
+  }
+
+  // Per-chapter subtopic helpers (include / exclude filtering)
+  function getChapterSubtopics(chNum) {
+    const ch = typeof CHAPTER_MAP !== "undefined" ? CHAPTER_MAP.get(chNum) : null;
+    if (ch && Array.isArray(ch.subtopics) && ch.subtopics.length) {
+      return ch.subtopics.filter(s => typeof s === "string" && s.trim());
+    }
+    const qs = typeof CHAPTER_QUESTIONS !== "undefined" ? (CHAPTER_QUESTIONS.get(chNum) || []) : [];
+    const seen = [];
+    const set = new Set();
+    for (let i = 0; i < qs.length; i++) {
+      const st = typeof qs[i].subtopic === "string" ? qs[i].subtopic.trim() : "";
+      if (st && !set.has(st)) {
+        set.add(st);
+        seen.push(st);
+      }
+    }
+    return seen;
+  }
+
+  function getChapterSubtopicFilter(chNum) {
+    const map = memory.prefs && memory.prefs.chapterSubtopics;
+    const raw = map && typeof map === "object" ? map[String(chNum)] : null;
+    if (!raw || typeof raw !== "object") {
+      return { mode: "include", include: [], exclude: [] };
+    }
+    const mode = raw.mode === "exclude" ? "exclude" : "include";
+    const available = getChapterSubtopics(chNum);
+    const validSet = available.length ? new Set(available) : null;
+    const filterValid = arr => Array.isArray(arr)
+      ? [...new Set(arr.filter(s => typeof s === "string" && s.trim() && (!validSet || validSet.has(s.trim()))).map(s => s.trim()))]
+      : [];
+    const include = filterValid(raw.include);
+    const includeSet = new Set(include);
+    const exclude = filterValid(raw.exclude).filter(s => !includeSet.has(s));
+    return { mode, include, exclude };
+  }
+
+  function hasActiveSubtopicFilter(filter) {
+    return Boolean(filter && ((Array.isArray(filter.include) && filter.include.length > 0) || (Array.isArray(filter.exclude) && filter.exclude.length > 0)));
+  }
+
+  function matchesSubtopicFilter(q, filter) {
+    if (!filter || (!filter.include?.length && !filter.exclude?.length)) return true;
+    const st = typeof q?.subtopic === "string" ? q.subtopic.trim() : "";
+    if (filter.include && filter.include.length > 0 && !filter.include.includes(st)) return false;
+    if (filter.exclude && filter.exclude.length > 0 && filter.exclude.includes(st)) return false;
+    return true;
+  }
+
+  function saveChapterSubtopicEntry(chNum, entry) {
+    if (!memory.prefs) memory.prefs = {};
+    if (!memory.prefs.chapterSubtopics || typeof memory.prefs.chapterSubtopics !== "object" || Array.isArray(memory.prefs.chapterSubtopics)) {
+      memory.prefs.chapterSubtopics = {};
+    }
+    const key = String(chNum);
+    const mode = entry.mode === "exclude" ? "exclude" : "include";
+    const include = Array.isArray(entry.include) ? [...new Set(entry.include)] : [];
+    const includeSet = new Set(include);
+    const exclude = Array.isArray(entry.exclude) ? [...new Set(entry.exclude)].filter(s => !includeSet.has(s)) : [];
+    if (!include.length && !exclude.length && mode === "include") {
+      delete memory.prefs.chapterSubtopics[key];
+    } else {
+      memory.prefs.chapterSubtopics[key] = { mode, include, exclude };
+    }
+    memory.prefsUpdatedAt = Date.now();
+    saveMemory(false, { sync: "scheduled" });
+  }
+
+  function setChapterSubtopicMode(chNum, mode, { rerender = true } = {}) {
+    if (!(chNum > 0)) return;
+    const nextMode = mode === "exclude" ? "exclude" : "include";
+    const cur = getChapterSubtopicFilter(chNum);
+    if (cur.mode === nextMode) return;
+    saveChapterSubtopicEntry(chNum, { mode: nextMode, include: cur.include, exclude: cur.exclude });
+    if (rerender) {
+      if (state.view === "examSetup") renderExamSetup();
+      else renderSubtopicFilterBar();
+    }
+  }
+
+  function toggleChapterSubtopic(chNum, subtopic, explicitAction, { rerender = true } = {}) {
+    if (!(chNum > 0) || typeof subtopic !== "string" || !subtopic.trim()) return;
+    const tag = subtopic.trim();
+    const cur = getChapterSubtopicFilter(chNum);
+    const action = explicitAction === "include" || explicitAction === "exclude" ? explicitAction : cur.mode;
+    const include = cur.include.slice();
+    const exclude = cur.exclude.slice();
+    if (action === "exclude") {
+      const exIdx = exclude.indexOf(tag);
+      if (exIdx >= 0) {
+        exclude.splice(exIdx, 1);
+      } else {
+        exclude.push(tag);
+        const inIdx = include.indexOf(tag);
+        if (inIdx >= 0) include.splice(inIdx, 1);
+      }
+    } else {
+      const inIdx = include.indexOf(tag);
+      if (inIdx >= 0) {
+        include.splice(inIdx, 1);
+      } else {
+        include.push(tag);
+        const exIdx = exclude.indexOf(tag);
+        if (exIdx >= 0) exclude.splice(exIdx, 1);
+      }
+    }
+    saveChapterSubtopicEntry(chNum, { mode: cur.mode, include, exclude });
+    if (rerender) {
+      if (state.view === "examSetup") renderExamSetup();
+      else rebuildListAndRender(true);
+    }
+  }
+
+  function clearChapterSubtopicFilter(chNum, { rerender = true } = {}) {
+    if (!(chNum > 0)) return;
+    const cur = getChapterSubtopicFilter(chNum);
+    if (!hasActiveSubtopicFilter(cur)) return;
+    saveChapterSubtopicEntry(chNum, { mode: cur.mode, include: [], exclude: [] });
+    if (rerender) {
+      if (state.view === "examSetup") renderExamSetup();
+      else rebuildListAndRender(true);
+    }
   }
 
   function isMastered(rec) {
@@ -2222,12 +2374,16 @@
     const now = Date.now();
     const qLower = state.searchQuery.trim().toLowerCase();
     const useSharedSet = !!(state.sharedSet && state.sharedSet.active && (state.mode === "practice" || state.mode === "study"));
+    const activeSubtopicFilter = !useSharedSet && state.chapter > 0 && typeof getChapterSubtopicFilter === "function"
+      ? getChapterSubtopicFilter(state.chapter)
+      : null;
     const sourceQuestions = useSharedSet
       ? state.sharedSet.ids.map(id => QUESTION_MAP.get(id)).filter(Boolean)
       : QUESTIONS;
 
     const matched = sourceQuestions.filter(q => {
       if (!useSharedSet && state.chapter > 0 && q.chapter !== state.chapter) return false;
+      if (activeSubtopicFilter && !matchesSubtopicFilter(q, activeSubtopicFilter)) return false;
 
       const r = getRec(q.id);
       if (qLower) {
@@ -2886,6 +3042,21 @@
     state.exam.types = new Set(defaults.length ? defaults : ["mcq"]);
   }
 
+  function getSingleSelectedExamChapter(opts = {}) {
+    const mode = opts.sourceMode || state.exam.sourceMode || "preset";
+    if (mode === "chapters") {
+      if (opts.ignoreChapters || state.exam.chapters.size !== 1) return 0;
+      for (const ch of state.exam.chapters) return ch;
+      return 0;
+    }
+    const scope = state.exam.scope || "";
+    if (scope.startsWith("ch:")) {
+      const ch = parseInt(scope.replace("ch:", ""), 10);
+      return Number.isInteger(ch) && ch > 0 ? ch : 0;
+    }
+    return 0;
+  }
+
   function buildExamPool(opts = {}) {
     const types = state.exam.types;
     let pool = QUESTIONS.filter(q => examMatchesTypes(q, types));
@@ -2895,6 +3066,13 @@
       if (!opts.ignoreChapters) {
         if (state.exam.chapters.size === 0) return [];
         pool = pool.filter(q => state.exam.chapters.has(q.chapter));
+      }
+      if (!opts.ignoreSubtopics && !opts.ignoreChapters && state.exam.chapters.size === 1) {
+        const singleCh = getSingleSelectedExamChapter(opts);
+        const stFilter = singleCh > 0 ? getChapterSubtopicFilter(singleCh) : null;
+        if (stFilter && hasActiveSubtopicFilter(stFilter)) {
+          pool = pool.filter(q => matchesSubtopicFilter(q, stFilter));
+        }
       }
       return pool;
     }
@@ -2914,6 +3092,12 @@
       } else if (scope.startsWith("ch:")) {
         const ch = parseInt(scope.replace("ch:", ""), 10);
         pool = pool.filter(q => q.chapter === ch);
+        if (!opts.ignoreSubtopics) {
+          const stFilter = getChapterSubtopicFilter(ch);
+          if (hasActiveSubtopicFilter(stFilter)) {
+            pool = pool.filter(q => matchesSubtopicFilter(q, stFilter));
+          }
+        }
       } else if (scope === "wrong") {
         pool = pool.filter(q => isActiveWrong(getRec(q.id)));
       } else if (scope === "weak") {
@@ -2939,6 +3123,11 @@
   function getExamSourceSummary() {
     if (state.exam.sourceMode === "chapters") {
       const n = state.exam.chapters.size;
+      if (n === 1) {
+        const singleCh = getSingleSelectedExamChapter();
+        const stFilter = singleCh > 0 ? getChapterSubtopicFilter(singleCh) : null;
+        if (hasActiveSubtopicFilter(stFilter)) return "自选 1 个章节（子主题筛选）";
+      }
       return n > 0 ? `自选 ${n} 个章节` : "未选章节";
     }
     const scope = state.exam.scope;
@@ -2956,7 +3145,9 @@
       const ch = parseInt(scope.replace("ch:", ""), 10);
       const item = CHAPTER_MAP.get(ch);
       const shortTitle = course.chapterShortTitle || (c => c.title);
-      return item ? shortTitle(item) : `第 ${ch} 章`;
+      const baseTitle = item ? shortTitle(item) : `第 ${ch} 章`;
+      const stFilter = getChapterSubtopicFilter(ch);
+      return hasActiveSubtopicFilter(stFilter) ? `${baseTitle}（子主题筛选）` : baseTitle;
     }
     if (scope.startsWith("tag:")) {
       return `自定义标签：${scope.slice(4)}`;
@@ -3157,6 +3348,26 @@
       }),
     ].join("");
 
+    const singleExamCh = getSingleSelectedExamChapter();
+    const singleExamSubtopics = singleExamCh > 0 ? getChapterSubtopics(singleExamCh) : [];
+    let examSubtopicHtml = "";
+    if (singleExamCh > 0 && singleExamSubtopics.length > 0) {
+      const stFilter = getChapterSubtopicFilter(singleExamCh);
+      const baseExamPool = buildExamPool({ ignoreSubtopics: true });
+      const stCounts = new Map();
+      baseExamPool.forEach(q => {
+        const st = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+        if (st) stCounts.set(st, (stCounts.get(st) || 0) + 1);
+      });
+      examSubtopicHtml = `
+            <fieldset id="examSubtopicsRow" class="form-row">
+              <legend>本章子主题筛选（可选）</legend>
+              <div id="examSubtopicFilterBar" class="subtopic-filter-bar is-exam-setup" data-exam-subtopic-ch="${singleExamCh}">
+                ${buildSubtopicFilterBarHtml(singleExamCh, singleExamSubtopics, stFilter, stCounts, baseExamPool.length, pool.length)}
+              </div>
+            </fieldset>`;
+    }
+
     const examSetupEl = $("examSetupView");
     preserveContainerFocus(examSetupEl, () => {
       examSetupEl.innerHTML = `
@@ -3192,7 +3403,7 @@
                 </div>
               </div>
               <div id="examChapterPicks" class="exam-picks">${chapterPicks}</div>
-            </fieldset>
+            </fieldset>${examSubtopicHtml}
 
             <fieldset class="form-row">
               <legend>题型（可多选）</legend>
@@ -3286,9 +3497,33 @@
         const input = e.target.closest("input[data-exam-ch]");
         if (!input) return;
         const ch = parseInt(input.dataset.examCh, 10);
+        const prevSize = state.exam.chapters.size;
         if (input.checked) state.exam.chapters.add(ch);
         else state.exam.chapters.delete(ch);
-        updateExamChapterSelectionDOM();
+        if (prevSize === 1 || state.exam.chapters.size === 1) {
+          renderExamSetup();
+        } else {
+          updateExamChapterSelectionDOM();
+        }
+      });
+      $("examSubtopicFilterBar")?.addEventListener("click", e => {
+        const host = e.currentTarget;
+        const ch = parseInt(host.dataset.examSubtopicCh, 10);
+        if (!(ch > 0)) return;
+        const modeBtn = e.target.closest("button[data-subtopic-mode]");
+        if (modeBtn) {
+          setChapterSubtopicMode(ch, modeBtn.dataset.subtopicMode);
+          return;
+        }
+        const clearBtn = e.target.closest("button[data-subtopic-clear]");
+        if (clearBtn) {
+          clearChapterSubtopicFilter(ch);
+          return;
+        }
+        const chipBtn = e.target.closest("button[data-subtopic]");
+        if (chipBtn) {
+          toggleChapterSubtopic(ch, chipBtn.dataset.subtopic);
+        }
       });
       $("examTypePills").addEventListener("click", e => {
         const btn = e.target.closest("button[data-exam-type]");
@@ -4659,7 +4894,111 @@
     if (state.mode === "excluded" && state.excludedFilter && state.excludedFilter !== "all") {
       parts.push(MOBILE_EXCLUDED_LABELS[state.excludedFilter] || state.excludedFilter);
     }
+    if (state.chapter > 0 && state.mode !== "exam" && !(state.sharedSet && state.sharedSet.active) && typeof getChapterSubtopicFilter === "function") {
+      const stFilter = getChapterSubtopicFilter(state.chapter);
+      if (stFilter.include.length) parts.push(`仅练${stFilter.include.length}主题`);
+      if (stFilter.exclude.length) parts.push(`排${stFilter.exclude.length}主题`);
+    }
     return parts;
+  }
+
+  function computeChapterSubtopicCounts(chNum) {
+    const counts = new Map();
+    let totalBase = 0;
+    const qs = CHAPTER_QUESTIONS.get(chNum) || [];
+    const now = Date.now();
+    const qLower = state.searchQuery.trim().toLowerCase();
+    for (let i = 0; i < qs.length; i++) {
+      const q = qs[i];
+      const r = getRec(q.id);
+      if (qLower) {
+        const hay = getSearchIndex().get(q.id) || "";
+        const noteHay = (r.note || "").toLowerCase();
+        if (!hay.includes(qLower) && !noteHay.includes(qLower)) continue;
+      }
+      if (state.mode === "excluded") {
+        if (!isExcluded(q)) continue;
+        if (state.excludedFilter === "outOfScope" && !hasEffectiveTag(q, "outOfScope")) continue;
+        if (state.excludedFilter === "poop" && !hasEffectiveTag(q, "poop")) continue;
+      } else {
+        if (isExcluded(q)) continue;
+        if (state.mode === "wrong" && !isActiveWrong(r)) continue;
+        if (state.mode === "bookmark" && !r.bookmarked) continue;
+        if (state.mode === "notes" && !(r.note && r.note.trim())) continue;
+        if (state.mode === "review" && !isDueForReview(r, now)) continue;
+      }
+      if (state.tagFilter && !(Array.isArray(r.tags) && r.tags.includes(state.tagFilter))) continue;
+      if (state.typeFilter !== "all" && state.typeFilter !== q.type && state.typeFilter !== q.subType) continue;
+      if (state.statusFilter !== "all") {
+        if (state.statusFilter === "unseen" && isDone(r)) continue;
+        if (state.statusFilter === "wrong" && !isBad(r)) continue;
+        if (state.statusFilter === "fuzzy" && !isFuzzy(r)) continue;
+        if (state.statusFilter === "mastered" && !isMastered(r)) continue;
+        if (state.statusFilter === "due" && !isDueForReview(r, now)) continue;
+      }
+      totalBase++;
+      const st = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+      if (st) counts.set(st, (counts.get(st) || 0) + 1);
+    }
+    return { counts, totalBase };
+  }
+
+  function buildSubtopicFilterBarHtml(chNum, subtopics, filter, countsMap, totalBase, matchedCount) {
+    const mode = filter.mode === "exclude" ? "exclude" : "include";
+    const includeSet = new Set(filter.include || []);
+    const excludeSet = new Set(filter.exclude || []);
+    const active = hasActiveSubtopicFilter(filter);
+    let summaryText = `共 ${totalBase} 题`;
+    if (active) {
+      const parts = [];
+      if (includeSet.size) parts.push(`仅练 ${includeSet.size} 项`);
+      if (excludeSet.size) parts.push(`排除 ${excludeSet.size} 项`);
+      summaryText = `${parts.join(" · ")} · 匹配 ${matchedCount} / ${totalBase} 题`;
+    }
+    const chipsHtml = subtopics.map(st => {
+      const cnt = countsMap.get(st) || 0;
+      const chipState = includeSet.has(st) ? "include" : excludeSet.has(st) ? "exclude" : "neutral";
+      const prefix = chipState === "include" ? "✓" : chipState === "exclude" ? "✕" : "";
+      const stateLabel = chipState === "include" ? "已选仅练" : chipState === "exclude" ? "已排除" : "未筛选";
+      const ariaLabel = `${st}，${cnt} 题，当前${stateLabel}`;
+      return `<button type="button" class="subtopic-chip is-${chipState}" data-subtopic="${escapeHtml(st)}" data-subtopic-state="${chipState}" aria-pressed="${chipState !== "neutral" ? "true" : "false"}" aria-label="${escapeHtml(ariaLabel)}">${prefix ? `<span class="subtopic-chip-mark" aria-hidden="true">${prefix}</span>` : ""}<span class="subtopic-chip-label">${escapeHtml(st)}</span><span class="subtopic-chip-count">${cnt}</span></button>`;
+    }).join("");
+    return `<div class="subtopic-bar-head">`
+      + `<span class="subtopic-bar-title">子主题</span>`
+      + `<div class="subtopic-mode-switch" role="group" aria-label="子主题筛选模式">`
+      + `<button type="button" class="subtopic-mode-btn${mode === "include" ? " active" : ""}" data-subtopic-mode="include" aria-pressed="${mode === "include" ? "true" : "false"}">仅练选中</button>`
+      + `<button type="button" class="subtopic-mode-btn${mode === "exclude" ? " active" : ""}" data-subtopic-mode="exclude" aria-pressed="${mode === "exclude" ? "true" : "false"}">排除选中</button>`
+      + `</div>`
+      + `<span class="subtopic-summary${matchedCount === 0 && active ? " is-zero" : ""}" role="status" aria-live="polite">${escapeHtml(summaryText)}</span>`
+      + (active ? `<button type="button" class="subtopic-clear-btn" data-subtopic-clear="true" aria-label="清空本章子主题筛选">清空</button>` : "")
+      + `</div>`
+      + `<div class="subtopic-chips" role="group" aria-label="本章子主题标签">${chipsHtml}</div>`;
+  }
+
+  function renderSubtopicFilterBar() {
+    const bar = $("subtopicFilterBar");
+    if (!bar) return;
+    const useSharedSet = !!(state.sharedSet && state.sharedSet.active && (state.mode === "practice" || state.mode === "study"));
+    const show = state.chapter > 0 && state.mode !== "exam" && !useSharedSet;
+    if (!show) {
+      bar.classList.add("hidden");
+      return;
+    }
+    const subtopics = getChapterSubtopics(state.chapter);
+    if (!subtopics.length) {
+      bar.classList.add("hidden");
+      return;
+    }
+    const filter = getChapterSubtopicFilter(state.chapter);
+    const { counts, totalBase } = computeChapterSubtopicCounts(state.chapter);
+    const matchedCount = state.list.length;
+    bar.classList.remove("hidden");
+    const html = buildSubtopicFilterBarHtml(state.chapter, subtopics, filter, counts, totalBase, matchedCount);
+    if (bar._lastRenderedHtml === html) return;
+    preserveContainerFocus(bar, () => {
+      bar.innerHTML = html;
+      bar._lastRenderedHtml = html;
+    });
   }
 
   function syncMobileFilterDisclosureUI() {
@@ -4707,6 +5046,7 @@
     $("chapterSelect").value = String(state.chapter);
     $("statusSelect").value = state.statusFilter;
     syncTagFilterOptions();
+    if (typeof renderSubtopicFilterBar === "function") renderSubtopicFilterBar();
     syncSrsUI();
     const shareBtn = $("btnShareSet");
     if (shareBtn) {
@@ -5025,6 +5365,9 @@
           ? "试试切换筛选条件、清空搜索关键词或查看全书笔记。"
           : "刷题时点击题目下方的「添加个人笔记」，或在 AI 助教回复中一键写入笔记，所有笔记题目都会集中收录在这里。";
         if (!hasFilters) resetBtn.classList.add("hidden");
+      } else if (state.chapter > 0 && hasActiveSubtopicFilter(getChapterSubtopicFilter(state.chapter))) {
+        $("emptyTitle").textContent = "当前子主题筛选下暂无题目";
+        $("emptyDesc").textContent = "可取消部分排除、调整子主题选择，或点击下方按钮重置筛选条件。";
       } else {
         $("emptyTitle").textContent = "当前筛选下暂无题目";
         $("emptyDesc").textContent = "试试切换筛选条件、清空搜索关键词或选择其他章节。";
@@ -5057,6 +5400,15 @@
       : q.type === "mcq" ? course.singleSelectLabel || `${q.subType} 型题` : q.subType;
     $("qChapterBadge").textContent = course.chapterBadge?.(q.chapter) || `第 ${q.chapter} 章`;
     $("qChapterBadge").title = ch ? ch.title : "";
+    const stBadge = $("qSubtopicBadge");
+    if (stBadge) {
+      const stText = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+      stBadge.classList.toggle("hidden", !stText);
+      if (stText) {
+        stBadge.textContent = stText;
+        stBadge.title = `子主题：${stText}`;
+      }
+    }
     $("qNumberBadge").textContent = `第 ${q.num} 题`;
     $("qRecoveredBadge").classList.toggle("hidden", !(course.missingAnswerBadge ? q.missingAnswer : q.answerRecovered));
 
@@ -7085,6 +7437,23 @@
     $("btnMobileFiltersToggle")?.addEventListener("click", () => {
       setMobileFiltersOpen(!state.mobileFiltersOpen);
     });
+    $("subtopicFilterBar")?.addEventListener("click", e => {
+      if (!(state.chapter > 0)) return;
+      const modeBtn = e.target.closest("button[data-subtopic-mode]");
+      if (modeBtn) {
+        setChapterSubtopicMode(state.chapter, modeBtn.dataset.subtopicMode);
+        return;
+      }
+      const clearBtn = e.target.closest("button[data-subtopic-clear]");
+      if (clearBtn) {
+        clearChapterSubtopicFilter(state.chapter);
+        return;
+      }
+      const chipBtn = e.target.closest("button[data-subtopic]");
+      if (chipBtn) {
+        toggleChapterSubtopic(state.chapter, chipBtn.dataset.subtopic);
+      }
+    });
     $("btnChOutOfScope").addEventListener("click", () => {
       if (state.chapter > 0) toggleChapterTag(state.chapter, "outOfScope");
     });
@@ -7111,6 +7480,9 @@
       state.statusFilter = "all";
       state.tagFilter = "";
       state.searchQuery = "";
+      if (state.chapter > 0 && hasActiveSubtopicFilter(getChapterSubtopicFilter(state.chapter))) {
+        clearChapterSubtopicFilter(state.chapter, { rerender: false });
+      }
       if (state.mode === "wrong" || state.mode === "bookmark" || state.mode === "review" || state.mode === "excluded" || state.mode === "notes") {
         state.chapter = 0;
       } else if (preTagChapter !== null && state.chapter === 0 && !state.sharedSet?.active) {
@@ -7524,6 +7896,9 @@
         prefs: Object.assign(base.prefs, parsed.prefs || {}, {
           chapterTags: parsed.prefs && parsed.prefs.chapterTags && typeof parsed.prefs.chapterTags === "object" && !Array.isArray(parsed.prefs.chapterTags)
             ? parsed.prefs.chapterTags
+            : {},
+          chapterSubtopics: typeof normalizeChapterSubtopicsMap === "function"
+            ? normalizeChapterSubtopicsMap(parsed.prefs && parsed.prefs.chapterSubtopics)
             : {},
           keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
             ? parsed.prefs.keyboardShortcuts

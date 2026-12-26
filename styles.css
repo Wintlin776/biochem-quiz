@@ -4744,7 +4744,8 @@ dialog.lightbox[open]::backdrop {
 .filter-bar.is-exam-review .mobile-filters,
 .filter-bar.is-exam-review #excludedTagFilters,
 .filter-bar.is-exam-review #typeFilters,
-.filter-bar.is-exam-review #statusFilters {
+.filter-bar.is-exam-review #statusFilters,
+.filter-bar.is-exam-review #subtopicFilterBar {
   display: none !important;
 }
 .exam-review-filters {
@@ -6392,4 +6393,217 @@ dialog.lightbox[open]::backdrop {
     animation: none;
   }
 }
+
+/* =====================================================================
+   Per-Chapter Subtopic Filter Bar & Question Subtopic Badge
+   ===================================================================== */
+.subtopic-filter-bar {
+  flex: 1 0 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--control-radius, 10px);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.subtopic-filter-bar.is-exam-setup {
+  padding: 12px;
+  background: var(--surface-2);
+}
+
+.subtopic-bar-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.subtopic-bar-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-2);
+  letter-spacing: 0.01em;
+}
+
+.subtopic-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: calc(var(--control-radius, 10px) - 2px);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  gap: 2px;
+}
+
+.subtopic-mode-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 4px 9px;
+  border-radius: calc(var(--control-radius, 10px) - 4px);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
+}
+
+.subtopic-mode-btn:hover {
+  color: var(--ink);
+}
+
+.subtopic-mode-btn.active[data-subtopic-mode="include"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink, var(--accent));
+}
+
+.subtopic-mode-btn.active[data-subtopic-mode="exclude"] {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.subtopic-summary {
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+
+.subtopic-summary.is-zero {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.subtopic-clear-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard);
+}
+
+.subtopic-clear-btn:hover {
+  border-color: var(--accent-border);
+  color: var(--accent-ink, var(--accent));
+  background: var(--accent-soft);
+}
+
+.subtopic-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.subtopic-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
+}
+
+.subtopic-chip:hover {
+  border-color: var(--accent-border);
+  color: var(--ink);
+}
+
+.subtopic-chip.is-include {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink, var(--accent));
+  font-weight: 600;
+}
+
+.subtopic-chip.is-exclude {
+  border-color: var(--bad-border);
+  background: var(--bad-soft);
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.subtopic-chip.is-exclude .subtopic-chip-label {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.subtopic-chip-mark {
+  font-size: 0.74rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.subtopic-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subtopic-chip-count {
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.82;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  flex-shrink: 0;
+}
+
+.q-badge.subtopic-badge {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--ink-2);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .subtopic-filter-bar {
+    padding: 9px 10px;
+    gap: 7px;
+  }
+  .subtopic-summary {
+    margin-left: 0;
+    flex-basis: 100%;
+    order: 4;
+  }
+  .subtopic-clear-btn {
+    margin-left: auto;
+  }
+  .subtopic-chip {
+    min-height: 32px;
+    padding: 4px 9px;
+    font-size: 0.78rem;
+  }
+  .q-badge.subtopic-badge {
+    max-width: 160px;
+  }
+}
+
 
