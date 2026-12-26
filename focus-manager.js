@@ -674,6 +674,8 @@
   window.FocusManager = {
     getFocusableElements,
     focusSafely,
+    focusInitialTarget,
+    restoreTriggerFocus,
     captureFocus,
     preserveFocus,
     openModalDialog,

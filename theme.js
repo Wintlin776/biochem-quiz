@@ -101,6 +101,139 @@
       surface: "hairline-oled",
       density: "compact",
     },
+    {
+      id: "cyberpunk",
+      name: "赛博霓虹",
+      desc: "霓虹网格 · 赛博机能",
+      scheme: "dark",
+      swatchBg: "#07060F",
+      swatchSurface: "#0F0D1F",
+      swatchInk: "#00F0FF",
+      swatchBorder: "#00F0FF",
+      swatchBorderWidth: "1.5px",
+      swatchShadow: "0 0 8px rgba(0, 240, 255, 0.55)",
+      swatchAccent: "linear-gradient(90deg, #00F0FF 0%, #FF2A85 100%)",
+      swatchDotAccent: "#00F0FF",
+      previewRadius: "2px",
+      previewFont: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace',
+      previewSample: "C//",
+      typography: "cyber-hud",
+      surface: "neon-grid",
+      density: "compact",
+    },
+    {
+      id: "brutalist",
+      name: "波普野兽",
+      desc: "撞色硬框 · 偏移硬影",
+      scheme: "light",
+      swatchBg: "#FFFDF5",
+      swatchSurface: "#FFE600",
+      swatchInk: "#09090B",
+      swatchBorder: "#09090B",
+      swatchBorderWidth: "2px",
+      swatchShadow: "2px 2px 0 #09090B",
+      swatchAccent: "#1D39F6",
+      previewRadius: "0px",
+      previewFont: '"Arial Black", "PingFang SC", "Noto Sans SC", sans-serif',
+      previewSample: "POP",
+      typography: "brutalist-heavy",
+      surface: "hard-offset",
+      density: "punchy",
+    },
+    {
+      id: "terminal",
+      name: "复古终端",
+      desc: "CRT 绿磷光 · 命令行",
+      scheme: "dark",
+      swatchBg: "#050A06",
+      swatchSurface: "#09140B",
+      swatchInk: "#39FF6E",
+      swatchBorder: "#2E8544",
+      swatchBorderWidth: "1px",
+      swatchShadow: "0 0 7px rgba(57, 255, 110, 0.35)",
+      swatchAccent: "#39FF6E",
+      previewRadius: "0px",
+      previewFont: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace',
+      previewSample: ">_",
+      typography: "crt-mono",
+      surface: "scanline-phosphor",
+      density: "compact",
+    },
+    {
+      id: "editorial",
+      name: "杂志期刊",
+      desc: "报刊衬线 · 朱红留白",
+      scheme: "light",
+      swatchBg: "#F7F3EB",
+      swatchSurface: "#FFFDF8",
+      swatchInk: "#171412",
+      swatchBorder: "#B91C2C",
+      swatchBorderWidth: "1.5px",
+      swatchAccent: "#B91C2C",
+      previewRadius: "1px",
+      previewFont: '"Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif',
+      previewSample: "刊A",
+      typography: "magazine-serif",
+      surface: "print-ruled",
+      density: "relaxed",
+    },
+    {
+      id: "synthwave",
+      name: "蒸汽落日",
+      desc: "暮紫霞光 · 霓虹玻璃",
+      scheme: "dark",
+      swatchBg: "#120924",
+      swatchSurface: "linear-gradient(145deg, #21103F 0%, #31144D 100%)",
+      swatchInk: "#FAF5FF",
+      swatchBorder: "#FF5FA2",
+      swatchBorderWidth: "1.5px",
+      swatchShadow: "0 0 8px rgba(255, 95, 162, 0.45)",
+      swatchAccent: "linear-gradient(90deg, #FF5FA2 0%, #FFB84D 50%, #38E8FF 100%)",
+      swatchDotAccent: "#FF5FA2",
+      previewRadius: "10px",
+      previewFont: '"Avenir Next", "PingFang SC", "Noto Sans SC", sans-serif',
+      previewSample: "SYN",
+      typography: "retro-future",
+      surface: "vapor-glass",
+      density: "balanced",
+    },
+    {
+      id: "biolum",
+      name: "深海荧光",
+      desc: "深渊微光 · 液态玻璃",
+      scheme: "dark",
+      swatchBg: "#041016",
+      swatchSurface: "linear-gradient(145deg, #081E2A 0%, #0A2E38 100%)",
+      swatchInk: "#E8FBFF",
+      swatchBorder: "#22E6B8",
+      swatchBorderWidth: "1px",
+      swatchShadow: "0 0 8px rgba(34, 230, 184, 0.4)",
+      swatchAccent: "#22E6B8",
+      previewRadius: "14px",
+      previewFont: '"Hiragino Maru Gothic ProN", "PingFang SC", "Noto Sans SC", ui-rounded, sans-serif',
+      previewSample: "BIO",
+      typography: "organic-rounded",
+      surface: "abyssal-glass",
+      density: "airy",
+    },
+    {
+      id: "swiss",
+      name: "瑞士极简",
+      desc: "纯黑白网格 · 极锐排版",
+      scheme: "light",
+      swatchBg: "#FFFFFF",
+      swatchSurface: "#FFFFFF",
+      swatchInk: "#000000",
+      swatchBorder: "#000000",
+      swatchBorderWidth: "1.5px",
+      swatchAccent: "#E10600",
+      previewRadius: "0px",
+      previewFont: '"Helvetica Neue", Helvetica, "PingFang SC", "Noto Sans SC", sans-serif',
+      previewSample: "CH",
+      typography: "swiss-grotesk",
+      surface: "grid-monochrome",
+      density: "crisp",
+    },
   ];
 
   const THEME_MAP = Object.create(null);
@@ -208,7 +341,8 @@
     const meta = getThemeMeta(currentTheme);
     mountedPickers.forEach(p => {
       if (p.dot) {
-        p.dot.style.background = `linear-gradient(135deg, ${meta.swatchBg} 48%, ${meta.swatchAccent} 52%)`;
+        const dotAccent = meta.swatchDotAccent || meta.swatchAccent;
+        p.dot.style.background = `linear-gradient(135deg, ${meta.swatchBg} 48%, ${dotAccent} 52%)`;
       }
       if (p.label) {
         p.label.textContent = meta.name;
@@ -261,6 +395,8 @@
     sw.style.background = theme.swatchSurface;
     sw.style.color = theme.swatchInk;
     sw.style.borderColor = theme.swatchBorder;
+    if (theme.swatchBorderWidth) sw.style.borderWidth = theme.swatchBorderWidth;
+    if (theme.swatchShadow) sw.style.boxShadow = theme.swatchShadow;
     sw.style.borderRadius = theme.previewRadius;
     sw.style.fontFamily = theme.previewFont;
 
@@ -332,7 +468,7 @@
     const head = document.createElement("div");
     head.id = `${menuId}Head`;
     head.className = "theme-menu-head";
-    head.textContent = "外观主题 · 字体与质感";
+    head.textContent = `外观主题 · ${THEMES.length} 种风格`;
     menu.appendChild(head);
 
     const menuList = document.createElement("div");
@@ -487,20 +623,47 @@
       }
     });
 
+    function getColumnCount() {
+      const style = typeof window.getComputedStyle === "function"
+        ? window.getComputedStyle(menuList)
+        : null;
+      const raw = style && typeof style.gridTemplateColumns === "string"
+        ? style.gridTemplateColumns.trim()
+        : "";
+      if (!raw || raw === "none") return 1;
+      const tracks = raw.split(/\s+/).filter(Boolean).length;
+      return tracks > 0 ? tracks : 1;
+    }
+
     menu.addEventListener("keydown", e => {
       const idx = items.indexOf(document.activeElement);
+      const len = items.length;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
         closeMenu(true);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        e.stopPropagation();
+        const nextIdx = idx < 0 ? 0 : (idx + 1) % len;
+        items[nextIdx].focus();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        e.stopPropagation();
+        const nextIdx = idx < 0 ? len - 1 : (idx - 1 + len) % len;
+        items[nextIdx].focus();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
         e.stopPropagation();
-        items[(idx + 1 + items.length) % items.length].focus();
+        const cols = getColumnCount();
+        const nextIdx = idx < 0 ? 0 : ((idx + cols) % len + len) % len;
+        items[nextIdx].focus();
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         e.stopPropagation();
-        items[(idx - 1 + items.length) % items.length].focus();
+        const cols = getColumnCount();
+        const nextIdx = idx < 0 ? len - 1 : ((idx - cols) % len + len) % len;
+        items[nextIdx].focus();
       } else if (e.key === "Home") {
         e.preventDefault();
         e.stopPropagation();
