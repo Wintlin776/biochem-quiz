@@ -148,45 +148,66 @@ async function getMemberCount(db) {
   return Number(row?.cnt || 0);
 }
 
-async function insertMemberAccount(db, { label, passphrase, syncEnabled, aiEnabled, aiDailyLimit, nowMs }) {
-  const keyHash = await sha256Hex(passphrase);
-  const exists = await db.prepare(
-    "SELECT status, is_admin FROM passphrase_accounts WHERE key_hash = ? LIMIT 1"
-  ).bind(keyHash).first();
+function normalizeAiDailyLimit(aiDailyLimit) {
+  const parsed = Number(aiDailyLimit);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null;
+}
+
+function prepareMemberUpsert(db, { keyHash, exists, label, passphrase, syncEnabled, aiEnabled, aiDailyLimit, nowMs }) {
   if (exists && (exists.status !== "deleted" || Number(exists.is_admin) === 1)) {
     throw Object.assign(new Error("该口令已存在，请更换"), { status: 409 });
   }
   const keyHint = maskPassphrase(passphrase);
-  const dailyVal = (Number.isFinite(Number(aiDailyLimit)) && Number(aiDailyLimit) > 0)
-    ? Math.floor(Number(aiDailyLimit))
-    : null;
-  if (exists) {
-    await db.prepare(
+  const syncFlag = syncEnabled ? 1 : 0;
+  const aiFlag = aiEnabled ? 1 : 0;
+  const dailyVal = normalizeAiDailyLimit(aiDailyLimit);
+  const statement = exists
+    ? db.prepare(
       `UPDATE passphrase_accounts
        SET label = ?, key_hint = ?, status = 'active', sync_enabled = ?, ai_enabled = ?,
            ai_daily_limit = ?, updated_at = ?
        WHERE key_hash = ? AND status = 'deleted'`
-    ).bind(label, keyHint, syncEnabled ? 1 : 0, aiEnabled ? 1 : 0, dailyVal, nowMs, keyHash).run();
-  } else {
-    await db.prepare(
+    ).bind(label, keyHint, syncFlag, aiFlag, dailyVal, nowMs, keyHash)
+    : db.prepare(
       `INSERT INTO passphrase_accounts (
         key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
         ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
         last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
       ) VALUES (?, ?, ?, 'active', 0, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?, ?)`
-    ).bind(keyHash, label, keyHint, syncEnabled ? 1 : 0, aiEnabled ? 1 : 0, dailyVal, nowMs, nowMs).run();
-  }
+    ).bind(keyHash, label, keyHint, syncFlag, aiFlag, dailyVal, nowMs, nowMs);
 
   return {
-    keyHash,
-    label,
-    keyHint,
-    passphrase,
-    status: "active",
-    syncEnabled: !!syncEnabled,
-    aiEnabled: !!aiEnabled,
-    aiDailyLimit: dailyVal,
+    statement,
+    member: {
+      keyHash,
+      label,
+      keyHint,
+      passphrase,
+      status: "active",
+      syncEnabled: !!syncEnabled,
+      aiEnabled: !!aiEnabled,
+      aiDailyLimit: dailyVal,
+    },
   };
+}
+
+async function insertMemberAccount(db, { label, passphrase, syncEnabled, aiEnabled, aiDailyLimit, nowMs }) {
+  const keyHash = await sha256Hex(passphrase);
+  const exists = await db.prepare(
+    "SELECT status, is_admin FROM passphrase_accounts WHERE key_hash = ? LIMIT 1"
+  ).bind(keyHash).first();
+  const { statement, member } = prepareMemberUpsert(db, {
+    keyHash,
+    exists,
+    label,
+    passphrase,
+    syncEnabled,
+    aiEnabled,
+    aiDailyLimit,
+    nowMs,
+  });
+  await statement.run();
+  return member;
 }
 
 export const onRequestOptions = createOptionsHandler(METHODS);
@@ -488,9 +509,6 @@ export async function onRequestPost(context) {
         }, 403, request, METHODS);
       }
       const prefix = (typeof body?.prefix === "string" && body.prefix.trim() ? body.prefix.trim() : "成员").slice(0, 20);
-      const dailyVal = (Number.isFinite(Number(aiDailyLimit)) && Number(aiDailyLimit) > 0)
-        ? Math.floor(Number(aiDailyLimit))
-        : null;
       const seenPassphrases = new Set();
       const candidates = [];
       for (let i = 1; i <= count; i++) {
@@ -525,48 +543,23 @@ export async function onRequestPost(context) {
         }
       }
 
-      const syncFlag = syncEnabled ? 1 : 0;
-      const aiFlag = aiEnabled ? 1 : 0;
       const writeStmts = [];
       const created = [];
       for (let i = 0; i < candidates.length; i++) {
         const { label, passphrase } = candidates[i];
         const keyHash = keyHashes[i];
-        const exists = existingByHash.get(keyHash);
-        if (exists && (exists.status !== "deleted" || Number(exists.is_admin) === 1)) {
-          throw Object.assign(new Error("该口令已存在，请更换"), { status: 409 });
-        }
-        const keyHint = maskPassphrase(passphrase);
-        if (exists) {
-          writeStmts.push(
-            db.prepare(
-              `UPDATE passphrase_accounts
-               SET label = ?, key_hint = ?, status = 'active', sync_enabled = ?, ai_enabled = ?,
-                   ai_daily_limit = ?, updated_at = ?
-               WHERE key_hash = ? AND status = 'deleted'`
-            ).bind(label, keyHint, syncFlag, aiFlag, dailyVal, nowMs, keyHash)
-          );
-        } else {
-          writeStmts.push(
-            db.prepare(
-              `INSERT INTO passphrase_accounts (
-                key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
-                ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
-                last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
-              ) VALUES (?, ?, ?, 'active', 0, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?, ?)`
-            ).bind(keyHash, label, keyHint, syncFlag, aiFlag, dailyVal, nowMs, nowMs)
-          );
-        }
-        created.push({
+        const { statement, member } = prepareMemberUpsert(db, {
           keyHash,
+          exists: existingByHash.get(keyHash),
           label,
-          keyHint,
           passphrase,
-          status: "active",
-          syncEnabled: !!syncEnabled,
-          aiEnabled: !!aiEnabled,
-          aiDailyLimit: dailyVal,
+          syncEnabled,
+          aiEnabled,
+          aiDailyLimit,
+          nowMs,
         });
+        writeStmts.push(statement);
+        created.push(member);
       }
 
       if (typeof db.batch === "function") {
