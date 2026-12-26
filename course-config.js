@@ -77,7 +77,7 @@ window.QuizCourses = {
     portalEntry: "mayuan/",
     totalQuestions: 326,
     syncEndpoint: "/mayuan/api/sync",
-    searchPlaceholder: "搜索题干、选项或答案",
+    searchPlaceholder: "搜索题干、选项、答案或解析",
     globalKey: "MAYUAN_DATA",
     parts: ["教材章节 · 导论–第 7 章", "附录 · 2025 考研真题"],
     materials: { path: "mayuan", description: "马克思主义基本原理讲义、提纲与真题资料" },
