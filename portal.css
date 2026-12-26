@@ -1285,6 +1285,28 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
 }
 .admin-panel-head h2 { margin: 0; font-size: 1.04rem; font-weight: 720; }
 .admin-muted { font-size: 0.8rem; color: var(--muted); }
+.admin-quota-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-muted.is-full {
+  color: var(--mid);
+  font-weight: 640;
+}
+.admin-quota-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--mid-border);
+  background: var(--warn-badge-bg);
+  color: var(--warn-badge-ink);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
 .admin-pending-list { display: flex; flex-direction: column; gap: 10px; }
 .admin-site-list {
   display: grid;
@@ -1442,8 +1464,14 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 10px 0;
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
   border-bottom: 1px solid var(--border);
+  transition: background var(--motion-base) var(--ease-out), box-shadow var(--motion-base) var(--ease-out);
+}
+.admin-pending-item.is-highlighted {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
 }
 .admin-pending-info { display: flex; flex-direction: column; gap: 2px; }
 .admin-pending-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1491,7 +1519,18 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   border-color: var(--accent);
   color: var(--on-accent);
 }
-.admin-action-btn:hover { background: var(--accent-hover); color: var(--on-accent); }
+.admin-action-btn:hover:not(:disabled) { background: var(--accent-hover); color: var(--on-accent); }
+.admin-danger-btn {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--on-bad);
+}
+.admin-danger-btn:hover:not(:disabled) {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--on-bad);
+  filter: brightness(0.92);
+}
 .admin-btn-sm { height: 34px; padding: 0 11px; font-size: 0.8rem; }
 .admin-table-wrap {
   overflow-x: auto;
@@ -1701,6 +1740,7 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
 .admin-rename-field { margin-bottom: 12px; }
 .admin-rename-field .sync-input { flex: 0 0 auto; width: 100%; height: 38px; }
 .admin-modal-actions { margin-top: 14px; margin-bottom: 0; }
+.admin-modal-actions-end { justify-content: flex-end; }
 .admin-keys-field { margin-bottom: 10px; }
 .admin-keys-textarea {
   width: 100%;
