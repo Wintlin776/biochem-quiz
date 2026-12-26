@@ -2402,12 +2402,16 @@ dialog.lightbox[open]::backdrop {
   transform: translate(-50%, 0) scale(1);
   opacity: 1;
   visibility: visible;
+  width: max-content;
+  max-width: calc(100vw - 24px);
   padding: 9px 18px;
-  border-radius: 99px;
+  border-radius: var(--radius-sm);
   background: var(--ink);
   color: var(--surface);
   font-size: 0.85rem;
   font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
   box-shadow: var(--shadow-md);
   z-index: 100;
   pointer-events: none;
@@ -2504,6 +2508,9 @@ dialog.lightbox[open]::backdrop {
     flex: 1 0 100%;
     max-width: none;
   }
+}
+
+@media (min-width: 821px) and (max-width: 960px) {
   body:has(.topbar.search-open) .toast { top: 108px; }
 }
 
@@ -2598,6 +2605,16 @@ dialog.lightbox[open]::backdrop {
   .home-metrics, .exam-score-grid { grid-template-columns: repeat(2, 1fr); }
   .home-ch-row { grid-template-columns: minmax(0, 1fr) 64px; }
   .home-ch-row .ch-bar, .home-ch-row .home-ch-acc { display: none; }
+  .toast {
+    top: auto;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .toast.hidden {
+    transform: translate(-50%, 8px) scale(0.96);
+  }
+  body:has(.nav-footer:not(.hidden)) .toast {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 @media (max-width: 680px) {
