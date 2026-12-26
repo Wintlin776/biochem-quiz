@@ -17,14 +17,7 @@
 
   const $ = id => document.getElementById(id);
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   function showToast(msg, isErr) {
     const el = $("adminToast");
@@ -93,7 +86,30 @@
         inputEl.setAttribute("aria-invalid", "true");
         inputEl.setAttribute("aria-describedby", "adminAuthError");
       }
-      window.LiveAnnouncer?.announce(errMsg, "assertive");
+    } else {
+      if (errEl) {
+        errEl.textContent = "";
+        errEl.classList.add("hidden");
+      }
+      if (inputEl) {
+        inputEl.removeAttribute("aria-invalid");
+        inputEl.removeAttribute("aria-describedby");
+      }
+    }
+  }
+
+  function setRenameError(errMsg) {
+    const errEl = $("renameError");
+    const inputEl = $("renameLabelInput");
+    if (errMsg) {
+      if (errEl) {
+        errEl.textContent = errMsg;
+        errEl.classList.remove("hidden");
+      }
+      if (inputEl) {
+        inputEl.setAttribute("aria-invalid", "true");
+        inputEl.setAttribute("aria-describedby", "renameError");
+      }
     } else {
       if (errEl) {
         errEl.textContent = "";
@@ -201,10 +217,8 @@
     if (pendingKeyHashes.has(keyHash) || isRenaming) return;
     renameTarget = { keyHash, currentLabel: acct ? acct.label : "", trigger: trigger || null };
     const input = $("renameLabelInput");
-    const errEl = $("renameError");
     input.value = renameTarget.currentLabel;
-    errEl.textContent = "";
-    errEl.classList.add("hidden");
+    setRenameError("");
     window.FocusManager.openModalDialog($("renameModal"), trigger, input);
     input.select();
   }
@@ -220,19 +234,23 @@
       return;
     }
     section.classList.remove("hidden");
-    list.innerHTML = pending.map(a => `
-      <div class="admin-pending-item" data-key-hash="${escapeHtml(a.keyHash)}">
+    list.innerHTML = pending.map(a => {
+      const safeLabel = escapeHtml(a.label);
+      const safeHash = escapeHtml(a.keyHash);
+      return `
+      <div class="admin-pending-item" data-key-hash="${safeHash}">
         <div class="admin-pending-info">
-          <strong>${escapeHtml(a.label)}</strong>
+          <strong>${safeLabel}</strong>
           <span class="admin-muted">掩码 ${escapeHtml(a.keyHint)} · 申请于 ${escapeHtml(formatExactTime(a.createdAt))}</span>
         </div>
         <div class="admin-pending-actions">
-          <button type="button" class="sync-pill-btn" data-approve-sync="${escapeHtml(a.keyHash)}">批准（仅同步）</button>
-          <button type="button" class="sync-pill-btn admin-action-btn" data-approve-all="${escapeHtml(a.keyHash)}">批准 + 开 Gemini</button>
-          <button type="button" class="btn-danger-outline admin-btn-sm" data-reject="${escapeHtml(a.keyHash)}">拒绝删除</button>
+          <button type="button" class="sync-pill-btn" data-approve-sync="${safeHash}" aria-label="批准（仅同步） ${safeLabel}">批准（仅同步）</button>
+          <button type="button" class="sync-pill-btn admin-action-btn" data-approve-all="${safeHash}" aria-label="批准 + 开 Gemini ${safeLabel}">批准 + 开 Gemini</button>
+          <button type="button" class="btn-danger-outline admin-btn-sm" data-reject="${safeHash}" aria-label="拒绝删除 ${safeLabel}">拒绝删除</button>
         </div>
       </div>
-    `).join("");
+    `;
+    }).join("");
   }
 
   function renderAccounts(accounts) {
@@ -249,12 +267,15 @@
       const syncChecked = a.syncEnabled ? "checked" : "";
       const aiChecked = a.aiEnabled ? "checked" : "";
       const disableSync = a.isAdmin ? "disabled" : "";
+      const safeLabel = escapeHtml(a.label);
+      const safeHash = escapeHtml(a.keyHash);
+      const statusAction = a.status === "active" ? "停用" : "启用";
       const aiLimitVal = a.aiDailyLimit === null ? "" : String(a.aiDailyLimit);
       const ops = a.isAdmin
         ? `<span class="admin-muted">主口令受保护</span>`
         : `<div class="admin-row-ops">
-             <button type="button" class="admin-mini-btn" data-toggle-status="${escapeHtml(a.keyHash)}" data-next-status="${a.status === "active" ? "disabled" : "active"}">${a.status === "active" ? "停用" : "启用"}</button>
-             <button type="button" class="admin-mini-btn danger" data-delete="${escapeHtml(a.keyHash)}">删除</button>
+             <button type="button" class="admin-mini-btn" data-toggle-status="${safeHash}" data-next-status="${a.status === "active" ? "disabled" : "active"}" aria-label="${statusAction} ${safeLabel}">${statusAction}</button>
+             <button type="button" class="admin-mini-btn danger" data-delete="${safeHash}" aria-label="删除 ${safeLabel}">删除</button>
            </div>`;
 
       const ventDown = Number(a.ventThumbsDown || 0);
@@ -272,7 +293,7 @@
         <tr data-key-hash="${escapeHtml(a.keyHash)}">
           <td class="col-name">
             <div class="admin-name-cell">
-              <button type="button" class="admin-rename-btn" data-rename="${escapeHtml(a.keyHash)}" title="点击修改备注名">${escapeHtml(a.label)}</button>
+              <button type="button" class="admin-rename-btn" data-rename="${safeHash}" title="点击修改备注名" aria-label="修改 ${safeLabel} 备注名">${safeLabel}</button>
               ${statusBadge}
             </div>
           </td>
@@ -298,9 +319,9 @@
           </td>
           <td class="admin-num-cell col-vent" data-label="发泄计数" title="${escapeHtml(ventBreakdown || "暂无发泄记录")}">
             <div class="admin-metric-val">
-              <span>👎 <b>${ventDown.toLocaleString()}</b></span>
-              <span class="admin-sep">·</span>
-              <span>💩 <b>${ventPoop.toLocaleString()}</b></span>
+              <span><span aria-hidden="true">👎</span><span class="sr-only">倒赞</span> <b>${ventDown.toLocaleString()}</b></span>
+              <span class="admin-sep" aria-hidden="true">·</span>
+              <span><span aria-hidden="true">💩</span><span class="sr-only">拉完了</span> <b>${ventPoop.toLocaleString()}</b></span>
               <div class="admin-sub-num">共 ${ventTotal.toLocaleString()} 次</div>
             </div>
           </td>
@@ -755,11 +776,7 @@
     });
     renameDialog.addEventListener("close", () => {
       renameTarget = null;
-      const errEl = $("renameError");
-      if (errEl) {
-        errEl.textContent = "";
-        errEl.classList.add("hidden");
-      }
+      setRenameError("");
     });
 
     $("btnCloseRenameModal").addEventListener("click", closeRenameModal);
@@ -768,14 +785,12 @@
       e.preventDefault();
       if (isRenaming || !renameTarget) return;
       const input = $("renameLabelInput");
-      const errEl = $("renameError");
       const saveBtn = $("btnSaveRename");
       const cancelBtn = $("btnCancelRename");
       const closeBtn = $("btnCloseRenameModal");
       const next = (input.value || "").trim();
       if (!next) {
-        errEl.textContent = "备注名不能为空";
-        errEl.classList.remove("hidden");
+        setRenameError("备注名不能为空");
         input.focus();
         return;
       }
@@ -792,8 +807,7 @@
           })
         : null;
       isRenaming = true;
-      errEl.textContent = "";
-      errEl.classList.add("hidden");
+      setRenameError("");
       input.disabled = true;
       cancelBtn.disabled = true;
       closeBtn.disabled = true;
@@ -815,8 +829,7 @@
         restoreRenameFocus?.({ force: true });
       } else {
         restoreRenameFocus?.cancel?.();
-        errEl.textContent = "保存失败，请重试";
-        errEl.classList.remove("hidden");
+        setRenameError("保存失败，请重试");
         input.focus();
       }
     });

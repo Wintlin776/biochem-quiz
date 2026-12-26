@@ -104,14 +104,7 @@
       }));
   }
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   // Convert rich quiz HTML (tables, fractions, sub/sup) into clean readable text/Markdown for Gemini
   function htmlToReadableText(html) {
@@ -670,7 +663,7 @@
 
   function mount(config) {
     const courses = window.QuizCourses || {};
-    const course = config && typeof config.course === "string" && Object.prototype.hasOwnProperty.call(courses, config.course)
+    const course = config && typeof config.course === "string" && Object.hasOwn(courses, config.course)
       ? config.course
       : "biochem";
     const toggleBtn = document.getElementById(config.toggleBtnId || "btnToggleAi");
@@ -850,15 +843,22 @@
       const { spoilerFree, hasTable, assetImages } = getQuestionMeta(ctx);
       const options = {};
       const optionsEn = {};
-      if (q.options && typeof q.options === "object") {
-        Object.keys(q.options).sort().forEach(k => {
-          options[k] = htmlToReadableText(q.options[k]);
-          if (q.optionsEn && q.optionsEn[k]) optionsEn[k] = htmlToReadableText(q.optionsEn[k]);
+      const sourceOptions = ctx.displayOptions && typeof ctx.displayOptions === "object"
+        ? ctx.displayOptions
+        : q.options;
+      const sourceOptionsEn = ctx.displayOptionsEn && typeof ctx.displayOptionsEn === "object"
+        ? ctx.displayOptionsEn
+        : q.optionsEn;
+      if (sourceOptions && typeof sourceOptions === "object") {
+        Object.keys(sourceOptions).sort().forEach(k => {
+          options[k] = htmlToReadableText(sourceOptions[k]);
+          if (sourceOptionsEn && sourceOptionsEn[k]) optionsEn[k] = htmlToReadableText(sourceOptionsEn[k]);
         });
       }
-      const courseCfg = window.QuizCourses && Object.prototype.hasOwnProperty.call(window.QuizCourses, course)
+      const courseCfg = window.QuizCourses && Object.hasOwn(window.QuizCourses, course)
         ? window.QuizCourses[course]
         : null;
+      const effectiveAnswer = q.type === "mcq" && ctx.displayAnswer ? ctx.displayAnswer : q.answer;
       return {
         spoilerFree,
         hasTable,
@@ -878,7 +878,7 @@
           userChoice: ctx.localChoice || "",
           note: ctx.note || "",
           assetImages,
-          answer: spoilerFree ? undefined : htmlToReadableText(q.answer),
+          answer: spoilerFree ? undefined : htmlToReadableText(effectiveAnswer),
           answerEn: spoilerFree || !q.answerEn ? undefined : htmlToReadableText(q.answerEn),
           explanation: spoilerFree ? undefined : htmlToReadableText(q.explanation),
         },
@@ -1428,6 +1428,40 @@
       config.showToast?.("已恢复到输入框");
     }
 
+    function classifyFailure(msg) {
+      const status = Number(msg?.errorStatus || 0);
+      const code = String(msg?.errorCode || "");
+      if (status === 401 || code === "invalid_key" || code === "unregistered_passphrase") {
+        return {
+          retryable: false,
+          showSetupLink: true,
+          guidance: "",
+        };
+      }
+      if (status === 403) {
+        let guidance = "当前口令暂无 AI 助教使用权限，请联系管理员核对授权状态后再试。";
+        if (code === "passphrase_pending") {
+          guidance = "无需重复重试，请等待管理员审核通过后再使用。";
+        } else if (code === "passphrase_disabled") {
+          guidance = "请联系管理员重新启用口令后再使用，无需重复重试。";
+        } else if (code === "ai_disabled") {
+          guidance = "请联系管理员在后台开启 AI 助教权限后再试，无需重复重试。";
+        } else if (code === "ai_not_authorized") {
+          guidance = "请联系管理员将口令加入成员名单并开通权限，无需重复重试。";
+        }
+        return {
+          retryable: false,
+          showSetupLink: false,
+          guidance,
+        };
+      }
+      return {
+        retryable: true,
+        showSetupLink: false,
+        guidance: "",
+      };
+    }
+
     function renderMessages() {
       cancelPendingScroll();
       resetStreamState();
@@ -1448,9 +1482,9 @@
       };
       if (!thread.messages.length) {
         if (state === "offline") {
-          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">当前为本地离线文件（<code>file://</code>），AI 助教仅在线上 Cloudflare 站点可用。请通过线上地址访问后再提问。</div>`;
+          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">当前处于离线浏览模式，AI 助教需要联网访问在线题库后才能使用。请通过在线网址打开页面后再提问。</div>`;
         } else if (state === "no_key") {
-          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">尚未设置已注册的云同步口令，AI 助教暂不可用。请先前往首页完成配置。<div class="ai-empty-actions"><a class="ai-empty-link" href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a></div></div>`;
+          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">尚未设置云同步口令，AI 助教暂不可用。请先前往首页完成配置。<div class="ai-empty-actions"><a class="ai-empty-link" href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a></div></div>`;
         } else {
           wrap.innerHTML = `<div class="ai-empty-hint">已准备就绪，点上方快捷按钮或直接输入关于本题的疑问即可开始对话。</div>`;
         }
@@ -1489,13 +1523,23 @@
         let statusHtml = "";
         if (!m.streaming && m.failed) {
           const errText = m.error || "请求失败，未收到完整回复";
-          const recoveryActions = m.retryPayload
-            ? `<div class="ai-recovery-actions">
-                 <button type="button" class="ai-recovery-btn is-primary" data-retry-idx="${idx}">重试</button>
-                 <button type="button" class="ai-recovery-btn" data-restore-idx="${idx}">恢复到输入框</button>
-               </div>`
+          const failure = classifyFailure(m);
+          const guidanceHtml = failure.guidance
+            ? `<p class="ai-recovery-hint">${escapeHtml(failure.guidance)}</p>`
             : "";
-          statusHtml = `<div class="ai-msg-recovery"><p class="ai-recovery-text">${escapeHtml(errText)}</p>${recoveryActions}</div>`;
+          const actionParts = [];
+          if (failure.retryable && m.retryPayload) {
+            actionParts.push(`<button type="button" class="ai-recovery-btn is-primary" data-retry-idx="${idx}">重试</button>`);
+          } else if (failure.showSetupLink) {
+            actionParts.push(`<a class="ai-recovery-btn is-primary" href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a>`);
+          }
+          if (m.retryPayload) {
+            actionParts.push(`<button type="button" class="ai-recovery-btn" data-restore-idx="${idx}">恢复到输入框</button>`);
+          }
+          const recoveryActions = actionParts.length
+            ? `<div class="ai-recovery-actions">${actionParts.join("")}</div>`
+            : "";
+          statusHtml = `<div class="ai-msg-recovery"><p class="ai-recovery-text">${escapeHtml(errText)}</p>${guidanceHtml}${recoveryActions}</div>`;
         } else if (!m.streaming && m.aborted) {
           const stoppedText = m.text ? "已停止生成" : "已停止生成，尚未收到回复内容";
           const primaryAction = m.text
@@ -1600,47 +1644,64 @@
       const chip = container.querySelector("#aiContextChip");
       if (chip) chip.textContent = chipParts.join(" · ");
 
+      const thread = getThread(q.id);
+      const availState = getAvailabilityState();
+      const unavailable = availState === "offline" || availState === "no_key";
+
       const notice = container.querySelector("#aiNoticeBanner");
-      const key = getSharedKey();
-      if (!cloudSupported) {
-        notice.classList.remove("hidden");
-        notice.innerHTML = "当前为本地离线文件（<code>file://</code>），Gemini AI 助教仅在线上 Cloudflare 站点可用。";
-      } else if (key.length < 6) {
-        notice.classList.remove("hidden");
-        notice.innerHTML = `请先在首页设置已注册的同步口令以启用 AI 助教。<a href="${escapeHtml(portalSyncHref)}">前往首页设置</a>`;
-      } else {
-        notice.classList.add("hidden");
-        notice.innerHTML = "";
-        lastNoticeText = "";
-      }
-      if (!notice.classList.contains("hidden")) {
-        const noticeText = (notice.textContent || "").replace(/\s+/g, " ").trim();
-        if (noticeText && noticeText !== lastNoticeText) {
-          lastNoticeText = noticeText;
-          window.LiveAnnouncer?.announce(noticeText, "assertive");
+      if (notice) {
+        if (unavailable && thread.messages.length > 0) {
+          notice.classList.remove("hidden");
+          if (availState === "offline") {
+            notice.innerHTML = "当前处于离线浏览模式，AI 助教需要联网访问在线题库后才能使用。";
+          } else {
+            notice.innerHTML = `尚未设置云同步口令，AI 助教暂不可用。<a href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a>`;
+          }
+          const noticeText = (notice.textContent || "").replace(/\s+/g, " ").trim();
+          if (noticeText && noticeText !== lastNoticeText) {
+            lastNoticeText = noticeText;
+            window.LiveAnnouncer?.announce(noticeText, "assertive");
+          }
+        } else {
+          notice.classList.add("hidden");
+          notice.innerHTML = "";
+          if (unavailable) {
+            const emptyNoticeText = availState === "offline"
+              ? "当前处于离线浏览模式，AI 助教需要联网访问在线题库后才能使用。"
+              : "尚未设置云同步口令，AI 助教暂不可用。请先前往首页完成配置。";
+            if (emptyNoticeText !== lastNoticeText) {
+              lastNoticeText = emptyNoticeText;
+              window.LiveAnnouncer?.announce(emptyNoticeText, "assertive");
+            }
+          } else {
+            lastNoticeText = "";
+          }
         }
       }
 
       const qp = container.querySelector("#aiQuickPrompts");
       if (qp) {
-        const prompts = quickPromptsFor(info);
-        qp.innerHTML = prompts.map((p, i) =>
-          `<button type="button" class="chip ai-qp-chip" data-qp-idx="${i}">${escapeHtml(p.label)}</button>`
-        ).join("");
-        qp.querySelectorAll("[data-qp-idx]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            const p = prompts[Number(btn.dataset.qpIdx)];
-            if (p) sendPrompt(p.prompt, { skipClearComposer: true });
+        qp.classList.toggle("hidden", unavailable);
+        if (unavailable) {
+          qp.innerHTML = "";
+        } else {
+          const prompts = quickPromptsFor(info);
+          qp.innerHTML = prompts.map((p, i) =>
+            `<button type="button" class="chip ai-qp-chip" data-qp-idx="${i}">${escapeHtml(p.label)}</button>`
+          ).join("");
+          qp.querySelectorAll("[data-qp-idx]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const p = prompts[Number(btn.dataset.qpIdx)];
+              if (p) sendPrompt(p.prompt, { skipClearComposer: true });
+            });
           });
-        });
+        }
       }
 
       renderAttachments();
-      const thread = getThread(q.id);
-      const availState = getAvailabilityState();
       const emptyState = thread.messages.length
         ? ""
-        : (availState === "offline" || availState === "no_key" ? availState : "ready");
+        : (unavailable ? availState : "ready");
       const messagesUnchanged = !!(
         lastRenderedMsgState &&
         lastRenderedMsgState.qid === q.id &&
@@ -1780,7 +1841,7 @@
         return;
       }
       if (!cloudSupported) {
-        config.showToast?.("AI 助教仅在线上 Cloudflare 站点可用");
+        config.showToast?.("AI 助教需要联网访问在线题库后才能使用");
         return;
       }
       const key = getSharedKey();
@@ -1838,6 +1899,8 @@
         assistantMsg.failed = false;
         assistantMsg.aborted = false;
         assistantMsg.error = "";
+        assistantMsg.errorStatus = 0;
+        assistantMsg.errorCode = "";
         assistantMsg.retryPayload = retryPayload;
       } else {
         thread.messages.push({ role: "user", text: prompt, attachmentsCount: sentAttachments.length });
@@ -1850,6 +1913,8 @@
           failed: false,
           aborted: false,
           error: "",
+          errorStatus: 0,
+          errorCode: "",
           retryPayload,
         };
         assistantIdx = thread.messages.push(assistantMsg) - 1;
@@ -1890,6 +1955,7 @@
 
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}));
+          const errCode = typeof errJson.code === "string" ? errJson.code : "";
           if (res.status === 429) {
             const headerSec = Number(res.headers.get("Retry-After") || 0);
             const bodySec = Number(errJson.retryAfter || 0);
@@ -1897,9 +1963,15 @@
             const clampedSec = Math.min(Math.max(Math.ceil(rawSec), 2), 600);
             applyCooldown(clampedSec * 1000);
             const baseMsg = errJson.error || `请求过于频繁（429），请 ${clampedSec} 秒后再试`;
-            throw new Error(baseMsg.includes(String(clampedSec)) ? baseMsg : `${baseMsg}（建议等待约 ${clampedSec} 秒）`);
+            const rateErr = new Error(baseMsg.includes(String(clampedSec)) ? baseMsg : `${baseMsg}（建议等待约 ${clampedSec} 秒）`);
+            rateErr.status = 429;
+            rateErr.code = errCode || "rate_limited";
+            throw rateErr;
           }
-          throw new Error(errJson.error || `请求失败（HTTP ${res.status}）`);
+          const httpErr = new Error(errJson.error || `请求失败（HTTP ${res.status}）`);
+          httpErr.status = res.status;
+          httpErr.code = errCode;
+          throw httpErr;
         }
 
         if (!res.body) {
@@ -1957,10 +2029,14 @@
           assistantMsg.aborted = true;
           assistantMsg.failed = false;
           assistantMsg.error = "";
+          assistantMsg.errorStatus = 0;
+          assistantMsg.errorCode = "";
         } else {
           assistantMsg.failed = true;
           assistantMsg.aborted = false;
           assistantMsg.error = err?.message || "网络异常，请稍后重试";
+          assistantMsg.errorStatus = typeof err?.status === "number" ? err.status : 0;
+          assistantMsg.errorCode = typeof err?.code === "string" ? err.code : "";
         }
       } finally {
         clearPendingStreamRender();
