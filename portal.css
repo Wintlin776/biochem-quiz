@@ -119,9 +119,17 @@ button, a { font: inherit; }
   font-weight: 660;
   text-decoration: none;
   white-space: nowrap;
-  transition: background 140ms var(--ease), transform 140ms var(--ease);
+  transition: background var(--motion-fast) var(--ease);
 }
-.resume-btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
+.resume-btn:hover { background: var(--accent-hover); }
+@media (prefers-reduced-motion: no-preference) {
+  .resume-btn {
+    transition: background var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
+  }
+  .resume-btn:hover {
+    transform: translateY(-1px);
+  }
+}
 .resume-btn svg { width: 17px; height: 17px; flex-shrink: 0; }
 .resume-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -254,7 +262,7 @@ button, a { font: inherit; }
   gap: 2px;
   padding: 3px;
   border-radius: var(--control-radius);
-  border: var(--border-width) solid var(--border);
+  border: var(--border-width) solid var(--border-control);
   background: var(--surface-2);
   flex-shrink: 0;
 }
@@ -284,9 +292,9 @@ button, a { font: inherit; }
   color: var(--ink);
 }
 .view-toggle-btn.active {
-  background: var(--surface);
-  border-color: var(--border);
-  color: var(--ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   box-shadow: var(--shadow-sm);
 }
 .course-grid {
@@ -305,16 +313,23 @@ button, a { font: inherit; }
   display: flex;
   flex-direction: column;
   gap: 14px;
-  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease), transform 160ms var(--ease);
+  transition: border-color var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease);
 }
 .course-card:has(.course-card-link) {
   cursor: pointer;
 }
 .course-card:hover {
   box-shadow: var(--card-shadow-hover, var(--shadow-md));
-  transform: var(--card-hover-transform, translateY(-2px));
+  border-color: var(--accent-border);
 }
-.course-card:hover { border-color: var(--accent-border); }
+@media (prefers-reduced-motion: no-preference) {
+  .course-card {
+    transition: border-color var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
+  }
+  .course-card:hover {
+    transform: var(--card-hover-transform, translateY(-2px));
+  }
+}
 .course-card-link {
   color: inherit;
   text-decoration: none;
@@ -618,7 +633,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
 }
 .course-grid[data-view="list"] .course-card {
   display: grid;
-  grid-template-columns: minmax(240px, 1.55fr) minmax(180px, 1fr) minmax(185px, auto);
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, auto);
   grid-template-areas:
     "top progress stats"
     "vent progress stats";
@@ -707,7 +722,7 @@ button.sync-pill:hover { filter: brightness(0.95); }
   font-size: 0.74rem;
 }
 
-@container course-list (max-width: 800px) {
+@container course-list (max-width: 820px) {
   .course-grid[data-view="list"] .course-card {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
@@ -914,7 +929,11 @@ kbd {
   border: 1.5px solid var(--mid);
   color: #FFFFFF;
   border-radius: 99px;
-  animation: portalSyncPulse 1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sync-pill-btn[data-state="syncing"] .sync-dot {
+    animation: portalSyncPulse 1s ease-in-out 4;
+  }
 }
 .sync-pill-btn[data-state="syncing"] .sync-dot::after { content: "↻"; }
 .sync-pill-btn[data-state="error"] .sync-dot {
@@ -1398,7 +1417,7 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   width: 16px;
   height: 16px;
   border-radius: 99px;
-  background: #FFFFFF;
+  background: var(--on-accent);
   transition: transform 140ms var(--ease);
 }
 .admin-switch input:checked + .admin-slider { background: var(--accent); }
@@ -1944,7 +1963,7 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
 
 @media (max-width: 480px) {
   .portal-header-inner {
-    height: 59px;
+    height: auto;
     min-height: 59px;
     padding: 0 12px;
     gap: 8px;
@@ -2047,6 +2066,9 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   padding-inline: 0;
   transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
 }
+.portal-sidebar-header {
+  display: none;
+}
 .portal-side-nav,
 .portal-side-subnav {
   display: flex;
@@ -2123,8 +2145,12 @@ html[data-theme="brutalist"] .resume-btn {
   font-weight: 850;
 }
 html[data-theme="brutalist"] .resume-btn:hover {
-  transform: translate(-2px, -2px);
   box-shadow: 6px 6px 0 #09090B;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme="brutalist"] .resume-btn:hover {
+    transform: translate(-2px, -2px);
+  }
 }
 html[data-theme="brutalist"] .portal-side-btn.active,
 html[data-theme="brutalist"] .portal-side-course-btn.active {
@@ -2221,8 +2247,8 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
 .portal-drawer-backdrop {
   position: fixed;
   inset: 0;
-  top: var(--portal-header-height);
-  background: rgba(12, 16, 24, 0.48);
+  top: 0;
+  background: rgba(12, 16, 24, 0.56);
   z-index: 35;
   opacity: 1;
   visibility: visible;
@@ -2244,6 +2270,7 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
   padding-top: 8px;
 }
 .portal-downloads-view .materials-dl-btn:disabled,
+.portal-downloads-view .materials-dl-btn[aria-disabled="true"],
 .portal-downloads-view .materials-dl-btn[aria-busy="true"] {
   opacity: 0.65;
   cursor: wait;
@@ -2275,12 +2302,14 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
   }
   .portal-sidebar {
     position: fixed;
-    top: calc(var(--portal-header-height) + env(safe-area-inset-top, 0px));
+    top: 0;
     left: 0;
     bottom: 0;
     height: auto;
     width: min(276px, 84vw);
-    padding: 14px 10px calc(24px + env(safe-area-inset-bottom, 0px));
+    padding: 0 10px calc(24px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overflow-x: hidden;
     transform: translateX(-100%);
     opacity: 0;
     visibility: hidden;
@@ -2292,6 +2321,60 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
       opacity var(--motion-fast) var(--ease-in),
       visibility 0s linear var(--motion-base);
   }
+  .portal-sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--rail-bg);
+    margin: 0 -10px 8px;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .portal-sidebar-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-weight: var(--heading-weight);
+    font-size: 0.96rem;
+    letter-spacing: -0.015em;
+  }
+  .portal-sidebar-title .portal-brand-mark {
+    width: 30px;
+    height: 30px;
+  }
+  .portal-sidebar-title .portal-brand-mark svg {
+    width: 16px;
+    height: 16px;
+  }
+  .portal-sidebar-title-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .portal-sidebar-close {
+    border-color: transparent;
+    background: transparent;
+    flex-shrink: 0;
+  }
+  .portal-sidebar-close:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  .portal-shell.sidebar-collapsed .portal-sidebar {
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0 10px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
   .portal-shell.sidebar-open .portal-sidebar {
     transform: translateX(0);
     opacity: 1;
@@ -2301,12 +2384,8 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
       opacity var(--motion-base) var(--ease-out),
       visibility 0s linear 0s;
   }
-  .portal-shell.sidebar-collapsed .portal-sidebar {
-    border-right: 1px solid var(--border);
-    padding: 14px 10px calc(24px + env(safe-area-inset-bottom, 0px));
-  }
   .portal-drawer-backdrop {
-    top: calc(var(--portal-header-height) + env(safe-area-inset-top, 0px));
+    top: 0;
   }
 }
 @media (max-width: 640px) {

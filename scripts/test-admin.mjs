@@ -1031,6 +1031,176 @@ try {
     }
   }
 
+  // Regression: shared member upsert helper (409 conflicts, aiDailyLimit normalization, deleted-member reactivation)
+  {
+    const upsertMock = createMockD1();
+    try {
+      const uAdminKey = "upsert-admin-pass-2026";
+      const uAdminHash = sha256(uAdminKey);
+      const t = Date.now();
+      upsertMock.sql.prepare(
+        `INSERT INTO passphrase_accounts (
+          key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+          ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+          last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+        ) VALUES (?, '管理员', '主口令', 'active', 1, 1, 1, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+      ).run(uAdminHash, t, t);
+
+      const uEnv = {
+        SYNC_DB: upsertMock.db,
+        MAX_MEMBER_KEYS: "30",
+        DISABLE_NEW_SYNC_KEYS: "1",
+      };
+      const uCtx = (method, body, ip = "198.51.100.120") => ({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/admin", {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Sync-Key": uAdminKey,
+            "CF-Connecting-IP": ip,
+          },
+          body: JSON.stringify(body),
+        }),
+        env: uEnv,
+        waitUntil: p => waitUntilPromises.push(p),
+      });
+
+      // Single-member creation with fractional aiDailyLimit -> floored integer
+      const activeKey = "upsert-active-member-01";
+      const activeHash = sha256(activeKey);
+      const createActiveRes = await adminFn.onRequestPost(uCtx("POST", {
+        action: "create",
+        label: "初始成员",
+        passphrase: activeKey,
+        syncEnabled: true,
+        aiEnabled: true,
+        aiDailyLimit: 12.9,
+      }));
+      assert.equal(createActiveRes.status, 201);
+      const createActiveBody = await createActiveRes.json();
+      assert.equal(createActiveBody.created.length, 1);
+      assert.deepEqual(Object.keys(createActiveBody.created[0]).sort(), [
+        "aiDailyLimit",
+        "aiEnabled",
+        "keyHash",
+        "keyHint",
+        "label",
+        "passphrase",
+        "status",
+        "syncEnabled",
+      ]);
+      assert.equal(createActiveBody.created[0].aiDailyLimit, 12);
+      assert.equal(
+        upsertMock.sql.prepare("SELECT ai_daily_limit FROM passphrase_accounts WHERE key_hash = ?").get(activeHash).ai_daily_limit,
+        12
+      );
+
+      // 409 conflict against active member, pending member, and admin account
+      const pendingKey = "upsert-pending-member-01";
+      const pendingHash = sha256(pendingKey);
+      upsertMock.sql.prepare(
+        `INSERT INTO passphrase_accounts (
+          key_hash, label, key_hint, status, is_admin, sync_enabled, ai_enabled,
+          ai_daily_limit, ai_requests_total, ai_tokens_total, sync_pushes_total,
+          last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
+        ) VALUES (?, '待审成员', 'up****01', 'pending', 0, 1, 0, NULL, 0, 0, 0, 0, 0, 0, ?, ?)`
+      ).run(pendingHash, t, t);
+
+      for (const [desc, conflictKey] of [
+        ["active member", activeKey],
+        ["pending member", pendingKey],
+        ["admin account", uAdminKey],
+      ]) {
+        const conflictRes = await adminFn.onRequestPost(uCtx("POST", {
+          action: "create",
+          label: `冲突-${desc}`,
+          passphrase: conflictKey,
+        }));
+        assert.equal(conflictRes.status, 409, `Expected 409 when creating duplicate ${desc}`);
+        const conflictBody = await conflictRes.json();
+        assert.equal(conflictBody.error, "该口令已存在，请更换");
+      }
+
+      // aiDailyLimit normalization parity across single create and batch_create
+      const limitCases = [
+        { input: 0, expected: null, tag: "zero" },
+        { input: -5, expected: null, tag: "negative" },
+        { input: "not-a-number", expected: null, tag: "non-numeric" },
+        { input: 19.8, expected: 19, tag: "fractional" },
+        { input: "25", expected: 25, tag: "numeric-string" },
+      ];
+      for (const { input, expected, tag } of limitCases) {
+        const singlePass = `upsert-limit-single-${tag}`;
+        const singleRes = await adminFn.onRequestPost(uCtx("POST", {
+          action: "create",
+          label: `单条-${tag}`,
+          passphrase: singlePass,
+          aiDailyLimit: input,
+        }));
+        assert.equal(singleRes.status, 201);
+        const singleMember = (await singleRes.json()).created[0];
+        assert.equal(singleMember.aiDailyLimit, expected, `single create aiDailyLimit mismatch for ${tag}`);
+        assert.equal(
+          upsertMock.sql.prepare("SELECT ai_daily_limit FROM passphrase_accounts WHERE key_hash = ?").get(singleMember.keyHash).ai_daily_limit,
+          expected
+        );
+
+        const batchRes = await adminFn.onRequestPost(uCtx("POST", {
+          action: "batch_create",
+          prefix: `批量-${tag}`,
+          count: 2,
+          aiDailyLimit: input,
+        }));
+        assert.equal(batchRes.status, 201);
+        const batchMembers = (await batchRes.json()).created;
+        assert.equal(batchMembers.length, 2);
+        for (const m of batchMembers) {
+          assert.equal(m.aiDailyLimit, expected, `batch_create aiDailyLimit mismatch for ${tag}`);
+          assert.equal(
+            upsertMock.sql.prepare("SELECT ai_daily_limit FROM passphrase_accounts WHERE key_hash = ?").get(m.keyHash).ai_daily_limit,
+            expected
+          );
+        }
+      }
+
+      // Deleted-member reactivation runs UPDATE branch and refreshes fields
+      const beforeCount = upsertMock.sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts").get().n;
+      assert.equal((await adminFn.onRequestDelete(uCtx("DELETE", { keyHash: activeHash }))).status, 200);
+      assert.equal(
+        upsertMock.sql.prepare("SELECT status FROM passphrase_accounts WHERE key_hash = ?").get(activeHash).status,
+        "deleted"
+      );
+
+      const reactivateRes = await adminFn.onRequestPost(uCtx("POST", {
+        action: "create",
+        label: "已恢复成员",
+        passphrase: activeKey,
+        syncEnabled: false,
+        aiEnabled: true,
+        aiDailyLimit: 18.7,
+      }));
+      assert.equal(reactivateRes.status, 201);
+      const reactivated = (await reactivateRes.json()).created[0];
+      assert.equal(reactivated.keyHash, activeHash);
+      assert.equal(reactivated.label, "已恢复成员");
+      assert.equal(reactivated.status, "active");
+      assert.equal(reactivated.syncEnabled, false);
+      assert.equal(reactivated.aiEnabled, true);
+      assert.equal(reactivated.aiDailyLimit, 18);
+      assert.equal(upsertMock.sql.prepare("SELECT COUNT(*) AS n FROM passphrase_accounts").get().n, beforeCount);
+      const reactivatedRow = upsertMock.sql.prepare(
+        "SELECT label, status, sync_enabled, ai_enabled, ai_daily_limit FROM passphrase_accounts WHERE key_hash = ?"
+      ).get(activeHash);
+      assert.equal(reactivatedRow.label, "已恢复成员");
+      assert.equal(reactivatedRow.status, "active");
+      assert.equal(reactivatedRow.sync_enabled, 0);
+      assert.equal(reactivatedRow.ai_enabled, 1);
+      assert.equal(reactivatedRow.ai_daily_limit, 18);
+    } finally {
+      upsertMock.sql.close();
+    }
+  }
+
   console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");
 } finally {
   globalThis.fetch = origFetch;
