@@ -156,8 +156,48 @@
         <!-- Course Materials Download View -->
         <section id="materialsView" class="materials-view hidden" aria-label="学科资料下载"></section>
 
+        <!-- Deep-Link Loading Skeleton View -->
+        <section id="deepLinkLoadingView" class="deep-link-loading-view hidden" aria-label="正在载入链接内容" aria-busy="true">
+          <div class="deep-link-status-bar">
+            <div class="deep-link-status-info">
+              <span class="deep-link-pulse-dot" aria-hidden="true"></span>
+              <span id="deepLinkLoadingStatus" class="deep-link-status-text" role="status" aria-live="polite">正在载入链接内容…</span>
+            </div>
+            <button id="btnDeepLinkHome" class="btn-secondary btn-sm" type="button">返回首页</button>
+          </div>
+          <div class="deep-link-skeleton-card" aria-hidden="true">
+            <div class="deep-link-skel-badges">
+              <span class="deep-link-skel-pill deep-link-skel-pill-sm"></span>
+              <span class="deep-link-skel-pill deep-link-skel-pill-md"></span>
+            </div>
+            <div class="deep-link-skel-stem">
+              <span class="deep-link-skel-line deep-link-skel-w-100"></span>
+              <span class="deep-link-skel-line deep-link-skel-w-92"></span>
+              <span class="deep-link-skel-line deep-link-skel-w-60"></span>
+            </div>
+            <div class="deep-link-skel-options">
+              <div class="deep-link-skel-option">
+                <span class="deep-link-skel-dot"></span>
+                <span class="deep-link-skel-line deep-link-skel-w-66"></span>
+              </div>
+              <div class="deep-link-skel-option">
+                <span class="deep-link-skel-dot"></span>
+                <span class="deep-link-skel-line deep-link-skel-w-50"></span>
+              </div>
+              <div class="deep-link-skel-option">
+                <span class="deep-link-skel-dot"></span>
+                <span class="deep-link-skel-line deep-link-skel-w-75"></span>
+              </div>
+              <div class="deep-link-skel-option">
+                <span class="deep-link-skel-dot"></span>
+                <span class="deep-link-skel-line deep-link-skel-w-60"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- Quiz / Study Stage -->
-        <section id="quizView" class="quiz-view">
+        <section id="quizView" class="quiz-view hidden">
           <!-- Shared Study Set Banner -->
           <div id="sharedSetBanner" class="shared-set-banner hidden" role="region" aria-label="分享题单">
             <div class="shared-set-info">

@@ -772,7 +772,10 @@
     applyPrefs();
 
     // Keep the current question, revealed answer and cursor during background sync.
-    if (state.view === "home") {
+    if (state.view === "loading") {
+      updateSidebarCounters();
+      renderChapterTree();
+    } else if (state.view === "home") {
       render();
     } else if (state.view === "quiz" && !current) {
       state.list = buildFilteredList();
@@ -1008,7 +1011,7 @@
 
   // Application runtime state
   const state = {
-    view: "quiz", // "home" | "quiz" | "examSetup" | "examResult"
+    view: "quiz", // "home" | "quiz" | "examSetup" | "examResult" | "materials" | "loading"
     mode: memory.lastSession.mode || "practice", // practice | study | review | wrong | bookmark | exam
     chapter: memory.lastSession.chapter ?? 1, // 0 = all chapters
     typeFilter: memory.lastSession.typeFilter || "all", // all | mcq | A1 | A2 | B1 | X | term | short | essay
@@ -1651,20 +1654,22 @@
     if (globalStats) cachedGlobalStats = { ...globalStats };
     syncSidebarCounterBadges(st);
     const isMaterials = state.view === "materials";
+    const isLoading = state.view === "loading";
     document.querySelectorAll(".mode-btn").forEach(btn => {
       if (!btn.dataset.mode) return;
       const active = isMaterials
         ? btn.dataset.mode === "materials"
-        : (state.view !== "home" && btn.dataset.mode === state.mode);
+        : (state.view !== "home" && !isLoading && btn.dataset.mode === state.mode);
       setCurrentState(btn, active, "page", "active");
     });
-    $("btnAllChapters").classList.toggle("active", !isMaterials && state.chapter === 0);
+    $("btnAllChapters").classList.toggle("active", !isMaterials && !isLoading && state.chapter === 0);
   }
 
   const openChapterParts = new Set();
 
   let preSearchContext = null;
   let pendingExamLeaveAction = null;
+  let deepLinkToken = 0;
 
   function capturePreSearchContext() {
     const cur = state.list[state.index];
@@ -1949,6 +1954,7 @@
     $("examSetupView").classList.toggle("hidden", state.view !== "examSetup");
     $("examResultView").classList.toggle("hidden", state.view !== "examResult");
     $("materialsView")?.classList.toggle("hidden", state.view !== "materials");
+    $("deepLinkLoadingView")?.classList.toggle("hidden", state.view !== "loading");
     $("quizView").classList.toggle("hidden", state.view !== "quiz");
     $("navFooter").classList.toggle("hidden", state.view !== "quiz" || !state.list.length);
     if (typeof syncViewChrome === "function") syncViewChrome();
@@ -1964,6 +1970,8 @@
       renderRightSheet(state.exam.questions);
     } else if (state.view === "materials") {
       if (typeof renderMaterials === "function") renderMaterials();
+      renderRightSheet([]);
+    } else if (state.view === "loading") {
       renderRightSheet([]);
     } else {
       renderQuizView(persist);
@@ -3490,17 +3498,27 @@
       : `该题单题目均已包含标签「${tag}」${suffix}`);
   }
 
-  function dismissSharedSet() {
-    state.sharedSet = null;
+  function clearQueryParams(keys) {
     try {
       if (typeof history !== "undefined" && typeof history.replaceState === "function" && typeof URL === "function") {
         const url = new URL(location.href);
-        if (url.searchParams.has("set")) {
-          url.searchParams.delete("set");
+        let changed = false;
+        for (let i = 0; i < keys.length; i++) {
+          if (url.searchParams.has(keys[i])) {
+            url.searchParams.delete(keys[i]);
+            changed = true;
+          }
+        }
+        if (changed) {
           history.replaceState(null, "", url.toString());
         }
       }
     } catch {}
+  }
+
+  function dismissSharedSet() {
+    state.sharedSet = null;
+    clearQueryParams(["set"]);
     rebuildListAndRender(true);
   }
 
@@ -4618,10 +4636,20 @@
       guardExamLeave(() => {
         cancelAutoNext();
         closeMobileDrawers();
+        deepLinkToken++;
         state.view = "home";
         render();
         $("mainStage").scrollTop = 0;
       }, e.currentTarget);
+    });
+
+    $("btnDeepLinkHome")?.addEventListener("click", () => {
+      deepLinkToken++;
+      clearQueryParams(["q", "ch"]);
+      closeMobileDrawers();
+      state.view = "home";
+      render();
+      $("mainStage").scrollTop = 0;
     });
 
     document.querySelectorAll(".portal-back").forEach(link => {
@@ -6300,7 +6328,16 @@
       }
     }
 
-    async function openDeepLinkQuestion(qid, chHint) {
+    function enterDeepLinkLoading(message) {
+      const token = ++deepLinkToken;
+      const statusEl = $("deepLinkLoadingStatus");
+      if (statusEl && message) statusEl.textContent = message;
+      state.view = "loading";
+      render(false);
+      return token;
+    }
+
+    async function openDeepLinkQuestion(qid, chHint, token = deepLinkToken) {
       let target = QUESTION_MAP.get(qid);
       if (!target && loader) {
         let candCh = null;
@@ -6318,14 +6355,19 @@
         }
         if (candCh && typeof loader.ensureChapter === "function" && !loader.isChapterLoaded(candCh)) {
           try { await loader.ensureChapter(candCh); } catch {}
+          if (token !== deepLinkToken || state.view !== "loading") return;
           target = QUESTION_MAP.get(qid);
         }
         if (!target && typeof loader.ensureAll === "function" && !loader.isAllLoaded()) {
-          showToast("正在载入题库以定位目标题目…");
+          const statusEl = $("deepLinkLoadingStatus");
+          if (statusEl) statusEl.textContent = "正在载入题库以定位目标题目…";
           try { await loader.ensureAll(); } catch {}
+          if (token !== deepLinkToken || state.view !== "loading") return;
           target = QUESTION_MAP.get(qid);
         }
       }
+      if (token !== deepLinkToken || state.view !== "loading") return;
+      clearQueryParams(["q", "ch"]);
       if (!target) {
         runDefaultStartup();
         showToast("未找到指定题目（链接 ID 无效或不属于当前学科），已返回正常视图");
@@ -6343,18 +6385,23 @@
       rebuildListAndRender(false, target.id);
     }
 
-    async function openDeepLinkStudySet(rawPayload) {
+    async function openDeepLinkStudySet(rawPayload, token = deepLinkToken) {
       let decoded;
       try {
         decoded = await decodeStudySetPayload(rawPayload);
       } catch {
+        if (token !== deepLinkToken || state.view !== "loading") return;
+        clearQueryParams(["set"]);
         runDefaultStartup();
         showToast("分享题单链接无效或已损坏，已返回正常视图");
         return;
       }
+      if (token !== deepLinkToken || state.view !== "loading") return;
       if (loader && typeof loader.ensureAll === "function" && !loader.isAllLoaded()) {
-        showToast("正在载入题库以打开分享题单…");
+        const statusEl = $("deepLinkLoadingStatus");
+        if (statusEl) statusEl.textContent = "正在载入分享题单…";
         try { await loader.ensureAll(); } catch {}
+        if (token !== deepLinkToken || state.view !== "loading") return;
       }
       const validIds = [];
       let missingCount = 0;
@@ -6364,6 +6411,7 @@
         else missingCount++;
       }
       if (!validIds.length) {
+        clearQueryParams(["set"]);
         runDefaultStartup();
         showToast("该分享题单中没有当前学科的可用题目，已返回正常视图");
         return;
@@ -6401,10 +6449,16 @@
       }
     })();
 
-    if (startupQuery.setPayload) {
-      openDeepLinkStudySet(startupQuery.setPayload);
+    if (preBootCancelDeepLink) {
+      clearQueryParams(["q", "ch"]);
+      state.view = "home";
+      render();
+    } else if (startupQuery.setPayload) {
+      const token = enterDeepLinkLoading("正在载入分享题单…");
+      openDeepLinkStudySet(startupQuery.setPayload, token);
     } else if (startupQuery.qid) {
-      openDeepLinkQuestion(startupQuery.qid, startupQuery.ch);
+      const token = enterDeepLinkLoading("正在载入目标题目…");
+      openDeepLinkQuestion(startupQuery.qid, startupQuery.ch, token);
     } else if (startupQuery.wantsMaterials) {
       state.view = "materials";
       render();
@@ -6559,7 +6613,29 @@
   }
   } // end boot()
 
+  let preBootCancelDeepLink = false;
+
+  function showPreBootDeepLinkLoading() {
+    try {
+      if (typeof location === "undefined" || typeof URLSearchParams !== "function" || typeof document === "undefined") return;
+      const params = new URLSearchParams(location.search || "");
+      const hasSet = !!(params.get("set") || "").trim();
+      const hasQid = !!(params.get("q") || "").trim();
+      if (!hasSet && !hasQid) return;
+      const statusEl = document.getElementById("deepLinkLoadingStatus");
+      if (statusEl) {
+        statusEl.textContent = hasSet ? "正在载入分享题单…" : "正在载入目标题目…";
+      }
+      document.getElementById("deepLinkLoadingView")?.classList.remove("hidden");
+      document.querySelector(".workspace")?.classList.add("right-hidden-by-view");
+      document.getElementById("btnDeepLinkHome")?.addEventListener("click", () => {
+        preBootCancelDeepLink = true;
+      }, { once: true });
+    } catch {}
+  }
+
   if (window.CourseLoader && typeof window.CourseLoader.createLoader === "function") {
+    showPreBootDeepLinkLoading();
     const loader = window.CourseLoader.createLoader({
       storageKey: STORAGE_KEY,
       sessionKey: SESSION_STORAGE_KEY,
