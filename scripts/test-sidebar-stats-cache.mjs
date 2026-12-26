@@ -9,6 +9,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
 const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
+const syncMergeSource = readFileSync(path.join(repoRoot, "sync-merge.js"), "utf8");
 const courseConfigSource = readFileSync(path.join(repoRoot, "course-config.js"), "utf8");
 const progressBackupSource = readFileSync(path.join(repoRoot, "progress-backup.js"), "utf8");
 const biochemDataSource = readFileSync(path.join(repoRoot, "data/questions.js"), "utf8");
@@ -621,6 +622,8 @@ function createAppHarness({
   };
   vm.createContext(ctx);
   vm.runInContext(utilsSource, ctx, { filename: "utils.js" });
+  vm.runInContext(syncMergeSource, ctx, { filename: "sync-merge.js" });
+  ctx.window.SyncMerge = ctx.SyncMerge;
   vm.runInContext(courseConfigSource, ctx, { filename: "course-config.js" });
   vm.runInContext(progressBackupSource, ctx, { filename: "progress-backup.js" });
   vm.runInContext(INSTRUMENTED_APP_SOURCE, ctx, { filename: "app.js" });

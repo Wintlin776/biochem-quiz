@@ -13,6 +13,7 @@ const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
 const courseConfigSource = readFileSync(path.join(repoRoot, "course-config.js"), "utf8");
 const progressBackupSource = readFileSync(path.join(repoRoot, "progress-backup.js"), "utf8");
 const courseLoaderSource = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
+const syncMergeSource = readFileSync(path.join(repoRoot, "sync-merge.js"), "utf8");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
 const portalSource = readFileSync(path.join(repoRoot, "portal.js"), "utf8");
 
@@ -348,6 +349,7 @@ async function bootCourseEnv({
   if (useLoader) {
     vm.runInContext(courseLoaderSource, ctx, { filename: "course-loader.js" });
   }
+  vm.runInContext(syncMergeSource, ctx, { filename: "sync-merge.js" });
   vm.runInContext(appSource, ctx, { filename: "app.js" });
 
   // Wait for loadInitial() microtasks and initial fetch promises

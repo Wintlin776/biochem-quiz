@@ -444,7 +444,8 @@ function createBackupSandbox(initialStorage = {}) {
   assert.ok(appSource.includes("window.QuizProgressBackup"), "app.js must use shared window.QuizProgressBackup");
   assert.ok(appSource.includes("btnConfirmMergeImport"), "app.js must wire #btnConfirmMergeImport");
   assert.ok(appSource.includes("parseBackupPayload"), "app.js must parse v1/v2 backups via QuizProgressBackup");
-  assert.ok(!appSource.includes("function mergeMemories("), "app.js must not duplicate mergeMemories implementation");
+  assert.ok(appSource.includes("window.SyncMerge"), "app.js must delegate core merge logic to window.SyncMerge");
+  assert.ok(!appSource.includes("function mergeRecord("), "app.js must not duplicate mergeRecord implementation");
 }
 
 console.log("OK: progress-backup.js v2/v1 bundle export/parse/validation, mergeMemories, mergeMicroscopyGrades, portal modal refresh/sync flags, and course HTML wiring verified");
