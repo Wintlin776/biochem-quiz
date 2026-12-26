@@ -367,6 +367,7 @@
   }
 
   let memoryLoadedFromStorage = false;
+  let memoryPersisted = false;
 
   function loadMemory() {
     const base = defaultMemory();
@@ -394,6 +395,7 @@
       !Array.isArray(parsed.records)
     );
     memoryLoadedFromStorage = hasValidMemory;
+    memoryPersisted = hasValidMemory;
 
     const mem = parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? {
@@ -558,6 +560,17 @@
     }
   }
 
+  function persistMemoryNow() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(memory));
+      memoryPersisted = true;
+      return true;
+    } catch (e) {
+      memoryPersisted = false;
+      return false;
+    }
+  }
+
   function saveMemory(immediate, opts) {
     const options = opts || {};
     const syncMode = options.sync || "none"; // "none" | "scheduled" | "force"
@@ -568,12 +581,13 @@
     if (immediate) {
       clearTimeout(saveTimer);
       saveTimer = null;
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(memory)); } catch (e) {}
+      persistMemoryNow();
     } else {
+      memoryPersisted = false;
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => {
         saveTimer = null;
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(memory)); } catch (e) {}
+        persistMemoryNow();
       }, 120);
     }
     if (syncMode !== "none" && CLOUD_SUPPORTED && syncCfg.key) {
@@ -999,7 +1013,13 @@
         throw new Error("未收到 D1 同步确认");
       }
       if (json.data && !replace) applyCloudData(json.data, json.reset, version, sentExams);
-      revision = syncCfg.baseRev = json.rev;
+      if (!memoryPersisted && (upload || replace)) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        persistMemoryNow();
+      }
+      revision = json.rev;
+      if (memoryPersisted) syncCfg.baseRev = json.rev;
       for (const [id, edited] of dirtyIds) {
         if (edited <= version) dirtyIds.delete(id);
       }

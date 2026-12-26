@@ -14,6 +14,8 @@ import { onRequestGet as anatomyGet, onRequestPut as anatomyPut } from "../funct
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 
+const utilsSource = readFileSync(path.join(repoRoot, "utils.js"), "utf8");
+const liveAnnouncerSource = readFileSync(path.join(repoRoot, "live-announcer.js"), "utf8");
 const courseConfigSource = readFileSync(path.join(repoRoot, "course-config.js"), "utf8");
 const courseLoaderSource = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
 const appSource = readFileSync(path.join(repoRoot, "app.js"), "utf8");
@@ -260,7 +262,7 @@ function createElement(tagName = "div", id = "") {
   return el;
 }
 
-async function bootCourseAgainstServer({ courseId = "biochem", store, serverEnv }) {
+async function bootCourseAgainstServer({ courseId = "biochem", store, serverEnv, failStorageKeys = null }) {
   const elementsById = new Map();
   const docListeners = new Map();
   const winListeners = new Map();
@@ -322,6 +324,11 @@ async function bootCourseAgainstServer({ courseId = "biochem", store, serverEnv 
     setItem(key, value) {
       const str = String(value);
       metrics.setItemCalls.push({ key, bytes: Buffer.byteLength(str, "utf8"), value: str });
+      if (failStorageKeys && failStorageKeys.has(key)) {
+        const err = new Error(`QuotaExceededError: failed to persist ${key}`);
+        err.name = "QuotaExceededError";
+        throw err;
+      }
       store.set(key, str);
     },
     removeItem: key => store.delete(key),
@@ -450,6 +457,8 @@ async function bootCourseAgainstServer({ courseId = "biochem", store, serverEnv 
   sandbox.self = sandbox;
 
   const ctx = vm.createContext(sandbox);
+  vm.runInContext(utilsSource, ctx, { filename: "utils.js" });
+  vm.runInContext(liveAnnouncerSource, ctx, { filename: "live-announcer.js" });
   vm.runInContext(courseConfigSource, ctx, { filename: "course-config.js" });
   vm.runInContext(courseLoaderSource, ctx, { filename: "course-loader.js" });
   vm.runInContext(appSource, ctx, { filename: "app.js" });
@@ -459,6 +468,7 @@ async function bootCourseAgainstServer({ courseId = "biochem", store, serverEnv 
     await Promise.resolve();
     if (syncPromises.length) await Promise.all(syncPromises.slice());
   }
+  assert.equal(doc.body.innerHTML, "", `boot() failed with: ${doc.body.innerHTML}`);
 
   return { metrics, store };
 }
@@ -744,6 +754,118 @@ for (const [courseId, putFn, endpoint] of [
   }
 }
 
+// 8b) localStorage write failure on STORAGE_KEY must NOT advance baseRev independently
+{
+  const preFail = await (await bioGet({
+    env: serverEnv,
+    request: new Request("https://quiz.test/api/sync", { headers: { "X-Sync-Key": syncKey } }),
+  })).json();
+  const oldRev = preFail.rev;
+  const oldMem = makeMemory({ "ch02-002": makeRecord(888, { note: "post-reset" }) }, 1700002000000);
+
+  // Another device writes a new delta record to D1
+  const deltaRes = await bioPut({
+    env: serverEnv,
+    request: new Request(`https://quiz.test/api/sync?since=${oldRev}`, {
+      method: "PUT",
+      headers: { "X-Sync-Key": syncKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        data: makeMemory({ "ch01-004": makeRecord(404, { note: "must-not-be-skipped" }) }, 1700003000000),
+      }),
+    }),
+  });
+  assert.equal(deltaRes.status, 200);
+  const deltaJson = await deltaRes.json();
+  assert(deltaJson.rev > oldRev);
+
+  // First boot: STORAGE_KEY write throws QuotaExceededError while SYNC_CFG_KEY still writes
+  const store = new Map([
+    ["biochem_quiz_memory_v1", JSON.stringify(oldMem)],
+    ["medical_quiz_shared_sync_key_v1", syncKey],
+    ["biochem_quiz_sync_cfg_v1", JSON.stringify({ key: syncKey, lastSyncedAt: 1700002000000, pending: false, replace: false, baseRev: oldRev })],
+  ]);
+
+  const firstBoot = await bootCourseAgainstServer({
+    courseId: "biochem",
+    store,
+    serverEnv,
+    failStorageKeys: new Set(["biochem_quiz_memory_v1"]),
+  });
+  assert.equal(firstBoot.metrics.syncRequests.length, 1);
+  assert.equal(firstBoot.metrics.syncRequests[0].since, String(oldRev));
+  assert.equal(firstBoot.metrics.syncRequests[0].responseJson.rev, deltaJson.rev);
+
+  // STORAGE_KEY still holds oldMem, so SYNC_CFG_KEY.baseRev must NOT have advanced to deltaJson.rev
+  const persistedMemAfterFail = JSON.parse(store.get("biochem_quiz_memory_v1"));
+  assert.equal(persistedMemAfterFail.records["ch01-004"], undefined, "Failed STORAGE_KEY write must leave old local records untouched");
+  const persistedCfgAfterFail = JSON.parse(store.get("biochem_quiz_sync_cfg_v1"));
+  assert.equal(
+    persistedCfgAfterFail.baseRev,
+    oldRev,
+    "baseRev must NOT advance when STORAGE_KEY write fails"
+  );
+
+  // Second boot (storage recovered): must still request since=oldRev and pull ch01-004
+  const secondBoot = await bootCourseAgainstServer({ courseId: "biochem", store, serverEnv });
+  assert.equal(secondBoot.metrics.syncRequests.length, 1);
+  assert.equal(secondBoot.metrics.syncRequests[0].since, String(oldRev), "Reload after failed write must re-fetch from oldRev");
+  assert.deepEqual(Object.keys(secondBoot.metrics.syncRequests[0].responseJson.data.records), ["ch01-004"]);
+
+  const recoveredMem = JSON.parse(store.get("biochem_quiz_memory_v1"));
+  assert.equal(recoveredMem.records["ch01-004"].note, "must-not-be-skipped", "Reload after failed write must recover cloud delta");
+  const recoveredCfg = JSON.parse(store.get("biochem_quiz_sync_cfg_v1"));
+  assert.equal(recoveredCfg.baseRev, deltaJson.rev, "baseRev should advance once STORAGE_KEY write succeeds");
+}
+
+// 8c) localStorage write failure during cross-device force=1 reset must NOT advance baseRev
+{
+  const preReset = await (await bioGet({
+    env: serverEnv,
+    request: new Request("https://quiz.test/api/sync", { headers: { "X-Sync-Key": syncKey } }),
+  })).json();
+  const oldRev = preReset.rev;
+  const staleMem = makeMemory({ "ch01-004": makeRecord(404, { note: "before-second-reset" }) }, 1700003000000);
+
+  const resetRes = await bioPut({
+    env: serverEnv,
+    request: new Request("https://quiz.test/api/sync?force=1", {
+      method: "PUT",
+      headers: { "X-Sync-Key": syncKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        data: makeMemory({ "ch02-003": makeRecord(909, { note: "reset-after-quota-fail" }) }, 1700004000000),
+      }),
+    }),
+  });
+  assert.equal(resetRes.status, 200);
+  const resetJson = await resetRes.json();
+  assert(resetJson.rev > oldRev);
+
+  const store = new Map([
+    ["biochem_quiz_memory_v1", JSON.stringify(staleMem)],
+    ["medical_quiz_shared_sync_key_v1", syncKey],
+    ["biochem_quiz_sync_cfg_v1", JSON.stringify({ key: syncKey, lastSyncedAt: 1700003000000, pending: false, replace: false, baseRev: oldRev })],
+  ]);
+
+  const firstBoot = await bootCourseAgainstServer({
+    courseId: "biochem",
+    store,
+    serverEnv,
+    failStorageKeys: new Set(["biochem_quiz_memory_v1"]),
+  });
+  assert.equal(firstBoot.metrics.syncRequests.length, 1);
+  assert.equal(firstBoot.metrics.syncRequests[0].responseJson.reset, true);
+  assert.equal(JSON.parse(store.get("biochem_quiz_sync_cfg_v1")).baseRev, oldRev, "baseRev must NOT advance on failed reset persistence");
+
+  const secondBoot = await bootCourseAgainstServer({ courseId: "biochem", store, serverEnv });
+  assert.equal(secondBoot.metrics.syncRequests.length, 1);
+  assert.equal(secondBoot.metrics.syncRequests[0].since, String(oldRev));
+  assert.equal(secondBoot.metrics.syncRequests[0].responseJson.reset, true);
+  const restoredMem = JSON.parse(store.get("biochem_quiz_memory_v1"));
+  assert.deepEqual(Object.keys(restoredMem.records), ["ch02-003"]);
+  assert.equal(restoredMem.records["ch02-003"].note, "reset-after-quota-fail");
+  assert.equal(JSON.parse(store.get("biochem_quiz_sync_cfg_v1")).baseRev, resetJson.rev);
+}
+
 // 9) Local node:sqlite before-and-after benchmark (2,174 Biochemistry records across 20 iterations)
 {
   const benchKey = "bench-2174-records-key";
@@ -793,4 +915,4 @@ for (const [courseId, putFn, endpoint] of [
 }
 
 sql.close();
-console.log("OK: reload cursor resume (clean reload, loader handoff, 5-course switch, incremental delta, dirty pending upload, force replace, cross-device force=1 reset, missing/corrupt storage recovery, 2174-record benchmark)");
+console.log("OK: reload cursor resume (clean reload, loader handoff, 5-course switch, incremental delta, dirty pending upload, force replace, cross-device force=1 reset, missing/corrupt storage recovery, storage write failure baseRev guard, 2174-record benchmark)");
