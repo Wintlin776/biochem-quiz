@@ -4,6 +4,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
+import { createMockElement } from "./_lib/mock-dom.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -57,152 +58,19 @@ function makeChapterQuestions(chNum, count = 4) {
   return qs;
 }
 
-function createMockClassList(el) {
-  const set = new Set();
-  return {
-    add(...names) {
-      for (const n of names) if (n) set.add(n);
-      el._className = [...set].join(" ");
-    },
-    remove(...names) {
-      for (const n of names) set.delete(n);
-      el._className = [...set].join(" ");
-    },
-    toggle(name, force) {
-      const next = force === undefined ? !set.has(name) : Boolean(force);
-      if (next) set.add(name);
-      else set.delete(name);
-      el._className = [...set].join(" ");
-      return next;
-    },
-    contains(name) {
-      return set.has(name);
-    },
-  };
-}
-
 function createElement(tagName = "div", id = "") {
-  const listeners = new Map();
-  const attributes = new Map();
-  const el = {
-    tagName: tagName.toUpperCase(),
+  return createMockElement(tagName, {
     id,
-    dataset: {},
-    style: {},
-    children: [],
-    childNodes: [],
-    parentNode: null,
-    _className: "",
-    _innerHTML: "",
-    textContent: "",
-    value: "",
-    disabled: false,
-    inert: false,
-    open: false,
-    scrollTop: 0,
-    checked: false,
-    files: [],
-    options: [],
-    classList: null,
-    get className() {
-      return this._className;
+    props: {
+      querySelector(sel) {
+        const target = String(sel || "").toUpperCase();
+        for (const child of this.children) {
+          if (child.tagName === target) return child;
+        }
+        return null;
+      },
     },
-    set className(val) {
-      this._className = String(val ?? "");
-    },
-    get innerHTML() {
-      return this._innerHTML;
-    },
-    set innerHTML(val) {
-      this._innerHTML = String(val ?? "");
-      if (this._innerHTML === "") {
-        this.children = [];
-        this.childNodes = [];
-      }
-    },
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, []);
-      listeners.get(type).push(fn);
-    },
-    removeEventListener(type, fn) {
-      const list = listeners.get(type);
-      if (!list) return;
-      const idx = list.indexOf(fn);
-      if (idx >= 0) list.splice(idx, 1);
-    },
-    dispatchEvent(event) {
-      const ev = {
-        type: event.type,
-        target: event.target || this,
-        currentTarget: this,
-        preventDefault() {},
-        stopPropagation() {},
-        ...event,
-      };
-      for (const fn of listeners.get(ev.type) || []) fn(ev);
-      if (this.parentNode && ev.bubbles !== false) {
-        this.parentNode.dispatchEvent({ ...ev, currentTarget: this.parentNode });
-      }
-    },
-    click() {
-      this.dispatchEvent({ type: "click", target: this, bubbles: true });
-    },
-    appendChild(child) {
-      child.parentNode = this;
-      this.children.push(child);
-      this.childNodes = this.children;
-      return child;
-    },
-    replaceChildren(...nodes) {
-      this.children = [];
-      for (const n of nodes) {
-        n.parentNode = this;
-        this.children.push(n);
-      }
-      this.childNodes = this.children;
-    },
-    remove() {},
-    setAttribute(k, v) {
-      attributes.set(k, String(v));
-    },
-    getAttribute(k) {
-      return attributes.has(k) ? attributes.get(k) : null;
-    },
-    removeAttribute(k) {
-      attributes.delete(k);
-    },
-    focus() {},
-    blur() {},
-    select() {},
-    showModal() {
-      this.open = true;
-    },
-    close() {
-      this.open = false;
-    },
-    scrollIntoView() {},
-    getBoundingClientRect() {
-      return { top: 0, bottom: 20, left: 0, right: 20, width: 20, height: 20 };
-    },
-    closest() {
-      return null;
-    },
-    contains(node) {
-      return node === this;
-    },
-    querySelector(sel) {
-      const target = String(sel || "").toUpperCase();
-      for (const child of this.children) {
-        if (child.tagName === target) return child;
-      }
-      return null;
-    },
-    querySelectorAll() {
-      return [];
-    },
-  };
-  el.classList = createMockClassList(el);
-  return el;
+  });
 }
 
 function createFakeTimers() {
