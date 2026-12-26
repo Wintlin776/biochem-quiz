@@ -36,14 +36,80 @@
     return el.getClientRects().length > 0;
   }
 
+  function isFocusableElement(el) {
+    if (!(el instanceof HTMLElement)) return false;
+    if (el.disabled) return false;
+    const closedDetails = el.closest("details:not([open])");
+    if (closedDetails && el.tagName !== "SUMMARY") return false;
+    return isElementVisible(el);
+  }
+
+  function findFirstFocusable(candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      if (isFocusableElement(candidates[i])) return candidates[i];
+    }
+    return null;
+  }
+
+  function findLastFocusable(candidates) {
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      if (isFocusableElement(candidates[i])) return candidates[i];
+    }
+    return null;
+  }
+
+  function getFirstFocusableElement(container) {
+    if (!container) return null;
+    return findFirstFocusable(container.querySelectorAll(FOCUSABLE_SELECTOR));
+  }
+
+  function getLastFocusableElement(container) {
+    if (!container) return null;
+    return findLastFocusable(container.querySelectorAll(FOCUSABLE_SELECTOR));
+  }
+
+  function getFocusableIndexOf(container, targetEl) {
+    if (!container || !targetEl || targetEl === container) return -1;
+    if (typeof targetEl.matches === "function" && !targetEl.matches(FOCUSABLE_SELECTOR)) {
+      return -1;
+    }
+    const candidates = container.querySelectorAll(FOCUSABLE_SELECTOR);
+    let visibleIndex = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (!isFocusableElement(el)) {
+        if (el === targetEl) return -1;
+        continue;
+      }
+      if (el === targetEl) return visibleIndex;
+      visibleIndex++;
+    }
+    return -1;
+  }
+
+  function getFocusableAtBoundedIndex(container, index) {
+    if (!container) return { target: null, first: null };
+    const boundedIndex = index > 0 ? index : 0;
+    const candidates = container.querySelectorAll(FOCUSABLE_SELECTOR);
+    let visibleCount = 0;
+    let first = null;
+    let last = null;
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (!isFocusableElement(el)) continue;
+      if (!first) first = el;
+      last = el;
+      if (visibleCount === boundedIndex) {
+        return { target: el, first };
+      }
+      visibleCount++;
+    }
+    return { target: last, first };
+  }
+
   function getFocusableElements(container) {
     if (!container) return [];
-    return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(el => {
-      if (el.disabled) return false;
-      const closedDetails = el.closest("details:not([open])");
-      if (closedDetails && el.tagName !== "SUMMARY") return false;
-      return isElementVisible(el);
-    });
+    return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFocusableElement);
   }
 
   function resolveElement(target, container) {
@@ -144,8 +210,7 @@
     }
     const row = el.closest(ROW_ITEM_SELECTOR);
     if (row && container && container.contains(row) && row.hasAttribute("data-key-hash")) {
-      const rowFocusables = getFocusableElements(row);
-      const indexInRow = rowFocusables.indexOf(el);
+      const indexInRow = getFocusableIndexOf(row, el);
       return {
         type: "row-hash",
         value: row.getAttribute("data-key-hash"),
@@ -186,10 +251,8 @@
       if (descriptor.type === "row-hash") {
         const row = findByAttribute(container, "data-key-hash", descriptor.value);
         if (row) {
-          const rowFocusables = getFocusableElements(row);
-          if (rowFocusables.length) {
-            return rowFocusables[Math.min(descriptor.indexInRow || 0, rowFocusables.length - 1)];
-          }
+          const { target } = getFocusableAtBoundedIndex(row, descriptor.indexInRow || 0);
+          if (target) return target;
         }
       }
     }
@@ -230,9 +293,6 @@
       : null;
     const defaultKey = extractDefaultKey(activeEl, container);
 
-    const focusablesBefore = getFocusableElements(container);
-    const activeIndex = focusablesBefore.indexOf(activeEl);
-
     let rowSelector = null;
     let rowIndex = -1;
     let controlAttr = defaultKey && defaultKey.type === "attr" ? defaultKey.attr : null;
@@ -246,6 +306,10 @@
         rowIndex = rowsBefore.indexOf(activeRow);
       }
     }
+
+    const activeIndex = (customKey || defaultKey || rowIndex >= 0)
+      ? -1
+      : getFocusableIndexOf(container, activeEl);
 
     let userMovedFocus = false;
     let cleanedUp = false;
@@ -320,15 +384,22 @@
 
       // 3. Next sibling row/item in container
       if (rowSelector && rowIndex >= 0) {
-        const rowsAfter = Array.from(container.querySelectorAll(rowSelector)).filter(isElementVisible);
-        if (rowsAfter.length) {
-          const nextRow = rowsAfter[Math.min(rowIndex, rowsAfter.length - 1)];
+        const rows = container.querySelectorAll(rowSelector);
+        let visibleRowCount = 0;
+        let nextRow = null;
+        for (let i = 0; i < rows.length; i++) {
+          if (!isElementVisible(rows[i])) continue;
+          nextRow = rows[i];
+          if (visibleRowCount === rowIndex) break;
+          visibleRowCount++;
+        }
+        if (nextRow) {
           if (controlAttr) {
             const sameControl = nextRow.querySelector(`[${controlAttr}]`);
             if (sameControl && focusSafely(sameControl)) return true;
           }
-          const rowFocusables = getFocusableElements(nextRow);
-          if (rowFocusables.length && focusSafely(rowFocusables[0])) return true;
+          const firstRowFocusable = getFirstFocusableElement(nextRow);
+          if (firstRowFocusable && focusSafely(firstRowFocusable)) return true;
         }
       }
 
@@ -336,14 +407,9 @@
       if (!preferFallbackFirst && tryCustomFallbacks()) return true;
 
       // 4. Next sibling focusable or first focusable in container
-      const focusablesAfter = getFocusableElements(container);
-      if (focusablesAfter.length) {
-        const targetIndex = activeIndex >= 0
-          ? Math.min(activeIndex, focusablesAfter.length - 1)
-          : 0;
-        if (focusSafely(focusablesAfter[targetIndex])) return true;
-        if (targetIndex !== 0 && focusSafely(focusablesAfter[0])) return true;
-      }
+      const { target, first } = getFocusableAtBoundedIndex(container, activeIndex);
+      if (target && focusSafely(target)) return true;
+      if (first && first !== target && focusSafely(first)) return true;
 
       // 5. Fallback to container itself with tabindex="-1"
       return focusSafely(container, { allowTabindexFallback: true });
@@ -366,8 +432,8 @@
   function focusInitialTarget(container, initialFocus) {
     const preferred = resolveElement(initialFocus, container);
     if (preferred && focusSafely(preferred)) return;
-    const focusables = getFocusableElements(container);
-    if (focusables.length && focusSafely(focusables[0])) return;
+    const first = getFirstFocusableElement(container);
+    if (first && focusSafely(first)) return;
     if (!container.hasAttribute("tabindex")) {
       container.setAttribute("tabindex", "-1");
     }
@@ -375,28 +441,62 @@
   }
 
   function trapTabWithin(container, event) {
-    if (event.key !== "Tab") return;
-    const focusables = getFocusableElements(container);
-    if (!focusables.length) {
+    if (!container || event.key !== "Tab") return;
+    const candidates = container.querySelectorAll(FOCUSABLE_SELECTOR);
+    const active = document.activeElement;
+
+    const focusContainerFallback = () => {
       event.preventDefault();
       if (!container.hasAttribute("tabindex")) container.setAttribute("tabindex", "-1");
       container.focus({ preventScroll: true });
-      return;
-    }
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    const active = document.activeElement;
+    };
+
     if (!container.contains(active)) {
+      const target = event.shiftKey
+        ? findLastFocusable(candidates)
+        : findFirstFocusable(candidates);
+      if (!target) {
+        focusContainerFallback();
+        return;
+      }
       event.preventDefault();
-      (event.shiftKey ? last : first).focus({ preventScroll: true });
+      target.focus({ preventScroll: true });
       return;
     }
-    if (event.shiftKey && (active === first || active === container)) {
+
+    if (event.shiftKey) {
+      if (active === container) {
+        const last = findLastFocusable(candidates);
+        if (!last) {
+          focusContainerFallback();
+          return;
+        }
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+        return;
+      }
+      const first = findFirstFocusable(candidates);
+      if (!first) {
+        focusContainerFallback();
+        return;
+      }
+      if (active === first) {
+        const last = findLastFocusable(candidates);
+        event.preventDefault();
+        (last || first).focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    const last = findLastFocusable(candidates);
+    if (!last) {
+      focusContainerFallback();
+      return;
+    }
+    if (active === last) {
+      const first = findFirstFocusable(candidates);
       event.preventDefault();
-      last.focus({ preventScroll: true });
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus({ preventScroll: true });
+      (first || last).focus({ preventScroll: true });
     }
   }
 
@@ -673,6 +773,7 @@
 
   window.FocusManager = {
     getFocusableElements,
+    getFirstFocusableElement,
     focusSafely,
     focusInitialTarget,
     restoreTriggerFocus,

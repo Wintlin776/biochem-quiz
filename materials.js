@@ -795,7 +795,9 @@
         ? window.FocusManager.captureFocus(panel, {
             preferFallbackFirst: true,
             fallback: [
-              () => window.FocusManager.getFocusableElements(bodyEl)[0] || null,
+              () => (typeof window.FocusManager.getFirstFocusableElement === "function"
+                ? window.FocusManager.getFirstFocusableElement(bodyEl)
+                : (window.FocusManager.getFocusableElements(bodyEl)[0] || null)),
               () => {
                 const crumbs = breadcrumbsEl.querySelectorAll(".materials-crumb-btn");
                 return crumbs.length ? crumbs[crumbs.length - 1] : null;
