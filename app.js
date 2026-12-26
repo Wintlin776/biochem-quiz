@@ -135,11 +135,28 @@
     if (bucket) bucket.push(QUESTIONS[i]);
   }
 
+  const SHEET_GRID_COLS = 5;
+  const SHEET_CELL_HEIGHT = 35;
+  const SHEET_ROW_GAP = 6;
+  const SHEET_ROW_STRIDE = SHEET_CELL_HEIGHT + SHEET_ROW_GAP;
+  const SHEET_PAD_TOP = 5;
+  const SHEET_PAD_BOTTOM = 16;
+  const SHEET_SCROLL_CLEARANCE = 6;
+  const SHEET_VIRTUAL_THRESHOLD = 150;
+  const SHEET_VIRTUAL_OVERSCAN_ROWS = 6;
+  const SHEET_DEFAULT_VIEWPORT_HEIGHT = 480;
+
   let notePreviewTimer = null;
   let rightSheetDirty = false;
   let renderedSheetList = null;
   let renderedSheetKey = "";
   let renderedSheetCurrentIdx = -1;
+  let renderedSheetVirtualized = false;
+  let renderedSheetStartRow = 0;
+  let renderedSheetEndRow = -1;
+  let renderedSheetWindowStart = 0;
+  let renderedSheetWindowEnd = 0;
+  let sheetScrollPending = false;
   let cachedGlobalStats = null;
   const cachedChapterStats = new Map();
   let renderedSheetStats = null;
@@ -4827,25 +4844,26 @@
     return { statusClass: "", statusLabel: "未作答" };
   }
 
-  function computeSheetCellClass(q, idx, examActive) {
+  function computeSheetCellClass(q, idx, examActive, precomputedStatus) {
     const cls = ["grid-cell"];
-    const { statusClass } = getSheetCellStatus(q, examActive);
+    const { statusClass } = precomputedStatus || getSheetCellStatus(q, examActive);
     if (statusClass) cls.push(statusClass);
     if (state.view === "quiz" && idx === state.index) cls.push("current");
     return cls.join(" ");
   }
 
-  function getSheetCellAriaLabel(q, idx, examActive) {
-    const { statusLabel } = getSheetCellStatus(q, examActive);
+  function getSheetCellAriaLabel(q, idx, examActive, precomputedStatus) {
+    const { statusLabel } = precomputedStatus || getSheetCellStatus(q, examActive);
     const displayNum = state.mode === "exam" ? idx + 1 : q.num;
     return `第${displayNum}题，${q.subType}，${statusLabel}`;
   }
 
   function updateSheetCellState(cell, q, idx, examActive) {
     if (!cell) return;
-    cell.className = computeSheetCellClass(q, idx, examActive);
+    const status = getSheetCellStatus(q, examActive);
+    cell.className = computeSheetCellClass(q, idx, examActive, status);
     setCurrentState(cell, state.view === "quiz" && idx === state.index, "step", "current");
-    cell.setAttribute("aria-label", getSheetCellAriaLabel(q, idx, examActive));
+    cell.setAttribute("aria-label", getSheetCellAriaLabel(q, idx, examActive, status));
   }
 
   function computeSheetStatsDelta(beforeFlags, afterFlags) {
@@ -4905,16 +4923,148 @@
     renderRightSheet(list);
   }
 
-  function scrollGridCellIntoView(grid, curCell) {
-    if (!grid || !curCell) return;
+  function computeSheetTotalHeight(total) {
+    const totalRows = Math.ceil(total / SHEET_GRID_COLS);
+    if (totalRows <= 0) return 0;
+    return SHEET_PAD_TOP + totalRows * SHEET_ROW_STRIDE - SHEET_ROW_GAP + SHEET_PAD_BOTTOM;
+  }
+
+  function computeSheetTargetScrollTop(currentScrollTop, idx, total, viewportHeight) {
+    const maxScrollTop = Math.max(0, computeSheetTotalHeight(total) - viewportHeight);
+    const scrollTop = Math.min(maxScrollTop, Math.max(0, currentScrollTop || 0));
+    if (idx < 0 || idx >= total) return scrollTop;
+    const row = Math.floor(idx / SHEET_GRID_COLS);
+    const rowTop = SHEET_PAD_TOP + row * SHEET_ROW_STRIDE;
+    const rowBottom = rowTop + SHEET_CELL_HEIGHT;
+    const pad = SHEET_SCROLL_CLEARANCE;
+    if (rowTop < scrollTop + pad) {
+      return Math.max(0, rowTop - pad);
+    }
+    if (rowBottom > scrollTop + viewportHeight - pad) {
+      return Math.min(maxScrollTop, Math.max(0, rowBottom - viewportHeight + pad));
+    }
+    return scrollTop;
+  }
+
+  function computeSheetWindow(total, scrollTop, viewportHeight) {
+    const totalRows = Math.ceil(total / SHEET_GRID_COLS);
+    if (totalRows <= 0) {
+      return { startRow: 0, endRow: -1, windowStart: 0, windowEnd: 0, topSpacer: 0, bottomSpacer: 0 };
+    }
+    const clampedTop = Math.max(0, scrollTop || 0);
+    const visibleStartRow = Math.floor(Math.max(0, clampedTop - SHEET_PAD_TOP) / SHEET_ROW_STRIDE);
+    const visibleEndRow = Math.floor(Math.max(0, clampedTop + viewportHeight - SHEET_PAD_TOP) / SHEET_ROW_STRIDE);
+    const startRow = Math.max(0, visibleStartRow - SHEET_VIRTUAL_OVERSCAN_ROWS);
+    const endRow = Math.min(totalRows - 1, visibleEndRow + SHEET_VIRTUAL_OVERSCAN_ROWS);
+    const windowStart = startRow * SHEET_GRID_COLS;
+    const windowEnd = Math.min(total, (endRow + 1) * SHEET_GRID_COLS);
+    const rowsAfter = totalRows - 1 - endRow;
+    const topSpacer = startRow > 0 ? startRow * SHEET_ROW_STRIDE - SHEET_ROW_GAP : 0;
+    const bottomSpacer = rowsAfter > 0 ? rowsAfter * SHEET_ROW_STRIDE - SHEET_ROW_GAP : 0;
+    return { startRow, endRow, windowStart, windowEnd, topSpacer, bottomSpacer };
+  }
+
+  function setGridVirtualSpacers(grid, topSpacer, bottomSpacer) {
+    if (!grid) return;
+    if (topSpacer > 0) {
+      grid.setAttribute("data-virtual-top", "1");
+      if (grid.style && typeof grid.style.setProperty === "function") {
+        grid.style.setProperty("--sheet-virtual-top", `${topSpacer}px`);
+      } else if (grid.style) {
+        grid.style["--sheet-virtual-top"] = `${topSpacer}px`;
+      }
+    } else {
+      grid.removeAttribute("data-virtual-top");
+      if (grid.style && typeof grid.style.removeProperty === "function") {
+        grid.style.removeProperty("--sheet-virtual-top");
+      } else if (grid.style) {
+        delete grid.style["--sheet-virtual-top"];
+      }
+    }
+    if (bottomSpacer > 0) {
+      grid.setAttribute("data-virtual-bottom", "1");
+      if (grid.style && typeof grid.style.setProperty === "function") {
+        grid.style.setProperty("--sheet-virtual-bottom", `${bottomSpacer}px`);
+      } else if (grid.style) {
+        grid.style["--sheet-virtual-bottom"] = `${bottomSpacer}px`;
+      }
+    } else {
+      grid.removeAttribute("data-virtual-bottom");
+      if (grid.style && typeof grid.style.removeProperty === "function") {
+        grid.style.removeProperty("--sheet-virtual-bottom");
+      } else if (grid.style) {
+        delete grid.style["--sheet-virtual-bottom"];
+      }
+    }
+  }
+
+  function buildSheetCellsHtml(list, startIdx, endIdx, examActive) {
+    const parts = [];
+    for (let idx = startIdx; idx < endIdx; idx++) {
+      const q = list[idx];
+      const isCurrent = state.view === "quiz" && idx === state.index;
+      const status = getSheetCellStatus(q, examActive);
+      const ariaLabel = getSheetCellAriaLabel(q, idx, examActive, status);
+      const cls = computeSheetCellClass(q, idx, examActive, status);
+      parts.push(`<button type="button" class="${cls}" data-goto="${idx}" title="${escapeHtml(q.subType)} 第${q.num}题" aria-label="${escapeHtml(ariaLabel)}"${isCurrent ? ' aria-current="step"' : ""}>${state.mode === "exam" ? idx + 1 : q.num}</button>`);
+    }
+    return parts.join("");
+  }
+
+  function renderSheetWindow(grid, list, examActive, win, nextIdx) {
+    setGridVirtualSpacers(grid, win.topSpacer, win.bottomSpacer);
+    grid.innerHTML = buildSheetCellsHtml(list, win.windowStart, win.windowEnd, examActive);
+    renderedSheetVirtualized = true;
+    renderedSheetStartRow = win.startRow;
+    renderedSheetEndRow = win.endRow;
+    renderedSheetWindowStart = win.windowStart;
+    renderedSheetWindowEnd = win.windowEnd;
+    renderedSheetCurrentIdx = nextIdx;
+  }
+
+  function syncVirtualizedSheetWindow() {
+    sheetScrollPending = false;
+    if (!renderedSheetVirtualized || !renderedSheetList || rightSheetDirty || !isRightSheetVisible()) return;
+    const grid = $("questionGrid");
+    if (!grid) return;
+    const total = renderedSheetList.length;
+    if (total <= SHEET_VIRTUAL_THRESHOLD) return;
+    const measuredClientHeight = grid.clientHeight || 0;
+    const viewportHeight = measuredClientHeight > 0 ? measuredClientHeight : SHEET_DEFAULT_VIEWPORT_HEIGHT;
+    const win = computeSheetWindow(total, grid.scrollTop || 0, viewportHeight);
+    if (win.startRow === renderedSheetStartRow && win.endRow === renderedSheetEndRow) return;
+    const examActive = state.mode === "exam" && state.exam.active;
+    const nextIdx = state.view === "quiz" ? state.index : -1;
+    renderSheetWindow(grid, renderedSheetList, examActive, win, nextIdx);
+  }
+
+  function scheduleSheetWindowSync() {
+    if (!renderedSheetVirtualized || sheetScrollPending) return;
+    sheetScrollPending = true;
+    requestAnimationFrame(syncVirtualizedSheetWindow);
+  }
+
+  function scrollGridCellIntoView(grid, curCell, idx, opts) {
+    if (!grid) return;
+    const options = opts || {};
+    const total = options.total !== undefined ? options.total : (renderedSheetList ? renderedSheetList.length : 0);
+    const virtualized = options.virtualized !== undefined ? options.virtualized : renderedSheetVirtualized;
+    const measuredClientHeight = options.clientHeight !== undefined ? options.clientHeight : (grid.clientHeight || 0);
+    if (idx !== undefined && idx >= 0 && (virtualized || measuredClientHeight > 0)) {
+      const viewportHeight = measuredClientHeight > 0 ? measuredClientHeight : SHEET_DEFAULT_VIEWPORT_HEIGHT;
+      const nextScrollTop = computeSheetTargetScrollTop(grid.scrollTop || 0, idx, total, viewportHeight);
+      if (nextScrollTop !== grid.scrollTop) grid.scrollTop = nextScrollTop;
+      return;
+    }
+    if (!curCell) return;
     const cell = curCell.getBoundingClientRect();
     const box = grid.getBoundingClientRect();
-    const pad = 6;
+    const pad = SHEET_SCROLL_CLEARANCE;
     if (cell.top < box.top + pad) grid.scrollTop += cell.top - (box.top + pad);
     else if (cell.bottom > box.bottom - pad) grid.scrollTop += cell.bottom - (box.bottom - pad);
   }
 
-  // Render Right Answer Sheet (lazy when hidden, O(1) incremental updates)
+  // Render Right Answer Sheet (lazy when hidden, O(1) incremental updates, virtualized for large banks)
   function renderRightSheet(list, opts) {
     if (!isRightSheetVisible()) {
       rightSheetDirty = true;
@@ -4926,21 +5076,44 @@
     const examReview = !examActive && isExamReviewMode();
     const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${state.exam.submitted ? 1 : 0}:${state.mode}:${state.view}`;
     const grid = $("questionGrid");
-
-    if (
-      options.onlyCurrent === true &&
+    const canIncremental = (
       !rightSheetDirty &&
       renderedSheetList === list &&
       renderedSheetKey === listKey &&
-      grid.children.length === total
-    ) {
-      if (renderedSheetCurrentIdx >= 0 && renderedSheetCurrentIdx < total) {
-        setCurrentState(grid.children[renderedSheetCurrentIdx], false, "step", "current");
-      }
+      grid.children.length === (renderedSheetWindowEnd - renderedSheetWindowStart)
+    );
+
+    if (options.onlyCurrent === true && canIncremental) {
       const nextIdx = state.view === "quiz" ? state.index : -1;
-      if (nextIdx >= 0 && nextIdx < total) {
-        setCurrentState(grid.children[nextIdx], true, "step", "current");
-        scrollGridCellIntoView(grid, grid.children[nextIdx]);
+      if (
+        renderedSheetVirtualized &&
+        nextIdx >= 0 &&
+        nextIdx < total &&
+        (nextIdx < renderedSheetWindowStart || nextIdx >= renderedSheetWindowEnd)
+      ) {
+        const measuredClientHeight = grid.clientHeight || 0;
+        const viewportHeight = measuredClientHeight > 0 ? measuredClientHeight : SHEET_DEFAULT_VIEWPORT_HEIGHT;
+        const currentScrollTop = grid.scrollTop || 0;
+        const targetScrollTop = computeSheetTargetScrollTop(currentScrollTop, nextIdx, total, viewportHeight);
+        const win = computeSheetWindow(total, targetScrollTop, viewportHeight);
+        renderSheetWindow(grid, list, examActive, win, nextIdx);
+        if (targetScrollTop !== currentScrollTop) grid.scrollTop = targetScrollTop;
+        return;
+      }
+      if (
+        renderedSheetCurrentIdx >= renderedSheetWindowStart &&
+        renderedSheetCurrentIdx < renderedSheetWindowEnd
+      ) {
+        setCurrentState(grid.children[renderedSheetCurrentIdx - renderedSheetWindowStart], false, "step", "current");
+      }
+      if (nextIdx >= renderedSheetWindowStart && nextIdx < renderedSheetWindowEnd) {
+        const nextCell = grid.children[nextIdx - renderedSheetWindowStart];
+        setCurrentState(nextCell, true, "step", "current");
+        scrollGridCellIntoView(grid, nextCell, nextIdx, {
+          total,
+          clientHeight: grid.clientHeight || 0,
+          virtualized: renderedSheetVirtualized,
+        });
       }
       renderedSheetCurrentIdx = nextIdx;
       return;
@@ -4948,10 +5121,7 @@
 
     if (
       options.updatedIndex !== undefined &&
-      !rightSheetDirty &&
-      renderedSheetList === list &&
-      renderedSheetKey === listKey &&
-      grid.children.length === total &&
+      canIncremental &&
       options.updatedIndex >= 0 &&
       options.updatedIndex < total
     ) {
@@ -4978,7 +5148,15 @@
       } else {
         updateRightSheetStats(list, examActive);
       }
-      updateSheetCellState(grid.children[options.updatedIndex], list[options.updatedIndex], options.updatedIndex, examActive);
+      const updatedIdx = options.updatedIndex;
+      if (updatedIdx >= renderedSheetWindowStart && updatedIdx < renderedSheetWindowEnd) {
+        updateSheetCellState(
+          grid.children[updatedIdx - renderedSheetWindowStart],
+          list[updatedIdx],
+          updatedIdx,
+          examActive
+        );
+      }
       renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
       return;
     }
@@ -4990,29 +5168,57 @@
     updateRightSheetStats(list, examActive);
 
     if (!total) {
+      setGridVirtualSpacers(grid, 0, 0);
       grid.innerHTML = "";
       renderedSheetList = list;
       renderedSheetKey = listKey;
       renderedSheetCurrentIdx = -1;
+      renderedSheetVirtualized = false;
+      renderedSheetStartRow = 0;
+      renderedSheetEndRow = -1;
+      renderedSheetWindowStart = 0;
+      renderedSheetWindowEnd = 0;
       rightSheetDirty = false;
       return;
     }
 
-    const html = list.map((q, idx) => {
-      const isCurrent = state.view === "quiz" && idx === state.index;
-      const ariaLabel = getSheetCellAriaLabel(q, idx, examActive);
-      return `<button type="button" class="${computeSheetCellClass(q, idx, examActive)}" data-goto="${idx}" title="${escapeHtml(q.subType)} 第${q.num}题" aria-label="${escapeHtml(ariaLabel)}"${isCurrent ? ' aria-current="step"' : ""}>${state.mode === "exam" ? idx + 1 : q.num}</button>`;
-    }).join("");
-    grid.innerHTML = html;
+    const nextIdx = state.view === "quiz" ? state.index : -1;
+    // Read layout geometry BEFORE writing grid.innerHTML to avoid forced synchronous layout
+    const measuredClientHeight = grid.clientHeight || 0;
+    const currentScrollTop = grid.scrollTop || 0;
+
+    if (total > SHEET_VIRTUAL_THRESHOLD) {
+      const viewportHeight = measuredClientHeight > 0 ? measuredClientHeight : SHEET_DEFAULT_VIEWPORT_HEIGHT;
+      const targetScrollTop = computeSheetTargetScrollTop(currentScrollTop, nextIdx, total, viewportHeight);
+      const win = computeSheetWindow(total, targetScrollTop, viewportHeight);
+      renderSheetWindow(grid, list, examActive, win, nextIdx);
+      renderedSheetList = list;
+      renderedSheetKey = listKey;
+      rightSheetDirty = false;
+      if (targetScrollTop !== currentScrollTop) grid.scrollTop = targetScrollTop;
+      return;
+    }
+
+    setGridVirtualSpacers(grid, 0, 0);
+    grid.innerHTML = buildSheetCellsHtml(list, 0, total, examActive);
 
     renderedSheetList = list;
     renderedSheetKey = listKey;
-    renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
+    renderedSheetCurrentIdx = nextIdx;
+    renderedSheetVirtualized = false;
+    renderedSheetStartRow = 0;
+    renderedSheetEndRow = Math.ceil(total / SHEET_GRID_COLS) - 1;
+    renderedSheetWindowStart = 0;
+    renderedSheetWindowEnd = total;
     rightSheetDirty = false;
 
     const curCell = renderedSheetCurrentIdx >= 0 ? grid.children[renderedSheetCurrentIdx] : null;
     // Only scroll the grid. Scrolling its off-screen drawer can shift the whole page.
-    scrollGridCellIntoView(grid, curCell);
+    scrollGridCellIntoView(grid, curCell, renderedSheetCurrentIdx, {
+      total,
+      clientHeight: measuredClientHeight,
+      virtualized: false,
+    });
   }
 
   let materialsBrowser = null;
@@ -5381,6 +5587,8 @@
       $("mainStage").scrollTop = 0;
     });
 
+    $("questionGrid").addEventListener("scroll", scheduleSheetWindowSync, { passive: true });
+
     $("btnGoHome").addEventListener("click", e => {
       guardExamLeave(() => {
         cancelAutoNext();
@@ -5505,6 +5713,9 @@
         ws.classList.toggle("right-collapsed", !!memory.prefs.rightCollapsed);
       }
       syncSidebarInertState();
+      if (renderedSheetVirtualized && isRightSheetVisible()) {
+        scheduleSheetWindowSync();
+      }
     });
 
     // Search

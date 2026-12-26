@@ -517,6 +517,7 @@ function createHarness(opts = {}) {
     questions,
   };
 
+  const windowListeners = new Map();
   const windowObj = {
     innerWidth: 1440,
     innerHeight: 900,
@@ -551,8 +552,20 @@ function createHarness(opts = {}) {
       this.confirmCalls++;
       return true;
     },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) {
+      if (!windowListeners.has(type)) windowListeners.set(type, []);
+      windowListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = windowListeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    },
+    dispatchEvent(event) {
+      const list = windowListeners.get(event.type) || [];
+      for (const fn of list) fn(event);
+    },
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     setTimeout: fakeSetTimeout,
     clearTimeout: fakeClearTimeout,
@@ -601,14 +614,17 @@ function createHarness(opts = {}) {
     computeChapterStats: 0,
     updateRightSheetStats: 0,
   };
+  const getRecCounter = { calls: 0 };
   let sourceToRun = appSource;
   if (opts.instrument) {
     sourceToRun = appSource
+      .replace("function getRec(qid) {", "function getRec(qid) { globalThis.__getRecCounter.calls++;")
       .replace("function computeGlobalStats() {", "function computeGlobalStats() { globalThis.__perfCounts.computeGlobalStats++;")
       .replace("function computeChapterStats(chNum) {", "function computeChapterStats(chNum) { globalThis.__perfCounts.computeChapterStats++;")
       .replace("function updateRightSheetStats(list, examActive) {", "function updateRightSheetStats(list, examActive) { globalThis.__perfCounts.updateRightSheetStats++;")
-      .replace("init();", "globalThis.__testHooks = { getRec, ensureRec, getChapterTag, computeGlobalStats, computeChapterStats, computeDashboardSnapshot, updateRightSheetStats, render, renderChapterTree, updateSidebarCounters, applyChunkRefresh, getCacheState: () => ({ global: cachedGlobalStats, chapters: cachedChapterStats }), state, memory }; init();");
+      .replace("init();", "globalThis.__testHooks = { getRec, ensureRec, getChapterTag, computeGlobalStats, computeChapterStats, computeDashboardSnapshot, updateRightSheetStats, renderRightSheet, render, renderChapterTree, updateSidebarCounters, applyChunkRefresh, getCacheState: () => ({ global: cachedGlobalStats, chapters: cachedChapterStats }), state, memory }; init();");
     context.__perfCounts = perfCounts;
+    context.__getRecCounter = getRecCounter;
   }
 
   vm.runInContext(utilsSource, context, { filename: "utils.js" });
@@ -624,6 +640,7 @@ function createHarness(opts = {}) {
     modeBtns,
     activeTimers,
     perfCounts,
+    getRecCounter,
     get hooks() { return context.__testHooks || null; },
     $: id => document.getElementById(id),
   };
@@ -1530,4 +1547,224 @@ const multiChapterFixture = {
   assert.ok(grid.scrollTop > 100, "scrollGridCellIntoView must scroll down to leave bottom ring clearance");
 }
 
-console.log("OK: incremental right-sheet, exam-scoped answer sheet, unified confirmation modal, view-aware right sidebar, and outer ring clearance verified");
+// ---------------------------------------------------------------------------
+// Test: Right answer sheet virtualization for large banks (2,174 items)
+//       - Bounded DOM button count & exact paddingTop/paddingBottom height
+//       - Deduplicated getRec() calls per rendered cell
+//       - Zero getBoundingClientRect() calls during virtualized renders/scroll/jumps
+//       - Scroll-triggered window updates & no-op when row range unchanged
+//       - Off-window onlyCurrent jumps & off-window updatedIndex stats preservation
+//       - clientHeight === 0 fallback, small/empty list padding reset, resize sync
+// ---------------------------------------------------------------------------
+{
+  const TOTAL = 2174;
+  const COLS = 5;
+  const CELL_H = 35;
+  const GAP = 6;
+  const STRIDE = CELL_H + GAP;
+  const PAD_TOP = 5;
+  const PAD_BOTTOM = 16;
+  const TOTAL_ROWS = Math.ceil(TOTAL / COLS); // 435
+  const EXPECTED_TOTAL_HEIGHT = PAD_TOP + TOTAL_ROWS * STRIDE - GAP + PAD_BOTTOM; // 17850
+
+  const largeQuestions = [];
+  for (let i = 0; i < TOTAL; i++) {
+    largeQuestions.push({
+      id: `bio-q-${i + 1}`,
+      chapter: i < 100 ? 1 : 2,
+      type: "mcq",
+      subType: "A1",
+      num: i + 1,
+      stem: `Biochem Q${i + 1}`,
+      options: { A: "Opt A", B: "Opt B", C: "Opt C", D: "Opt D" },
+      answer: "A",
+      explanation: `Exp ${i + 1}`,
+    });
+  }
+  const largeChapters = [
+    { chapter: 1, part: 1, partTitle: "Part 1", title: "Chapter 1" },
+    { chapter: 2, part: 1, partTitle: "Part 1", title: "Chapter 2" },
+  ];
+
+  const h = createHarness({
+    questions: largeQuestions,
+    chapters: largeChapters,
+    instrument: true,
+    skipInitialAllChapters: true,
+  });
+  const grid = h.$("questionGrid");
+  grid.clientHeight = 600;
+
+  let bcrCalls = 0;
+  grid.getBoundingClientRect = () => {
+    bcrCalls++;
+    return { top: 0, bottom: 600 };
+  };
+
+  // Trigger full render on 2,174 questions
+  h.getRecCounter.calls = 0;
+  h.perfCounts.updateRightSheetStats = 0;
+  h.$("btnAllChapters").click();
+
+  assert.equal(bcrCalls, 0, "Virtualized full render must make zero getBoundingClientRect() calls");
+  assert.ok(
+    grid.children.length > 0 && grid.children.length < 200,
+    `Expected bounded button count (<200) for ${TOTAL} items, got ${grid.children.length}`
+  );
+  assert.equal(grid.children[0].dataset.goto, "0", "Initial window must start at index 0");
+  assert.equal(grid.children[0].classList.contains("current"), true, "Cell 0 must have .current");
+
+  // Verify exact total scroll height geometry: base padding + top spacer + rendered rows + bottom spacer
+  function assertExactGeometry(label) {
+    const hasTop = grid.getAttribute("data-virtual-top") === "1";
+    const hasBottom = grid.getAttribute("data-virtual-bottom") === "1";
+    const topSpacer = hasTop ? parseInt(grid.style["--sheet-virtual-top"], 10) : 0;
+    const bottomSpacer = hasBottom ? parseInt(grid.style["--sheet-virtual-bottom"], 10) : 0;
+    const renderedRows = Math.ceil(grid.children.length / COLS);
+    const renderedHeight = renderedRows * CELL_H + Math.max(0, renderedRows - 1) * GAP;
+    const totalHeight =
+      PAD_TOP +
+      (hasTop ? topSpacer + GAP : 0) +
+      renderedHeight +
+      (hasBottom ? GAP + bottomSpacer : 0) +
+      PAD_BOTTOM;
+    assert.equal(
+      totalHeight,
+      EXPECTED_TOTAL_HEIGHT,
+      `${label}: computed virtual scroll height (${totalHeight}) must equal ${EXPECTED_TOTAL_HEIGHT}`
+    );
+  }
+  assertExactGeometry("Initial virtualized render");
+
+  // Deduplicated getRec(): 1x per item in stats + 1x per rendered cell (never 3 * TOTAL)
+  h.getRecCounter.calls = 0;
+  h.hooks.renderRightSheet(h.hooks.state.list);
+  const expectedMaxGetRec = TOTAL + grid.children.length;
+  assert.equal(
+    h.getRecCounter.calls,
+    expectedMaxGetRec,
+    `Full virtualized render should call getRec() exactly TOTAL + rendered (${expectedMaxGetRec}), got ${h.getRecCounter.calls}`
+  );
+  assert.equal(bcrCalls, 0, "Repeated virtualized full render must not call getBoundingClientRect()");
+
+  // Scroll within the same row range -> no-op (zero innerHTML writes)
+  const writesBeforeSmallScroll = grid._innerHTMLWrites;
+  grid.scrollTop = 10;
+  grid.dispatchEvent({ type: "scroll" });
+  assert.equal(
+    grid._innerHTMLWrites,
+    writesBeforeSmallScroll,
+    "Small scroll within the same [startRow, endRow] must not re-render grid"
+  );
+
+  // Scroll down to ~row 100 -> window slides cleanly with exact total height
+  grid.scrollTop = 4100;
+  grid.dispatchEvent({ type: "scroll" });
+  assert.equal(
+    grid._innerHTMLWrites,
+    writesBeforeSmallScroll + 1,
+    "Scrolling to a new row range must re-render the virtualized window"
+  );
+  const firstGotoAfterScroll = Number(grid.children[0].dataset.goto);
+  assert.ok(firstGotoAfterScroll > 400, `Expected scrolled window to start past index 400, got ${firstGotoAfterScroll}`);
+  assertExactGeometry("After scrolling to scrollTop=4100");
+
+  // Off-window onlyCurrent jump (index 1500) -> re-windows without recomputing stats or calling getBoundingClientRect()
+  const statsBeforeJump = h.perfCounts.updateRightSheetStats;
+  h.hooks.state.index = 1500;
+  h.hooks.renderRightSheet(h.hooks.state.list, { onlyCurrent: true });
+  assert.equal(bcrCalls, 0, "Off-window onlyCurrent jump must make zero getBoundingClientRect() calls");
+  assert.equal(
+    h.perfCounts.updateRightSheetStats,
+    statsBeforeJump,
+    "Off-window onlyCurrent jump must not recompute right-sheet stats"
+  );
+  const cell1500 = grid.children.find(c => c.dataset.goto === "1500");
+  assert.ok(cell1500, "Off-window onlyCurrent jump must render target cell 1500");
+  assert.equal(cell1500.classList.contains("current"), true, "Target cell 1500 must have .current");
+  assert.equal(cell1500.getAttribute("aria-current"), "step", "Target cell 1500 must have aria-current=step");
+  assert.ok(grid.scrollTop > 10000, `Expected arithmetic scrollTop > 10000 for index 1500, got ${grid.scrollTop}`);
+  assertExactGeometry("After off-window jump to index 1500");
+
+  // In-window onlyCurrent move (1500 -> 1501) -> O(1) DOM preservation (zero innerHTML writes)
+  const writesBeforeInWindowMove = grid._innerHTMLWrites;
+  h.hooks.state.index = 1501;
+  h.hooks.renderRightSheet(h.hooks.state.list, { onlyCurrent: true });
+  assert.equal(
+    grid._innerHTMLWrites,
+    writesBeforeInWindowMove,
+    "In-window onlyCurrent move must preserve button nodes without rewriting innerHTML"
+  );
+  const cell1501 = grid.children.find(c => c.dataset.goto === "1501");
+  assert.equal(cell1500.classList.contains("current"), false, "Previous cell 1500 must lose .current");
+  assert.equal(cell1501.classList.contains("current"), true, "Next cell 1501 must gain .current");
+  assert.equal(bcrCalls, 0, "In-window onlyCurrent move must not call getBoundingClientRect()");
+
+  // Off-window updatedIndex (index 10 while window is around 1500) -> updates stats, skips DOM write, reflects when scrolled back
+  const writesBeforeOffWindowUpdate = grid._innerHTMLWrites;
+  const rec10 = h.hooks.ensureRec(largeQuestions[10].id);
+  rec10.status = "correct";
+  rec10.attempts = 1;
+  rec10.correct = 1;
+  h.hooks.renderRightSheet(h.hooks.state.list, {
+    updatedIndex: 10,
+    statsDelta: { done: 1, good: 1, bad: 0 },
+  });
+  assert.equal(
+    grid._innerHTMLWrites,
+    writesBeforeOffWindowUpdate,
+    "Off-window updatedIndex must not rewrite grid.innerHTML"
+  );
+  assert.equal(h.$("statDone").textContent, 1, "Off-window updatedIndex must update statDone");
+  assert.equal(h.$("statGood").textContent, 1, "Off-window updatedIndex must update statGood");
+  assert.equal(h.$("statAcc").textContent, "100%", "Off-window updatedIndex must update statAcc");
+
+  // Scroll back to top -> cell 10 now renders with updated .good class and aria-label
+  grid.scrollTop = 0;
+  grid.dispatchEvent({ type: "scroll" });
+  const cell10 = grid.children.find(c => c.dataset.goto === "10");
+  assert.ok(cell10, "Scrolling to top must render cell 10");
+  assert.equal(cell10.classList.contains("good"), true, "Off-window updated cell 10 must render with .good when scrolled into view");
+  assert.match(cell10.getAttribute("aria-label"), /已掌握/, "Off-window updated cell 10 must have updated aria-label");
+
+  // Window resize recomputes virtualized window when viewport height expands
+  const countAt600 = grid.children.length;
+  grid.clientHeight = 1000;
+  h.window.dispatchEvent({ type: "resize" });
+  assert.ok(
+    grid.children.length > countAt600,
+    `Window resize with taller grid (${grid.clientHeight}px) must expand rendered window (${grid.children.length} > ${countAt600})`
+  );
+  assertExactGeometry("After window resize to clientHeight=1000");
+
+  // Fallback when grid.clientHeight === 0 (e.g., initial mobile drawer transition)
+  grid.clientHeight = 0;
+  h.hooks.state.index = 500;
+  h.hooks.renderRightSheet(h.hooks.state.list);
+  assert.ok(grid.children.length > 0 && grid.children.length < 200, "clientHeight=0 fallback must still populate a bounded window");
+  const cell500 = grid.children.find(c => c.dataset.goto === "500");
+  assert.ok(cell500, "clientHeight=0 fallback must include active cell 500");
+  assert.equal(bcrCalls, 0, "clientHeight=0 virtualized render must not call getBoundingClientRect()");
+
+  // Switching to small chapter (100 items <= 150) resets virtual spacers
+  grid.clientHeight = 600;
+  h.hooks.renderRightSheet(largeQuestions.slice(0, 100));
+  assert.equal(grid.children.length, 100, "Small list (<=150) must render all 100 buttons directly");
+  assert.equal(grid.getAttribute("data-virtual-top"), null, "Small list must clear data-virtual-top");
+  assert.equal(grid.getAttribute("data-virtual-bottom"), null, "Small list must clear data-virtual-bottom");
+  assert.equal(grid.style["--sheet-virtual-top"], undefined, "Small list must clear --sheet-virtual-top");
+  assert.equal(grid.style["--sheet-virtual-bottom"], undefined, "Small list must clear --sheet-virtual-bottom");
+  assert.equal(bcrCalls, 0, "Small list with clientHeight > 0 must use arithmetic scroll without getBoundingClientRect()");
+
+  // Switching from virtualized list to empty list resets virtual spacers
+  h.hooks.renderRightSheet(largeQuestions);
+  assert.equal(grid.getAttribute("data-virtual-bottom"), "1", "Virtualized list must set data-virtual-bottom");
+  h.hooks.renderRightSheet([]);
+  assert.equal(grid.children.length, 0, "Empty list must render 0 buttons");
+  assert.equal(grid.getAttribute("data-virtual-top"), null, "Empty list must clear data-virtual-top");
+  assert.equal(grid.getAttribute("data-virtual-bottom"), null, "Empty list must clear data-virtual-bottom");
+  assert.equal(grid.style["--sheet-virtual-top"], undefined, "Empty list must clear --sheet-virtual-top");
+  assert.equal(grid.style["--sheet-virtual-bottom"], undefined, "Empty list must clear --sheet-virtual-bottom");
+}
+
+console.log("OK: incremental right-sheet, virtualized large-bank grid, exam-scoped answer sheet, unified confirmation modal, view-aware right sidebar, outer ring clearance, and hot-path counter/chapter DOM updates verified");
