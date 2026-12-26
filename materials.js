@@ -40,14 +40,7 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><circle cx="12" cy="16" r="0.6" fill="currentColor" stroke="none"/></svg>',
   };
 
-  function escapeHtml(str) {
-    return String(str == null ? "" : str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   function normalizeRelPath(rawPath) {
     if (rawPath === undefined || rawPath === null) return "";
@@ -475,7 +468,7 @@
 
   async function downloadFileViaBlob(url, filename, btn, options = {}) {
     if (!url) return;
-    if (btn && (btn.disabled || btn.dataset.downloading === "1")) return;
+    if (btn && (btn.disabled || btn.getAttribute("aria-disabled") === "true" || btn.dataset.downloading === "1")) return;
 
     const row = options.row || (btn && typeof btn.closest === "function" ? btn.closest(".materials-row") : null);
     const knownSize = Number(options.size);
@@ -510,7 +503,7 @@
 
     if (btn) {
       btn.dataset.downloading = "1";
-      btn.disabled = true;
+      btn.setAttribute("aria-disabled", "true");
       btn.setAttribute("aria-busy", "true");
       if (labelEl) labelEl.textContent = "下载中…";
     }
@@ -662,7 +655,7 @@
       hiddenControls.forEach(child => child.classList.remove("hidden"));
       if (btn) {
         delete btn.dataset.downloading;
-        btn.disabled = false;
+        btn.removeAttribute("aria-disabled");
         btn.removeAttribute("aria-busy");
         if (labelEl) labelEl.textContent = prevLabel || "下载";
       }
@@ -1028,7 +1021,7 @@
             : `<button type="button" class="materials-item-name materials-file-link materials-file-dl-trigger" title="下载文件">${escapeHtml(item.name)}</button>`;
 
           const previewActionMarkup = canPreview
-            ? `<a class="materials-gh-btn" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener noreferrer" title="在线查看文件">${ICONS.external}<span>在线查看</span></a>`
+            ? `<a class="materials-gh-btn" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener noreferrer" title="在线查看文件" aria-label="在线查看 ${escapeHtml(item.name)}">${ICONS.external}<span>在线查看</span></a>`
             : "";
 
           li.innerHTML = `
@@ -1041,7 +1034,7 @@
                 </div>
               </div>
               <div class="materials-row-actions">
-                <button type="button" class="materials-dl-btn">${ICONS.download}<span>下载</span></button>
+                <button type="button" class="materials-dl-btn" aria-label="下载 ${escapeHtml(item.name)}">${ICONS.download}<span>下载</span></button>
                 ${previewActionMarkup}
               </div>
             </div>
@@ -1200,6 +1193,7 @@
       escapeHtml,
       isSafeGitHubHostUrl,
       BLOB_STREAM_MAX_BYTES,
+      downloadFileViaBlob,
       CACHE_TTL_MS,
       CACHE_PREFIX,
     },
