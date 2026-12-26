@@ -6,6 +6,14 @@
   --radius: var(--card-radius);
   --radius-sm: var(--control-radius);
 
+  /* Semantic Surface & Component Tokens (defaults preserve all 5 standard themes) */
+  --surface-border-width: var(--border-width);
+  --surface-shadow: none;
+  --surface-backdrop: none;
+  --pill-radius: 999px;
+  --danger-badge-fg: var(--bad);
+  --danger-badge-bg: var(--bad-soft);
+
   --option-border: 0;
   --option-border-bottom: var(--border-width) solid var(--border);
   --option-shadow: none;
@@ -409,6 +417,12 @@ html[data-theme="cyberpunk"] {
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
+  --surface-border-width: 1.5px;
+  --surface-shadow: var(--shadow-sm);
+  --surface-backdrop: none;
+  --pill-radius: var(--control-radius);
+  --danger-badge-fg: var(--bad);
+  --danger-badge-bg: var(--bad-soft);
 }
 
 /* ===== Radical Theme 2: Neo-Brutalist / Pop Print ===== */
@@ -472,6 +486,12 @@ html[data-theme="brutalist"] {
   --card-shadow: 4px 4px 0 #09090B;
   --card-shadow-hover: 6px 6px 0 #09090B;
   --card-hover-transform: translate(-2px, -2px);
+  --surface-border-width: 2.5px;
+  --surface-shadow: 4px 4px 0 #09090B;
+  --surface-backdrop: none;
+  --pill-radius: 0px;
+  --danger-badge-fg: #991B1B;
+  --danger-badge-bg: #FFE4E6;
   --modal-shadow: 6px 6px 0 #09090B;
 }
 
@@ -536,6 +556,12 @@ html[data-theme="terminal"] {
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: none;
+  --surface-border-width: 1px;
+  --surface-shadow: var(--shadow-sm);
+  --surface-backdrop: none;
+  --pill-radius: 0px;
+  --danger-badge-fg: var(--bad);
+  --danger-badge-bg: var(--bad-soft);
 }
 
 /* ===== Radical Theme 4: Editorial / Print Magazine ===== */
@@ -599,6 +625,12 @@ html[data-theme="editorial"] {
   --card-shadow: none;
   --card-shadow-hover: none;
   --card-hover-transform: none;
+  --surface-border-width: 1px;
+  --surface-shadow: none;
+  --surface-backdrop: none;
+  --pill-radius: var(--control-radius);
+  --danger-badge-fg: var(--bad);
+  --danger-badge-bg: var(--bad-soft);
 }
 
 /* ===== Radical Theme 5: Synthwave / Vapor Sunset ===== */
@@ -662,6 +694,12 @@ html[data-theme="synthwave"] {
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
+  --surface-border-width: 1.5px;
+  --surface-shadow: var(--shadow-sm);
+  --surface-backdrop: blur(12px);
+  --pill-radius: 999px;
+  --danger-badge-fg: var(--bad);
+  --danger-badge-bg: var(--bad-soft);
   --modal-backdrop-filter: blur(14px);
 }
 
@@ -726,6 +764,12 @@ html[data-theme="biolum"] {
   --card-shadow: var(--shadow-sm);
   --card-shadow-hover: var(--shadow-md);
   --card-hover-transform: translateY(-2px);
+  --surface-border-width: 1px;
+  --surface-shadow: var(--shadow-sm);
+  --surface-backdrop: blur(12px);
+  --pill-radius: 999px;
+  --danger-badge-fg: var(--bad);
+  --danger-badge-bg: var(--bad-soft);
   --modal-backdrop-filter: blur(14px);
 }
 
@@ -790,6 +834,12 @@ html[data-theme="swiss"] {
   --card-shadow: none;
   --card-shadow-hover: none;
   --card-hover-transform: none;
+  --surface-border-width: 1.5px;
+  --surface-shadow: none;
+  --surface-backdrop: none;
+  --pill-radius: 0px;
+  --danger-badge-fg: #B80500;
+  --danger-badge-bg: var(--bad-soft);
 }
 
 /* ===== Radical Theme Atmospheres & Shared Surface Treatments ===== */
@@ -1876,11 +1926,16 @@ dialog.modal-dialog[open]::backdrop {
 }
 .materials-panel {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--surface-border-width) solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
   overflow: hidden;
   min-width: 0;
+}
+:is(html[data-theme="light"], html[data-theme="paper"], html[data-theme="mint"], html[data-theme="dark"], html[data-theme="midnight"]) .materials-panel {
+  box-shadow: var(--shadow-sm);
 }
 .materials-panel-head {
   display: flex;

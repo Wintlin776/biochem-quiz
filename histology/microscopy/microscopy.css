@@ -12,8 +12,8 @@
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border-control-strong);
+  border-radius: var(--pill-radius);
+  border: var(--border-width) solid var(--border-control-strong);
   background: var(--surface-2);
   color: var(--ink-2);
   font-size: 0.82rem;
@@ -38,12 +38,19 @@
   gap: 4px;
   padding: 4px;
   background: var(--surface-2);
+  border: var(--surface-border-width) solid var(--border);
   border-radius: var(--radius-sm);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
+}
+:is(html[data-theme="light"], html[data-theme="paper"], html[data-theme="mint"], html[data-theme="dark"], html[data-theme="midnight"]) .microscopy-tabs {
+  border-color: transparent;
 }
 
 .microscopy-tabs a {
   padding: 5px 16px;
-  border-radius: 7px;
+  border-radius: min(var(--control-radius), 7px);
   color: var(--muted);
   text-decoration: none;
   font-weight: 650;
@@ -54,6 +61,15 @@
   color: var(--accent-ink);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
+}
+html[data-theme="brutalist"] .microscopy-tabs {
+  padding: 5px;
+  gap: 4px;
+}
+html[data-theme="brutalist"] .microscopy-tabs a[aria-current] {
+  border: 2px solid #09090B;
+  box-shadow: 2px 2px 0 #09090B;
+  color: #09090B;
 }
 
 .microscopy-layout,
@@ -68,12 +84,15 @@
 
 .microscopy-workspace {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--surface-border-width) solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
   min-width: 0;
 }
 
-.microscopy-workspace button,
+.microscopy-workspace button:not(.btn-primary),
 .microscopy-filters select,
 .microscopy-panel input,
 .microscopy-chapters button,
@@ -221,15 +240,10 @@
 .microscopy-panel h2 { margin: 0 0 12px; font-size: 1.1rem; }
 .microscopy-panel input { margin: 4px 0 8px; font-size: 16px; }
 
-.microscopy-workspace button.microscopy-primary {
+.microscopy-primary {
   width: 100%;
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 650;
+  min-height: 36px;
 }
-
-.microscopy-workspace button.microscopy-primary:hover { background: var(--accent-hover); }
 @keyframes microscopyReveal {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }

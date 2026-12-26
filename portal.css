@@ -1237,15 +1237,8 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
   flex: 0 0 auto;
   height: 40px;
   padding: 0 20px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 650;
   white-space: nowrap;
-  cursor: pointer;
 }
-.admin-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .admin-stats { margin-bottom: 0; }
 .admin-panel-head {
   display: flex;

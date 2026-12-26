@@ -193,6 +193,39 @@ html[data-theme="brutalist"] .option-btn.selected {
   background: #FFE600;
   border-color: #09090B;
 }
+html[data-theme="brutalist"] .mode-btn.active {
+  border: 2px solid #09090B;
+  box-shadow: 2px 2px 0 #09090B;
+}
+html[data-theme="brutalist"] .nav-count {
+  border: 1px solid #09090B;
+}
+html[data-theme="brutalist"] .lang-switch {
+  border: 2px solid #09090B;
+  padding: 5px;
+  gap: 4px;
+}
+html[data-theme="brutalist"] .lang-switch button[aria-pressed="true"] {
+  border: 2px solid #09090B;
+  box-shadow: 2px 2px 0 #09090B;
+  color: #09090B;
+}
+html[data-theme="brutalist"] .ai-empty-hint.is-unavailable {
+  border: var(--surface-border-width) solid #09090B;
+  box-shadow: var(--surface-shadow);
+  color: #09090B;
+  font-weight: 650;
+}
+html[data-theme="brutalist"] .ai-empty-link {
+  background: #FFFFFF;
+  border: 2px solid #09090B;
+  color: #09090B;
+  box-shadow: 2px 2px 0 #09090B;
+  font-weight: 750;
+}
+html[data-theme="brutalist"] .vent-count {
+  border: 1px solid #09090B;
+}
 
 html[data-theme="terminal"] .topbar {
   border-bottom: 1px solid #2E8544;
@@ -200,6 +233,14 @@ html[data-theme="terminal"] .topbar {
 html[data-theme="terminal"] .question-card {
   border: 1px solid #2E8544;
   border-top: 2px solid #39FF6E;
+}
+html[data-theme="terminal"] .mode-btn {
+  padding: 7px 6px;
+  gap: 4px;
+  font-size: 0.74rem;
+}
+html[data-theme="terminal"] .mode-btn .nav-count {
+  padding: 1px 4px;
 }
 
 html[data-theme="editorial"] .topbar {
@@ -239,6 +280,18 @@ html[data-theme="swiss"] .option-btn.selected .opt-key {
   background: #E10600;
   border-color: #E10600;
   color: #FFFFFF;
+}
+
+:is(html[data-theme="cyberpunk"], html[data-theme="brutalist"], html[data-theme="terminal"], html[data-theme="editorial"], html[data-theme="synthwave"], html[data-theme="biolum"], html[data-theme="swiss"]) .exam-setup-view {
+  background: var(--surface);
+  border-color: var(--border);
+  padding: var(--card-padding);
+}
+:is(html[data-theme="cyberpunk"], html[data-theme="brutalist"], html[data-theme="terminal"], html[data-theme="editorial"], html[data-theme="synthwave"], html[data-theme="biolum"], html[data-theme="swiss"]) .answer-panel {
+  background: var(--surface);
+  border: var(--surface-border-width) solid var(--border);
+  border-radius: var(--control-radius);
+  padding: 16px;
 }
 
 html[data-font="lg"] {
@@ -595,7 +648,7 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 .badge-num {
   font-variant-numeric: tabular-nums;
   padding: 0 6px;
-  border-radius: 99px;
+  border-radius: var(--pill-radius);
   background: var(--accent);
   color: var(--on-accent);
   font-size: 0.72rem;
@@ -649,7 +702,10 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   display: flex;
   flex-direction: column;
   background: var(--rail-bg);
-  border-right: 1px solid var(--border);
+  border-right: var(--surface-border-width) solid var(--border);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
   min-height: 0;
   overflow: hidden;
   contain: layout style;
@@ -658,6 +714,7 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 }
 .workspace.left-collapsed .sidebar-left {
   border-right: 0;
+  box-shadow: none;
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
@@ -675,6 +732,7 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   padding: 7px 9px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -684,7 +742,13 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   font-weight: 550;
   text-align: left;
   text-decoration: none;
+  white-space: nowrap;
   transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+}
+.mode-btn > span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mode-btn svg { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.82; }
 .mode-btn:hover { background: var(--surface-2); color: var(--ink); }
@@ -698,11 +762,12 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 
 .nav-count {
   margin-left: auto;
+  flex-shrink: 0;
   font-variant-numeric: tabular-nums;
   font-size: 0.71rem;
   font-weight: 650;
   padding: 1px 6px;
-  border-radius: 99px;
+  border-radius: var(--pill-radius);
   background: var(--surface-2);
   color: var(--muted);
 }
@@ -711,8 +776,8 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   color: var(--accent-ink);
 }
 .nav-count.danger {
-  color: var(--bad);
-  background: var(--bad-soft);
+  color: var(--danger-badge-fg);
+  background: var(--danger-badge-bg);
 }
 
 .sidebar-divider {
@@ -888,6 +953,11 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 }
 .exam-setup-view {
   max-width: 960px;
+  border: var(--surface-border-width) solid transparent;
+  border-radius: var(--card-radius);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
 }
 
 /* Stage Toolbar */
@@ -1666,7 +1736,10 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   margin-top: 18px;
   animation: fadeSlide 200ms var(--ease);
   padding: 18px 0 0;
-  border-top: 1px solid var(--border);
+  border-top: var(--surface-border-width) solid var(--border);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
 }
 @keyframes fadeSlide {
   from { opacity: 0; transform: translateY(4px); }
@@ -1877,7 +1950,10 @@ kbd {
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border-left: 1px solid var(--border);
+  border-left: var(--surface-border-width) solid var(--border);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
   padding: 14px 12px;
   min-height: 0;
   overflow: hidden;
@@ -1887,6 +1963,7 @@ kbd {
 }
 .workspace.right-collapsed .sidebar-right {
   border-left: 0;
+  box-shadow: none;
   padding: 0;
   opacity: 0;
   visibility: hidden;
@@ -3082,7 +3159,7 @@ dialog.lightbox[open]::backdrop {
   display: inline-flex;
   padding: 3px;
   background: var(--surface-2);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
 }
 .home-header .lang-switch { margin-bottom: 16px; }
 .lang-switch button {
@@ -3093,7 +3170,7 @@ dialog.lightbox[open]::backdrop {
   color: var(--ink-2);
   font-size: 0.86rem;
   font-weight: 550;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   transition: background 140ms var(--ease), color 140ms var(--ease);
 }
 .lang-switch button[aria-pressed="true"] {
@@ -3255,7 +3332,10 @@ dialog.lightbox[open]::backdrop {
   min-height: 0;
   height: 100%;
   background: var(--surface);
-  border-left: 1px solid var(--border);
+  border-left: var(--surface-border-width) solid var(--border);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
   overflow: hidden;
   contain: layout style;
   animation: aiPanelReveal var(--motion-base) var(--ease-out);
@@ -3266,7 +3346,7 @@ dialog.lightbox[open]::backdrop {
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px 10px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--surface-border-width) solid var(--border);
   background: var(--surface);
   flex-shrink: 0;
 }
@@ -3297,7 +3377,7 @@ dialog.lightbox[open]::backdrop {
   font-size: 0.72rem;
   font-weight: 600;
   padding: 2px 8px;
-  border-radius: 99px;
+  border-radius: var(--pill-radius);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   color: var(--accent-ink);
@@ -3317,7 +3397,7 @@ dialog.lightbox[open]::backdrop {
   height: 28px;
   padding: 0 9px;
   border: 1px solid var(--border-control);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--surface);
   color: var(--ink-2);
   font-size: 0.75rem;
@@ -3342,9 +3422,10 @@ dialog.lightbox[open]::backdrop {
 .ai-status-banner {
   margin: 10px 14px 0;
   padding: 8px 11px;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--mid-soft);
-  border: 1px solid var(--mid-border);
+  border: var(--surface-border-width) solid var(--mid-border);
+  box-shadow: var(--surface-shadow);
   color: var(--ink);
   font-size: 0.82rem;
   flex-shrink: 0;
@@ -3367,7 +3448,7 @@ dialog.lightbox[open]::backdrop {
   height: 28px;
   padding: 0 10px;
   font-size: 0.76rem;
-  border-radius: 99px;
+  border-radius: var(--pill-radius);
 }
 .ai-qp-chip:hover:not(:disabled) {
   border-color: var(--accent-border);
@@ -3415,7 +3496,7 @@ dialog.lightbox[open]::backdrop {
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   border: 1px solid var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -4249,7 +4330,7 @@ dialog.lightbox[open]::backdrop {
   min-height: 34px;
   padding: 0 12px;
   border: 1px solid var(--border-control-strong);
-  border-radius: 99px;
+  border-radius: var(--pill-radius);
   background: var(--surface);
   color: var(--ink-2);
   font-size: 0.83rem;
@@ -4285,7 +4366,7 @@ dialog.lightbox[open]::backdrop {
   font-weight: 700;
   font-size: 0.82rem;
   padding: 1px 6px;
-  border-radius: 99px;
+  border-radius: var(--pill-radius);
   background: var(--surface-2);
   color: var(--ink);
 }
@@ -4450,13 +4531,18 @@ dialog.lightbox[open]::backdrop {
 }
 .analytics-panel {
   background: var(--surface);
-  border: var(--border-width) solid var(--border);
+  border: var(--surface-border-width) solid var(--border);
   border-radius: var(--card-radius);
-  box-shadow: var(--card-shadow, none);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
   padding: 18px;
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+:is(html[data-theme="light"], html[data-theme="paper"], html[data-theme="mint"], html[data-theme="dark"], html[data-theme="midnight"]) .analytics-panel {
+  box-shadow: var(--card-shadow, none);
 }
 .analytics-panel-head {
   display: flex;
@@ -5092,7 +5178,7 @@ dialog.lightbox[open]::backdrop {
   height: 30px;
   padding: 0 12px;
   border: 1px solid var(--border-control);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
   background: var(--surface);
   color: var(--ink-2);
   font-size: 0.8rem;
@@ -5203,7 +5289,7 @@ dialog.lightbox[open]::backdrop {
   align-items: center;
   gap: 5px;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: var(--pill-radius);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   color: var(--accent-ink);
@@ -5226,7 +5312,7 @@ dialog.lightbox[open]::backdrop {
   height: 16px;
   padding: 0;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--pill-radius);
   background: transparent;
   color: inherit;
   font-size: 0.9rem;
@@ -5241,7 +5327,7 @@ dialog.lightbox[open]::backdrop {
   display: inline-flex;
   align-items: center;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: var(--pill-radius);
   border: 1px dashed var(--border-control-strong);
   background: transparent;
   color: var(--muted);
@@ -5264,9 +5350,14 @@ dialog.lightbox[open]::backdrop {
   width: 320px;
   max-width: 100%;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: min(var(--card-radius), 12px);
   background: var(--surface);
-  border: 1px solid var(--border-control-strong);
+  border: var(--surface-border-width) solid var(--border-control-strong);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
+}
+:is(html[data-theme="light"], html[data-theme="paper"], html[data-theme="mint"], html[data-theme="dark"], html[data-theme="midnight"]) .tag-popover {
   box-shadow: var(--shadow-md, 0 12px 28px rgba(0, 0, 0, 0.28));
 }
 .tag-popover-input-row {
