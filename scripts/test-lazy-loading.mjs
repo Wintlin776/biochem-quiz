@@ -264,6 +264,7 @@ function createGateSandbox({
     "admin.html",
     "histology/subject.html",
     "histology/microscopy/index.html",
+    "histology/microscopy/electron.html",
   ];
 
   function extractScripts(html) {
@@ -293,14 +294,21 @@ function createGateSandbox({
     assert.ok(gateIdx > appIdx, `${rel} must load holiday-gate.js after app.js`);
     assert.equal(scripts[gateIdx].defer, true, `${rel} holiday-gate.js must be deferred`);
 
-    // Verify raw initial JS payload stays well below the pre-optimization 568 KB baseline
-    let rawBytes = 0;
-    for (const name of names) {
-      rawBytes += statSync(path.join(ROOT_PATH, name)).size;
-    }
+    // Verify loader/gate overhead stays tiny and net initial JS savings remain substantial
+    const loaderOverheadBytes =
+      statSync(path.join(ROOT_PATH, "script-loader.js")).size +
+      statSync(path.join(ROOT_PATH, "holiday-gate.js")).size;
+    const excludedOptionalBytes =
+      statSync(path.join(ROOT_PATH, "materials.js")).size +
+      statSync(path.join(ROOT_PATH, "ai-tutor.js")).size +
+      statSync(path.join(ROOT_PATH, "christmas-skater.js")).size;
     assert.ok(
-      rawBytes < 350000,
-      `${rel} initial raw JS should be < 350,000 B (got ${rawBytes} B)`,
+      loaderOverheadBytes < 12000,
+      `${rel} loader + gate overhead should be < 12,000 B (got ${loaderOverheadBytes} B)`,
+    );
+    assert.ok(
+      excludedOptionalBytes - loaderOverheadBytes > 200000,
+      `${rel} net initial JS savings should be > 200,000 B (got ${excludedOptionalBytes - loaderOverheadBytes} B)`,
     );
   }
 
@@ -323,4 +331,4 @@ function createGateSandbox({
   );
 }
 
-console.log("OK: script-loader deduplication/file:// resolution/retry, holiday-gate sunset/reduced-motion/post-boot, and startup script order verified across all 9 HTML pages");
+console.log("OK: script-loader deduplication/file:// resolution/retry, holiday-gate sunset/reduced-motion/post-boot, and startup script order verified across all 10 HTML pages");

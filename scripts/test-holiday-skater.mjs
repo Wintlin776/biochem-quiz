@@ -327,9 +327,9 @@ function createSandbox({
   };
 }
 
-// 0. Default theme in theme.js is "dark", one-time forced migration overrides legacy "light", and post-migration manual switching persists
+// 0. System theme default, preference preservation (no forced dark overwrite), OS fallback, live matchMedia switching, and prefs sync event dispatch
 {
-  function runThemeInSandbox(initialEntries = {}) {
+  function runThemeInSandbox(initialEntries = {}, { prefersDark = false, hasMatchMedia = true } = {}) {
     const storage = new Map(Object.entries(initialEntries));
     let attrTheme = "dark";
     const docEl = {
@@ -337,12 +337,20 @@ function createSandbox({
       setAttribute(k, v) { if (k === "data-theme") attrTheme = String(v); },
       getAttribute(k) { return k === "data-theme" ? attrTheme : null; },
     };
+    const mqlListeners = [];
+    const mql = {
+      matches: prefersDark,
+      addEventListener(type, fn) { if (type === "change") mqlListeners.push(fn); },
+    };
+    const dispatchedEvents = [];
     const win = {
-      matchMedia() { return { matches: false }; },
       addEventListener() {},
-      dispatchEvent() {},
+      dispatchEvent(ev) { dispatchedEvents.push(ev); },
       CustomEvent: class CustomEvent { constructor(name, init) { this.type = name; this.detail = init?.detail; } },
     };
+    if (hasMatchMedia) {
+      win.matchMedia = q => (q === "(prefers-color-scheme: dark)" ? mql : { matches: false });
+    }
     const doc = {
       readyState: "complete",
       documentElement: docEl,
@@ -353,61 +361,136 @@ function createSandbox({
       getItem(k) { return storage.has(k) ? storage.get(k) : null; },
       setItem(k, v) { storage.set(k, String(v)); },
     };
-    const ctx = vm.createContext({ window: win, document: doc, localStorage: ls });
+    const ctx = vm.createContext({ window: win, document: doc, localStorage: ls, CustomEvent: win.CustomEvent });
     vm.runInContext(themeSource, ctx, { filename: "theme.js" });
     return {
       themeApi: win.MedicalQuizTheme,
       storage,
       docEl,
+      dispatchedEvents,
       getAttrTheme: () => attrTheme,
+      setSystemDark(nextDark) {
+        mql.matches = Boolean(nextDark);
+        mqlListeners.forEach(fn => fn({ matches: mql.matches }));
+      },
     };
   }
 
-  // 0a. Fresh visit (empty localStorage) -> defaults to "dark" and sets migration flag
-  const fresh = runThemeInSandbox();
-  assert.ok(fresh.themeApi, "window.MedicalQuizTheme should be exposed");
-  assert.equal(fresh.themeApi.getTheme(), "dark", "Default theme must be 'dark' when localStorage is empty");
-  assert.equal(fresh.getAttrTheme(), "dark", "data-theme attribute must default to 'dark'");
-  assert.equal(fresh.docEl.style.colorScheme, "dark");
-  assert.equal(fresh.storage.get("portal_theme"), "dark");
-  assert.equal(fresh.storage.get(fresh.themeApi.MIGRATION_KEY), "1");
-  assert.equal(fresh.themeApi.normalizeTheme("unknown-theme"), "dark", "Unknown theme should fall back to 'dark'");
+  // 0a. Fresh visit (empty localStorage) -> defaults to "system", resolving to OS light or dark
+  const freshLight = runThemeInSandbox({}, { prefersDark: false });
+  assert.ok(freshLight.themeApi, "window.MedicalQuizTheme should be exposed");
+  assert.equal(freshLight.themeApi.getThemePreference(), "system", "Fresh visit preference must default to 'system'");
+  assert.equal(freshLight.themeApi.getTheme(), "light", "Fresh visit must resolve to 'light' when prefers-color-scheme: dark is false");
+  assert.equal(freshLight.getAttrTheme(), "light", "data-theme attribute must resolve to 'light'");
+  assert.equal(freshLight.docEl.style.colorScheme, "light");
+  assert.equal(freshLight.storage.has("medical_quiz_theme_dark_default_v2"), false, "Must not set obsolete forced-dark migration flag");
+  assert.equal(freshLight.themeApi.normalizeTheme("unknown-theme"), "light", "Unknown theme should resolve via OS preference ('light')");
 
-  // 0b. Returning visitor with legacy "light" in portal_theme & course memory (no migration flag yet) -> force-migrated to "dark" once
-  const legacy = runThemeInSandbox({
-    portal_theme: "light",
-    biochem_quiz_memory_v1: JSON.stringify({ prefs: { theme: "light" } }),
-  });
-  assert.equal(legacy.themeApi.getTheme(), "dark", "Legacy 'light' user must be force-migrated to 'dark' once");
-  assert.equal(legacy.getAttrTheme(), "dark");
-  assert.equal(legacy.storage.get("portal_theme"), "dark");
-  assert.equal(legacy.storage.get(legacy.themeApi.MIGRATION_KEY), "1");
-  assert.equal(
-    JSON.parse(legacy.storage.get("biochem_quiz_memory_v1")).prefs.theme,
-    "dark",
-    "Course memory prefs.theme should also migrate to 'dark'",
-  );
+  const freshDark = runThemeInSandbox({}, { prefersDark: true });
+  assert.equal(freshDark.themeApi.getThemePreference(), "system");
+  assert.equal(freshDark.themeApi.getTheme(), "dark", "Fresh visit must resolve to 'dark' when prefers-color-scheme: dark is true");
+  assert.equal(freshDark.getAttrTheme(), "dark");
+  assert.equal(freshDark.docEl.style.colorScheme, "dark");
+  assert.equal(freshDark.themeApi.normalizeTheme("unknown-theme"), "dark", "Unknown theme should resolve via OS preference ('dark')");
 
-  // 0c. Post-migration manual switching across all 12 themes persists and is respected on reload
-  for (const id of [
-    "light", "paper", "mint", "dark", "midnight",
-    "cyberpunk", "brutalist", "terminal", "editorial", "synthwave", "biolum", "swiss",
-  ]) {
-    legacy.themeApi.setTheme(id);
-    assert.equal(legacy.themeApi.getTheme(), id);
-    assert.equal(legacy.getAttrTheme(), id);
-    assert.equal(legacy.storage.get("portal_theme"), id);
+  // 0a-fallback. Environments without window.matchMedia safely fall back to "light"
+  const noMatchMedia = runThemeInSandbox({}, { hasMatchMedia: false });
+  assert.equal(noMatchMedia.themeApi.getThemePreference(), "system");
+  assert.equal(noMatchMedia.themeApi.getTheme(), "light", "Missing matchMedia must fall back safely to 'light'");
+  assert.equal(noMatchMedia.getAttrTheme(), "light");
+
+  // 0b. Returning visitors with saved "light", "paper", or "mint" and NO v2 migration flag keep their exact theme and untouched course memories
+  for (const savedTheme of ["light", "paper", "mint"]) {
+    const courseMemBefore = JSON.stringify({ prefs: { theme: savedTheme }, prefsUpdatedAt: 100 });
+    const returning = runThemeInSandbox({
+      portal_theme: savedTheme,
+      biochem_quiz_memory_v1: courseMemBefore,
+      histology_quiz_memory_v1: courseMemBefore,
+      immunology_quiz_memory_v1: courseMemBefore,
+      mayuan_quiz_memory_v1: courseMemBefore,
+      anatomy_quiz_memory_v1: courseMemBefore,
+    }, { prefersDark: true });
+    assert.equal(returning.themeApi.getThemePreference(), savedTheme, `Returning '${savedTheme}' preference must be preserved`);
+    assert.equal(returning.themeApi.getTheme(), savedTheme, `Returning '${savedTheme}' resolved theme must be preserved`);
+    assert.equal(returning.getAttrTheme(), savedTheme);
+    assert.equal(returning.storage.get("portal_theme"), savedTheme);
+    for (const key of [
+      "biochem_quiz_memory_v1",
+      "histology_quiz_memory_v1",
+      "immunology_quiz_memory_v1",
+      "mayuan_quiz_memory_v1",
+      "anatomy_quiz_memory_v1",
+    ]) {
+      assert.equal(returning.storage.get(key), courseMemBefore, `Course memory ${key} must not be overwritten`);
+    }
   }
 
-  // Simulate reload after user manually switched to "light" post-migration
-  legacy.themeApi.setTheme("light");
-  const reloaded = runThemeInSandbox(Object.fromEntries(legacy.storage.entries()));
-  assert.equal(
-    reloaded.themeApi.getTheme(),
-    "light",
-    "Post-migration manual choice ('light') must be respected on subsequent reloads",
-  );
+  // 0b-legacy. Returning visitor with no portal_theme but legacy course memory prefs.theme -> restores legacy theme
+  const legacyCourseOnly = runThemeInSandbox({
+    biochem_quiz_memory_v1: JSON.stringify({ prefs: { theme: "paper" } }),
+  }, { prefersDark: true });
+  assert.equal(legacyCourseOnly.themeApi.getThemePreference(), "paper");
+  assert.equal(legacyCourseOnly.themeApi.getTheme(), "paper");
+  assert.equal(legacyCourseOnly.storage.get("portal_theme"), "paper");
+
+  // 0c. Live matchMedia changes update data-theme, colorScheme, and listeners in "system" mode, but do not override manual themes
+  const liveEvents = [];
+  freshLight.themeApi.onChange((theme, detail) => liveEvents.push({ theme, detail }));
+  freshLight.setSystemDark(true);
+  assert.equal(freshLight.themeApi.getThemePreference(), "system");
+  assert.equal(freshLight.themeApi.getTheme(), "dark");
+  assert.equal(freshLight.getAttrTheme(), "dark");
+  assert.equal(freshLight.docEl.style.colorScheme, "dark");
+  assert.equal(liveEvents.length, 1);
+  assert.equal(liveEvents[0].theme, "dark");
+  assert.equal(liveEvents[0].detail.source, "system");
+  assert.equal(liveEvents[0].detail.preference, "system");
+  assert.equal(freshLight.dispatchedEvents.at(-1).type, "mq-theme-change");
+  assert.equal(freshLight.dispatchedEvents.at(-1).detail.source, "system");
+
+  freshLight.setSystemDark(false);
+  assert.equal(freshLight.themeApi.getTheme(), "light");
+  assert.equal(freshLight.getAttrTheme(), "light");
+  assert.equal(liveEvents.length, 2);
+
+  // Manual theme ignores OS transitions
+  freshLight.themeApi.setTheme("paper");
+  const countBeforeOsFlip = liveEvents.length;
+  freshLight.setSystemDark(true);
+  assert.equal(freshLight.themeApi.getTheme(), "paper");
+  assert.equal(liveEvents.length, countBeforeOsFlip, "OS switch must not override manual theme");
+
+  // 0d. Manual switching across "system" and all 12 themes persists and is respected on reload
+  for (const id of [
+    "system", "light", "paper", "mint", "dark", "midnight",
+    "cyberpunk", "brutalist", "terminal", "editorial", "synthwave", "biolum", "swiss",
+  ]) {
+    freshLight.themeApi.setTheme(id);
+    assert.equal(freshLight.themeApi.getThemePreference(), id);
+    const expectedResolved = id === "system" ? "dark" : id;
+    assert.equal(freshLight.themeApi.getTheme(), expectedResolved);
+    assert.equal(freshLight.getAttrTheme(), expectedResolved);
+    assert.equal(freshLight.storage.get("portal_theme"), id);
+  }
+
+  // Simulate reload after user manually switched to "light"
+  freshLight.themeApi.setTheme("light");
+  const reloaded = runThemeInSandbox(Object.fromEntries(freshLight.storage.entries()), { prefersDark: true });
+  assert.equal(reloaded.themeApi.getThemePreference(), "light");
+  assert.equal(reloaded.themeApi.getTheme(), "light");
   assert.equal(reloaded.getAttrTheme(), "light");
+
+  // 0e. Prefs sync / JSON import event dispatch (silent: false, source: "prefs") notifies listeners & mq-theme-change
+  const prefsEvents = [];
+  reloaded.themeApi.onChange((theme, detail) => prefsEvents.push({ theme, detail }));
+  reloaded.themeApi.setTheme("mint", { persist: true, silent: false, source: "prefs" });
+  assert.equal(reloaded.themeApi.getTheme(), "mint");
+  assert.equal(prefsEvents.length, 1);
+  assert.equal(prefsEvents[0].theme, "mint");
+  assert.equal(prefsEvents[0].detail.source, "prefs");
+  assert.equal(prefsEvents[0].detail.preference, "mint");
+  assert.equal(reloaded.dispatchedEvents.at(-1).type, "mq-theme-change");
+  assert.equal(reloaded.dispatchedEvents.at(-1).detail.source, "prefs");
 }
 
 // 1. Default enabled state, 6-8 concurrent desktop skaters, 100% full-screen fixed ice surface, full-viewport roaming, heavy snowfall, and bounded trails/sparkles
