@@ -130,9 +130,93 @@
   // Pre-grouped questions by chapter (turns O(C*N) chapter stats into O(N))
   const CHAPTER_QUESTIONS = new Map();
   CHAPTERS.forEach(c => CHAPTER_QUESTIONS.set(c.chapter, []));
+  const B1_GROUPS = new Map();
+
+  function getGroupKey(q) {
+    if (!q) return "";
+    if (typeof q.groupId === "string" && q.groupId.trim()) return q.groupId.trim();
+    if (typeof q.groupPrompt === "string" && q.groupPrompt.trim()) {
+      return `ch${q.chapter}::${q.groupPrompt.trim()}`;
+    }
+    return "";
+  }
+
+  function compareGroupSiblings(a, b) {
+    const numDiff = (Number(a.num) || 0) - (Number(b.num) || 0);
+    if (numDiff !== 0) return numDiff;
+    return String(a.id || "").localeCompare(String(b.id || ""));
+  }
+
+  function indexGroupQuestion(q) {
+    const key = getGroupKey(q);
+    if (!key) return;
+    let bucket = B1_GROUPS.get(key);
+    if (!bucket) {
+      bucket = [];
+      B1_GROUPS.set(key, bucket);
+    }
+    if (!bucket.some(item => item.id === q.id)) {
+      bucket.push(q);
+      if (bucket.length > 1) bucket.sort(compareGroupSiblings);
+    }
+  }
+
+  function getGroupSiblings(q) {
+    const key = getGroupKey(q);
+    if (!key) return [];
+    return B1_GROUPS.get(key) || [];
+  }
+
+  function sampleAtomicExamQuestions(pool, targetSize, rng = Math.random) {
+    if (!Array.isArray(pool) || !pool.length || targetSize <= 0) return [];
+    const units = [];
+    const groupUnits = new Map();
+    for (let i = 0; i < pool.length; i++) {
+      const q = pool[i];
+      const key = getGroupKey(q);
+      if (!key) {
+        units.push([q]);
+      } else {
+        let bucket = groupUnits.get(key);
+        if (!bucket) {
+          bucket = [];
+          groupUnits.set(key, bucket);
+          units.push(bucket);
+        }
+        bucket.push(q);
+      }
+    }
+    for (const bucket of groupUnits.values()) {
+      if (bucket.length > 1) bucket.sort(compareGroupSiblings);
+    }
+    // Fisher-Yates shuffle across atomic units
+    for (let i = units.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [units[i], units[j]] = [units[j], units[i]];
+    }
+    const picked = [];
+    for (let i = 0; i < units.length; i++) {
+      const unit = units[i];
+      if (picked.length + unit.length <= targetSize) {
+        for (let k = 0; k < unit.length; k++) picked.push(unit[k]);
+        if (picked.length === targetSize) break;
+      }
+    }
+    if (!picked.length && units.length) {
+      let smallest = units[0];
+      for (let i = 1; i < units.length; i++) {
+        if (units[i].length < smallest.length) smallest = units[i];
+      }
+      for (let k = 0; k < smallest.length; k++) picked.push(smallest[k]);
+    }
+    return picked;
+  }
+
   for (let i = 0; i < QUESTIONS.length; i++) {
-    const bucket = CHAPTER_QUESTIONS.get(QUESTIONS[i].chapter);
-    if (bucket) bucket.push(QUESTIONS[i]);
+    const q = QUESTIONS[i];
+    const bucket = CHAPTER_QUESTIONS.get(q.chapter);
+    if (bucket) bucket.push(q);
+    indexGroupQuestion(q);
   }
 
   let notePreviewTimer = null;
@@ -1024,6 +1108,9 @@
     multiDrafts: {},
     sessionAnswers: {}, // for practice/review/wrong instant answers during current view
     noteOpen: false,
+    b1CompareOpen: false,
+    b1LastGroupKey: "",
+    b1PeekQuestion: null,
     // Exam state
     exam: {
       active: false,
@@ -1048,6 +1135,10 @@
 
   // DOM helpers
   const $ = id => document.getElementById(id);
+
+  function getActiveQuestion() {
+    return state.b1PeekQuestion || state.list[state.index] || null;
+  }
 
   // Live-region tracking state
   let lastAnnouncedSyncStatus = null;
@@ -1881,6 +1972,7 @@
     }
     state.revealed = false;
     state.noteOpen = false;
+    state.b1PeekQuestion = null;
     render();
   }
 
@@ -2730,6 +2822,9 @@
     state.index = 0;
     state.revealed = false;
     state.noteOpen = false;
+    state.b1PeekQuestion = null;
+    state.b1CompareOpen = false;
+    state.b1LastGroupKey = "";
     closeMobileDrawers();
     startExamTimer();
     render();
@@ -2770,16 +2865,10 @@
         : "当前范围与题型组合暂无可用题目");
       return;
     }
-    // Fisher-Yates shuffle
-    const arr = pool.slice();
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    const picked = arr.slice(0, examTargetSize(arr.length));
+    const picked = sampleAtomicExamQuestions(pool, examTargetSize(pool.length));
     startExamWithQuestions(
       picked,
-      `已生成 ${picked.length} 题试卷，开始作答${picked.length < arr.length ? `（当前条件共 ${arr.length} 题）` : ""}`
+      `已生成 ${picked.length} 题试卷，开始作答${picked.length < pool.length ? `（当前条件共 ${pool.length} 题）` : ""}`
     );
   }
 
@@ -3537,6 +3626,194 @@
     if (sec) sec.classList.toggle("hidden", state.mode === "exam");
   }
 
+  function formatB1PromptText(q, siblings) {
+    const raw = String(q.groupPrompt || "").trim();
+    const zhText = raw
+      ? (raw.includes("共用备选答案") ? raw : `${raw}（共用备选答案）`)
+      : (siblings.length >= 2 ? `（${siblings[0].num}～${siblings[siblings.length - 1].num}题共用备选答案）` : "");
+    if (!course.bilingual || language === "zh") {
+      return escapeHtml(zhText);
+    }
+    let range = "";
+    if (raw) {
+      range = raw.split("题")[0].replace(/[（(第\s]/g, "").replace(/[～~]/g, "–");
+    }
+    if (!range && siblings.length >= 2) {
+      range = `${siblings[0].num}–${siblings[siblings.length - 1].num}`;
+    }
+    const enText = `Shared options for questions ${range}`;
+    if (language === "en") return escapeHtml(enText);
+    return `${escapeHtml(zhText)} <span class="b1-prompt-en">${escapeHtml(enText)}</span>`;
+  }
+
+  function getB1SiblingStatus(sib, opts) {
+    if (opts.examActive) {
+      const answered = Boolean(state.exam.answers[sib.id]);
+      return { answered, status: answered ? "answered" : "unseen" };
+    }
+    if (opts.examReview) {
+      const choice = state.exam.answers[sib.id];
+      if (!choice) return { answered: false, status: "unseen" };
+      return { answered: true, status: choice === sib.answer ? "correct" : "wrong" };
+    }
+    const sessChoice = state.sessionAnswers[sib.id];
+    if (sessChoice) {
+      return { answered: true, status: sessChoice === sib.answer ? "correct" : "wrong" };
+    }
+    const rec = getRec(sib.id);
+    if (rec && rec.status && rec.status !== "unseen") {
+      return {
+        answered: true,
+        status: isMastered(rec) ? "correct" : isBad(rec) ? "wrong" : "answered",
+      };
+    }
+    return { answered: false, status: "unseen" };
+  }
+
+  function renderB1SiblingStrip(q, siblings, opts) {
+    const grp = $("groupPromptBanner");
+    if (!grp) return;
+    if (!q.groupPrompt && siblings.length < 2) {
+      grp.classList.add("hidden");
+      grp.classList.remove("b1-sibling-bar");
+      grp.innerHTML = "";
+      return;
+    }
+
+    const promptHtml = formatB1PromptText(q, siblings);
+    if (siblings.length < 2) {
+      grp.classList.remove("hidden", "b1-sibling-bar");
+      grp.innerHTML = promptHtml;
+      return;
+    }
+
+    const queueIndexById = new Map();
+    const sibIdSet = new Set(siblings.map(s => s.id));
+    for (let i = 0; i < state.list.length; i++) {
+      const id = state.list[i].id;
+      if (sibIdSet.has(id) && !queueIndexById.has(id)) {
+        queueIndexById.set(id, i);
+        if (queueIndexById.size === sibIdSet.size) break;
+      }
+    }
+
+    let answeredCount = 0;
+    const isEn = course.bilingual && language === "en";
+    const isBoth = course.bilingual && language === "both";
+    const pillsHtml = siblings.map(sib => {
+      const { answered, status } = getB1SiblingStatus(sib, opts);
+      if (answered) answeredCount++;
+      const isActive = sib.id === q.id;
+      const inQueue = queueIndexById.has(sib.id);
+      const cls = ["b1-sibling-pill", `is-${status}`];
+      if (isActive) cls.push("is-active");
+      if (!inQueue) cls.push("is-outside");
+      const label = isEn ? `Q${sib.num}` : `第 ${sib.num} 题`;
+      const statusText = status === "correct"
+        ? (isEn ? "correct" : "已答对")
+        : status === "wrong"
+          ? (isEn ? "wrong" : "错题")
+          : status === "answered"
+            ? (isEn ? "answered" : "已作答")
+            : (isEn ? "unanswered" : "未作答");
+      const queueHint = inQueue
+        ? ""
+        : (isEn ? " (outside current queue — click to peek)" : "（不在当前队列，点击查看）");
+      const title = `${label} · ${statusText}${queueHint}`;
+      const currentAttr = isActive ? ' aria-current="step"' : "";
+      const outsideAttr = !inQueue ? ' data-outside="true"' : "";
+      return `<button type="button" class="${cls.join(" ")}" data-b1-sibling="${escapeHtml(sib.id)}"${outsideAttr}${currentAttr} title="${escapeHtml(title)}">${escapeHtml(label)}</button>`;
+    }).join("");
+
+    const progressText = isEn
+      ? `Group ${answeredCount}/${siblings.length}`
+      : `组内进度 ${answeredCount}/${siblings.length}`;
+
+    const compareLabel = isEn
+      ? `Compare ${state.b1CompareOpen ? "▴" : "▾"}`
+      : isBoth
+        ? `同组对比 / Compare ${state.b1CompareOpen ? "▴" : "▾"}`
+        : `同组对比 ${state.b1CompareOpen ? "▴" : "▾"}`;
+    const compareHtml = opts.canCompare
+      ? `<button type="button" class="b1-compare-toggle${state.b1CompareOpen ? " is-open" : ""}" data-b1-compare-toggle="true" aria-expanded="${state.b1CompareOpen ? "true" : "false"}" aria-controls="b1CompareDrawer">${escapeHtml(compareLabel)}</button>`
+      : "";
+
+    let peekHtml = "";
+    if (state.b1PeekQuestion && state.list[state.index]) {
+      const queueQ = state.list[state.index];
+      const backLabel = isEn
+        ? `Peeking outside queue · Back to Q${queueQ.num}`
+        : `正在查看同组题 · 返回当前队列（第 ${queueQ.num} 题）`;
+      peekHtml = `<div class="b1-peek-row"><button type="button" class="b1-return-btn" data-b1-return-queue="true">${escapeHtml(backLabel)}</button></div>`;
+    }
+
+    grp.classList.remove("hidden");
+    grp.classList.add("b1-sibling-bar");
+    grp.innerHTML = `<div class="b1-bar-main">`
+      + `<div class="b1-bar-meta"><span class="b1-prompt-text">${promptHtml}</span><span class="b1-progress-badge">${escapeHtml(progressText)}</span></div>`
+      + `<div class="b1-sibling-pills" role="group" aria-label="${escapeHtml(isEn ? "B1 sibling questions" : "B1 同组题目导航")}">${pillsHtml}</div>`
+      + (compareHtml ? `<div class="b1-bar-actions">${compareHtml}</div>` : "")
+      + `</div>${peekHtml}`;
+  }
+
+  function renderB1CompareDrawer(q, siblings, canCompare) {
+    const drawer = $("b1CompareDrawer");
+    if (!drawer) return;
+    if (!canCompare || !state.b1CompareOpen || siblings.length < 2) {
+      drawer.classList.add("hidden");
+      drawer.innerHTML = "";
+      return;
+    }
+
+    const isEn = course.bilingual && language === "en";
+    const queueIdSet = new Set(state.list.map(item => item.id));
+    const rowsHtml = siblings.map(sib => {
+      const isCurrent = sib.id === q.id;
+      const inQueue = queueIdSet.has(sib.id);
+      const ansKey = String(sib.answer || "").trim();
+      const optZh = sib.options && Object.hasOwn(sib.options, ansKey) ? sib.options[ansKey] : "";
+      const optEn = sib.optionsEn && Object.hasOwn(sib.optionsEn, ansKey) ? sib.optionsEn[ansKey] : "";
+      const optHtml = optZh || optEn ? bilingual(optZh, optEn) : "";
+      const numLabel = isEn ? `Q${sib.num}` : `第 ${sib.num} 题`;
+      const rowCls = ["b1-compare-row"];
+      if (isCurrent) rowCls.push("is-current");
+      if (!inQueue) rowCls.push("is-outside");
+      return `<div class="${rowCls.join(" ")}" data-b1-sibling="${escapeHtml(sib.id)}"${!inQueue ? ' data-outside="true"' : ""}>`
+        + `<div class="b1-compare-stem"><span class="b1-compare-num">${escapeHtml(numLabel)}</span><span class="b1-compare-sep" aria-hidden="true">·</span><span class="b1-compare-text">${bilingual(sib.stem, sib.stemEn)}</span></div>`
+        + `<span class="b1-compare-answer${isCurrent ? " is-current" : ""}"><strong class="b1-compare-key">${escapeHtml(ansKey)}</strong>${optHtml ? `<span class="b1-compare-opt">${optHtml}</span>` : ""}</span>`
+        + `</div>`;
+    }).join("");
+
+    drawer.setAttribute("aria-label", isEn ? "B1 sibling comparison" : "同组对比");
+    drawer.innerHTML = rowsHtml;
+    drawer.classList.remove("hidden");
+  }
+
+  function handleB1SiblingClick(targetId) {
+    if (!targetId) return;
+    const activeQ = getActiveQuestion();
+    if (activeQ && activeQ.id === targetId) return;
+    cancelAutoNext();
+    const idx = state.list.findIndex(item => item.id === targetId);
+    if (idx >= 0) {
+      state.b1PeekQuestion = null;
+      state.index = idx;
+      state.revealed = false;
+      state.noteOpen = false;
+      renderQuizView();
+      renderRightSheet(state.list, { onlyCurrent: true });
+      $("mainStage").scrollTop = 0;
+      return;
+    }
+    const targetQ = QUESTION_MAP.get(targetId);
+    if (!targetQ) return;
+    state.b1PeekQuestion = targetQ;
+    state.revealed = false;
+    state.noteOpen = false;
+    renderQuizView(false);
+    $("mainStage").scrollTop = 0;
+  }
+
   // Render Quiz / Study View
   function renderQuizView(persist = true) {
     $("stageTitle").textContent = getStageTitle();
@@ -3594,6 +3871,7 @@
     if (!total) {
       $("emptyState").classList.remove("hidden");
       $("questionCard").classList.add("hidden");
+      $("b1CompareDrawer")?.classList.add("hidden");
       $("btnPrev").disabled = true;
       $("btnNext").disabled = true;
       const resetBtn = $("btnEmptyReset");
@@ -3642,7 +3920,7 @@
     $("questionCard").classList.remove("hidden");
     syncVentVisibility();
 
-    const q = state.list[state.index];
+    const q = state.b1PeekQuestion || state.list[state.index];
     const rec = getRec(q.id);
     const ch = CHAPTER_MAP.get(q.chapter);
 
@@ -3703,18 +3981,31 @@
     }
     if (typeof renderQuestionTags === "function") renderQuestionTags(q, rec);
 
-    // B1 shared options prompt
-    const grp = $("groupPromptBanner");
-    if (q.groupPrompt) {
-      if (language === "en") {
-        const range = q.groupPrompt.split("题")[0].replace(/[（(第\s]/g, "").replace(/[～~]/g, "–");
-        grp.textContent = `Shared options for questions ${range}`;
-      } else {
-        grp.textContent = q.groupPrompt.includes("共用备选答案") ? q.groupPrompt : `${q.groupPrompt}（共用备选答案）`;
-      }
-      grp.classList.remove("hidden");
-    } else {
-      grp.classList.add("hidden");
+    // Determine whether answer panel should be visible
+    const prevRenderedQid = renderQuizView._lastRenderedQid ?? null;
+    const prevPanelHidden = $("answerPanel").classList.contains("hidden");
+    const multiBarEl = $("multiBar");
+    const focusWasInMultiBar = typeof document !== "undefined"
+      && typeof multiBarEl?.contains === "function"
+      && multiBarEl.contains(document.activeElement);
+    renderQuizView._lastRenderedQid = q.id;
+    const examActive = state.mode === "exam" && state.exam.active;
+    const examReview = state.mode === "exam" && state.exam.submitted;
+    const localChoice = state.mode === "exam" ? state.exam.answers[q.id] : state.sessionAnswers[q.id];
+    const isStudy = state.mode === "study";
+    const showAnsPanel = isStudy || examReview || (!examActive && (state.revealed || (q.type === "mcq" && !!localChoice)));
+
+    // B1 shared options interactive sibling strip
+    const groupKey = typeof getGroupKey === "function" ? getGroupKey(q) : "";
+    const siblings = groupKey && typeof getGroupSiblings === "function" ? getGroupSiblings(q) : [];
+    if (groupKey !== state.b1LastGroupKey) {
+      state.b1CompareOpen = false;
+      state.b1LastGroupKey = groupKey;
+    }
+    const canCompareB1 = !examActive && showAnsPanel && siblings.length >= 2;
+    if (!canCompareB1) state.b1CompareOpen = false;
+    if (typeof renderB1SiblingStrip === "function") {
+      renderB1SiblingStrip(q, siblings, { examActive, examReview, canCompare: canCompareB1 });
     }
 
     // Stem
@@ -3738,20 +4029,6 @@
       imgWrap.classList.add("hidden");
       imgWrap.innerHTML = "";
     }
-
-    // Determine whether answer panel should be visible
-    const prevRenderedQid = renderQuizView._lastRenderedQid ?? null;
-    const prevPanelHidden = $("answerPanel").classList.contains("hidden");
-    const multiBarEl = $("multiBar");
-    const focusWasInMultiBar = typeof document !== "undefined"
-      && typeof multiBarEl?.contains === "function"
-      && multiBarEl.contains(document.activeElement);
-    renderQuizView._lastRenderedQid = q.id;
-    const examActive = state.mode === "exam" && state.exam.active;
-    const examReview = state.mode === "exam" && state.exam.submitted;
-    const localChoice = state.mode === "exam" ? state.exam.answers[q.id] : state.sessionAnswers[q.id];
-    const isStudy = state.mode === "study";
-    const showAnsPanel = isStudy || examReview || (!examActive && (state.revealed || (q.type === "mcq" && !!localChoice)));
 
     const multi = q.subType === "X";
     const selected = examActive ? localChoice || "" : state.multiDrafts[q.id] || "";
@@ -3866,14 +4143,14 @@
           btn.addEventListener("click", () => {
             if (btn.classList.contains("is-disabled")) return;
             if (window.getSelection && window.getSelection().toString().trim()) return;
-            const cur = state.list[state.index];
+            const cur = state.b1PeekQuestion || state.list[state.index];
             if (cur) handleSelectOption(cur, btn.dataset.opt);
           });
           btn.addEventListener("keydown", e => {
             if (btn.classList.contains("is-disabled")) return;
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              const cur = state.list[state.index];
+              const cur = state.b1PeekQuestion || state.list[state.index];
               if (cur) handleSelectOption(cur, btn.dataset.opt);
             }
           });
@@ -3890,6 +4167,11 @@
       $("subjectiveArea").classList.toggle("hidden", !examSubjective && (isStudy || showAnsPanel));
       $("subjectiveArea").querySelector(".reveal-bar")?.classList.toggle("hidden", examSubjective);
       $("examSubjectiveHint")?.classList.toggle("hidden", !examSubjective);
+    }
+
+    // B1 Sibling Comparison Drawer
+    if (typeof renderB1CompareDrawer === "function") {
+      renderB1CompareDrawer(q, siblings, canCompareB1);
     }
 
     // Answer & Explanation Panel
@@ -4036,17 +4318,19 @@
     applyGlobalStatsDelta(beforeFlags, afterFlags);
     applyChapterStatsDelta(q.chapter, beforeFlags, afterFlags);
     renderQuizView();
-    renderRightSheet(state.list, {
-      updatedIndex: state.index,
-      statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
-    });
-    if (optKey === q.answer) {
-      scheduleAutoNext(q.id, 650);
+    if (!state.b1PeekQuestion) {
+      renderRightSheet(state.list, {
+        updatedIndex: state.index,
+        statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
+      });
+      if (optKey === q.answer) {
+        scheduleAutoNext(q.id, 650);
+      }
     }
   }
 
   function handleSelfGrade(grade) {
-    const q = state.list[state.index];
+    const q = getActiveQuestion();
     if (!q) return;
     const inExamReview = state.mode === "exam" && state.exam.submitted;
     if (state.mode === "exam" && state.exam.active) return;
@@ -4599,6 +4883,7 @@
       const cell = e.target.closest("[data-goto]");
       if (!cell) return;
       cancelAutoNext();
+      state.b1PeekQuestion = null;
       state.index = parseInt(cell.dataset.goto, 10);
       state.revealed = false;
       state.noteOpen = false;
@@ -4938,10 +5223,10 @@
         aiTutor?.toggle();
       });
     }
-    $("btnTagOutOfScope").addEventListener("click", () => toggleQuestionTag(state.list[state.index], "outOfScope"));
-    $("btnTagPoop").addEventListener("click", () => toggleQuestionTag(state.list[state.index], "poop"));
+    $("btnTagOutOfScope").addEventListener("click", () => toggleQuestionTag(getActiveQuestion(), "outOfScope"));
+    $("btnTagPoop").addEventListener("click", () => toggleQuestionTag(getActiveQuestion(), "poop"));
     $("btnBookmark").addEventListener("click", () => {
-      const q = state.list[state.index];
+      const q = getActiveQuestion();
       if (!q) return;
       const rec = ensureRec(q.id);
       rec.bookmarked = !rec.bookmarked;
@@ -4952,7 +5237,7 @@
       showToast(rec.bookmarked ? "已加入收藏夹" : "已取消收藏");
     });
     $("btnCopyLink")?.addEventListener("click", () => {
-      copyQuestionPermalink(state.list[state.index]);
+      copyQuestionPermalink(getActiveQuestion());
     });
     $("btnTagPopover")?.addEventListener("click", e => {
       e.stopPropagation();
@@ -4961,7 +5246,7 @@
     $("qCustomTagsList")?.addEventListener("click", e => {
       const rmBtn = e.target.closest?.("button[data-remove-tag]");
       if (rmBtn) {
-        removeQuestionTag(state.list[state.index], rmBtn.dataset.removeTag);
+        removeQuestionTag(getActiveQuestion(), rmBtn.dataset.removeTag);
         return;
       }
       if (e.target.closest?.("#btnAddTagInline")) {
@@ -4976,7 +5261,7 @@
       if (e.key === "Enter") {
         e.preventDefault();
         const inp = $("tagInput");
-        if (addQuestionTag(state.list[state.index], inp.value)) {
+        if (addQuestionTag(getActiveQuestion(), inp.value)) {
           inp.value = "";
           renderTagSuggestions();
         }
@@ -4989,7 +5274,7 @@
     $("btnTagAddConfirm")?.addEventListener("click", () => {
       const inp = $("tagInput");
       if (!inp) return;
-      if (addQuestionTag(state.list[state.index], inp.value)) {
+      if (addQuestionTag(getActiveQuestion(), inp.value)) {
         inp.value = "";
         renderTagSuggestions();
         inp.focus();
@@ -4998,7 +5283,7 @@
     $("tagSuggestions")?.addEventListener("click", e => {
       const item = e.target.closest?.("button[data-suggest-tag]");
       if (!item) return;
-      if (addQuestionTag(state.list[state.index], item.dataset.suggestTag)) {
+      if (addQuestionTag(getActiveQuestion(), item.dataset.suggestTag)) {
         const inp = $("tagInput");
         if (inp) inp.value = "";
         renderTagSuggestions();
@@ -5016,7 +5301,7 @@
     });
 
     $("btnWrongResolve").addEventListener("click", () => {
-      const q = state.list[state.index];
+      const q = getActiveQuestion();
       if (!q) return;
       const rec = ensureRec(q.id);
       rec.wrongResolved = true;
@@ -5028,14 +5313,14 @@
     });
 
     $("btnSubmitMulti").addEventListener("click", () => {
-      const q = state.list[state.index];
+      const q = getActiveQuestion();
       if (q?.subType === "X" && state.mode !== "exam" && !state.revealed) {
         handleSelectOption(q, state.multiDrafts[q.id], true);
       }
     });
 
     function revealSubjective() {
-      const q = state.list[state.index];
+      const q = getActiveQuestion();
       if (!q || q.type === "mcq" || $("subjectiveArea").classList.contains("hidden")) return;
       state.revealed = true;
       renderQuizView();
@@ -5068,9 +5353,40 @@
       btn.addEventListener("click", () => handleSelfGrade(btn.dataset.grade));
     });
 
+    // B1 sibling strip & comparison drawer interactions
+    $("groupPromptBanner")?.addEventListener("click", e => {
+      const compareBtn = e.target.closest?.("[data-b1-compare-toggle]");
+      if (compareBtn) {
+        state.b1CompareOpen = !state.b1CompareOpen;
+        renderQuizView(false);
+        return;
+      }
+      const backBtn = e.target.closest?.("[data-b1-return-queue]");
+      if (backBtn) {
+        cancelAutoNext();
+        state.b1PeekQuestion = null;
+        state.revealed = false;
+        state.noteOpen = false;
+        renderQuizView(false);
+        return;
+      }
+      const pill = e.target.closest?.("[data-b1-sibling]");
+      if (pill) {
+        handleB1SiblingClick(pill.dataset.b1Sibling);
+      }
+    });
+
+    $("b1CompareDrawer")?.addEventListener("click", e => {
+      if (window.getSelection && window.getSelection().toString().trim()) return;
+      const row = e.target.closest?.("[data-b1-sibling]");
+      if (row) {
+        handleB1SiblingClick(row.dataset.b1Sibling);
+      }
+    });
+
     // Personal note
     $("btnToggleNote").addEventListener("click", () => {
-      const q = state.list[state.index];
+      const q = getActiveQuestion();
       const rec = q ? getRec(q.id) : null;
       const hasNote = !!(rec && rec.note && rec.note.trim());
       state.noteOpen = !state.noteOpen;
@@ -5083,7 +5399,7 @@
       if (state.noteOpen) $("noteInput").focus();
     });
     $("noteInput").addEventListener("input", e => {
-      const q = state.list[state.index];
+      const q = getActiveQuestion();
       if (!q) return;
       const rec = ensureRec(q.id);
       const hadNote = !!(rec.note && rec.note.trim());
@@ -5126,6 +5442,7 @@
     $("btnPrev").addEventListener("click", () => {
       cancelAutoNext();
       if (state.index > 0) {
+        state.b1PeekQuestion = null;
         state.index--;
         state.revealed = false;
         state.noteOpen = false;
@@ -5137,6 +5454,7 @@
     $("btnNext").addEventListener("click", () => {
       cancelAutoNext();
       if (state.index < state.list.length - 1) {
+        state.b1PeekQuestion = null;
         state.index++;
         state.revealed = false;
         state.noteOpen = false;
@@ -5609,7 +5927,7 @@
         return;
       }
       if (state.view !== "quiz" || !state.list.length) return;
-      const q = state.list[state.index];
+      const q = getActiveQuestion();
 
       if (e.key === "ArrowLeft") {
         e.preventDefault();
@@ -5659,7 +5977,7 @@
         },
         getContext: () => {
           if (state.view !== "quiz") return null;
-          const q = state.list[state.index];
+          const q = getActiveQuestion();
           if (!q) return null;
           const ch = CHAPTER_MAP.get(q.chapter);
           const rec = getRec(q.id);
@@ -5679,7 +5997,7 @@
           };
         },
         onAppendNote: text => {
-          const q = state.list[state.index];
+          const q = getActiveQuestion();
           if (!q) return;
           const rec = ensureRec(q.id);
           const clean = String(text || "").trim();
@@ -6510,6 +6828,7 @@
           QUESTION_MAP.set(q.id, q);
           QUESTIONS.push(q);
           bucket.push(q);
+          indexGroupQuestion(q);
           added++;
         }
       }
