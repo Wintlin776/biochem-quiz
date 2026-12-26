@@ -3739,6 +3739,135 @@
     sel.value = curVal;
   }
 
+  let tagPopoverListenersAttached = false;
+  let tagPopoverScrollTarget = null;
+
+  function resetTagPopoverPlacement(pop) {
+    if (!pop) return;
+    pop.classList?.remove("tag-popover--above", "tag-popover--fixed-bottom");
+    if (pop.style) {
+      if (typeof pop.style.removeProperty === "function") {
+        pop.style.removeProperty("--tag-popover-bottom");
+        pop.style.removeProperty("--tag-popover-max-height");
+      }
+      pop.style.bottom = "";
+      pop.style.maxHeight = "";
+    }
+  }
+
+  function handleTagPopoverViewportChange() {
+    if (!state.tagPopoverOpen) return;
+    positionTagPopover();
+  }
+
+  function syncTagPopoverListeners(active) {
+    const shouldAttach = !!active;
+    if (shouldAttach === tagPopoverListenersAttached) return;
+    const mainStage = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".main-stage")
+      : null;
+    if (shouldAttach) {
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("resize", handleTagPopoverViewportChange);
+        if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+          window.visualViewport.addEventListener("resize", handleTagPopoverViewportChange);
+          window.visualViewport.addEventListener("scroll", handleTagPopoverViewportChange);
+        }
+      }
+      if (mainStage && typeof mainStage.addEventListener === "function") {
+        mainStage.addEventListener("scroll", handleTagPopoverViewportChange, { passive: true });
+        tagPopoverScrollTarget = mainStage;
+      }
+      tagPopoverListenersAttached = true;
+    } else {
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        window.removeEventListener("resize", handleTagPopoverViewportChange);
+        if (window.visualViewport && typeof window.visualViewport.removeEventListener === "function") {
+          window.visualViewport.removeEventListener("resize", handleTagPopoverViewportChange);
+          window.visualViewport.removeEventListener("scroll", handleTagPopoverViewportChange);
+        }
+      }
+      if (tagPopoverScrollTarget && typeof tagPopoverScrollTarget.removeEventListener === "function") {
+        tagPopoverScrollTarget.removeEventListener("scroll", handleTagPopoverViewportChange);
+      }
+      tagPopoverScrollTarget = null;
+      tagPopoverListenersAttached = false;
+    }
+  }
+
+  function positionTagPopover() {
+    if (!state.tagPopoverOpen) return;
+    const pop = $("tagPopover");
+    const row = $("qCustomTagsRow");
+    if (!pop || !row || typeof pop.getBoundingClientRect !== "function" || typeof row.getBoundingClientRect !== "function") {
+      return;
+    }
+    resetTagPopoverPlacement(pop);
+
+    const layoutVh = (typeof window !== "undefined" && Number.isFinite(window.innerHeight)) ? window.innerHeight : 0;
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    const vvHeight = vv && Number.isFinite(vv.height) ? vv.height : layoutVh;
+    const vvOffsetTop = vv && Number.isFinite(vv.offsetTop) ? vv.offsetTop : 0;
+    const vpBottom = vvHeight > 0 ? vvOffsetTop + vvHeight : layoutVh;
+    if (layoutVh <= 0 && vvHeight <= 0) return;
+
+    const topbar = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".topbar")
+      : null;
+    const navFooter = $("navFooter") || (typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".nav-footer")
+      : null);
+    const mainStage = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".main-stage")
+      : null;
+
+    const topbarRect = topbar && typeof topbar.getBoundingClientRect === "function"
+      ? topbar.getBoundingClientRect()
+      : null;
+    const footerVisible = navFooter && !navFooter.classList?.contains("hidden") && typeof navFooter.getBoundingClientRect === "function";
+    const footerRect = footerVisible ? navFooter.getBoundingClientRect() : null;
+    const stageRect = mainStage && typeof mainStage.getBoundingClientRect === "function"
+      ? mainStage.getBoundingClientRect()
+      : null;
+
+    const rowRect = row.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    const popHeight = Math.ceil(popRect.height || pop.offsetHeight || 0);
+    if (popHeight <= 0) return;
+
+    const gap = 8;
+    const margin = 12;
+    const effectiveVh = layoutVh || vvHeight;
+    const footerTop = footerRect && footerRect.height > 0 ? footerRect.top : effectiveVh;
+    const stageBottom = stageRect && stageRect.height > 0 ? stageRect.bottom : effectiveVh;
+    const stageTop = stageRect && stageRect.height > 0 ? stageRect.top : 0;
+    const topbarBottom = topbarRect && topbarRect.height > 0 ? topbarRect.bottom : 0;
+
+    const topBound = Math.max(topbarBottom, stageTop, vvOffsetTop) + gap;
+    const bottomBound = Math.min(footerTop, stageBottom, vpBottom || effectiveVh) - gap;
+
+    const spaceBelow = bottomBound - (rowRect.bottom + gap);
+    const spaceAbove = (rowRect.top - gap) - topBound;
+
+    if (rowRect.bottom + gap >= topBound && spaceBelow >= popHeight) {
+      return;
+    }
+    if (rowRect.top - gap <= bottomBound && spaceAbove >= popHeight) {
+      pop.classList.add("tag-popover--above");
+      return;
+    }
+
+    pop.classList.add("tag-popover--fixed-bottom");
+    const visibleBottom = Math.min(footerTop, vpBottom || effectiveVh);
+    const bottomOffset = Math.max(margin, Math.round(effectiveVh - visibleBottom + margin));
+    const topLimit = Math.max(topbarBottom, vvOffsetTop) + margin;
+    const maxHeight = Math.max(120, Math.floor(visibleBottom - margin - topLimit));
+    if (pop.style) {
+      pop.style.bottom = `${bottomOffset}px`;
+      pop.style.maxHeight = `${maxHeight}px`;
+    }
+  }
+
   function setTagPopoverOpen(open, { focus = false } = {}) {
     const pop = $("tagPopover");
     const btn = $("btnTagPopover");
@@ -3756,6 +3885,8 @@
     }
     if (state.tagPopoverOpen) {
       renderTagSuggestions();
+      positionTagPopover();
+      syncTagPopoverListeners(true);
       if (focus) {
         const inp = $("tagInput");
         if (inp) {
@@ -3763,6 +3894,9 @@
           inp.select();
         }
       }
+    } else {
+      syncTagPopoverListeners(false);
+      resetTagPopoverPlacement(pop);
     }
   }
 
@@ -3780,11 +3914,14 @@
       wrap.innerHTML = query
         ? `<div class="tag-suggestions-empty">按回车创建新标签「${escapeHtml(normalizeTagName(inp.value))}」</div>`
         : `<div class="tag-suggestions-empty">暂无其他已有标签，输入名称回车即可创建</div>`;
-      return;
+    } else {
+      wrap.innerHTML = candidates
+        .map(({ tag, count }) => `<button type="button" class="tag-suggestion-item" role="option" data-suggest-tag="${escapeHtml(tag)}"><span>${escapeHtml(tag)}</span><em>${count}</em></button>`)
+        .join("");
     }
-    wrap.innerHTML = candidates
-      .map(({ tag, count }) => `<button type="button" class="tag-suggestion-item" role="option" data-suggest-tag="${escapeHtml(tag)}"><span>${escapeHtml(tag)}</span><em>${count}</em></button>`)
-      .join("");
+    if (state.tagPopoverOpen) {
+      positionTagPopover();
+    }
   }
 
   function renderQuestionTags(q, rec) {
