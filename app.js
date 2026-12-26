@@ -242,6 +242,8 @@
     }
   }
 
+  let memoryLoadedFromStorage = false;
+
   function loadMemory() {
     const base = defaultMemory();
     let parsed = null;
@@ -259,7 +261,17 @@
       parsed = null;
     }
 
-    const mem = parsed && typeof parsed === "object"
+    const hasValidMemory = !!(
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      parsed.records &&
+      typeof parsed.records === "object" &&
+      !Array.isArray(parsed.records)
+    );
+    memoryLoadedFromStorage = hasValidMemory;
+
+    const mem = parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? {
           version: 1,
           updatedAt: Number(parsed.updatedAt) || 0,
@@ -376,7 +388,14 @@
   let failures = 0;
   let firstEditAt = 0;
   let lastEditAt = 0;
-  let revision = 0; // Reloading starts with a full exchange, including any offline edits.
+  let revision = (
+    memoryLoadedFromStorage &&
+    syncCfg.key &&
+    Number.isSafeInteger(syncCfg.baseRev) &&
+    syncCfg.baseRev > 0 &&
+    !syncCfg.pending &&
+    !syncCfg.replace
+  ) ? syncCfg.baseRev : 0; // Resume persisted cursor on clean reloads; fall back to 0 when dirty, replacing, or missing local memory.
   const dirtyIds = new Map();
   let activeSync = null;
   let editVersion = 0;
