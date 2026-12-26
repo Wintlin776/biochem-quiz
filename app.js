@@ -396,6 +396,7 @@
         keyboardShortcuts: true,
         leftCollapsed: false,
         rightCollapsed: false,
+        wrongGraduateStreak: 2,
         examDate: "",
         srsPreset: "standard",
         reviewSort: "overdueFirst",
@@ -458,6 +459,9 @@
             keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
               ? parsed.prefs.keyboardShortcuts
               : true,
+            wrongGraduateStreak: parsed.prefs && [1, 2, 3].includes(Number(parsed.prefs.wrongGraduateStreak))
+              ? Number(parsed.prefs.wrongGraduateStreak)
+              : 2,
             shuffleQuestions: Boolean(parsed.prefs && parsed.prefs.shuffleQuestions),
             shuffleOptions: Boolean(parsed.prefs && parsed.prefs.shuffleOptions),
           }, normalizeSrsPrefs(parsed.prefs)),
@@ -664,6 +668,10 @@
     poop: false,
     tags: Object.freeze([]),
     tagMeta: Object.freeze({}),
+    wrongChoices: Object.freeze({}),
+    errorCause: "",
+    errorCauseUpdatedAt: 0,
+    wrongReviewStreak: 0,
   });
 
   function createDefaultRec() {
@@ -684,6 +692,10 @@
       poop: false,
       tags: [],
       tagMeta: {},
+      wrongChoices: {},
+      errorCause: "",
+      errorCauseUpdatedAt: 0,
+      wrongReviewStreak: 0,
     };
   }
 
@@ -692,6 +704,10 @@
     if (!rec) return DEFAULT_REC;
     if (!Array.isArray(rec.tags)) rec.tags = [];
     if (!rec.tagMeta || typeof rec.tagMeta !== "object" || Array.isArray(rec.tagMeta)) rec.tagMeta = {};
+    if (!rec.wrongChoices || typeof rec.wrongChoices !== "object" || Array.isArray(rec.wrongChoices)) rec.wrongChoices = {};
+    if (typeof rec.errorCause !== "string") rec.errorCause = "";
+    if (typeof rec.errorCauseUpdatedAt !== "number" || !Number.isFinite(rec.errorCauseUpdatedAt)) rec.errorCauseUpdatedAt = 0;
+    if (typeof rec.wrongReviewStreak !== "number" || !Number.isFinite(rec.wrongReviewStreak)) rec.wrongReviewStreak = 0;
     return rec;
   }
 
@@ -702,6 +718,10 @@
     const rec = memory.records[qid];
     if (!Array.isArray(rec.tags)) rec.tags = [];
     if (!rec.tagMeta || typeof rec.tagMeta !== "object" || Array.isArray(rec.tagMeta)) rec.tagMeta = {};
+    if (!rec.wrongChoices || typeof rec.wrongChoices !== "object" || Array.isArray(rec.wrongChoices)) rec.wrongChoices = {};
+    if (typeof rec.errorCause !== "string") rec.errorCause = "";
+    if (typeof rec.errorCauseUpdatedAt !== "number" || !Number.isFinite(rec.errorCauseUpdatedAt)) rec.errorCauseUpdatedAt = 0;
+    if (typeof rec.wrongReviewStreak !== "number" || !Number.isFinite(rec.wrongReviewStreak)) rec.wrongReviewStreak = 0;
     return rec;
   }
 
@@ -737,6 +757,9 @@
     mergedPrefs.keyboardShortcuts = typeof mergedPrefs.keyboardShortcuts === "boolean"
       ? mergedPrefs.keyboardShortcuts
       : true;
+    mergedPrefs.wrongGraduateStreak = [1, 2, 3].includes(Number(mergedPrefs.wrongGraduateStreak))
+      ? Number(mergedPrefs.wrongGraduateStreak)
+      : 2;
     Object.assign(mergedPrefs, normalizeSrsPrefs(mergedPrefs));
     return {
       version: 1,
@@ -1175,8 +1198,22 @@
   function isDone(rec) {
     return rec.status !== "unseen";
   }
+  const ERROR_CAUSES = Object.freeze(["概念混淆", "记忆遗忘", "审题失误", "机制推导"]);
+
+  function getWrongGraduateStreak() {
+    const raw = Number(memory?.prefs?.wrongGraduateStreak);
+    return (raw === 1 || raw === 2 || raw === 3) ? raw : 2;
+  }
+
   function isActiveWrong(rec) {
-    return (isBad(rec) || isFuzzy(rec)) && !rec.wrongResolved;
+    if (!rec || rec.wrongResolved) return false;
+    if (isBad(rec) || isFuzzy(rec)) return true;
+    const rawTarget = (typeof memory !== "undefined" && memory?.prefs)
+      ? Number(memory.prefs.wrongGraduateStreak)
+      : 2;
+    const target = (rawTarget === 1 || rawTarget === 2 || rawTarget === 3) ? rawTarget : 2;
+    const streak = Number(rec.wrongReviewStreak) || 0;
+    return streak > 0 && streak < target;
   }
   function isDueForReview(rec, now) {
     if (rec.status === "unseen") return false;
@@ -1211,6 +1248,7 @@
     rec.lastReviewedAt = now;
     if (outcome === "wrong" || outcome === "unmastered") {
       rec.correctStreak = 0;
+      rec.wrongReviewStreak = 0;
       rec.intervalDays = 0;
       rec.nextReviewAt = now; // immediate review
       rec.wrongResolved = false;
@@ -1219,6 +1257,7 @@
     }
     if (outcome === "fuzzy") {
       rec.correctStreak = 0;
+      rec.wrongReviewStreak = 0;
       rec.intervalDays = 1;
       rec.nextReviewAt = now + DAY_MS;
       rec.wrongResolved = false;
@@ -1281,6 +1320,8 @@
     typeFilter: memory.lastSession.typeFilter || "all", // all | mcq | A1 | A2 | B1 | X | term | short | essay
     statusFilter: memory.lastSession.statusFilter || "all", // all | unseen | wrong | fuzzy | mastered | due
     tagFilter: "",
+    errorCauseFilter: "",
+    chronicOnly: false,
     excludedFilter: "all", // all | outOfScope | poop
     searchQuery: "",
     sharedSet: null, // { title, ids, missingCount, active }
@@ -1347,13 +1388,39 @@
 
   // Toast
   let toastTimer = null;
-  function showToast(msg) {
+  function showToast(msg, opts) {
     const el = $("toast");
-    el.textContent = msg;
+    if (!el) return;
+    clearTimeout(toastTimer);
+    if (opts && opts.actionLabel && typeof opts.onAction === "function") {
+      el.classList.add("has-action");
+      el.replaceChildren();
+      const span = document.createElement("span");
+      span.className = "toast-msg";
+      span.textContent = msg;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast-action-btn";
+      btn.textContent = opts.actionLabel;
+      btn.addEventListener("click", () => {
+        clearTimeout(toastTimer);
+        el.classList.add("hidden");
+        el.classList.remove("has-action");
+        opts.onAction();
+      });
+      el.appendChild(span);
+      el.appendChild(btn);
+    } else {
+      el.classList.remove("has-action");
+      el.textContent = msg;
+    }
     el.classList.remove("hidden");
     window.LiveAnnouncer?.announce(msg, "polite");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add("hidden"), 2200);
+    const duration = (opts && Number(opts.duration) > 0) ? Number(opts.duration) : (opts?.actionLabel ? 4500 : 2200);
+    toastTimer = setTimeout(() => {
+      el.classList.add("hidden");
+      el.classList.remove("has-action");
+    }, duration);
   }
 
   let autoNextTimer = null;
@@ -1778,6 +1845,8 @@
     let hasGranularMcq = false;
     let activeTotal = 0, done = 0, good = 0, bad = 0, fuzzy = 0, wrongBook = 0, bookmarks = 0, due = 0, notes = 0;
     let excluded = 0, outOfScope = 0, poop = 0;
+    let chronicWrongCount = 0;
+    const wrongCauseCounts = Object.create(null);
     let nextDueAt = Infinity;
     const records = memory.records;
 
@@ -1863,7 +1932,12 @@
           if (matchedNonMcq) matchedNonMcq.fuzzy++;
           if (matchMcq) mcqStat.fuzzy++;
         }
-        if (isActiveWrong(r)) wrongBook++;
+        if (isActiveWrong(r)) {
+          wrongBook++;
+          if ((Number(r.wrongCount) || 0) >= 2) chronicWrongCount++;
+          const ec = typeof r.errorCause === "string" ? r.errorCause.trim() : "";
+          if (ec) wrongCauseCounts[ec] = (wrongCauseCounts[ec] || 0) + 1;
+        }
         if (r.bookmarked) bookmarks++;
         if (isDueForReview(r, now)) {
           due++;
@@ -1972,6 +2046,17 @@
       cachedChapterStats.set(chNum, { ...stats });
     });
 
+    let topCause = "";
+    let topCauseCount = 0;
+    const causeKeys = Object.keys(wrongCauseCounts).sort();
+    for (let i = 0; i < causeKeys.length; i++) {
+      const k = causeKeys[i];
+      if (wrongCauseCounts[k] > topCauseCount) {
+        topCause = k;
+        topCauseCount = wrongCauseCounts[k];
+      }
+    }
+
     return {
       global: globalStats,
       chapters,
@@ -1979,6 +2064,11 @@
       forecast: { days: forecastBuckets, total: forecastTotal, max: forecastMax },
       typeAccuracy,
       weakChapters,
+      wrongSummary: {
+        chronicCount: chronicWrongCount,
+        topCause,
+        topCauseCount,
+      },
     };
   }
 
@@ -2398,7 +2488,18 @@
         if (state.excludedFilter === "poop" && !hasEffectiveTag(q, "poop")) return false;
       } else {
         if (!useSharedSet && isExcluded(q)) return false;
-        if (state.mode === "wrong" && !isActiveWrong(r)) return false;
+        if (state.mode === "wrong") {
+          if (!isActiveWrong(r)) return false;
+          if (state.chronicOnly && (Number(r.wrongCount) || 0) < 2) return false;
+          if (state.errorCauseFilter) {
+            const cause = typeof r.errorCause === "string" ? r.errorCause.trim() : "";
+            if (state.errorCauseFilter === "__untagged__") {
+              if (cause) return false;
+            } else if (cause !== state.errorCauseFilter) {
+              return false;
+            }
+          }
+        }
         if (state.mode === "bookmark" && !r.bookmarked) return false;
         if (state.mode === "notes" && !(r.note && r.note.trim())) return false;
         if (state.mode === "review" && !isDueForReview(r, now)) return false;
@@ -2727,6 +2828,12 @@
         </table></div>`
       : `<p class="analytics-empty">暂无模拟自测记录，点击上方「模拟自测」开始第一套试卷。</p>`;
 
+    const ws = snap.wrongSummary || { chronicCount: 0, topCause: "", topCauseCount: 0 };
+    const wrongSummaryParts = [];
+    if (ws.chronicCount > 0) wrongSummaryParts.push(`高频 ≥2次 ${ws.chronicCount} 题`);
+    if (ws.topCause) wrongSummaryParts.push(`主因：${ws.topCause}`);
+    const wrongSummaryLine = wrongSummaryParts.join(" · ");
+
     const homeEl = $("homeView");
     preserveContainerFocus(homeEl, () => {
       homeEl.innerHTML = `
@@ -2752,7 +2859,7 @@
       <div class="home-metrics">
         <div class="metric-box accent"><strong>${st.done} / ${st.total}</strong><span>已完成进度</span></div>
         <div class="metric-box"><strong>${acc}</strong><span>累计正确率</span></div>
-        <div class="metric-box bad"><strong>${st.wrongBook}</strong><span>待巩固错题</span></div>
+        <div class="metric-box bad"><strong>${st.wrongBook}</strong><span>待巩固错题</span>${wrongSummaryLine ? `<small class="metric-sub">${escapeHtml(wrongSummaryLine)}</small>` : ""}</div>
         <div class="metric-box"><strong>${st.bookmarks} / ${st.notes}</strong><span>收藏 / 笔记</span></div>
       </div>
 
@@ -3900,13 +4007,24 @@
       const choice = state.exam.answers[q.id];
       if (!choice) return;
       const rec = ensureRec(q.id);
+      const wasActiveWrong = isActiveWrong(rec);
       rec.attempts = (rec.attempts || 0) + 1;
       rec.userChoice = choice;
       if (choice === q.answer) {
         rec.status = "correct";
         scheduleNextReview(rec, "correct");
+        if (wasActiveWrong) {
+          rec.wrongReviewStreak = (Number(rec.wrongReviewStreak) || 0) + 1;
+          if (rec.wrongReviewStreak >= getWrongGraduateStreak()) {
+            rec.wrongResolved = true;
+          }
+        }
       } else {
         rec.wrongCount = (rec.wrongCount || 0) + 1;
+        if (!rec.wrongChoices || typeof rec.wrongChoices !== "object" || Array.isArray(rec.wrongChoices)) {
+          rec.wrongChoices = {};
+        }
+        rec.wrongChoices[choice] = (Number(rec.wrongChoices[choice]) || 0) + 1;
         rec.status = "wrong";
         scheduleNextReview(rec, "wrong");
       }
@@ -5042,6 +5160,23 @@
         setPressedState(btn, btn.dataset.exTag === state.excludedFilter);
       });
     }
+    const wrongBar = $("wrongModeBar");
+    if (wrongBar) {
+      const inWrongMode = state.mode === "wrong";
+      wrongBar.classList.toggle("hidden", !inWrongMode);
+      if (inWrongMode) {
+        const streakSel = $("wrongStreakSelect");
+        if (streakSel) streakSel.value = String(getWrongGraduateStreak());
+        const causeSel = $("errorCauseFilterSelect");
+        if (causeSel) causeSel.value = state.errorCauseFilter || "";
+        const chronicBtn = $("btnChronicFilter");
+        if (chronicBtn) setPressedState(chronicBtn, !!state.chronicOnly);
+        const batchResolveBtn = $("btnBatchWrongResolve");
+        const batchResetBtn = $("btnBatchWrongReset");
+        if (batchResolveBtn) batchResolveBtn.disabled = !state.list.length;
+        if (batchResetBtn) batchResetBtn.disabled = !state.list.length;
+      }
+    }
     $("typeSelect").value = state.typeFilter;
     $("chapterSelect").value = String(state.chapter);
     $("statusSelect").value = state.statusFilter;
@@ -5350,8 +5485,12 @@
         $("emptyDesc").textContent = "刷题与模拟自测时将自动跳过本章，点击下方按钮可单独查看，或在上方取消整章标记。";
         resetBtn.textContent = "在「超纲 / 💩」中单独查看本章";
       } else if (state.mode === "wrong") {
-        $("emptyTitle").textContent = "错题本当前为空";
-        $("emptyDesc").textContent = "继续保持！答错或标为“模糊/不会”的题目会自动收录到这里。";
+        const hasWrongFilters = !!(state.errorCauseFilter || state.chronicOnly || state.searchQuery.trim() || state.typeFilter !== "all" || state.statusFilter !== "all" || state.chapter > 0 || state.tagFilter);
+        $("emptyTitle").textContent = hasWrongFilters ? "当前筛选下暂无错题" : "错题本当前为空";
+        $("emptyDesc").textContent = hasWrongFilters
+          ? "试试切换错因、取消高频错题筛选或查看全书错题。"
+          : "继续保持！答错或标为“模糊/不会”的题目会自动收录到这里。";
+        if (!hasWrongFilters) resetBtn.classList.add("hidden");
       } else if (state.mode === "review") {
         $("emptyTitle").textContent = "太棒了，当前没有待复习题目";
         $("emptyDesc").textContent = "系统会根据你的答题熟练度自动安排后续间隔复习。";
@@ -5440,6 +5579,20 @@
 
     const wrBtn = $("btnWrongResolve");
     wrBtn.classList.toggle("hidden", !(isActiveWrong(rec) && state.mode !== "exam"));
+
+    const streakPill = $("qWrongStreakPill");
+    if (streakPill) {
+      const showStreak = state.mode !== "exam" && isActiveWrong(rec);
+      streakPill.classList.toggle("hidden", !showStreak);
+      if (showStreak) {
+        const rawTarget = (typeof memory !== "undefined" && memory?.prefs)
+          ? Number(memory.prefs.wrongGraduateStreak)
+          : 2;
+        const target = (rawTarget === 1 || rawTarget === 2 || rawTarget === 3) ? rawTarget : 2;
+        const curStreak = Math.min(Number(rec.wrongReviewStreak) || 0, target);
+        streakPill.textContent = `巩固进度 ${curStreak}/${target}`;
+      }
+    }
 
     const chTagBadge = $("qChapterTagBadge");
     if (chTagBadge) {
@@ -5697,6 +5850,43 @@
         }
       }
 
+      const diagPanel = $("wrongDiagnosisPanel");
+      if (diagPanel) {
+        const hasWrongHistory = (Number(rec.wrongCount) || 0) > 0;
+        diagPanel.classList.toggle("hidden", !hasWrongHistory || examActive);
+        if (hasWrongHistory && !examActive) {
+          const histRow = $("distractorHistoryRow");
+          const histText = $("distractorHistoryText");
+          if (histRow && histText) {
+            const wc = rec.wrongChoices && typeof rec.wrongChoices === "object" && !Array.isArray(rec.wrongChoices)
+              ? rec.wrongChoices
+              : null;
+            const entries = q.type === "mcq" && wc
+              ? Object.entries(wc)
+                  .map(([k, v]) => [k, Math.max(0, Math.floor(Number(v) || 0))])
+                  .filter(([k, v]) => k && v > 0)
+                  .sort((x, y) => (y[1] - x[1]) || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
+              : [];
+            if (entries.length) {
+              histText.textContent = `历史误选：${entries.map(([k, v]) => `${k} (${v}次)`).join(" · ")}`;
+              histRow.classList.remove("hidden");
+            } else {
+              histText.textContent = "";
+              histRow.classList.add("hidden");
+            }
+          }
+          const causeBar = $("errorCauseBar");
+          if (causeBar) {
+            const activeCause = typeof rec.errorCause === "string" ? rec.errorCause : "";
+            causeBar.querySelectorAll("[data-error-cause]").forEach(btn => {
+              const pressed = btn.dataset.errorCause === activeCause;
+              btn.classList.toggle("active", pressed);
+              btn.setAttribute("aria-pressed", pressed ? "true" : "false");
+            });
+          }
+        }
+      }
+
       const explanation = $("explanationContent");
       if (course.plainMcqExplanations) {
         $("explanationBlock").classList.toggle("hidden", q.type !== "mcq");
@@ -5796,16 +5986,29 @@
     state.sessionAnswers[q.id] = optKey;
     const beforeFlags = captureQuestionStatsFlags(q, Date.now());
     const rec = ensureRec(q.id);
+    const wasActiveWrong = isActiveWrong(rec);
+    const prevWrongStreak = Number(rec.wrongReviewStreak) || 0;
+    const prevStatus = rec.status;
+    let graduated = false;
+    const targetStreak = getWrongGraduateStreak();
     rec.attempts = (rec.attempts || 0) + 1;
     rec.userChoice = optKey;
     if (optKey === q.answer) {
       rec.status = "correct";
       scheduleNextReview(rec, "correct");
-      if (state.mode === "wrong" && rec.correctStreak >= 1) {
-        // Keep visible for review; offer quick remove button
+      if (wasActiveWrong) {
+        rec.wrongReviewStreak = prevWrongStreak + 1;
+        if (rec.wrongReviewStreak >= targetStreak) {
+          rec.wrongResolved = true;
+          graduated = true;
+        }
       }
     } else {
       rec.wrongCount = (rec.wrongCount || 0) + 1;
+      if (!rec.wrongChoices || typeof rec.wrongChoices !== "object" || Array.isArray(rec.wrongChoices)) {
+        rec.wrongChoices = {};
+      }
+      rec.wrongChoices[optKey] = (Number(rec.wrongChoices[optKey]) || 0) + 1;
       rec.status = "wrong";
       scheduleNextReview(rec, "wrong");
     }
@@ -5820,10 +6023,37 @@
         updatedIndex: state.index,
         statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
       });
-      if (optKey === q.answer) {
-        const delay = Math.max(650, Number(memory.prefs && memory.prefs.mcqGuessOverrideDelayMs) || 2200);
-        scheduleAutoNext(q.id, delay);
-      }
+    }
+    if (graduated) {
+      showToast(`已毕业移出错题本（连对 ${targetStreak}/${targetStreak}）`, {
+        actionLabel: "撤销",
+        onAction: () => {
+          const r = ensureRec(q.id);
+          const undoBefore = captureQuestionStatsFlags(q, Date.now());
+          r.wrongResolved = false;
+          r.wrongReviewStreak = prevWrongStreak;
+          if (!isActiveWrong(r)) r.status = prevStatus;
+          touchRec(r, q.id);
+          const undoAfter = captureQuestionStatsFlags(q, Date.now());
+          saveMemory(false, { sync: "scheduled" });
+          applyGlobalStatsDelta(undoBefore, undoAfter);
+          applyChapterStatsDelta(q.chapter, undoBefore, undoAfter);
+          renderQuizView(false);
+          if (!state.b1PeekQuestion) {
+            renderRightSheet(state.list, {
+              updatedIndex: state.index,
+              statsDelta: computeSheetStatsDelta(undoBefore, undoAfter),
+            });
+          }
+          showToast("已撤销毕业，保留在错题本中");
+        },
+      });
+    } else if (wasActiveWrong && optKey === q.answer) {
+      showToast(`巩固进度 ${rec.wrongReviewStreak}/${targetStreak}，再答对 ${targetStreak - rec.wrongReviewStreak} 次即可毕业`);
+    }
+    if (!state.b1PeekQuestion && optKey === q.answer) {
+      const delay = Math.max(650, Number(memory.prefs && memory.prefs.mcqGuessOverrideDelayMs) || 2200);
+      scheduleAutoNext(q.id, delay);
     }
   }
 
@@ -5838,6 +6068,8 @@
     const beforeFlags = captureQuestionStatsFlags(q, Date.now());
     if (rec.status === "wrong") rec.wrongCount = Math.max(0, (rec.wrongCount || 0) - 1);
     rec.status = overrideStatus;
+    rec.wrongResolved = false;
+    rec.wrongReviewStreak = 0;
     if (overrideStatus === "wrong") {
       rec.wrongCount = (rec.wrongCount || 0) + 1;
     }
@@ -5867,6 +6099,11 @@
     if (previousGrade === grade) return;
     const beforeFlags = captureQuestionStatsFlags(q, Date.now());
     const rec = ensureRec(q.id);
+    const wasActiveWrong = isActiveWrong(rec);
+    const prevWrongStreak = Number(rec.wrongReviewStreak) || 0;
+    const prevStatus = rec.status;
+    let graduated = false;
+    const targetStreak = getWrongGraduateStreak();
     if (!previousGrade) rec.attempts = (rec.attempts || 0) + 1;
     if (isExamGrade) {
       const baselines = state.exam.selfGradeBaseline;
@@ -5875,6 +6112,7 @@
           correctStreak: rec.correctStreak,
           intervalDays: rec.intervalDays,
           wrongResolved: rec.wrongResolved,
+          wrongReviewStreak: rec.wrongReviewStreak,
         });
       } else {
         Object.assign(rec, baselines.get(q.id));
@@ -5884,6 +6122,13 @@
     rec.status = grade;
     if (grade === "unmastered") rec.wrongCount = (rec.wrongCount || 0) + 1;
     scheduleNextReview(rec, grade);
+    if (grade === "mastered" && wasActiveWrong && !isExamGrade) {
+      rec.wrongReviewStreak = prevWrongStreak + 1;
+      if (rec.wrongReviewStreak >= targetStreak) {
+        rec.wrongResolved = true;
+        graduated = true;
+      }
+    }
     touchRec(rec, q.id);
     const afterFlags = captureQuestionStatsFlags(q, Date.now());
     let examListChanged = false;
@@ -5935,8 +6180,34 @@
         statsDelta: sheetStatsDelta,
       });
     }
-    const label = grade === "mastered" ? "已标记为掌握" : grade === "fuzzy" ? "已标记为模糊（1 天后复习）" : "已加入错题本并安排立即复习";
-    showToast(label);
+    if (graduated) {
+      showToast(`已毕业移出错题本（连对 ${targetStreak}/${targetStreak}）`, {
+        actionLabel: "撤销",
+        onAction: () => {
+          const r = ensureRec(q.id);
+          const undoBefore = captureQuestionStatsFlags(q, Date.now());
+          r.wrongResolved = false;
+          r.wrongReviewStreak = prevWrongStreak;
+          if (!isActiveWrong(r)) r.status = prevStatus;
+          touchRec(r, q.id);
+          const undoAfter = captureQuestionStatsFlags(q, Date.now());
+          saveMemory(false, { sync: "scheduled" });
+          applyGlobalStatsDelta(undoBefore, undoAfter);
+          applyChapterStatsDelta(q.chapter, undoBefore, undoAfter);
+          renderQuizView(false);
+          renderRightSheet(state.list, {
+            updatedIndex: state.index,
+            statsDelta: computeSheetStatsDelta(undoBefore, undoAfter),
+          });
+          showToast("已撤销毕业，保留在错题本中");
+        },
+      });
+    } else if (wasActiveWrong && grade === "mastered" && !isExamGrade) {
+      showToast(`巩固进度 ${rec.wrongReviewStreak}/${targetStreak}，再掌握 ${targetStreak - rec.wrongReviewStreak} 次即可毕业`);
+    } else {
+      const label = grade === "mastered" ? "已标记为掌握" : grade === "fuzzy" ? "已标记为模糊（1 天后复习）" : "已加入错题本并安排立即复习";
+      showToast(label);
+    }
     if (grade === "mastered" && !inExamReview) {
       scheduleAutoNext(q.id, 450);
     }
@@ -6467,6 +6738,8 @@
         state.chapter = 0;
         state.typeFilter = "all";
         state.tagFilter = "";
+        state.errorCauseFilter = "";
+        state.chronicOnly = false;
         preTagChapter = null;
         if (mode === "excluded") state.excludedFilter = "all";
       }
@@ -7479,6 +7752,8 @@
       state.typeFilter = "all";
       state.statusFilter = "all";
       state.tagFilter = "";
+      state.errorCauseFilter = "";
+      state.chronicOnly = false;
       state.searchQuery = "";
       if (state.chapter > 0 && hasActiveSubtopicFilter(getChapterSubtopicFilter(state.chapter))) {
         clearChapterSubtopicFilter(state.chapter, { rerender: false });
@@ -7599,6 +7874,119 @@
       showToast("已移出错题本");
       if (state.mode === "wrong") rebuildListAndRender(false);
       else render();
+    });
+
+    // Wrong-book toolbar: graduation streak, error-cause filter, chronic toggle, and batch actions
+    $("wrongStreakSelect")?.addEventListener("change", e => {
+      const val = Number(e.target.value);
+      if (val !== 1 && val !== 2 && val !== 3) return;
+      memory.prefs.wrongGraduateStreak = val;
+      touchPrefs();
+      saveMemory(false, { sync: "scheduled" });
+      showToast(`已设置：连对 ${val} 次自动移出错题本`);
+      if (state.mode === "wrong") rebuildListAndRender(false);
+      else render();
+    });
+
+    $("errorCauseFilterSelect")?.addEventListener("change", e => {
+      state.errorCauseFilter = e.target.value || "";
+      rebuildListAndRender(true);
+    });
+
+    $("btnChronicFilter")?.addEventListener("click", () => {
+      state.chronicOnly = !state.chronicOnly;
+      rebuildListAndRender(true);
+    });
+
+    let pendingBatchAction = null;
+    function closeWrongBatchModal() {
+      pendingBatchAction = null;
+      const dlg = $("wrongBatchModal");
+      if (dlg) window.FocusManager?.closeModalDialog(dlg);
+    }
+    function openWrongBatchModal(action, trigger) {
+      const count = state.list.length;
+      if (!count) return;
+      const dlg = $("wrongBatchModal");
+      if (!dlg) return;
+      pendingBatchAction = action;
+      const titleEl = $("wrongBatchModalTitle");
+      const descEl = $("wrongBatchModalDesc");
+      const confirmBtn = $("btnWrongBatchConfirm");
+      if (action === "resolve") {
+        if (titleEl) titleEl.textContent = "批量移出错题本";
+        if (descEl) descEl.textContent = `确认将当前筛选出的 ${count} 道错题移出错题本？移出后仍可在刷题模式中查看，若再次答错会自动重新收录。`;
+        if (confirmBtn) confirmBtn.textContent = `确认移出（${count} 题）`;
+      } else {
+        if (titleEl) titleEl.textContent = "批量重置巩固进度";
+        if (descEl) descEl.textContent = `确认将当前筛选出的 ${count} 道错题的连对巩固进度重置为 0？`;
+        if (confirmBtn) confirmBtn.textContent = `确认重置（${count} 题）`;
+      }
+      window.FocusManager?.openModalDialog(dlg, trigger, confirmBtn);
+    }
+    function executeWrongBatchAction() {
+      const action = pendingBatchAction;
+      closeWrongBatchModal();
+      if (!action || !state.list.length) return;
+      const targets = state.list.slice();
+      if (action === "resolve") {
+        targets.forEach(q => {
+          const rec = ensureRec(q.id);
+          rec.wrongResolved = true;
+          touchRec(rec, q.id);
+        });
+        saveMemory(true, { sync: "scheduled" });
+        showToast(`已将 ${targets.length} 道错题移出错题本`);
+        rebuildListAndRender(true);
+      } else if (action === "reset") {
+        targets.forEach(q => {
+          const rec = ensureRec(q.id);
+          rec.wrongReviewStreak = 0;
+          rec.wrongResolved = false;
+          if (isMastered(rec)) {
+            rec.status = q.type === "mcq" ? "wrong" : "unmastered";
+          }
+          touchRec(rec, q.id);
+        });
+        saveMemory(true, { sync: "scheduled" });
+        showToast(`已重置 ${targets.length} 道错题的巩固进度`);
+        rebuildListAndRender(true);
+      }
+    }
+
+    $("btnBatchWrongResolve")?.addEventListener("click", e => openWrongBatchModal("resolve", e.currentTarget));
+    $("btnBatchWrongReset")?.addEventListener("click", e => openWrongBatchModal("reset", e.currentTarget));
+    $("btnWrongBatchConfirm")?.addEventListener("click", executeWrongBatchAction);
+    $("btnWrongBatchCancel")?.addEventListener("click", closeWrongBatchModal);
+    $("btnCloseWrongBatchModal")?.addEventListener("click", closeWrongBatchModal);
+    $("wrongBatchModal")?.addEventListener("cancel", e => {
+      e.preventDefault();
+      closeWrongBatchModal();
+    });
+    $("wrongBatchModal")?.addEventListener("click", e => {
+      if (e.target === $("wrongBatchModal")) closeWrongBatchModal();
+    });
+
+    // Inline error-cause chip tagging inside #answerPanel
+    $("errorCauseBar")?.addEventListener("click", e => {
+      const chip = e.target.closest?.("button[data-error-cause]");
+      if (!chip) return;
+      const q = state.list[state.index];
+      if (!q) return;
+      const cause = chip.dataset.errorCause || "";
+      if (!ERROR_CAUSES.includes(cause)) return;
+      const rec = ensureRec(q.id);
+      const nextCause = rec.errorCause === cause ? "" : cause;
+      rec.errorCause = nextCause;
+      rec.errorCauseUpdatedAt = Date.now();
+      touchRec(rec, q.id);
+      saveMemory(false, { sync: "scheduled" });
+      $("errorCauseBar").querySelectorAll("[data-error-cause]").forEach(btn => {
+        const pressed = btn.dataset.errorCause === nextCause;
+        btn.classList.toggle("active", pressed);
+        btn.setAttribute("aria-pressed", pressed ? "true" : "false");
+      });
+      showToast(nextCause ? `已标注错因：${nextCause}` : "已清除错因标注");
     });
 
     $("btnSubmitMulti").addEventListener("click", () => {

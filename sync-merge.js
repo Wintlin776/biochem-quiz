@@ -118,7 +118,72 @@
     // Keep highest attempts / wrongCount defensively when merging concurrent offline edits
     merged.attempts = Math.max(Number(a.attempts) || 0, Number(b.attempts) || 0);
     merged.wrongCount = Math.max(Number(a.wrongCount) || 0, Number(b.wrongCount) || 0);
-    merged.updatedAt = Math.max(ta, tb, tagMerged.maxTs);
+
+    // Merge distractor choice counts via per-key maximum
+    const wcA = a.wrongChoices && typeof a.wrongChoices === "object" && !Array.isArray(a.wrongChoices) ? a.wrongChoices : null;
+    const wcB = b.wrongChoices && typeof b.wrongChoices === "object" && !Array.isArray(b.wrongChoices) ? b.wrongChoices : null;
+    if (wcA || wcB) {
+      const wcKeys = new Set([
+        ...(wcA ? Object.keys(wcA) : []),
+        ...(wcB ? Object.keys(wcB) : []),
+      ]);
+      const mergedChoices = {};
+      let hasChoices = false;
+      for (const rawKey of [...wcKeys].sort()) {
+        const k = String(rawKey || "").trim().slice(0, 12);
+        if (!k || Object.hasOwn(Object.prototype, k)) continue;
+        const ca = wcA ? Math.max(0, Math.floor(Number(wcA[rawKey]) || 0)) : 0;
+        const cb = wcB ? Math.max(0, Math.floor(Number(wcB[rawKey]) || 0)) : 0;
+        const best = Math.max(ca, cb);
+        if (best > 0) {
+          mergedChoices[k] = best;
+          hasChoices = true;
+        }
+      }
+      if (hasChoices) {
+        merged.wrongChoices = mergedChoices;
+      } else if (Object.hasOwn(merged, "wrongChoices")) {
+        merged.wrongChoices = {};
+      }
+    }
+
+    // Merge errorCause via LWW errorCauseUpdatedAt timestamp
+    const ecTsA = Number(a.errorCauseUpdatedAt) || 0;
+    const ecTsB = Number(b.errorCauseUpdatedAt) || 0;
+    const ecA = typeof a.errorCause === "string" ? a.errorCause.trim().slice(0, 24) : "";
+    const ecB = typeof b.errorCause === "string" ? b.errorCause.trim().slice(0, 24) : "";
+    if (ecTsA || ecTsB || ecA || ecB || Object.hasOwn(merged, "errorCause")) {
+      if (ecTsB > ecTsA) {
+        merged.errorCause = ecB;
+        merged.errorCauseUpdatedAt = ecTsB;
+      } else if (ecTsA > ecTsB) {
+        merged.errorCause = ecA;
+        merged.errorCauseUpdatedAt = ecTsA;
+      } else {
+        merged.errorCause = ecA && ecB ? (ecA <= ecB ? ecA : ecB) : (ecA || ecB);
+        merged.errorCauseUpdatedAt = ecTsA;
+      }
+    }
+
+    // Carry wrongReviewStreak from the newer timestamped record (max on exact tie)
+    const hasStreakA = a.wrongReviewStreak != null && Number.isFinite(Number(a.wrongReviewStreak));
+    const hasStreakB = b.wrongReviewStreak != null && Number.isFinite(Number(b.wrongReviewStreak));
+    if (hasStreakA || hasStreakB) {
+      if (ta === tb) {
+        merged.wrongReviewStreak = Math.max(
+          hasStreakA ? Math.max(0, Math.floor(Number(a.wrongReviewStreak))) : 0,
+          hasStreakB ? Math.max(0, Math.floor(Number(b.wrongReviewStreak))) : 0
+        );
+      } else {
+        const newerStreak = newer.wrongReviewStreak != null ? Number(newer.wrongReviewStreak) : NaN;
+        const olderStreak = older.wrongReviewStreak != null ? Number(older.wrongReviewStreak) : NaN;
+        merged.wrongReviewStreak = Number.isFinite(newerStreak)
+          ? Math.max(0, Math.floor(newerStreak))
+          : (Number.isFinite(olderStreak) ? Math.max(0, Math.floor(olderStreak)) : 0);
+      }
+    }
+
+    merged.updatedAt = Math.max(ta, tb, tagMerged.maxTs, Number(merged.errorCauseUpdatedAt) || 0);
     return merged;
   }
 

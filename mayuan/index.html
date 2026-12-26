@@ -272,6 +272,28 @@
               <button class="chip" data-ex-tag="outOfScope" aria-pressed="false">仅看超纲</button>
               <button class="chip" data-ex-tag="poop" aria-pressed="false">仅看 💩</button>
             </div>
+            <div class="wrong-mode-bar hidden" id="wrongModeBar" role="group" aria-label="错题本工具栏">
+              <div class="wrong-mode-filters">
+                <select id="wrongStreakSelect" class="compact-select" aria-label="错题毕业连对次数">
+                  <option value="1">连对 1 次毕业</option>
+                  <option value="2" selected>连对 2 次毕业</option>
+                  <option value="3">连对 3 次毕业</option>
+                </select>
+                <select id="errorCauseFilterSelect" class="compact-select" aria-label="按错因筛选">
+                  <option value="">全部错因</option>
+                  <option value="概念混淆">概念混淆</option>
+                  <option value="记忆遗忘">记忆遗忘</option>
+                  <option value="审题失误">审题失误</option>
+                  <option value="机制推导">机制推导</option>
+                  <option value="__untagged__">未标注错因</option>
+                </select>
+                <button id="btnChronicFilter" class="chip" type="button" aria-pressed="false">高频错题 ≥2次</button>
+              </div>
+              <div class="wrong-mode-actions">
+                <button id="btnBatchWrongResolve" class="wrong-batch-btn" type="button">批量移出当前筛选</button>
+                <button id="btnBatchWrongReset" class="wrong-batch-btn" type="button">批量重置进度</button>
+              </div>
+            </div>
             <div class="filter-group" id="typeFilters" role="group" aria-label="题型筛选"></div>
             <div class="filter-group review-queue-bar hidden" id="reviewQueueBar" role="group" aria-label="复习队列控制">
               <select id="reviewSortSelect" class="compact-select" aria-label="队列排序方式">
@@ -367,6 +389,7 @@
                 <span id="qSubtopicBadge" class="q-badge subtopic-badge hidden"></span>
                 <span id="qNumberBadge" class="q-num">第 1 题</span>
                 <span id="qStatusPill" class="q-status hidden"></span>
+                <span id="qWrongStreakPill" class="q-status streak hidden"></span>
                 <span id="qChapterTagBadge" class="q-badge tag-badge hidden"></span>
                 <span id="qRecoveredBadge" class="q-badge recovered hidden" title="原题缺少印刷答案，可供复习参考">缺答提示</span>
               </div>
@@ -444,6 +467,19 @@
             <!-- Feedback / Answer / Explanation Drawer -->
             <div id="answerPanel" tabindex="-1" aria-labelledby="answerHeader" class="answer-panel hidden">
               <div id="answerHeader" class="answer-header"></div>
+              <div id="wrongDiagnosisPanel" class="wrong-diagnosis-panel hidden">
+                <div id="distractorHistoryRow" class="distractor-history-row hidden">
+                  <span id="distractorHistoryText" class="distractor-history-text"></span>
+                  <span class="distractor-badge">易错干扰项</span>
+                </div>
+                <div id="errorCauseBar" class="error-cause-bar" role="group" aria-label="标注错因">
+                  <span class="error-cause-label">标注错因</span>
+                  <button class="cause-chip" type="button" data-error-cause="概念混淆" aria-pressed="false">概念混淆</button>
+                  <button class="cause-chip" type="button" data-error-cause="记忆遗忘" aria-pressed="false">记忆遗忘</button>
+                  <button class="cause-chip" type="button" data-error-cause="审题失误" aria-pressed="false">审题失误</button>
+                  <button class="cause-chip" type="button" data-error-cause="机制推导" aria-pressed="false">机制推导</button>
+                </div>
+              </div>
               <div id="refAnswerBlock" class="ref-answer-block hidden">
                 <div class="section-subtitle">参考答案</div>
                 <div id="refAnswerContent" class="rich-content"></div>
@@ -661,6 +697,25 @@
         <button id="btnExamLeaveAbandon" class="btn-danger-outline" type="button">放弃本次自测</button>
         <button id="btnExamLeaveSubmit" class="btn-secondary" type="button">交卷评分</button>
         <button id="btnExamLeaveContinue" class="btn-primary" type="button">继续作答</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Wrong-Book Batch Action Confirmation Modal -->
+  <dialog id="wrongBatchModal" class="modal-dialog" aria-labelledby="wrongBatchModalTitle">
+    <div class="modal-card exam-leave-card">
+      <div class="modal-header">
+        <h2 id="wrongBatchModalTitle">批量操作确认</h2>
+        <button id="btnCloseWrongBatchModal" class="icon-btn" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="wrongBatchModalDesc" class="exam-leave-desc"></p>
+      </div>
+      <div class="modal-footer">
+        <button id="btnWrongBatchCancel" class="btn-secondary" type="button">取消</button>
+        <button id="btnWrongBatchConfirm" class="btn-primary" type="button">确认</button>
       </div>
     </div>
   </dialog>
