@@ -202,6 +202,37 @@
     return Array.from(tpl.content.childNodes).map(cleanNode).join("");
   }
 
+  // SRS preference normalization helpers
+  const VALID_SRS_PRESETS = new Set(["standard", "cram", "examDate"]);
+  const VALID_REVIEW_SORTS = new Set(["default", "overdueFirst", "wrongCountDesc", "random"]);
+  const VALID_REVIEW_CAPS = new Set([0, 20, 30, 50]);
+
+  function normalizeExamDate(raw) {
+    if (typeof raw !== "string") return "";
+    const trimmed = raw.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return "";
+    const [y, m, d] = trimmed.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return "";
+    return trimmed;
+  }
+
+  function normalizeSrsPrefs(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const examDate = normalizeExamDate(src.examDate);
+    let srsPreset = VALID_SRS_PRESETS.has(src.srsPreset) ? src.srsPreset : "standard";
+    if (srsPreset === "examDate" && !examDate) srsPreset = "standard";
+    let reviewSort = src.reviewSort === "overdue" ? "overdueFirst" : src.reviewSort;
+    if (!VALID_REVIEW_SORTS.has(reviewSort)) reviewSort = "overdueFirst";
+    const capNum = Number(src.dailyReviewCap) || 0;
+    const dailyReviewCap = VALID_REVIEW_CAPS.has(capNum) ? capNum : 0;
+    const delayNum = Number(src.mcqGuessOverrideDelayMs);
+    const mcqGuessOverrideDelayMs = Number.isFinite(delayNum) && delayNum >= 650 && delayNum <= 10000
+      ? Math.round(delayNum)
+      : 2200;
+    return { examDate, srsPreset, reviewSort, dailyReviewCap, mcqGuessOverrideDelayMs };
+  }
+
   // Memory persistence layer
   function defaultMemory() {
     return {
@@ -219,6 +250,11 @@
         keyboardShortcuts: true,
         leftCollapsed: false,
         rightCollapsed: false,
+        examDate: "",
+        srsPreset: "standard",
+        reviewSort: "overdueFirst",
+        dailyReviewCap: 0,
+        mcqGuessOverrideDelayMs: 2200,
       },
       lastSession: {
         mode: "practice",
@@ -273,7 +309,7 @@
             keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
               ? parsed.prefs.keyboardShortcuts
               : true,
-          }),
+          }, normalizeSrsPrefs(parsed.prefs)),
           lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
           examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory.slice(0, 20) : [],
         }
@@ -669,6 +705,7 @@
     mergedPrefs.keyboardShortcuts = typeof mergedPrefs.keyboardShortcuts === "boolean"
       ? mergedPrefs.keyboardShortcuts
       : true;
+    Object.assign(mergedPrefs, normalizeSrsPrefs(mergedPrefs));
     return {
       version: 1,
       updatedAt: Math.max(Number(loc.updatedAt) || 0, Number(rem.updatedAt) || 0),
@@ -977,32 +1014,93 @@
     return rec.nextReviewAt > 0 && rec.nextReviewAt <= now;
   }
 
-  function scheduleNextReview(rec, outcome) {
-    const now = Date.now();
+  function parseExamDateMs(examDate) {
+    const clean = normalizeExamDate(examDate);
+    if (!clean) return null;
+    const [y, m, d] = clean.split("-").map(Number);
+    return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+  }
+
+  function getDaysUntilExam(examDate, now = Date.now()) {
+    const examMs = parseExamDateMs(examDate);
+    if (examMs === null) return null;
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    return Math.round((examMs - todayStart.getTime()) / DAY_MS);
+  }
+
+  function formatExamCountdown(examDate, now = Date.now()) {
+    const days = getDaysUntilExam(examDate, now);
+    if (days === null) return "";
+    if (days > 0) return `距考试 ${days} 天`;
+    if (days === 0) return "今日考试";
+    return `考期已过 ${Math.abs(days)} 天`;
+  }
+
+  function scheduleNextReview(rec, outcome, opts = null) {
+    const now = opts && Number.isFinite(opts.now) ? opts.now : Date.now();
     rec.lastReviewedAt = now;
     if (outcome === "wrong" || outcome === "unmastered") {
       rec.correctStreak = 0;
       rec.intervalDays = 0;
       rec.nextReviewAt = now; // immediate review
       rec.wrongResolved = false;
-    } else if (outcome === "fuzzy") {
+      rec.examCompressed = false;
+      return;
+    }
+    if (outcome === "fuzzy") {
       rec.correctStreak = 0;
       rec.intervalDays = 1;
       rec.nextReviewAt = now + DAY_MS;
       rec.wrongResolved = false;
-    } else {
-      rec.correctStreak = (rec.correctStreak || 0) + 1;
-      const days = rec.correctStreak === 1 ? 3 : rec.correctStreak === 2 ? 7 : rec.correctStreak === 3 ? 14 : 30;
-      rec.intervalDays = days;
-      rec.nextReviewAt = now + days * DAY_MS;
+      rec.examCompressed = false;
+      return;
     }
+    rec.correctStreak = (rec.correctStreak || 0) + 1;
+    const preset = (opts && VALID_SRS_PRESETS.has(opts.srsPreset))
+      ? opts.srsPreset
+      : (memory.prefs && VALID_SRS_PRESETS.has(memory.prefs.srsPreset) ? memory.prefs.srsPreset : "standard");
+    const examDate = opts && opts.examDate !== undefined
+      ? opts.examDate
+      : (memory.prefs ? memory.prefs.examDate : "");
+    const baseIntervals = preset === "cram" ? [1, 3, 5, 10] : [3, 7, 14, 30];
+    const streakIdx = Math.min(Math.max(0, rec.correctStreak - 1), baseIntervals.length - 1);
+    const baseDays = baseIntervals[streakIdx];
+    let days = baseDays;
+    let compressed = false;
+
+    const daysUntilExam = getDaysUntilExam(examDate, now);
+    if (daysUntilExam !== null && daysUntilExam >= 1) {
+      const maxBeforeExam = Math.max(1, daysUntilExam - 1);
+      if (preset === "examDate") {
+        const ratios = [0.3, 0.55, 0.8, 1.0];
+        const scaled = Math.max(1, Math.round(maxBeforeExam * ratios[streakIdx]));
+        days = Math.min(baseDays, maxBeforeExam, scaled);
+      } else {
+        days = Math.min(baseDays, maxBeforeExam);
+      }
+      days = Math.max(1, days);
+      compressed = days < baseDays;
+    }
+
+    rec.intervalDays = days;
+    rec.nextReviewAt = now + days * DAY_MS;
+    rec.examCompressed = compressed;
   }
 
   function formatRelativeReview(rec) {
     if (!rec.nextReviewAt) return "";
-    const diff = rec.nextReviewAt - Date.now();
+    const now = Date.now();
+    const diff = rec.nextReviewAt - now;
     if (diff <= 0) return "已纳入今日待复习队列（建议立即巩固）";
     const days = Math.ceil(diff / DAY_MS);
+    const daysUntilExam = getDaysUntilExam(memory.prefs && memory.prefs.examDate, now);
+    if (rec.examCompressed && daysUntilExam !== null && daysUntilExam >= 1) {
+      return `已按考期压缩间隔：${days} 天后复习（考前完成）`;
+    }
+    if (daysUntilExam !== null && daysUntilExam >= 1 && days <= daysUntilExam) {
+      return `已按考期安排：约 ${days} 天后复习（考前完成 · 连续掌握 ${rec.correctStreak || 0} 次）`;
+    }
     return `已加入间隔复习计划：约 ${days} 天后提醒复习（当前连续掌握 ${rec.correctStreak || 0} 次）`;
   }
 
@@ -1019,6 +1117,8 @@
     sharedSet: null, // { title, ids, missingCount, active }
     tagPopoverOpen: false,
     list: [],
+    uncappedTotal: 0,
+    randomOrderMap: new Map(),
     index: 0,
     revealed: false,
     multiDrafts: {},
@@ -1827,7 +1927,7 @@
       ? state.sharedSet.ids.map(id => QUESTION_MAP.get(id)).filter(Boolean)
       : QUESTIONS;
 
-    return sourceQuestions.filter(q => {
+    const matched = sourceQuestions.filter(q => {
       if (!useSharedSet && state.chapter > 0 && q.chapter !== state.chapter) return false;
 
       const r = getRec(q.id);
@@ -1866,6 +1966,47 @@
 
       return true;
     });
+
+    state.uncappedTotal = matched.length;
+    if (state.mode === "review" || state.mode === "wrong") {
+      const sortMode = (memory.prefs && memory.prefs.reviewSort) || "overdueFirst";
+      if (sortMode === "overdueFirst") {
+        matched.sort((a, b) => {
+          const ra = getRec(a.id);
+          const rb = getRec(b.id);
+          const ta = ra.nextReviewAt > 0 ? ra.nextReviewAt : Number.MAX_SAFE_INTEGER;
+          const tb = rb.nextReviewAt > 0 ? rb.nextReviewAt : Number.MAX_SAFE_INTEGER;
+          if (ta !== tb) return ta - tb;
+          const wa = Number(ra.wrongCount) || 0;
+          const wb = Number(rb.wrongCount) || 0;
+          if (wb !== wa) return wb - wa;
+          return 0;
+        });
+      } else if (sortMode === "wrongCountDesc") {
+        matched.sort((a, b) => {
+          const ra = getRec(a.id);
+          const rb = getRec(b.id);
+          const wa = Number(ra.wrongCount) || 0;
+          const wb = Number(rb.wrongCount) || 0;
+          if (wb !== wa) return wb - wa;
+          const ta = ra.nextReviewAt > 0 ? ra.nextReviewAt : Number.MAX_SAFE_INTEGER;
+          const tb = rb.nextReviewAt > 0 ? rb.nextReviewAt : Number.MAX_SAFE_INTEGER;
+          if (ta !== tb) return ta - tb;
+          return 0;
+        });
+      } else if (sortMode === "random") {
+        const randMap = state.randomOrderMap;
+        matched.forEach(q => {
+          if (!randMap.has(q.id)) randMap.set(q.id, Math.random());
+        });
+        matched.sort((a, b) => (randMap.get(a.id) || 0) - (randMap.get(b.id) || 0));
+      }
+      const cap = Number(memory.prefs && memory.prefs.dailyReviewCap) || 0;
+      if (cap > 0 && matched.length > cap) {
+        return matched.slice(0, cap);
+      }
+    }
+    return matched;
   }
 
   function rebuildListAndRender(resetIndex, targetQuestionId) {
@@ -2137,8 +2278,26 @@
       <section class="home-analytics-grid" aria-label="学习数据分析">
         <div class="analytics-panel">
           <div class="analytics-panel-head">
-            <h2>未来 7 天复习预测</h2>
-            <span class="analytics-panel-meta">总计 ${forecast.total} 题</span>
+            <div class="analytics-panel-title-wrap">
+              <h2>未来 7 天复习预测</h2>
+              ${(memory.prefs && memory.prefs.examDate && typeof formatExamCountdown === "function") ? `<span class="exam-countdown-pill">${escapeHtml(formatExamCountdown(memory.prefs.examDate))}</span>` : ""}
+            </div>
+            <span class="analytics-panel-meta">总计 ${forecast.total} 题${(memory.prefs && memory.prefs.dailyReviewCap > 0) ? ` · 本轮上限 ${memory.prefs.dailyReviewCap}` : ""}</span>
+          </div>
+          <div class="home-srs-bar" role="group" aria-label="复习考期与节奏设置">
+            <label class="home-srs-field">
+              <span class="home-srs-label">考期</span>
+              <input id="homeExamDateInput" class="home-srs-date" type="date" value="${escapeHtml((memory.prefs && memory.prefs.examDate) || "")}" aria-label="设置本学科考试日期" />
+            </label>
+            ${(memory.prefs && memory.prefs.examDate) ? `<button id="btnClearHomeExamDate" class="exam-date-clear" type="button" title="清除考试日期" aria-label="清除考试日期">×</button>` : ""}
+            <label class="home-srs-field">
+              <span class="home-srs-label">节奏</span>
+              <select id="homeSrsPresetSelect" class="compact-select" aria-label="间隔复习节奏">
+                <option value="standard"${(!memory.prefs || memory.prefs.srsPreset === "standard") ? " selected" : ""}>标准间隔</option>
+                <option value="cram"${(memory.prefs && memory.prefs.srsPreset === "cram") ? " selected" : ""}>考前冲刺</option>
+                <option value="examDate"${(memory.prefs && memory.prefs.srsPreset === "examDate") ? " selected" : ""}>考期自适应</option>
+              </select>
+            </label>
           </div>
           <div class="forecast-chart" role="img" aria-label="未来7天复习预测，总计${forecast.total}题">${forecastBarsHtml}</div>
         </div>
@@ -2199,6 +2358,15 @@
       $("btnToggleExamHistory")?.addEventListener("click", () => {
         state.showAllExamHistory = !state.showAllExamHistory;
         renderHome();
+      });
+      $("homeExamDateInput")?.addEventListener("change", e => {
+        updateSrsExamDate(e.target.value, { fromHome: true });
+      });
+      $("btnClearHomeExamDate")?.addEventListener("click", () => {
+        updateSrsExamDate("", { fromHome: true });
+      });
+      $("homeSrsPresetSelect")?.addEventListener("change", e => {
+        updateSrsPreset(e.target.value, { fromHome: true });
       });
       homeEl.querySelectorAll("[data-weak-ch]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -3504,6 +3672,164 @@
     rebuildListAndRender(true);
   }
 
+  function syncSrsUI() {
+    const isQueueMode = state.mode === "review" || state.mode === "wrong";
+    const planHeader = $("srsPlanHeader");
+    const countdownPill = $("examCountdownPill");
+    const dateInput = $("stageExamDateInput");
+    const clearBtn = $("btnClearStageExamDate");
+    const examDate = (memory.prefs && memory.prefs.examDate) || "";
+
+    if (planHeader) {
+      planHeader.classList.toggle("hidden", !isQueueMode);
+    }
+    if (countdownPill) {
+      const label = formatExamCountdown(examDate);
+      countdownPill.textContent = label;
+      countdownPill.classList.toggle("hidden", !label);
+    }
+    if (dateInput) {
+      if (dateInput.value !== examDate) dateInput.value = examDate;
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle("hidden", !examDate);
+    }
+
+    const queueBar = $("reviewQueueBar");
+    if (queueBar) {
+      queueBar.classList.toggle("hidden", !isQueueMode);
+    }
+    const sortSel = $("reviewSortSelect");
+    if (sortSel) {
+      sortSel.value = (memory.prefs && memory.prefs.reviewSort) || "overdueFirst";
+    }
+    const capSel = $("reviewCapSelect");
+    if (capSel) {
+      capSel.value = String(Number(memory.prefs && memory.prefs.dailyReviewCap) || 0);
+    }
+    const presetSel = $("srsPresetSelect");
+    if (presetSel) {
+      presetSel.value = (memory.prefs && memory.prefs.srsPreset) || "standard";
+    }
+    const postponeBtn = $("btnPostponeBacklog");
+    if (postponeBtn) {
+      postponeBtn.classList.toggle("hidden", state.mode !== "review");
+    }
+  }
+
+  function updateSrsExamDate(rawValue, opts = {}) {
+    const clean = normalizeExamDate(rawValue);
+    if (rawValue && !clean) {
+      showToast("考试日期格式无效");
+      return;
+    }
+    memory.prefs.examDate = clean;
+    const daysLeft = getDaysUntilExam(clean);
+    if (clean && daysLeft !== null && daysLeft >= 1 && memory.prefs.srsPreset === "standard") {
+      memory.prefs.srsPreset = "examDate";
+    } else if (!clean && memory.prefs.srsPreset === "examDate") {
+      memory.prefs.srsPreset = "standard";
+    }
+    touchPrefs();
+    saveMemory(false, { sync: "scheduled" });
+    if (opts.fromHome || state.view === "home") {
+      renderHome();
+    } else {
+      syncSrsUI();
+      renderQuizView(false);
+    }
+    if (clean) {
+      showToast(`已设置考期 ${clean}（${formatExamCountdown(clean)}）`);
+    } else {
+      showToast("已清除考试日期，恢复常规复习间隔");
+    }
+  }
+
+  function updateSrsPreset(preset, opts = {}) {
+    if (!VALID_SRS_PRESETS.has(preset)) return;
+    if (preset === "examDate" && !memory.prefs.examDate) {
+      showToast("请先设置考试日期，即可开启考期自适应");
+      if (opts.fromHome || state.view === "home") renderHome();
+      else syncSrsUI();
+      return;
+    }
+    memory.prefs.srsPreset = preset;
+    touchPrefs();
+    saveMemory(false, { sync: "scheduled" });
+    if (opts.fromHome || state.view === "home") {
+      renderHome();
+    } else {
+      syncSrsUI();
+      renderQuizView(false);
+    }
+    const names = { standard: "标准间隔", cram: "考前冲刺", examDate: "考期自适应" };
+    showToast(`复习节奏已切换为「${names[preset]}」`);
+  }
+
+  function updateReviewSort(sortMode) {
+    if (!VALID_REVIEW_SORTS.has(sortMode)) return;
+    memory.prefs.reviewSort = sortMode;
+    if (sortMode === "random") {
+      state.randomOrderMap = new Map();
+    }
+    touchPrefs();
+    saveMemory(false, { sync: "scheduled" });
+    rebuildListAndRender(true);
+  }
+
+  function updateDailyReviewCap(capValue) {
+    const num = Number(capValue) || 0;
+    if (!VALID_REVIEW_CAPS.has(num)) return;
+    memory.prefs.dailyReviewCap = num;
+    touchPrefs();
+    saveMemory(false, { sync: "scheduled" });
+    rebuildListAndRender(true);
+  }
+
+  function postponeReviewBacklog() {
+    const now = Date.now();
+    const dueQuestions = QUESTIONS.filter(q => {
+      if (isExcluded(q)) return false;
+      const r = getRec(q.id);
+      return isDueForReview(r, now);
+    });
+    const cap = Number(memory.prefs && memory.prefs.dailyReviewCap) || 0;
+    const keepToday = cap > 0 ? cap : 30;
+    if (dueQuestions.length <= keepToday) {
+      showToast(`当前待复习 ${dueQuestions.length} 题，在今日目标（${keepToday} 题）内，无需顺延`);
+      return 0;
+    }
+    dueQuestions.sort((a, b) => {
+      const ra = getRec(a.id);
+      const rb = getRec(b.id);
+      const ta = ra.nextReviewAt > 0 ? ra.nextReviewAt : Number.MAX_SAFE_INTEGER;
+      const tb = rb.nextReviewAt > 0 ? rb.nextReviewAt : Number.MAX_SAFE_INTEGER;
+      if (ta !== tb) return ta - tb;
+      return (Number(rb.wrongCount) || 0) - (Number(ra.wrongCount) || 0);
+    });
+    const excess = dueQuestions.slice(keepToday);
+    const daysUntilExam = getDaysUntilExam(memory.prefs && memory.prefs.examDate, now);
+    let spreadDays = 3;
+    if (daysUntilExam !== null && daysUntilExam >= 1) {
+      spreadDays = Math.max(1, Math.min(3, daysUntilExam - 1));
+    }
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    const baseMs = todayStart.getTime() + 9 * 3600 * 1000;
+    excess.forEach((q, idx) => {
+      const dayOffset = (idx % spreadDays) + 1;
+      const rec = ensureRec(q.id);
+      rec.nextReviewAt = baseMs + dayOffset * DAY_MS;
+      touchRec(rec, q.id);
+    });
+    cachedGlobalStats = null;
+    cachedChapterStats.clear();
+    saveMemory(true, { sync: "scheduled" });
+    rebuildListAndRender(true);
+    showToast(`已将 ${excess.length} 题积压均匀顺延至未来 ${spreadDays} 天，今日保留 ${keepToday} 题`);
+    return excess.length;
+  }
+
   function syncFilterUI() {
     document.querySelectorAll("#typeFilters .chip").forEach(btn => {
       setPressedState(btn, btn.dataset.type === state.typeFilter);
@@ -3519,6 +3845,7 @@
     $("chapterSelect").value = String(state.chapter);
     $("statusSelect").value = state.statusFilter;
     syncTagFilterOptions();
+    syncSrsUI();
     const shareBtn = $("btnShareSet");
     if (shareBtn) {
       shareBtn.disabled = !state.list.length;
@@ -3541,8 +3868,13 @@
   function renderQuizView(persist = true) {
     $("stageTitle").textContent = getStageTitle();
     const total = state.list.length;
-    $("stageMeta").textContent = total ? `${state.index + 1} / ${total}` : "0 / 0";
-    $("navCount").textContent = $("stageMeta").textContent;
+    const isQueueMode = state.mode === "review" || state.mode === "wrong";
+    const uncapped = isQueueMode && state.uncappedTotal > total ? state.uncappedTotal : 0;
+    const metaText = total
+      ? (uncapped ? `${state.index + 1} / ${total} · 共 ${uncapped} 题${state.mode === "review" ? "待复习" : "错题"}` : `${state.index + 1} / ${total}`)
+      : "0 / 0";
+    $("stageMeta").textContent = metaText;
+    $("navCount").textContent = total ? `${state.index + 1} / ${total}` : "0 / 0";
     $("navProgress").setAttribute("aria-label", `第 ${state.index + 1} 题，共 ${total} 题，打开答题卡`);
     $("stageProgressFill").style.width = total ? `${Math.round(((state.index + 1) / total) * 100)}%` : "0%";
 
@@ -3948,16 +4280,30 @@
             ? sanitizeRichHtml(q.explanation || "暂无解析。")
             : renderRich(q.explanation);
       }
+      const mcqConfBar = $("mcqConfidenceBar");
+      const showMcqConfidence = q.type === "mcq" && !isStudy && state.mode !== "exam" && localChoice === q.answer;
+      if (mcqConfBar) {
+        mcqConfBar.classList.toggle("hidden", !showMcqConfidence);
+        if (showMcqConfidence) {
+          mcqConfBar.querySelectorAll("[data-mcq-override]").forEach(btn => {
+            const active = rec.status === btn.dataset.mcqOverride;
+            setPressedState(btn, active);
+          });
+        }
+      }
       const schedHint = $("reviewScheduleHint");
       const hintText = (!isStudy && !examReview && rec.lastReviewedAt) ? formatRelativeReview(rec) : "";
       if (hintText) {
         schedHint.textContent = hintText;
+        schedHint.classList.toggle("is-compressed", !!rec.examCompressed);
         schedHint.classList.remove("hidden");
       } else {
         schedHint.classList.add("hidden");
+        schedHint.classList.remove("is-compressed");
       }
     } else {
       panel.classList.add("hidden");
+      $("mcqConfidenceBar")?.classList.add("hidden");
       $("refAnswerContent").replaceChildren();
       $("explanationContent").replaceChildren();
     }
@@ -4041,8 +4387,36 @@
       statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
     });
     if (optKey === q.answer) {
-      scheduleAutoNext(q.id, 650);
+      const delay = Math.max(650, Number(memory.prefs && memory.prefs.mcqGuessOverrideDelayMs) || 2200);
+      scheduleAutoNext(q.id, delay);
     }
+  }
+
+  function handleMcqConfidenceOverride(overrideStatus) {
+    cancelAutoNext();
+    const q = state.list[state.index];
+    if (!q || q.type !== "mcq") return;
+    if (state.mode === "exam" || state.mode === "study") return;
+    if (overrideStatus !== "fuzzy" && overrideStatus !== "wrong") return;
+    const rec = ensureRec(q.id);
+    if (rec.status === overrideStatus) return;
+    const beforeFlags = captureQuestionStatsFlags(q, Date.now());
+    rec.status = overrideStatus;
+    if (overrideStatus === "wrong") {
+      rec.wrongCount = (rec.wrongCount || 0) + 1;
+    }
+    scheduleNextReview(rec, overrideStatus);
+    touchRec(rec, q.id);
+    const afterFlags = captureQuestionStatsFlags(q, Date.now());
+    saveMemory(false, { sync: "scheduled" });
+    applyGlobalStatsDelta(beforeFlags, afterFlags);
+    applyChapterStatsDelta(q.chapter, beforeFlags, afterFlags);
+    renderQuizView(false);
+    renderRightSheet(state.list, {
+      updatedIndex: state.index,
+      statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
+    });
+    showToast(overrideStatus === "fuzzy" ? "已标为蒙对模糊（明天复查）" : "已标记未掌握，加入今日待复习");
   }
 
   function handleSelfGrade(grade) {
@@ -4889,6 +5263,12 @@
       if (nextTag && state.chapter > 0 && !state.sharedSet?.active) state.chapter = 0;
       rebuildListAndRender(true);
     });
+    $("stageExamDateInput")?.addEventListener("change", e => updateSrsExamDate(e.target.value));
+    $("btnClearStageExamDate")?.addEventListener("click", () => updateSrsExamDate(""));
+    $("reviewSortSelect")?.addEventListener("change", e => updateReviewSort(e.target.value));
+    $("reviewCapSelect")?.addEventListener("change", e => updateDailyReviewCap(e.target.value));
+    $("srsPresetSelect")?.addEventListener("change", e => updateSrsPreset(e.target.value));
+    $("btnPostponeBacklog")?.addEventListener("click", () => postponeReviewBacklog());
     $("btnShareSet")?.addEventListener("click", () => {
       handleShareCurrentSet();
     });
@@ -5067,6 +5447,14 @@
     $("selfGradeBar").querySelectorAll("[data-grade]").forEach(btn => {
       btn.addEventListener("click", () => handleSelfGrade(btn.dataset.grade));
     });
+    const mcqConfBar = $("mcqConfidenceBar");
+    if (mcqConfBar) {
+      mcqConfBar.addEventListener("pointerenter", cancelAutoNext);
+      mcqConfBar.addEventListener("focusin", cancelAutoNext);
+      mcqConfBar.querySelectorAll("[data-mcq-override]").forEach(btn => {
+        btn.addEventListener("click", () => handleMcqConfidenceOverride(btn.dataset.mcqOverride));
+      });
+    }
 
     // Personal note
     $("btnToggleNote").addEventListener("click", () => {
