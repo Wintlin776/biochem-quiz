@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-microscopy-type="electron">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>标本识图 · 电镜</title>
+  <link rel="preconnect" href="https://raw.githubusercontent.com">
+  <link rel="dns-prefetch" href="https://raw.githubusercontent.com">
+  <link rel="stylesheet" href="../../shared.css?v=theme-picker">
+  <link rel="stylesheet" href="../../portal.css?v=theme-picker">
+  <link rel="stylesheet" href="microscopy.css">
+  <script src="../../theme.js?v=theme-picker"></script>
+  <script src="electron.js" defer></script>
+  <script src="../../focus-manager.js" defer></script>
+  <script src="microscopy.js" defer></script>
+  <script src="../../live-announcer.js" defer></script>
+  <script src="../../christmas-skater.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳转到主要内容</a>
+  <header class="portal-header">
+    <div class="portal-header-inner">
+      <nav class="microscopy-header-nav" aria-label="页面导航">
+        <a class="portal-brand" href="../index.html">← 组织学与胚胎学</a>
+        <a class="microscopy-portal-link" href="../../index.html">首页 · 全部学科</a>
+      </nav>
+      <button class="sync-pill-btn" id="subjectTheme" type="button" data-theme-picker="pill" aria-label="切换外观主题">主题</button>
+    </div>
+  </header>
+  <main id="main-content" class="portal-main" tabindex="-1">
+    <div class="portal-intro microscopy-intro">
+      <div>
+        <h1>标本识图</h1>
+        <p id="subtitle"></p>
+      </div>
+      <nav class="microscopy-tabs" aria-label="显微镜类型">
+        <a id="light-tab" href="index.html">光镜</a>
+        <a id="electron-tab" href="electron.html">电镜</a>
+      </nav>
+    </div>
+    <p id="bank-status" role="status">正在加载题库…</p>
+    <div id="practice" class="microscopy-layout" hidden>
+      <aside aria-label="练习设置">
+        <div class="microscopy-filters">
+          <label>练习方式
+            <select id="mode">
+              <option value="ordered">按章节顺序</option>
+              <option value="shuffle">随机顺序</option>
+              <option value="wrong">错题 / 不确定</option>
+            </select>
+          </label>
+          <label class="chapter-select">章节<select id="chapter"></select></label>
+        </div>
+        <nav id="chapters" class="microscopy-chapters" aria-label="章节"></nav>
+      </aside>
+      <section class="microscopy-workspace" aria-label="识图练习">
+        <div id="empty" hidden>
+          <p id="empty-text"></p>
+          <button type="button" id="all">查看全部章节</button>
+        </div>
+        <div id="question" hidden>
+          <div class="microscopy-toolbar">
+            <span id="progress" aria-live="polite"></span>
+            <div>
+              <button type="button" id="prev">上一题</button>
+              <button type="button" id="next">下一题</button>
+            </div>
+          </div>
+          <div class="microscopy-question">
+            <div class="microscopy-figure">
+              <figure class="stage">
+                <span id="photo" class="frame"></span>
+                <button type="button" id="stage" class="expand" disabled>放大<span class="sr-only">照片</span></button>
+              </figure>
+              <p id="image-status" role="status"></p>
+              <button type="button" id="retry-image" hidden>重新加载图片</button>
+            </div>
+            <div class="microscopy-panel">
+              <h2 id="prompt">箭头指的是什么？</h2>
+              <form id="form">
+                <label for="entry">我的答案（选填）</label>
+                <input id="entry" type="text" autocomplete="off" spellcheck="false">
+                <button class="btn-primary microscopy-primary" id="reveal" type="submit" aria-controls="answer" aria-expanded="false">显示答案</button>
+              </form>
+              <section id="answer" class="microscopy-answer" aria-label="答案" hidden>
+                <ol id="results"></ol>
+                <p id="meaning"></p>
+                <p id="source"></p>
+                <div class="microscopy-grade">
+                  <button type="button" data-grade="right" id="right">答对</button>
+                  <button type="button" data-grade="wrong" id="wrong">答错 / 不确定</button>
+                </div>
+              </section>
+            </div>
+          </div>
+          <p class="microscopy-shortcuts"><kbd>←</kbd> <kbd>→</kbd> 切题 · <kbd>空格</kbd> 显示或收起答案</p>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="zoom" aria-label="放大照片">
+    <div class="microscopy-dialog-toolbar"><button type="button" id="close">关闭 ×</button></div>
+    <div id="zoom-photo" class="frame"></div>
+  </dialog>
+</body>
+</html>

@@ -339,18 +339,28 @@ function extractAsyncFunctionSource(src, name) {
 }
 
 // 5. Verify applyCloudData() skips buildFilteredList()/render() during state.view === "loading"
+//    and invalidates + refreshes chapter count and due-time stats caches
 {
   let buildCalls = 0;
   let renderCalls = 0;
   let counterCalls = 0;
   let treeCalls = 0;
   let mergedRemote = false;
+  let sawInvalidatedBeforeCounters = false;
+  let sawInvalidatedBeforeTree = false;
+  const remoteDueAt = 25000;
   const cloudCtx = {
-    state: { view: "loading", list: [], index: 0, multiDrafts: {}, sessionAnswers: {} },
+    state: { view: "loading", list: [], index: 0, multiDrafts: {}, sessionAnswers: {}, tagPopoverOpen: false },
     memory: { records: {}, examHistory: [], lastSession: {} },
     dirtyIds: new Map(),
     document: { activeElement: null },
     Object,
+    Map,
+    cachedGlobalStats: { total: 10, done: 0, good: 0, wrongBook: 0, bookmarks: 0, notes: 0, due: 0 },
+    cachedGlobalStatsAt: 500,
+    cachedNextDueAt: 5000,
+    cachedChapterStats: new Map([[15, { total: 10, done: 0, good: 0, wrong: 0 }]]),
+    chapterTreeDirty: false,
     getRec: () => null,
     recTs: () => 0,
     mergeMemories: (local, remote) => {
@@ -364,20 +374,64 @@ function extractAsyncFunctionSource(src, name) {
     render: () => { renderCalls++; },
     renderQuizView: () => { renderCalls++; },
     renderRightSheet: () => {},
-    updateSidebarCounters: () => { counterCalls++; },
-    renderChapterTree: () => { treeCalls++; },
+    syncTagFilterOptions: () => {},
+    renderTagSuggestions: () => {},
+    updateSidebarCounters: () => {
+      counterCalls++;
+      sawInvalidatedBeforeCounters =
+        cloudCtx.cachedGlobalStats === null &&
+        cloudCtx.cachedGlobalStatsAt === 0 &&
+        cloudCtx.cachedNextDueAt === Infinity;
+      const recs = Object.values(cloudCtx.memory.records || {});
+      const done = recs.filter(r => r && r.status && r.status !== "unseen").length;
+      let nextDueAt = Infinity;
+      for (const r of recs) {
+        if (r && r.nextReviewAt > 1000 && r.nextReviewAt < nextDueAt) nextDueAt = r.nextReviewAt;
+      }
+      cloudCtx.cachedGlobalStats = { total: 10, done, good: done, wrongBook: 0, bookmarks: 0, notes: 0, due: 0 };
+      cloudCtx.cachedGlobalStatsAt = 1000;
+      cloudCtx.cachedNextDueAt = nextDueAt;
+    },
+    renderChapterTree: () => {
+      treeCalls++;
+      sawInvalidatedBeforeTree =
+        cloudCtx.cachedChapterStats.size === 0 &&
+        cloudCtx.chapterTreeDirty === true;
+      const doneCh15 = Object.entries(cloudCtx.memory.records || {})
+        .filter(([id, r]) => id.startsWith("ch15-") && r && r.status && r.status !== "unseen").length;
+      cloudCtx.cachedChapterStats.set(15, { total: 10, done: doneCh15, good: doneCh15, wrong: 0 });
+      cloudCtx.chapterTreeDirty = false;
+    },
     $: () => ({ open: false }),
     computeGlobalStats: () => ({ done: 0, total: 0, good: 0, wrongBook: 0, bookmarks: 0, notes: 0 }),
   };
   vm.createContext(cloudCtx);
-  vm.runInContext(extractFunctionSource(appSrc, "applyCloudData"), cloudCtx, { filename: "apply-cloud-subset.js" });
+  vm.runInContext(
+    [
+      extractFunctionSource(appSrc, "invalidateGlobalStatsCache"),
+      extractFunctionSource(appSrc, "invalidateStatsCache"),
+      extractFunctionSource(appSrc, "applyCloudData"),
+    ].join("\n"),
+    cloudCtx,
+    { filename: "apply-cloud-subset.js" }
+  );
 
-  cloudCtx.applyCloudData({ records: { "ch15-term-001": { updatedAt: 1000, status: "good" } } }, false, 0, new Set());
+  cloudCtx.applyCloudData(
+    { records: { "ch15-term-001": { updatedAt: 1000, status: "good", nextReviewAt: remoteDueAt } } },
+    false,
+    0,
+    new Set()
+  );
   assert.equal(mergedRemote, true, "applyCloudData must still merge remote records during loading");
   assert.equal(counterCalls, 1, "applyCloudData must update sidebar counters during loading");
   assert.equal(treeCalls, 1, "applyCloudData must refresh chapter tree during loading");
   assert.equal(buildCalls, 0, "applyCloudData must not call buildFilteredList() during loading");
   assert.equal(renderCalls, 0, "applyCloudData must not render Chapter 1 during loading");
+  assert.equal(sawInvalidatedBeforeCounters, true, "applyCloudData must invalidate global/due-time caches before updateSidebarCounters()");
+  assert.equal(sawInvalidatedBeforeTree, true, "applyCloudData must clear chapter stats cache and mark chapterTreeDirty before renderChapterTree()");
+  assert.equal(cloudCtx.cachedChapterStats.get(15)?.done, 1, "applyCloudData must refresh chapter count cache after cloud sync");
+  assert.equal(cloudCtx.cachedNextDueAt, remoteDueAt, "applyCloudData must refresh due-time cache after cloud sync");
+  assert.equal(cloudCtx.chapterTreeDirty, false, "renderChapterTree should clear chapterTreeDirty after refreshing");
 }
 
 // 6. Verify clearQueryParams() and deep-link URL cleanup + cancellation guards
