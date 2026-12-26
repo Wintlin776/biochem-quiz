@@ -13,7 +13,6 @@ import {
   checkAllowedOrigin,
   consumeRateLimit,
   createOptionsHandler,
-  getClientIpHash,
   getPassphraseAccount,
   getUtcDateKey,
   hasLegacySyncProfile,
@@ -23,15 +22,12 @@ import {
   jsonWithSecurity,
   logError as sharedLogError,
   parseConsumeRateLimitRow,
-  parsePeekRateLimitRow,
   parsePositiveInt,
-  peekRateLimit,
   prepareConsumeRateLimit,
-  prepareGetPassphraseAccount,
-  preparePeekRateLimit,
   readJsonBody,
   recordActivity,
   requireSyncDb,
+  runAuthPreflight,
   sha256Hex,
 } from "../_lib/accounts.js";
 
@@ -163,39 +159,28 @@ function prepareConsumeDayRateLimitGated(
   interactionId = "",
   keyHash = ""
 ) {
-  if (interactionId) {
-    return db.prepare(
-      `INSERT INTO rate_limits(bucket, count, expires_at)
-       SELECT ?, 1, ?
-       WHERE EXISTS (
+  const ownershipPredicate = interactionId
+    ? `EXISTS (
          SELECT 1 FROM ai_interactions
          WHERE interaction_id = ? AND key_hash = ?
        )
-       AND EXISTS (
-         SELECT 1 FROM rate_limits
-         WHERE bucket = ? AND count <= ? AND expires_at > ?
-       )
-       ON CONFLICT(bucket) DO UPDATE SET
-         count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
-         expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
-       RETURNING count, expires_at`
-    ).bind(
-      dayBucket,
-      dayExpiresAtMs,
-      interactionId,
-      keyHash,
-      rpmBucket,
-      userRpmLimit,
-      nowMs,
-      nowMs,
-      nowMs,
-      dayExpiresAtMs
-    );
-  }
+       AND `
+    : "";
+  const bindings = [
+    dayBucket,
+    dayExpiresAtMs,
+    ...(interactionId ? [interactionId, keyHash] : []),
+    rpmBucket,
+    userRpmLimit,
+    nowMs,
+    nowMs,
+    nowMs,
+    dayExpiresAtMs,
+  ];
   return db.prepare(
     `INSERT INTO rate_limits(bucket, count, expires_at)
      SELECT ?, 1, ?
-     WHERE EXISTS (
+     WHERE ${ownershipPredicate}EXISTS (
        SELECT 1 FROM rate_limits
        WHERE bucket = ? AND count <= ? AND expires_at > ?
      )
@@ -203,16 +188,7 @@ function prepareConsumeDayRateLimitGated(
        count = CASE WHEN rate_limits.expires_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
        expires_at = CASE WHEN rate_limits.expires_at <= ? THEN ? ELSE rate_limits.expires_at END
      RETURNING count, expires_at`
-  ).bind(
-    dayBucket,
-    dayExpiresAtMs,
-    rpmBucket,
-    userRpmLimit,
-    nowMs,
-    nowMs,
-    nowMs,
-    dayExpiresAtMs
-  );
+  ).bind(...bindings);
 }
 
 async function verifyInteractionOwner(db, interactionId, keyHash) {
@@ -502,67 +478,34 @@ export async function onRequestPost(context) {
     const authFailLimit = parsePositiveInt(env?.AI_AUTH_FAIL_LIMIT, DEFAULT_AUTH_FAIL_LIMIT);
     const userRpmLimit = parsePositiveInt(env?.AI_RPM_LIMIT, DEFAULT_USER_RPM_LIMIT);
     const defaultUserDailyLimit = parsePositiveInt(env?.AI_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT);
-    const rawSyncKey = request.headers.get("X-Sync-Key");
-    const trimmedSyncKey = typeof rawSyncKey === "string" ? rawSyncKey.trim() : "";
-    const hasValidKeyFormat = trimmedSyncKey.length >= MIN_PASSPHRASE_LEN && trimmedSyncKey.length <= MAX_PASSPHRASE_LEN;
-    const [ipHash, keyHash] = await Promise.all([
-      getClientIpHash(request),
-      hasValidKeyFormat ? sha256Hex(trimmedSyncKey) : Promise.resolve(""),
-    ]);
 
     maybeCleanupRateLimits(db, context, nowMs);
     maybeCleanupInteractions(db, context, nowMs);
 
-    const ipBucket = `ai:ip:${ipHash}`;
-    const ipExpiresAtMs = nowMs + MINUTE_WINDOW_MS;
-    const authFailBucket = `ai:authfail:${ipHash}`;
-
-    let ipRate;
-    let authFailLock;
-    let prefetchedAccount = null;
-    let hasPrefetchedAccount = false;
-
-    if (db && typeof db.batch === "function") {
-      try {
-        const preflightQueries = [
-          prepareConsumeRateLimit(db, ipBucket, ipExpiresAtMs, nowMs),
-          preparePeekRateLimit(db, authFailBucket),
-        ];
-        if (keyHash) {
-          preflightQueries.push(prepareGetPassphraseAccount(db, keyHash));
-        }
-        const preflightResults = await db.batch(preflightQueries);
-        ipRate = parseConsumeRateLimitRow(preflightResults[0]?.results?.[0], ipRpmLimit, ipExpiresAtMs, nowMs);
-        authFailLock = parsePeekRateLimitRow(preflightResults[1]?.results?.[0], authFailLimit, nowMs);
-        if (keyHash) {
-          prefetchedAccount = preflightResults[2]?.results?.[0] || null;
-          hasPrefetchedAccount = true;
-        }
-      } catch (err) {
-        if (!isMissingTableError(err)) throw err;
-        ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
-        authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs);
-      }
-    } else {
-      ipRate = await consumeRateLimit(db, ipBucket, ipRpmLimit, ipExpiresAtMs, nowMs);
-      authFailLock = await peekRateLimit(db, authFailBucket, authFailLimit, nowMs);
-    }
-
-    if (!ipRate.allowed) {
-      return jsonResponse({
-        error: `当前 IP 请求过于频繁，请 ${ipRate.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-        retryAfter: ipRate.retryAfterSec,
-      }, 429, request, { "Retry-After": String(ipRate.retryAfterSec) });
-    }
-
-    if (!authFailLock.allowed) {
-      return jsonResponse({
-        error: `口令校验失败次数过多，请 ${authFailLock.retryAfterSec} 秒后再试`,
-        code: "rate_limited",
-        retryAfter: authFailLock.retryAfterSec,
-      }, 429, request, { "Retry-After": String(authFailLock.retryAfterSec) });
-    }
+    const preflight = await runAuthPreflight({
+      request,
+      db,
+      nowMs,
+      ipBucketPrefix: "ai:ip",
+      authFailBucketPrefix: "ai:authfail",
+      ipRpmLimit,
+      authFailLimit,
+      ipWindowMs: MINUTE_WINDOW_MS,
+      authFailWindowMs: AUTH_FAIL_WINDOW_MS,
+      methods: METHODS,
+      extraHeaders: { "Access-Control-Expose-Headers": EXPOSE_HEADERS },
+      ipLimitMessage: retryAfterSec => `当前 IP 请求过于频繁，请 ${retryAfterSec} 秒后再试`,
+      authFailMessage: retryAfterSec => `口令校验失败次数过多，请 ${retryAfterSec} 秒后再试`,
+      includeRetryAfterBody: true,
+    });
+    if (preflight.errorResponse) return preflight.errorResponse;
+    const {
+      ipHash,
+      keyHash,
+      account: prefetchedAccount,
+      hasPrefetchedAccount,
+      noteAuthFailure,
+    } = preflight;
 
     const auth = await authorizeRequest(request, env, {
       hex: keyHash,
@@ -583,13 +526,7 @@ export async function onRequestPost(context) {
           await activityTask;
         }
       } else if (auth.status === 401 || auth.status === 403) {
-        const failRate = await consumeRateLimit(
-          db,
-          `ai:authfail:${ipHash}`,
-          authFailLimit,
-          nowMs + AUTH_FAIL_WINDOW_MS,
-          nowMs
-        );
+        const failRate = await noteAuthFailure();
         if (!failRate.allowed) {
           return jsonResponse({
             error: `口令校验失败次数过多，请 ${failRate.retryAfterSec} 秒后再试`,
@@ -674,6 +611,14 @@ export async function onRequestPost(context) {
     };
 
     const runPostAuthChecks = async () => {
+      const parseBatchQuotaResults = (batchResults, rpmIndex, dayIndex) => {
+        const userRpm = parseConsumeRateLimitRow(batchResults[rpmIndex]?.results?.[0], userRpmLimit, rpmExpiresAtMs, nowMs);
+        if (!userRpm.allowed) {
+          return { owned: true, userRpm, userDay: null };
+        }
+        const userDay = parseConsumeRateLimitRow(batchResults[dayIndex]?.results?.[0], userDailyLimit, dayExpiresAtMs, nowMs);
+        return { owned: true, userRpm, userDay };
+      };
       if (db && typeof db.batch === "function") {
         try {
           if (prevIdRaw) {
@@ -695,23 +640,13 @@ export async function onRequestPost(context) {
             if (!ownerRow || ownerRow.key_hash !== auth.hex) {
               return { owned: false, userRpm: null, userDay: null };
             }
-            const userRpm = parseConsumeRateLimitRow(batchResults[1]?.results?.[0], userRpmLimit, rpmExpiresAtMs, nowMs);
-            if (!userRpm.allowed) {
-              return { owned: true, userRpm, userDay: null };
-            }
-            const userDay = parseConsumeRateLimitRow(batchResults[2]?.results?.[0], userDailyLimit, dayExpiresAtMs, nowMs);
-            return { owned: true, userRpm, userDay };
+            return parseBatchQuotaResults(batchResults, 1, 2);
           }
           const batchResults = await db.batch([
             prepareConsumeRateLimit(db, rpmBucket, rpmExpiresAtMs, nowMs),
             prepareConsumeDayRateLimitGated(db, dayBucket, dayExpiresAtMs, nowMs, rpmBucket, userRpmLimit),
           ]);
-          const userRpm = parseConsumeRateLimitRow(batchResults[0]?.results?.[0], userRpmLimit, rpmExpiresAtMs, nowMs);
-          if (!userRpm.allowed) {
-            return { owned: true, userRpm, userDay: null };
-          }
-          const userDay = parseConsumeRateLimitRow(batchResults[1]?.results?.[0], userDailyLimit, dayExpiresAtMs, nowMs);
-          return { owned: true, userRpm, userDay };
+          return parseBatchQuotaResults(batchResults, 0, 1);
         } catch (err) {
           if (!isMissingTableError(err)) throw err;
           return runSequentialPostAuthChecks();
@@ -863,6 +798,18 @@ export async function onRequestPost(context) {
         await writer.write(encoder.encode(formatSseEvent(event, data)));
       };
 
+      const emitMetaOnce = async () => {
+        if (sentMeta) return;
+        sentMeta = true;
+        await emit("meta", {
+          interactionId,
+          model: requestedModel,
+          attachedImages: allImages.length,
+          assetImages: assetImages.length,
+          userImages: userAttachments.length,
+        });
+      };
+
       const heartbeatTimer = setInterval(() => {
         if (streamClosed) return;
         writer.write(encoder.encode(": keep-alive\n\n")).catch(() => {});
@@ -896,29 +843,11 @@ export async function onRequestPost(context) {
         if (eventType === "interaction.created") {
           interactionId = parsed.interaction?.id || parsed.id || interactionId;
           ensureInteractionRecorded(interactionId);
-          if (!sentMeta) {
-            sentMeta = true;
-            await emit("meta", {
-              interactionId,
-              model: requestedModel,
-              attachedImages: allImages.length,
-              assetImages: assetImages.length,
-              userImages: userAttachments.length,
-            });
-          }
+          await emitMetaOnce();
         } else if (eventType === "step.delta") {
           const delta = parsed.delta;
           if (delta && delta.type === "text" && typeof delta.text === "string" && delta.text) {
-            if (!sentMeta) {
-              sentMeta = true;
-              await emit("meta", {
-                interactionId,
-                model: requestedModel,
-                attachedImages: allImages.length,
-                assetImages: assetImages.length,
-                userImages: userAttachments.length,
-              });
-            }
+            await emitMetaOnce();
             await emit("delta", { text: delta.text });
           }
         } else if (eventType === "interaction.status_update") {
