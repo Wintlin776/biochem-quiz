@@ -1643,7 +1643,7 @@
     const ratioEl = btn.querySelector(".ch-ratio");
     if (ratioEl) ratioEl.textContent = `${cs.done}/${cs.total}`;
     const fillEl = btn.querySelector(".ch-bar-fill");
-    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (fillEl) fillEl.style.transform = `scaleX(${pct / 100})`;
   }
 
   function updateSidebarCounters(globalStats) {
@@ -1805,7 +1805,7 @@
         const badges = (ct.outOfScope ? `<span class="ch-mini-tag oos">超纲</span>` : "") + (ct.poop ? `<span class="ch-mini-tag poop">💩</span>` : "");
         html += `<button class="ch-item${active ? " active" : ""}${chEx ? " ch-excluded" : ""}" data-chapter="${c.chapter}"${active ? ' aria-current="true"' : ""}>`;
         html += `<div class="ch-item-top"><span class="ch-title" title="${escapeHtml(c.title)}">${escapeHtml(shortTitle)}</span>${badges ? `<span class="ch-mini-tags">${badges}</span>` : `<span class="ch-ratio">${cs.done}/${cs.total}</span>`}</div>`;
-        html += `<div class="ch-bar"><div class="ch-bar-fill" style="width:${pct}%"></div></div>`;
+        html += `<div class="ch-bar"><div class="ch-bar-fill" style="transform:scaleX(${pct / 100})"></div></div>`;
         html += `</button>`;
       });
       html += `</div></div></div>`;
@@ -2001,7 +2001,7 @@
         partsHtml += `<div class="home-ch-item${chEx ? " ch-excluded" : ""}">
           <button class="home-ch-row" data-home-ch="${c.chapter}">
             <span class="home-ch-name">${escapeHtml(c.title)}</span>
-            <div class="ch-bar"><div class="ch-bar-fill" style="width:${pct}%"></div></div>
+            <div class="ch-bar"><div class="ch-bar-fill" style="transform:scaleX(${pct / 100})"></div></div>
             <span class="home-ch-num">${chEx ? "已排除" : `${cs.done}/${cs.total}`}</span>
             <span class="home-ch-num home-ch-acc">${chEx ? "—" : cAcc}</span>
           </button>
@@ -3108,11 +3108,88 @@
     sel.value = curVal;
   }
 
-  function setTagPopoverOpen(open, { focus = false } = {}) {
+  const exitTransitionCleanups = typeof WeakMap === "function" ? new WeakMap() : null;
+
+  function prefersReducedMotion() {
+    return Boolean(
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }
+
+  function cancelExitTransition(el) {
+    if (!el || !exitTransitionCleanups) return;
+    const cleanup = exitTransitionCleanups.get(el);
+    if (cleanup) {
+      cleanup();
+      exitTransitionCleanups.delete(el);
+    }
+  }
+
+  function scheduleExitTransition(el, timeoutMs = 220, onDone) {
+    if (!el) return;
+    cancelExitTransition(el);
+    if (prefersReducedMotion()) {
+      el.classList.remove("is-closing");
+      if (typeof onDone === "function") onDone();
+      return;
+    }
+    let finished = false;
+    let timerId = null;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      el.removeEventListener?.("transitionend", onEnd);
+      el.classList.remove("is-closing");
+      if (exitTransitionCleanups && exitTransitionCleanups.get(el) === finish) {
+        exitTransitionCleanups.delete(el);
+      }
+      if (typeof onDone === "function") onDone();
+    };
+    const onEnd = e => {
+      if (e && e.target !== el) return;
+      finish();
+    };
+    if (exitTransitionCleanups) exitTransitionCleanups.set(el, finish);
+    el.addEventListener?.("transitionend", onEnd);
+    timerId = setTimeout(finish, timeoutMs);
+    if (timerId && typeof timerId.unref === "function") timerId.unref();
+  }
+
+  function setTagPopoverOpen(open, { focus = false, restoreFocus = false } = {}) {
     const pop = $("tagPopover");
     const btn = $("btnTagPopover");
+    const wasOpen = Boolean(pop && !pop.classList.contains("hidden"));
     state.tagPopoverOpen = !!open;
-    if (pop) pop.classList.toggle("hidden", !state.tagPopoverOpen);
+    if (pop) {
+      if (typeof cancelExitTransition === "function") cancelExitTransition(pop);
+      if (state.tagPopoverOpen) {
+        pop.classList.remove("is-closing", "hidden");
+        pop.inert = false;
+      } else {
+        pop.inert = true;
+        const focusInPop = Boolean(document.activeElement && pop.contains?.(document.activeElement));
+        if (focusInPop) {
+          if (restoreFocus && btn && typeof btn.focus === "function") {
+            btn.focus();
+          } else {
+            document.activeElement.blur?.();
+          }
+        }
+        if (wasOpen && typeof scheduleExitTransition === "function" && !prefersReducedMotion()) {
+          pop.classList.add("is-closing", "hidden");
+          scheduleExitTransition(pop, 220);
+        } else {
+          pop.classList.remove("is-closing");
+          pop.classList.add("hidden");
+        }
+      }
+    }
     if (btn) setExpandedState(btn, state.tagPopoverOpen, "tagPopover");
     if (state.tagPopoverOpen) {
       renderTagSuggestions();
@@ -3528,7 +3605,33 @@
 
   function syncNoteToggleUI(isOpen) {
     const open = !!isOpen;
-    $("noteEditorWrap").classList.toggle("hidden", !open);
+    const wrap = $("noteEditorWrap");
+    if (wrap) {
+      const wasOpen = !wrap.classList.contains("hidden");
+      if (typeof cancelExitTransition === "function") cancelExitTransition(wrap);
+      wrap.inert = !open;
+      const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+      if (open) {
+        wrap.classList.remove("is-closing");
+        if (!wasOpen && !reduced && typeof wrap.offsetWidth === "number") {
+          wrap.classList.add("is-entering");
+          wrap.classList.remove("hidden");
+          void wrap.offsetWidth;
+          wrap.classList.remove("is-entering");
+        } else {
+          wrap.classList.remove("is-entering", "hidden");
+        }
+      } else {
+        wrap.classList.remove("is-entering");
+        if (wasOpen && !reduced && typeof scheduleExitTransition === "function") {
+          wrap.classList.add("is-closing", "hidden");
+          scheduleExitTransition(wrap, 220);
+        } else {
+          wrap.classList.remove("is-closing");
+          wrap.classList.add("hidden");
+        }
+      }
+    }
     setExpandedState($("btnToggleNote"), open, "noteEditorWrap");
   }
 
@@ -4461,7 +4564,7 @@
         ? true
         : (isTabletOrSmaller
           ? !ws.classList.contains("right-open")
-          : (ws.classList.contains("right-collapsed") || ws.classList.contains("ai-open")));
+          : (ws.classList.contains("right-collapsed") || ws.classList.contains("ai-open") || ws.classList.contains("ai-closing")));
       right.inert = rightHidden || aiOverlayActive || ws.classList.contains("left-open");
       $("btnToggleSheet")?.setAttribute("aria-expanded", String(!rightHidden));
     }
@@ -4954,6 +5057,14 @@
     $("btnCopyLink")?.addEventListener("click", () => {
       copyQuestionPermalink(state.list[state.index]);
     });
+    const initialTagPop = $("tagPopover");
+    if (initialTagPop && initialTagPop.classList.contains("hidden")) {
+      initialTagPop.inert = true;
+    }
+    const initialNoteWrap = $("noteEditorWrap");
+    if (initialNoteWrap && initialNoteWrap.classList.contains("hidden")) {
+      initialNoteWrap.inert = true;
+    }
     $("btnTagPopover")?.addEventListener("click", e => {
       e.stopPropagation();
       setTagPopoverOpen(!state.tagPopoverOpen, { focus: !state.tagPopoverOpen });
@@ -5587,7 +5698,9 @@
           return;
         }
         if (state.tagPopoverOpen) {
-          setTagPopoverOpen(false);
+          const pop = $("tagPopover");
+          const focusInPop = Boolean(pop && document.activeElement && pop.contains?.(document.activeElement));
+          setTagPopoverOpen(false, { restoreFocus: focusInPop });
           return;
         }
         closeMobileDrawers();

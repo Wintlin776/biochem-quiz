@@ -613,7 +613,6 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   grid-template-columns: var(--left-w) minmax(0, 1fr) var(--right-w);
   min-height: 0;
   overflow: hidden;
-  transition: grid-template-columns var(--motion-slow) var(--ease-out);
 }
 
 .workspace.left-collapsed { grid-template-columns: 0 minmax(0, 1fr) var(--right-w); }
@@ -621,11 +620,21 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 .workspace.right-hidden-by-view { grid-template-columns: var(--left-w) minmax(0, 1fr) 0; }
 .workspace.left-collapsed.right-collapsed,
 .workspace.left-collapsed.right-hidden-by-view { grid-template-columns: 0 minmax(0, 1fr) 0; }
-.workspace.ai-open { grid-template-columns: var(--left-w) minmax(0, 1fr) var(--ai-w); }
-.workspace.left-collapsed.ai-open { grid-template-columns: 0 minmax(0, 1fr) var(--ai-w); }
-.workspace.right-collapsed.ai-open { grid-template-columns: var(--left-w) minmax(0, 1fr) var(--ai-w); }
-.workspace.left-collapsed.right-collapsed.ai-open { grid-template-columns: 0 minmax(0, 1fr) var(--ai-w); }
+.workspace.ai-open,
+.workspace.ai-closing { grid-template-columns: var(--left-w) minmax(0, 1fr) var(--ai-w); }
+.workspace.left-collapsed.ai-open,
+.workspace.left-collapsed.ai-closing { grid-template-columns: 0 minmax(0, 1fr) var(--ai-w); }
+.workspace.right-collapsed.ai-open,
+.workspace.right-collapsed.ai-closing { grid-template-columns: var(--left-w) minmax(0, 1fr) var(--ai-w); }
+.workspace.left-collapsed.right-collapsed.ai-open,
+.workspace.left-collapsed.right-collapsed.ai-closing { grid-template-columns: 0 minmax(0, 1fr) var(--ai-w); }
 .workspace.ai-open .sidebar-right,
+.workspace.ai-closing .sidebar-right {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
+}
 .workspace.right-hidden-by-view .sidebar-right { display: none; }
 
 .drawer-backdrop {
@@ -855,10 +864,13 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   overflow: hidden;
 }
 .ch-bar-fill {
+  width: 100%;
   height: 100%;
   background: var(--accent);
   border-radius: 99px;
-  transition: width 240ms var(--ease);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 240ms var(--ease);
 }
 
 /* Main Stage */
@@ -1083,7 +1095,12 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   color: var(--ink-2);
   font-size: 0.8rem;
   font-weight: 560;
-  transition: all 140ms var(--ease);
+  transition:
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    opacity 140ms var(--ease),
+    transform 140ms var(--ease);
 }
 .tool-btn svg { width: 14px; height: 14px; }
 .tool-btn:hover { background: var(--surface-2); color: var(--ink); }
@@ -1460,8 +1477,33 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   font-weight: 650;
   margin-left: 4px;
 }
-.note-editor-wrap { margin-top: 8px; }
-.note-editor-wrap:not(.hidden) { animation: fadeSlide var(--motion-fast) var(--ease-out); }
+.note-editor-wrap {
+  margin-top: 8px;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out),
+    visibility 0s linear 0s;
+}
+.note-editor-wrap.is-entering {
+  opacity: 0;
+  transform: translate3d(0, -6px, 0);
+  transition: none;
+}
+.note-editor-wrap.hidden.is-closing {
+  display: block !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(0, -6px, 0);
+  transition:
+    opacity var(--motion-fast) var(--ease-in),
+    transform var(--motion-fast) var(--ease-in),
+    visibility 0s linear var(--motion-fast);
+}
 .note-preview {
   margin-top: 8px;
   font-size: 0.88rem;
@@ -1530,15 +1572,21 @@ kbd {
 
 /* Right Sidebar (Rounded Answer Sheet) */
 .sidebar-right {
+  grid-column: 3;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
   background: var(--surface);
   border-left: 1px solid var(--border);
   padding: 14px 12px;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   contain: layout style;
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 1;
   transition: opacity var(--motion-base) var(--ease-out), visibility 0s linear 0s;
 }
 .workspace.right-collapsed .sidebar-right {
@@ -2773,7 +2821,12 @@ dialog.lightbox[open]::backdrop {
   font-size: 0.78rem;
   font-weight: 600;
   white-space: nowrap;
-  transition: all 140ms var(--ease);
+  transition:
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    opacity 140ms var(--ease),
+    transform 140ms var(--ease);
 }
 .ch-tag-btn:hover { background: var(--surface-2); color: var(--ink); }
 .tool-btn.tag-oos.active,
@@ -2831,22 +2884,39 @@ dialog.lightbox[open]::backdrop {
   font-weight: 650;
 }
 .tool-btn.ai-btn.active svg { fill: none; }
-@keyframes aiPanelReveal {
-  from { opacity: 0; transform: translateX(14px); }
-  to { opacity: 1; transform: translateX(0); }
-}
 .sidebar-ai {
+  grid-column: 3;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   height: 100%;
   background: var(--surface);
   border-left: 1px solid var(--border);
   overflow: hidden;
   contain: layout style;
-  animation: aiPanelReveal var(--motion-base) var(--ease-out);
+  z-index: 2;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0);
+  transition:
+    transform var(--motion-base) var(--ease-out),
+    opacity var(--motion-base) var(--ease-out),
+    visibility 0s linear 0s;
 }
-.sidebar-ai.hidden { display: none; }
+.sidebar-ai.hidden {
+  display: flex !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(16px, 0, 0);
+  transition:
+    transform var(--motion-base) var(--ease-in),
+    opacity var(--motion-fast) var(--ease-in),
+    visibility 0s linear var(--motion-base);
+}
 .ai-header {
   display: flex;
   flex-direction: column;
@@ -3310,11 +3380,15 @@ dialog.lightbox[open]::backdrop {
 .mobile-ai-launcher, .ai-close-icon, .ai-expand-btn { display: none; }
 @media (max-width: 1120px) {
   .workspace.ai-open,
-  .workspace.right-collapsed.ai-open {
+  .workspace.ai-closing,
+  .workspace.right-collapsed.ai-open,
+  .workspace.right-collapsed.ai-closing {
     grid-template-columns: var(--left-w) minmax(0, 1fr) 0;
   }
   .workspace.left-collapsed.ai-open,
-  .workspace.left-collapsed.right-collapsed.ai-open {
+  .workspace.left-collapsed.ai-closing,
+  .workspace.left-collapsed.right-collapsed.ai-open,
+  .workspace.left-collapsed.right-collapsed.ai-closing {
     grid-template-columns: 0 minmax(0, 1fr) 0;
   }
   .sidebar-ai {
@@ -3351,9 +3425,13 @@ dialog.lightbox[open]::backdrop {
 @media (max-width: 820px) {
   .workspace,
   .workspace.ai-open,
+  .workspace.ai-closing,
   .workspace.left-collapsed.ai-open,
+  .workspace.left-collapsed.ai-closing,
   .workspace.right-collapsed.ai-open,
-  .workspace.left-collapsed.right-collapsed.ai-open {
+  .workspace.right-collapsed.ai-closing,
+  .workspace.left-collapsed.right-collapsed.ai-open,
+  .workspace.left-collapsed.right-collapsed.ai-closing {
     grid-template-columns: minmax(0, 1fr);
     transition: none;
   }
@@ -3384,12 +3462,15 @@ dialog.lightbox[open]::backdrop {
     left: max(8px, env(safe-area-inset-left, 0px));
     bottom: calc(8px + var(--ai-covered-bottom, 0px));
     width: auto;
-    height: 56vh;
-    height: min(max(56dvh, 300px), calc(var(--ai-visible-height, 100dvh) - 16px));
+    --ai-sheet-max-h: min(max(88dvh, 300px), calc(var(--ai-visible-height, 100dvh) - 16px));
+    --ai-sheet-default-h: min(max(56dvh, 300px), calc(var(--ai-visible-height, 100dvh) - 16px));
+    --ai-sheet-peek-offset: max(0px, calc(var(--ai-sheet-max-h) - var(--ai-sheet-default-h)));
+    height: 88vh;
+    height: var(--ai-sheet-max-h);
     border: 1px solid var(--border);
     border-radius: 24px;
     animation: none;
-    transform: translateY(0);
+    transform: translate3d(0, var(--ai-sheet-peek-offset), 0);
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
@@ -3397,24 +3478,34 @@ dialog.lightbox[open]::backdrop {
     transition:
       transform var(--motion-slow) var(--ease-out),
       opacity var(--motion-base) var(--ease-out),
-      height var(--motion-base) var(--ease-out),
       visibility 0s linear 0s;
   }
   .sidebar-ai.hidden {
     display: flex !important;
-    transform: translateY(calc(100% + 16px));
+    transform: translate3d(0, calc(100% + 16px), 0);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
     transition:
       transform var(--motion-base) var(--ease-in),
       opacity var(--motion-fast) var(--ease-in),
-      height var(--motion-base) var(--ease-out),
       visibility 0s linear var(--motion-base);
   }
   .sidebar-ai.is-expanded {
-    height: 88vh;
-    height: min(max(88dvh, 300px), calc(var(--ai-visible-height, 100dvh) - 16px));
+    transform: translate3d(0, 0, 0);
+  }
+  .sidebar-ai .ai-composer-wrap {
+    position: relative;
+    z-index: 2;
+    background: var(--surface);
+    transform: translate3d(0, calc(-1 * var(--ai-sheet-peek-offset)), 0);
+    transition: transform var(--motion-slow) var(--ease-out);
+  }
+  .sidebar-ai.is-expanded .ai-composer-wrap {
+    transform: translate3d(0, 0, 0);
+  }
+  .sidebar-ai:not(.is-expanded) .ai-messages {
+    padding-bottom: calc(12px + var(--ai-sheet-peek-offset));
   }
   .ai-header { gap: 6px; padding-block: 8px; }
   .ai-subbar { flex-wrap: nowrap; }
@@ -4346,11 +4437,15 @@ dialog.lightbox[open]::backdrop {
 @media (prefers-reduced-motion: reduce) {
   .forecast-bar,
   .type-acc-fill,
+  .ch-bar-fill,
   .workspace,
   .drawer-backdrop,
   .sidebar-left,
   .sidebar-right,
   .sidebar-ai,
+  .sidebar-ai .ai-composer-wrap,
+  .tag-popover,
+  .note-editor-wrap,
   .part-items,
   .part-chevron,
   .home-part-panel::details-content,
@@ -4366,7 +4461,6 @@ dialog.lightbox[open]::backdrop {
   .exam-setup-view:not(.hidden),
   .exam-result-view:not(.hidden),
   .materials-view:not(.hidden),
-  .note-editor-wrap:not(.hidden),
   .answer-panel,
   .home-part-panel[open] .home-ch-table,
   .sidebar-ai {
@@ -4468,7 +4562,12 @@ dialog.lightbox[open]::backdrop {
   color: var(--muted);
   font-size: 1.05rem;
   line-height: 1;
-  transition: all 140ms var(--ease);
+  transition:
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    opacity 140ms var(--ease),
+    transform 140ms var(--ease);
 }
 .shared-set-dismiss:hover {
   background: var(--surface-2);
@@ -4489,7 +4588,12 @@ dialog.lightbox[open]::backdrop {
   font-size: 0.8rem;
   font-weight: 560;
   white-space: nowrap;
-  transition: all 140ms var(--ease);
+  transition:
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    opacity 140ms var(--ease),
+    transform 140ms var(--ease);
 }
 .share-set-btn svg {
   width: 14px;
@@ -4581,7 +4685,12 @@ dialog.lightbox[open]::backdrop {
   font-size: 0.74rem;
   font-weight: 550;
   line-height: 1.45;
-  transition: all 140ms var(--ease);
+  transition:
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    opacity 140ms var(--ease),
+    transform 140ms var(--ease);
 }
 .custom-tag-add-btn:hover {
   color: var(--ink);
@@ -4601,6 +4710,26 @@ dialog.lightbox[open]::backdrop {
   background: var(--surface);
   border: 1px solid var(--border-control-strong);
   box-shadow: var(--shadow-md, 0 12px 28px rgba(0, 0, 0, 0.28));
+  transform-origin: top left;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out),
+    visibility 0s linear 0s;
+}
+.tag-popover.hidden {
+  display: block !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(0, -6px, 0) scale(0.96);
+  transition:
+    opacity var(--motion-fast) var(--ease-in),
+    transform var(--motion-fast) var(--ease-in),
+    visibility 0s linear var(--motion-fast);
 }
 .tag-popover-input-row {
   display: flex;
@@ -4640,7 +4769,12 @@ dialog.lightbox[open]::backdrop {
   background: var(--surface-2);
   color: var(--ink-2);
   font-size: 0.76rem;
-  transition: all 120ms var(--ease);
+  transition:
+    background-color 120ms var(--ease),
+    border-color 120ms var(--ease),
+    color 120ms var(--ease),
+    opacity 120ms var(--ease),
+    transform 120ms var(--ease);
 }
 .tag-suggestion-item:hover {
   border-color: var(--accent);

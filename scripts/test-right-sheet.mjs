@@ -119,11 +119,11 @@ function parseChapterTreeChildren(html, parent) {
       ratio.textContent = ratioMatch[1];
       btn.appendChild(ratio);
     }
-    const fillMatch = /<div class="ch-bar-fill" style="width:([^"]*)">/.exec(body);
+    const fillMatch = /<div class="ch-bar-fill" style="transform:scaleX\(([^)]*)\)">/.exec(body);
     if (fillMatch) {
       const fill = createElement("div");
       fill.className = "ch-bar-fill";
-      fill.style.width = fillMatch[1];
+      fill.style.transform = `scaleX(${fillMatch[1]})`;
       btn.appendChild(fill);
     }
     nodes.push(btn);
@@ -764,8 +764,8 @@ function snapshotUiStats(h, chapterNums) {
   for (const ch of chapterNums) {
     const btn = tree.querySelector(`.ch-item[data-chapter="${ch}"]`);
     const ratio = btn?.querySelector(".ch-ratio")?.textContent ?? null;
-    const width = btn?.querySelector(".ch-bar-fill")?.style.width ?? null;
-    chapters[ch] = { ratio, width };
+    const transform = btn?.querySelector(".ch-bar-fill")?.style.transform ?? null;
+    chapters[ch] = { ratio, transform };
   }
   return {
     due: String(h.$("navDueCount").textContent),
@@ -796,7 +796,7 @@ function assertMatchesFullRecompute(h, chapterNums, label) {
     if (incremental.chapters[ch].ratio !== null) {
       assert.equal(incremental.chapters[ch].ratio, `${cs.done}/${cs.total}`, `${label}: ch${ch} ratio must match full recompute`);
     }
-    assert.equal(incremental.chapters[ch].width, `${pct}%`, `${label}: ch${ch} bar width must match full recompute`);
+    assert.equal(incremental.chapters[ch].transform, `scaleX(${pct / 100})`, `${label}: ch${ch} bar scaleX must match full recompute`);
   }
 
   // Verify right-sheet stats match full updateRightSheetStats scan
