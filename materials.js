@@ -18,6 +18,7 @@
     "csv",
   ]);
   const memoryCache = new Map();
+  let browserInstanceSeq = 0;
 
   const ICONS = {
     folder:
@@ -701,7 +702,12 @@
     container.classList.add("materials-browser");
     container.innerHTML = "";
 
+    const instanceSeq = ++browserInstanceSeq;
+    const panelId = instanceSeq === 1 ? "materials-panel" : `materials-panel-${instanceSeq}`;
+    const tabIdFor = id => (instanceSeq === 1 ? `materials-tab-${id}` : `materials-tab-${instanceSeq}-${id}`);
+
     let tabsEl = null;
+    let tablistController = null;
     if (mode === "hub") {
       const heading = document.createElement("div");
       heading.className = "materials-hub-head";
@@ -716,17 +722,17 @@
       tabsEl.setAttribute("role", "tablist");
       tabsEl.setAttribute("aria-label", "选择资料科目");
       courseIds.forEach(id => {
+        const selected = id === activeCourseId;
         const btn = document.createElement("button");
         btn.type = "button";
+        btn.id = tabIdFor(id);
         btn.className = "materials-tab";
         btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-controls", panelId);
+        btn.setAttribute("aria-selected", String(selected));
+        btn.setAttribute("tabindex", selected ? "0" : "-1");
         btn.dataset.courseId = id;
         btn.textContent = courses[id].name || id;
-        btn.addEventListener("click", () => {
-          if (id === activeCourseId && lastResult.status !== "idle") return;
-          load(id, "", { resetQuery: true });
-          onCourseChange?.(id);
-        });
         tabsEl.appendChild(btn);
       });
       container.appendChild(tabsEl);
@@ -739,6 +745,13 @@
 
     const panel = document.createElement("div");
     panel.className = "materials-panel";
+    if (mode === "hub") {
+      panel.id = panelId;
+      panel.setAttribute("role", "tabpanel");
+      if (activeCourseId) {
+        panel.setAttribute("aria-labelledby", tabIdFor(activeCourseId));
+      }
+    }
     panel.setAttribute("data-holiday-card", "");
     panel.innerHTML = `
       <div class="materials-panel-head">
@@ -785,13 +798,43 @@
       }
     }
 
+    function selectCourseTab(id) {
+      if (!id || (id === activeCourseId && lastResult.status !== "idle")) return;
+      load(id, "", { resetQuery: true });
+      onCourseChange?.(id);
+    }
+
+    if (tabsEl) {
+      if (window.FocusManager && typeof window.FocusManager.initTablist === "function") {
+        tablistController = window.FocusManager.initTablist(tabsEl, {
+          panel,
+          activeClass: "active",
+          onSelect(tab) {
+            selectCourseTab(tab.dataset.courseId);
+          },
+        });
+      } else {
+        tabsEl.querySelectorAll(".materials-tab").forEach(btn => {
+          btn.addEventListener("click", () => selectCourseTab(btn.dataset.courseId));
+        });
+      }
+    }
+
     function updateTabs() {
       if (!tabsEl) return;
+      let activeBtn = null;
       tabsEl.querySelectorAll(".materials-tab").forEach(btn => {
         const selected = btn.dataset.courseId === activeCourseId;
+        if (selected) activeBtn = btn;
         btn.classList.toggle("active", selected);
         btn.setAttribute("aria-selected", String(selected));
+        btn.setAttribute("tabindex", selected ? "0" : "-1");
       });
+      if (tablistController && activeBtn) {
+        tablistController.setActiveTab(activeBtn);
+      } else if (activeBtn && activeBtn.id) {
+        panel.setAttribute("aria-labelledby", activeBtn.id);
+      }
     }
 
     function updateHeader(source) {
