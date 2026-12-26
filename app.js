@@ -3575,6 +3575,9 @@
         $("btnChOutOfScope").setAttribute("aria-pressed", ct.outOfScope ? "true" : "false");
         $("btnChPoop").classList.toggle("active", ct.poop);
         $("btnChPoop").setAttribute("aria-pressed", ct.poop ? "true" : "false");
+        syncChapterMaterialsButton(state.chapter);
+      } else {
+        $("btnChapterMaterials")?.classList.add("hidden");
       }
     }
 
@@ -4294,6 +4297,39 @@
   }
 
   let materialsBrowser = null;
+  let chapterMaterialsReqToken = 0;
+
+  function syncChapterMaterialsButton(chNum) {
+    const btn = $("btnChapterMaterials");
+    const countEl = $("chapterMaterialsCount");
+    if (!btn || !window.QuizMaterials || typeof window.QuizMaterials.getChapterMaterials !== "function") {
+      btn?.classList.add("hidden");
+      return;
+    }
+    const chObj = CHAPTER_MAP.get(chNum);
+    if (!chObj || state.mode === "exam") {
+      btn.classList.add("hidden");
+      return;
+    }
+    const token = ++chapterMaterialsReqToken;
+    window.QuizMaterials.getChapterMaterials(courseId, chObj).then(({ files }) => {
+      if (token !== chapterMaterialsReqToken) return;
+      if (state.chapter !== chNum || state.mode === "exam") {
+        btn.classList.add("hidden");
+        return;
+      }
+      const count = Array.isArray(files) ? files.length : 0;
+      if (count > 0) {
+        if (countEl) countEl.textContent = String(count);
+        btn.setAttribute("aria-label", `查看本章配套资料（共 ${count} 个文件）`);
+        btn.classList.remove("hidden");
+      } else {
+        btn.classList.add("hidden");
+      }
+    }).catch(() => {
+      if (token === chapterMaterialsReqToken) btn.classList.add("hidden");
+    });
+  }
 
   function renderMaterials() {
     const viewEl = $("materialsView");
@@ -4302,8 +4338,12 @@
       materialsBrowser = window.QuizMaterials.createBrowser(viewEl, {
         mode: "single",
         courseId,
+        chapters: CHAPTERS,
+        activeChapter: state.chapter,
       });
       materialsBrowser?.load(courseId);
+    } else if (typeof materialsBrowser.setActiveChapter === "function") {
+      materialsBrowser.setActiveChapter(state.chapter);
     }
   }
 
@@ -4900,6 +4940,17 @@
       btn.addEventListener("click", () => {
         state.excludedFilter = btn.dataset.exTag;
         rebuildListAndRender(true);
+      });
+    });
+    $("btnChapterMaterials")?.addEventListener("click", (e) => {
+      if (state.chapter <= 0 || state.mode === "exam") return;
+      const chObj = CHAPTER_MAP.get(state.chapter);
+      if (!chObj || !window.QuizMaterials || typeof window.QuizMaterials.openChapterDrawer !== "function") return;
+      window.QuizMaterials.openChapterDrawer({
+        courseId,
+        chapter: chObj,
+        triggerEl: e.currentTarget,
+        onOpenAllMaterials: () => openMaterialsView(),
       });
     });
     $("btnChOutOfScope").addEventListener("click", () => {

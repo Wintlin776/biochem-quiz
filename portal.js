@@ -714,7 +714,7 @@
           browser.getActiveCourseId() === validCourse &&
           browser.getSubPath() === nextPath;
         if (!shouldSkipReload) {
-          browser.load(validCourse, nextPath, { resetQuery: true, notify: false });
+          browser.load(validCourse, nextPath, { resetQuery: false, notify: false });
         }
       }
       if (portalMain && (!sameCourse || subPath !== undefined)) {
