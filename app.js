@@ -611,85 +611,16 @@
     }
   }
 
-  const MAX_TAGS_PER_QUESTION = 10;
-  const MAX_TAG_LENGTH = 24;
+  const {
+    MAX_TAGS_PER_QUESTION,
+    MAX_TAG_LENGTH,
+    tsOf: recTs,
+    normalizeTagName,
+    mergeMemories: mergeRawMemories,
+  } = window.SyncMerge;
   const MAX_STUDY_SET_IDS = 150;
   const MAX_STUDY_SET_URL_CHARS = 4000;
   const MAX_DECOMPRESSED_SET_BYTES = 262144;
-
-  function normalizeTagName(raw) {
-    if (typeof raw !== "string") return "";
-    const cleaned = raw.trim().replace(/\s+/g, " ").slice(0, MAX_TAG_LENGTH);
-    if (!cleaned || Object.hasOwn(Object.prototype, cleaned)) return "";
-    return cleaned;
-  }
-
-  function extractTagMeta(rec) {
-    const out = Object.create(null);
-    if (!rec || typeof rec !== "object") return out;
-    const fallbackTs = recTs(rec);
-    if (rec.tagMeta && typeof rec.tagMeta === "object" && !Array.isArray(rec.tagMeta)) {
-      for (const [rawKey, val] of Object.entries(rec.tagMeta)) {
-        const tag = normalizeTagName(rawKey);
-        if (!tag || !val || typeof val !== "object") continue;
-        const ts = Number(val.ts) || 0;
-        const active = Boolean(val.active);
-        const prev = out[tag];
-        if (!prev || ts > prev.ts || (ts === prev.ts && active && !prev.active)) {
-          out[tag] = { active, ts };
-        }
-      }
-    }
-    if (Array.isArray(rec.tags)) {
-      for (const rawTag of rec.tags) {
-        const tag = normalizeTagName(rawTag);
-        if (!tag) continue;
-        if (!out[tag]) {
-          out[tag] = { active: true, ts: fallbackTs };
-        }
-      }
-    }
-    return out;
-  }
-
-  function mergeTagMeta(a, b) {
-    const ma = extractTagMeta(a);
-    const mb = extractTagMeta(b);
-    const keys = new Set([...Object.keys(ma), ...Object.keys(mb)]);
-    if (!keys.size) return { tags: null, tagMeta: null, maxTs: 0 };
-
-    const mergedMeta = Object.create(null);
-    let maxTs = 0;
-    for (const tag of [...keys].sort()) {
-      const ea = ma[tag];
-      const eb = mb[tag];
-      let chosen;
-      if (!ea) chosen = eb;
-      else if (!eb) chosen = ea;
-      else if (eb.ts > ea.ts) chosen = eb;
-      else if (ea.ts > eb.ts) chosen = ea;
-      else chosen = { active: Boolean(ea.active || eb.active), ts: ea.ts };
-      mergedMeta[tag] = { active: Boolean(chosen.active), ts: Number(chosen.ts) || 0 };
-      if (mergedMeta[tag].ts > maxTs) maxTs = mergedMeta[tag].ts;
-    }
-
-    let activeEntries = Object.entries(mergedMeta).filter(([, v]) => v.active);
-    if (activeEntries.length > MAX_TAGS_PER_QUESTION) {
-      activeEntries.sort((x, y) => (y[1].ts - x[1].ts) || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
-      const keep = new Set(activeEntries.slice(0, MAX_TAGS_PER_QUESTION).map(([k]) => k));
-      for (const [k, v] of activeEntries) {
-        if (!keep.has(k)) mergedMeta[k] = { active: false, ts: v.ts };
-      }
-      activeEntries = activeEntries.filter(([k]) => keep.has(k));
-    }
-
-    const tags = activeEntries.map(([k]) => k).sort();
-    const plainMeta = {};
-    for (const k of Object.keys(mergedMeta).sort()) {
-      plainMeta[k] = mergedMeta[k];
-    }
-    return { tags, tagMeta: plainMeta, maxTs };
-  }
 
   const DEFAULT_REC = Object.freeze({
     status: "unseen",
@@ -766,67 +697,12 @@
     memory.sessionUpdatedAt = Date.now();
   }
 
-  // Merge helpers matching functions/api/sync.js
-  function recTs(obj) {
-    if (!obj || typeof obj !== "object") return 0;
-    return Number(obj.updatedAt || obj.lastReviewedAt || 0) || 0;
-  }
-
-  function mergeRecord(a, b) {
-    if (!a) return b;
-    if (!b) return a;
-    const ta = recTs(a);
-    const tb = recTs(b);
-    const newer = tb >= ta ? b : a;
-    const older = tb >= ta ? a : b;
-    const merged = Object.assign({}, older, newer);
-    const newerNote = typeof newer.note === "string" ? newer.note : "";
-    const olderNote = typeof older.note === "string" ? older.note : "";
-    if (!newerNote.trim() && olderNote.trim() && (!newer.updatedAt || older.updatedAt === newer.updatedAt || tb === ta)) {
-      merged.note = olderNote;
-    }
-    const tagMerged = mergeTagMeta(a, b);
-    if (tagMerged.tagMeta) {
-      merged.tags = tagMerged.tags;
-      merged.tagMeta = tagMerged.tagMeta;
-    }
-    merged.attempts = Math.max(Number(a.attempts) || 0, Number(b.attempts) || 0);
-    merged.wrongCount = Math.max(Number(a.wrongCount) || 0, Number(b.wrongCount) || 0);
-    merged.updatedAt = Math.max(ta, tb, tagMerged.maxTs);
-    return merged;
-  }
-
   function mergeMemories(localMem, remoteMem) {
     const base = defaultMemory();
     const loc = Object.assign({}, base, localMem || {});
     const rem = Object.assign({}, base, remoteMem || {});
-    const mergedRecords = {};
-    const ids = new Set([
-      ...Object.keys(loc.records || {}),
-      ...Object.keys(rem.records || {}),
-    ]);
-    ids.forEach(id => {
-      mergedRecords[id] = mergeRecord((loc.records || {})[id], (rem.records || {})[id]);
-    });
-    const examMap = new Map();
-    [...(loc.examHistory || []), ...(rem.examHistory || [])].forEach(it => {
-      if (it && typeof it === "object" && it.date) {
-        const prev = examMap.get(it.date);
-        if (!prev) {
-          examMap.set(it.date, it);
-        } else {
-          const prevPending = Number(prev.pendingSelfGrade) || 0;
-          const nextPending = Number(it.pendingSelfGrade) || 0;
-          examMap.set(it.date, nextPending <= prevPending ? { ...prev, ...it } : { ...it, ...prev });
-        }
-      }
-    });
-    const examHistory = Array.from(examMap.values())
-      .sort((x, y) => (Number(y.date) || 0) - (Number(x.date) || 0))
-      .slice(0, 20);
-    const useRemPrefs = (Number(rem.prefsUpdatedAt) || 0) > (Number(loc.prefsUpdatedAt) || 0);
-    const useRemSession = (Number(rem.sessionUpdatedAt) || 0) > (Number(loc.sessionUpdatedAt) || 0);
-    const mergedPrefs = Object.assign({}, base.prefs, useRemPrefs ? rem.prefs : loc.prefs);
+    const merged = mergeRawMemories(loc, rem);
+    const mergedPrefs = Object.assign({}, base.prefs, merged.prefs);
     mergedPrefs.chapterTags = mergedPrefs.chapterTags && typeof mergedPrefs.chapterTags === "object" && !Array.isArray(mergedPrefs.chapterTags)
       ? mergedPrefs.chapterTags
       : {};
@@ -836,13 +712,13 @@
     Object.assign(mergedPrefs, normalizeSrsPrefs(mergedPrefs));
     return {
       version: 1,
-      updatedAt: Math.max(Number(loc.updatedAt) || 0, Number(rem.updatedAt) || 0),
-      prefsUpdatedAt: Math.max(Number(loc.prefsUpdatedAt) || 0, Number(rem.prefsUpdatedAt) || 0),
-      sessionUpdatedAt: Math.max(Number(loc.sessionUpdatedAt) || 0, Number(rem.sessionUpdatedAt) || 0),
-      records: mergedRecords,
+      updatedAt: merged.updatedAt,
+      prefsUpdatedAt: merged.prefsUpdatedAt,
+      sessionUpdatedAt: merged.sessionUpdatedAt,
+      records: merged.records,
       prefs: mergedPrefs,
-      lastSession: Object.assign({}, base.lastSession, useRemSession ? rem.lastSession : loc.lastSession),
-      examHistory,
+      lastSession: Object.assign({}, base.lastSession, merged.lastSession),
+      examHistory: merged.examHistory,
     };
   }
 
@@ -932,6 +808,7 @@
       state.sessionAnswers = {};
     }
     memory = mergeMemories(memory, remoteData);
+    invalidateUserTagsCache();
     invalidateStatsCache();
     saveMemory(true);
     saveSession(true);
@@ -3997,7 +3874,20 @@
   }
 
   // ---- Custom Tags, Permalinks & URL-Encoded Study Sets ----
+  let cachedUserTags = null;
+  let cachedUserTagSet = null;
+  let userTagsVersion = 0;
+  let lastTagFilterSelectVersion = -1;
+  let lastTagFilterMissingValue = "";
+
+  function invalidateUserTagsCache() {
+    cachedUserTags = null;
+    cachedUserTagSet = null;
+    userTagsVersion++;
+  }
+
   function collectAllUserTags() {
+    if (cachedUserTags !== null) return cachedUserTags;
     const counts = new Map();
     const recs = memory.records || {};
     for (const qid of Object.keys(recs)) {
@@ -4009,9 +3899,11 @@
         counts.set(tag, (counts.get(tag) || 0) + 1);
       }
     }
-    return [...counts.entries()]
+    cachedUserTags = [...counts.entries()]
       .sort((a, b) => (b[1] - a[1]) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map(([tag, count]) => ({ tag, count }));
+    cachedUserTagSet = new Set(counts.keys());
+    return cachedUserTags;
   }
 
   function syncTagFilterOptions() {
@@ -4019,18 +3911,150 @@
     if (!sel) return;
     const allTags = collectAllUserTags();
     const curVal = state.tagFilter || "";
-    let html = '<option value="">全部标签</option>';
-    let hasCurrent = !curVal;
-    for (let i = 0; i < allTags.length; i++) {
-      const { tag, count } = allTags[i];
-      if (tag === curVal) hasCurrent = true;
-      html += `<option value="${escapeHtml(tag)}">${escapeHtml(tag)} (${count})</option>`;
+    const missingVal = curVal && !cachedUserTagSet.has(curVal) ? curVal : "";
+    if (lastTagFilterSelectVersion !== userTagsVersion || lastTagFilterMissingValue !== missingVal) {
+      let html = '<option value="">全部标签</option>';
+      for (let i = 0; i < allTags.length; i++) {
+        const { tag, count } = allTags[i];
+        html += `<option value="${escapeHtml(tag)}">${escapeHtml(tag)} (${count})</option>`;
+      }
+      if (missingVal) {
+        html += `<option value="${escapeHtml(missingVal)}">${escapeHtml(missingVal)} (0)</option>`;
+      }
+      sel.innerHTML = html;
+      lastTagFilterSelectVersion = userTagsVersion;
+      lastTagFilterMissingValue = missingVal;
     }
-    if (!hasCurrent && curVal) {
-      html += `<option value="${escapeHtml(curVal)}">${escapeHtml(curVal)} (0)</option>`;
+    if (sel.value !== curVal) sel.value = curVal;
+  }
+
+  let tagPopoverListenersAttached = false;
+  let tagPopoverScrollTarget = null;
+
+  function resetTagPopoverPlacement(pop) {
+    if (!pop) return;
+    pop.classList?.remove("tag-popover--above", "tag-popover--fixed-bottom");
+    if (pop.style) {
+      if (typeof pop.style.removeProperty === "function") {
+        pop.style.removeProperty("--tag-popover-bottom");
+        pop.style.removeProperty("--tag-popover-max-height");
+      }
+      pop.style.bottom = "";
+      pop.style.maxHeight = "";
     }
-    sel.innerHTML = html;
-    sel.value = curVal;
+  }
+
+  function handleTagPopoverViewportChange() {
+    if (!state.tagPopoverOpen) return;
+    positionTagPopover();
+  }
+
+  function syncTagPopoverListeners(active) {
+    const shouldAttach = !!active;
+    if (shouldAttach === tagPopoverListenersAttached) return;
+    const mainStage = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".main-stage")
+      : null;
+    if (shouldAttach) {
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("resize", handleTagPopoverViewportChange);
+        if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+          window.visualViewport.addEventListener("resize", handleTagPopoverViewportChange);
+          window.visualViewport.addEventListener("scroll", handleTagPopoverViewportChange);
+        }
+      }
+      if (mainStage && typeof mainStage.addEventListener === "function") {
+        mainStage.addEventListener("scroll", handleTagPopoverViewportChange, { passive: true });
+        tagPopoverScrollTarget = mainStage;
+      }
+      tagPopoverListenersAttached = true;
+    } else {
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        window.removeEventListener("resize", handleTagPopoverViewportChange);
+        if (window.visualViewport && typeof window.visualViewport.removeEventListener === "function") {
+          window.visualViewport.removeEventListener("resize", handleTagPopoverViewportChange);
+          window.visualViewport.removeEventListener("scroll", handleTagPopoverViewportChange);
+        }
+      }
+      if (tagPopoverScrollTarget && typeof tagPopoverScrollTarget.removeEventListener === "function") {
+        tagPopoverScrollTarget.removeEventListener("scroll", handleTagPopoverViewportChange);
+      }
+      tagPopoverScrollTarget = null;
+      tagPopoverListenersAttached = false;
+    }
+  }
+
+  function positionTagPopover() {
+    if (!state.tagPopoverOpen) return;
+    const pop = $("tagPopover");
+    const row = $("qCustomTagsRow");
+    if (!pop || !row || typeof pop.getBoundingClientRect !== "function" || typeof row.getBoundingClientRect !== "function") {
+      return;
+    }
+    resetTagPopoverPlacement(pop);
+
+    const layoutVh = (typeof window !== "undefined" && Number.isFinite(window.innerHeight)) ? window.innerHeight : 0;
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    const vvHeight = vv && Number.isFinite(vv.height) ? vv.height : layoutVh;
+    const vvOffsetTop = vv && Number.isFinite(vv.offsetTop) ? vv.offsetTop : 0;
+    const vpBottom = vvHeight > 0 ? vvOffsetTop + vvHeight : layoutVh;
+    if (layoutVh <= 0 && vvHeight <= 0) return;
+
+    const topbar = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".topbar")
+      : null;
+    const navFooter = $("navFooter") || (typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".nav-footer")
+      : null);
+    const mainStage = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".main-stage")
+      : null;
+
+    const topbarRect = topbar && typeof topbar.getBoundingClientRect === "function"
+      ? topbar.getBoundingClientRect()
+      : null;
+    const footerVisible = navFooter && !navFooter.classList?.contains("hidden") && typeof navFooter.getBoundingClientRect === "function";
+    const footerRect = footerVisible ? navFooter.getBoundingClientRect() : null;
+    const stageRect = mainStage && typeof mainStage.getBoundingClientRect === "function"
+      ? mainStage.getBoundingClientRect()
+      : null;
+
+    const rowRect = row.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    const popHeight = Math.ceil(popRect.height || pop.offsetHeight || 0);
+    if (popHeight <= 0) return;
+
+    const gap = 8;
+    const margin = 12;
+    const effectiveVh = layoutVh || vvHeight;
+    const footerTop = footerRect && footerRect.height > 0 ? footerRect.top : effectiveVh;
+    const stageBottom = stageRect && stageRect.height > 0 ? stageRect.bottom : effectiveVh;
+    const stageTop = stageRect && stageRect.height > 0 ? stageRect.top : 0;
+    const topbarBottom = topbarRect && topbarRect.height > 0 ? topbarRect.bottom : 0;
+
+    const topBound = Math.max(topbarBottom, stageTop, vvOffsetTop) + gap;
+    const bottomBound = Math.min(footerTop, stageBottom, vpBottom || effectiveVh) - gap;
+
+    const spaceBelow = bottomBound - (rowRect.bottom + gap);
+    const spaceAbove = (rowRect.top - gap) - topBound;
+
+    if (rowRect.bottom + gap >= topBound && spaceBelow >= popHeight) {
+      return;
+    }
+    if (rowRect.top - gap <= bottomBound && spaceAbove >= popHeight) {
+      pop.classList.add("tag-popover--above");
+      return;
+    }
+
+    pop.classList.add("tag-popover--fixed-bottom");
+    const visibleBottom = Math.min(footerTop, vpBottom || effectiveVh);
+    const bottomOffset = Math.max(margin, Math.round(effectiveVh - visibleBottom + margin));
+    const topLimit = Math.max(topbarBottom, vvOffsetTop) + margin;
+    const maxHeight = Math.max(120, Math.floor(visibleBottom - margin - topLimit));
+    if (pop.style) {
+      pop.style.bottom = `${bottomOffset}px`;
+      pop.style.maxHeight = `${maxHeight}px`;
+    }
   }
 
   function setTagPopoverOpen(open, { focus = false } = {}) {
@@ -4050,6 +4074,8 @@
     }
     if (state.tagPopoverOpen) {
       renderTagSuggestions();
+      positionTagPopover();
+      syncTagPopoverListeners(true);
       if (focus) {
         const inp = $("tagInput");
         if (inp) {
@@ -4057,6 +4083,9 @@
           inp.select();
         }
       }
+    } else {
+      syncTagPopoverListeners(false);
+      resetTagPopoverPlacement(pop);
     }
   }
 
@@ -4074,11 +4103,14 @@
       wrap.innerHTML = query
         ? `<div class="tag-suggestions-empty">按回车创建新标签「${escapeHtml(normalizeTagName(inp.value))}」</div>`
         : `<div class="tag-suggestions-empty">暂无其他已有标签，输入名称回车即可创建</div>`;
-      return;
+    } else {
+      wrap.innerHTML = candidates
+        .map(({ tag, count }) => `<button type="button" class="tag-suggestion-item" role="option" data-suggest-tag="${escapeHtml(tag)}"><span>${escapeHtml(tag)}</span><em>${count}</em></button>`)
+        .join("");
     }
-    wrap.innerHTML = candidates
-      .map(({ tag, count }) => `<button type="button" class="tag-suggestion-item" role="option" data-suggest-tag="${escapeHtml(tag)}"><span>${escapeHtml(tag)}</span><em>${count}</em></button>`)
-      .join("");
+    if (state.tagPopoverOpen) {
+      positionTagPopover();
+    }
   }
 
   function renderQuestionTags(q, rec) {
@@ -4132,6 +4164,7 @@
     rec.tagMeta[tag] = { active: true, ts: now };
     rec.tags = Object.keys(rec.tagMeta).filter(k => rec.tagMeta[k] && rec.tagMeta[k].active).sort();
     touchRec(rec, q.id);
+    invalidateUserTagsCache();
     saveMemory(false, { sync: "scheduled" });
     syncTagFilterOptions();
     renderQuestionTags(q, rec);
@@ -4146,6 +4179,7 @@
     rec.tagMeta[tag] = { active: false, ts: now };
     rec.tags = Object.keys(rec.tagMeta).filter(k => rec.tagMeta[k] && rec.tagMeta[k].active).sort();
     touchRec(rec, q.id);
+    invalidateUserTagsCache();
     saveMemory(false, { sync: "scheduled" });
     syncTagFilterOptions();
     if (state.tagFilter === tag) {
@@ -4164,20 +4198,7 @@
         return true;
       } catch {}
     }
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.setAttribute("readonly", "");
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = typeof document.execCommand === "function" && document.execCommand("copy");
-      document.body.removeChild(ta);
-      return !!ok;
-    } catch {
-      return false;
-    }
+    return false;
   }
 
   function buildQuestionPermalink(q) {
@@ -4414,6 +4435,7 @@
       addedCount++;
     }
     if (addedCount > 0) {
+      invalidateUserTagsCache();
       saveMemory(false, { sync: "scheduled" });
       syncTagFilterOptions();
       const curQ = state.list[state.index];
@@ -7459,6 +7481,7 @@
       };
       state.multiDrafts = {};
       state.sessionAnswers = {};
+      invalidateUserTagsCache();
       invalidateStatsCache();
       saveMemory(true, { sync: "force" });
       saveSession(true);
@@ -7541,6 +7564,7 @@
           delete state.sessionAnswers[q.id];
         }
       });
+      invalidateUserTagsCache();
       invalidateStatsCache(state.chapter);
       saveMemory(true, { sync: "force" });
       rebuildListAndRender(true);
@@ -7555,6 +7579,7 @@
       memory.prefs = prefs;
       state.multiDrafts = {};
       state.sessionAnswers = {};
+      invalidateUserTagsCache();
       invalidateStatsCache();
       saveMemory(true, { sync: "force" });
       saveSession(true);

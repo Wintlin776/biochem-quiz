@@ -5269,6 +5269,24 @@ dialog.lightbox[open]::backdrop {
   border: 1px solid var(--border-control-strong);
   box-shadow: var(--shadow-md, 0 12px 28px rgba(0, 0, 0, 0.28));
 }
+.tag-popover.tag-popover--above {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+.tag-popover.tag-popover--fixed-bottom {
+  position: fixed;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: var(--tag-popover-bottom, 76px);
+  margin-inline: auto;
+  width: min(360px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: var(--tag-popover-max-height, calc(100dvh - 140px));
+  overflow-y: auto;
+  z-index: 45;
+  box-shadow: var(--shadow-lg, 0 14px 36px rgba(0, 0, 0, 0.45));
+}
 .tag-popover-input-row {
   display: flex;
   align-items: center;
@@ -5288,6 +5306,11 @@ dialog.lightbox[open]::backdrop {
 .tag-popover-input:focus {
   outline: none;
   border-color: var(--accent);
+}
+.tag-popover-input-row #btnTagAddConfirm {
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: fit-content;
 }
 .tag-suggestions {
   display: flex;
@@ -5348,6 +5371,10 @@ dialog.lightbox[open]::backdrop {
   .tag-popover-input {
     height: 40px;
     font-size: 16px;
+  }
+  .tag-popover-input-row #btnTagAddConfirm {
+    height: 40px;
+    padding: 0 14px;
   }
   .shared-set-banner {
     padding: 10px 12px;
