@@ -660,20 +660,47 @@
       }
     });
 
+    function getColumnCount() {
+      const style = typeof window.getComputedStyle === "function"
+        ? window.getComputedStyle(menuList)
+        : null;
+      const raw = style && typeof style.gridTemplateColumns === "string"
+        ? style.gridTemplateColumns.trim()
+        : "";
+      if (!raw || raw === "none") return 1;
+      const tracks = raw.split(/\s+/).filter(Boolean).length;
+      return tracks > 0 ? tracks : 1;
+    }
+
     menu.addEventListener("keydown", e => {
       const idx = items.indexOf(document.activeElement);
+      const len = items.length;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
         closeMenu(true);
-      } else if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+      } else if (e.key === "ArrowRight") {
         e.preventDefault();
         e.stopPropagation();
-        items[(idx + 1 + items.length) % items.length].focus();
-      } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+        const nextIdx = idx < 0 ? 0 : (idx + 1) % len;
+        items[nextIdx].focus();
+      } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         e.stopPropagation();
-        items[(idx - 1 + items.length) % items.length].focus();
+        const nextIdx = idx < 0 ? len - 1 : (idx - 1 + len) % len;
+        items[nextIdx].focus();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        e.stopPropagation();
+        const cols = getColumnCount();
+        const nextIdx = idx < 0 ? 0 : ((idx + cols) % len + len) % len;
+        items[nextIdx].focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        const cols = getColumnCount();
+        const nextIdx = idx < 0 ? len - 1 : ((idx - cols) % len + len) % len;
+        items[nextIdx].focus();
       } else if (e.key === "Home") {
         e.preventDefault();
         e.stopPropagation();
