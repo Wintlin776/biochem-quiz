@@ -398,6 +398,602 @@ html[data-theme="midnight"] {
   --card-hover-transform: translateY(-1px);
 }
 
+/* ===== Radical Theme 1: Cyberpunk / Neon Grid ===== */
+html[data-theme="cyberpunk"] {
+  color-scheme: dark;
+  --bg: #07060F;
+  --surface: #0F0D1F;
+  --surface-2: #181432;
+  --surface-media: #131028;
+  --surface-media-mat: #E8F4FA;
+  --surface-media-border: #00C8D6;
+  --image-caption-color: #9EE8F5;
+  --media-conceal: #090714;
+  --rail-bg: #0B0917;
+  --ink: #F2F6FF;
+  --ink-2: #C9D6F2;
+  --muted: #8FA4CC;
+  --border: #282452;
+  --border-strong: #00C8D6;
+  --border-control: #4A7A9C;
+  --border-control-strong: #00E5FF;
+
+  --accent: #00F0FF;
+  --accent-hover: #5CF6FF;
+  --accent-soft: rgba(0, 240, 255, 0.14);
+  --accent-border: #00F0FF;
+  --accent-ink: #6EF7FF;
+  --on-accent: #04131A;
+
+  --good: #00F59B;
+  --good-soft: rgba(0, 245, 155, 0.14);
+  --good-border: #00D687;
+  --on-good: #021A10;
+  --bad: #FF3888;
+  --bad-soft: rgba(255, 56, 136, 0.16);
+  --bad-border: #FF2A85;
+  --on-bad: #1E0410;
+  --mid: #FFD60A;
+  --mid-soft: rgba(255, 214, 10, 0.14);
+  --mid-border: #E5BE00;
+  --warn-badge-bg: rgba(255, 214, 10, 0.16);
+  --warn-badge-ink: #FFF07C;
+
+  --shadow-sm: 0 0 0 1px rgba(0, 240, 255, 0.22), 0 4px 16px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 0 0 1px rgba(0, 240, 255, 0.5), 0 0 22px rgba(0, 240, 255, 0.2), 0 10px 30px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 0 0 1px rgba(255, 42, 133, 0.45), 0 0 28px rgba(0, 240, 255, 0.22), 0 20px 54px rgba(0, 0, 0, 0.78);
+
+  --font-display: "Avenir Next", "Eurostile", "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-body: "SF Pro Text", "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-stem: var(--font-body);
+  --font-meta: var(--font-mono);
+  --line-height: 1.56;
+  --line-height-reading: 1.74;
+  --heading-weight: 800;
+
+  --card-radius: 2px;
+  --control-radius: 2px;
+  --border-width: 1.5px;
+  --card-padding: 20px;
+  --grid-gap: 16px;
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-hover: var(--shadow-md);
+  --card-hover-transform: translateY(-2px);
+}
+
+/* ===== Radical Theme 2: Neo-Brutalist / Pop Print ===== */
+html[data-theme="brutalist"] {
+  color-scheme: light;
+  --bg: #FFFDF5;
+  --surface: #FFFFFF;
+  --surface-2: #FFE600;
+  --surface-media: #FFF8D6;
+  --surface-media-mat: #FFFFFF;
+  --surface-media-border: #09090B;
+  --image-caption-color: #27272A;
+  --media-conceal: #09090B;
+  --rail-bg: #FFF9E0;
+  --ink: #09090B;
+  --ink-2: #18181B;
+  --muted: #4B4B55;
+  --border: #09090B;
+  --border-strong: #09090B;
+  --border-control: #09090B;
+  --border-control-strong: #09090B;
+
+  --accent: #1D39F6;
+  --accent-hover: #1226B8;
+  --accent-soft: #FFE600;
+  --accent-border: #09090B;
+  --accent-ink: #0F23B8;
+  --on-accent: #FFFFFF;
+
+  --good: #0D7A3A;
+  --good-soft: #D9F99D;
+  --good-border: #09090B;
+  --on-good: #FFFFFF;
+  --bad: #A81410;
+  --bad-soft: #FECACA;
+  --bad-border: #09090B;
+  --on-bad: #FFFFFF;
+  --mid: #92400E;
+  --mid-soft: #FEF08A;
+  --mid-border: #09090B;
+  --warn-badge-bg: #FFE600;
+  --warn-badge-ink: #09090B;
+
+  --shadow-sm: 4px 4px 0 #09090B;
+  --shadow-md: 6px 6px 0 #09090B;
+  --shadow-lg: 8px 8px 0 #09090B;
+
+  --font-display: "Arial Black", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-body: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, sans-serif;
+  --font-stem: var(--font-body);
+  --font-meta: var(--font-mono);
+  --line-height: 1.58;
+  --line-height-reading: 1.76;
+  --heading-weight: 900;
+
+  --card-radius: 0px;
+  --control-radius: 0px;
+  --border-width: 2.5px;
+  --card-padding: 20px;
+  --grid-gap: 18px;
+  --card-shadow: 4px 4px 0 #09090B;
+  --card-shadow-hover: 6px 6px 0 #09090B;
+  --card-hover-transform: translate(-2px, -2px);
+}
+
+/* ===== Radical Theme 3: Retro Terminal / CRT Phosphor ===== */
+html[data-theme="terminal"] {
+  color-scheme: dark;
+  --bg: #050A06;
+  --surface: #08120A;
+  --surface-2: #0F2013;
+  --surface-media: #0B180E;
+  --surface-media-mat: #E6F4E8;
+  --surface-media-border: #2E8544;
+  --image-caption-color: #82CC94;
+  --media-conceal: #040905;
+  --rail-bg: #060E08;
+  --ink: #D2FFDC;
+  --ink-2: #9DEAA9;
+  --muted: #6AB87A;
+  --border: #1D4D28;
+  --border-strong: #2E8544;
+  --border-control: #35944D;
+  --border-control-strong: #43B860;
+
+  --accent: #39FF6E;
+  --accent-hover: #70FF96;
+  --accent-soft: rgba(57, 255, 110, 0.14);
+  --accent-border: #39FF6E;
+  --accent-ink: #5EFF8A;
+  --on-accent: #031708;
+
+  --good: #4ADE80;
+  --good-soft: rgba(74, 222, 128, 0.16);
+  --good-border: #39FF6E;
+  --on-good: #031708;
+  --bad: #FF6B7A;
+  --bad-soft: rgba(255, 107, 122, 0.16);
+  --bad-border: #FF5566;
+  --on-bad: #240509;
+  --mid: #FFB800;
+  --mid-soft: rgba(255, 184, 0, 0.15);
+  --mid-border: #E0A200;
+  --warn-badge-bg: rgba(255, 184, 0, 0.16);
+  --warn-badge-ink: #FFD966;
+
+  --shadow-sm: 0 0 0 1px rgba(57, 255, 110, 0.16), 0 0 12px rgba(57, 255, 110, 0.08);
+  --shadow-md: 0 0 0 1px rgba(57, 255, 110, 0.42), 0 0 20px rgba(57, 255, 110, 0.16);
+  --shadow-lg: 0 0 0 1px rgba(57, 255, 110, 0.5), 0 0 32px rgba(57, 255, 110, 0.2);
+
+  --font-display: var(--font-mono);
+  --font-body: var(--font-mono);
+  --font-stem: var(--font-mono);
+  --font-meta: var(--font-mono);
+  --line-height: 1.58;
+  --line-height-reading: 1.76;
+  --heading-weight: 700;
+
+  --card-radius: 0px;
+  --control-radius: 0px;
+  --border-width: 1px;
+  --card-padding: 18px;
+  --grid-gap: 14px;
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-hover: var(--shadow-md);
+  --card-hover-transform: none;
+}
+
+/* ===== Radical Theme 4: Editorial / Print Magazine ===== */
+html[data-theme="editorial"] {
+  color-scheme: light;
+  --bg: #F7F3EB;
+  --surface: #FFFDF8;
+  --surface-2: #EFE8DA;
+  --surface-media: #F5EFE2;
+  --surface-media-mat: #FFFDF8;
+  --surface-media-border: #C4B7A3;
+  --image-caption-color: #574D43;
+  --media-conceal: #1C1815;
+  --rail-bg: #F9F5EE;
+  --ink: #171412;
+  --ink-2: #38312B;
+  --muted: #5F554B;
+  --border: #D4C8B4;
+  --border-strong: #9C8E7A;
+  --border-control: #7A6E5E;
+  --border-control-strong: #5E5346;
+
+  --accent: #B91C2C;
+  --accent-hover: #921422;
+  --accent-soft: #FBECEF;
+  --accent-border: #B91C2C;
+  --accent-ink: #9E1624;
+  --on-accent: #FFFDF8;
+
+  --good: #166534;
+  --good-soft: #EBF7EF;
+  --good-border: #1F7A42;
+  --on-good: #FFFFFF;
+  --bad: #B91C2C;
+  --bad-soft: #FCECEF;
+  --bad-border: #C82838;
+  --on-bad: #FFFFFF;
+  --mid: #9A4A0A;
+  --mid-soft: #FDF4E3;
+  --mid-border: #B86512;
+  --warn-badge-bg: #FDF4E3;
+  --warn-badge-ink: #9A4A0A;
+
+  --shadow-sm: none;
+  --shadow-md: 0 6px 20px rgba(23, 20, 18, 0.08);
+  --shadow-lg: 0 14px 36px rgba(23, 20, 18, 0.14);
+
+  --font-display: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
+  --font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
+  --font-stem: var(--font-display);
+  --font-meta: "PingFang SC", "Helvetica Neue", "Noto Sans SC", sans-serif;
+  --line-height: 1.74;
+  --line-height-reading: 1.9;
+  --heading-weight: 700;
+
+  --card-radius: 2px;
+  --control-radius: 2px;
+  --border-width: 1px;
+  --card-padding: 24px;
+  --grid-gap: 18px;
+  --card-shadow: none;
+  --card-shadow-hover: none;
+  --card-hover-transform: none;
+}
+
+/* ===== Radical Theme 5: Synthwave / Vapor Sunset ===== */
+html[data-theme="synthwave"] {
+  color-scheme: dark;
+  --bg: #120924;
+  --surface: rgba(29, 16, 56, 0.88);
+  --surface-2: rgba(45, 24, 84, 0.88);
+  --surface-media: #1D1038;
+  --surface-media-mat: #F2ECFA;
+  --surface-media-border: #C04CFD;
+  --image-caption-color: #D8B4FE;
+  --media-conceal: #0D061B;
+  --rail-bg: rgba(20, 10, 40, 0.92);
+  --ink: #FAF5FF;
+  --ink-2: #E4D4FA;
+  --muted: #B69CE0;
+  --border: #3B236E;
+  --border-strong: #7B3FC9;
+  --border-control: #8F52DE;
+  --border-control-strong: #C06BF8;
+
+  --accent: #FF5FA2;
+  --accent-hover: #FF85B8;
+  --accent-soft: rgba(255, 95, 162, 0.18);
+  --accent-border: #FF5FA2;
+  --accent-ink: #FF94C2;
+  --on-accent: #200414;
+
+  --good: #38E8C6;
+  --good-soft: rgba(56, 232, 198, 0.15);
+  --good-border: #22C7A7;
+  --on-good: #031E18;
+  --bad: #FF6B8B;
+  --bad-soft: rgba(255, 107, 139, 0.17);
+  --bad-border: #FF4D73;
+  --on-bad: #26050E;
+  --mid: #FFB84D;
+  --mid-soft: rgba(255, 184, 77, 0.16);
+  --mid-border: #F59E0B;
+  --warn-badge-bg: rgba(255, 184, 77, 0.18);
+  --warn-badge-ink: #FFE0A3;
+
+  --shadow-sm: 0 0 0 1px rgba(255, 95, 162, 0.2), 0 6px 20px rgba(7, 2, 18, 0.48);
+  --shadow-md: 0 0 0 1px rgba(56, 232, 255, 0.36), 0 0 24px rgba(255, 95, 162, 0.22), 0 14px 34px rgba(7, 2, 18, 0.6);
+  --shadow-lg: 0 0 0 1px rgba(255, 95, 162, 0.42), 0 22px 54px rgba(7, 2, 18, 0.72);
+
+  --font-display: "Avenir Next", "PingFang SC", "Noto Sans SC", -apple-system, sans-serif;
+  --font-body: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, sans-serif;
+  --font-stem: var(--font-body);
+  --font-meta: var(--font-mono);
+  --line-height: 1.62;
+  --line-height-reading: 1.78;
+  --heading-weight: 780;
+
+  --card-radius: 18px;
+  --control-radius: 12px;
+  --border-width: 1.5px;
+  --card-padding: 22px;
+  --grid-gap: 16px;
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-hover: var(--shadow-md);
+  --card-hover-transform: translateY(-2px);
+}
+
+/* ===== Radical Theme 6: Bioluminescent / Deep Lab ===== */
+html[data-theme="biolum"] {
+  color-scheme: dark;
+  --bg: #041016;
+  --surface: rgba(8, 28, 38, 0.88);
+  --surface-2: rgba(13, 44, 58, 0.88);
+  --surface-media: #0A222E;
+  --surface-media-mat: #E6F6F5;
+  --surface-media-border: #1C7C7A;
+  --image-caption-color: #96D7D4;
+  --media-conceal: #030D12;
+  --rail-bg: rgba(5, 20, 28, 0.92);
+  --ink: #E8FBFF;
+  --ink-2: #BBE7EE;
+  --muted: #7BB5C2;
+  --border: #133B4C;
+  --border-strong: #1D6878;
+  --border-control: #2B8796;
+  --border-control-strong: #37A8B5;
+
+  --accent: #22E6B8;
+  --accent-hover: #5CF2CE;
+  --accent-soft: rgba(34, 230, 184, 0.14);
+  --accent-border: #22E6B8;
+  --accent-ink: #64F5D2;
+  --on-accent: #021C16;
+
+  --good: #34EE9E;
+  --good-soft: rgba(52, 238, 158, 0.14);
+  --good-border: #22C980;
+  --on-good: #021C10;
+  --bad: #FF7885;
+  --bad-soft: rgba(255, 120, 133, 0.15);
+  --bad-border: #E85A6A;
+  --on-bad: #24060A;
+  --mid: #FACC15;
+  --mid-soft: rgba(250, 204, 21, 0.14);
+  --mid-border: #CA8A04;
+  --warn-badge-bg: rgba(250, 204, 21, 0.16);
+  --warn-badge-ink: #FEF08A;
+
+  --shadow-sm: 0 0 0 1px rgba(34, 230, 184, 0.14), 0 6px 22px rgba(1, 8, 12, 0.48);
+  --shadow-md: 0 0 0 1px rgba(34, 230, 184, 0.34), 0 0 26px rgba(34, 230, 184, 0.14), 0 14px 36px rgba(1, 8, 12, 0.62);
+  --shadow-lg: 0 0 0 1px rgba(34, 230, 184, 0.32), 0 22px 54px rgba(1, 8, 12, 0.72);
+
+  --font-display: "Hiragino Maru Gothic ProN", "PingFang SC", "Noto Sans SC", ui-rounded, sans-serif;
+  --font-body: "Hiragino Sans GB", "PingFang SC", "Noto Sans SC", -apple-system, sans-serif;
+  --font-stem: var(--font-body);
+  --font-meta: var(--font-body);
+  --line-height: 1.66;
+  --line-height-reading: 1.82;
+  --heading-weight: 700;
+
+  --card-radius: 24px;
+  --control-radius: 999px;
+  --border-width: 1px;
+  --card-padding: 24px;
+  --grid-gap: 18px;
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-hover: var(--shadow-md);
+  --card-hover-transform: translateY(-2px);
+}
+
+/* ===== Radical Theme 7: Monochrome Ink / Swiss Minimal ===== */
+html[data-theme="swiss"] {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-2: #F2F2F4;
+  --surface-media: #FAFAFA;
+  --surface-media-mat: #FFFFFF;
+  --surface-media-border: #000000;
+  --image-caption-color: #3F3F46;
+  --media-conceal: #000000;
+  --rail-bg: #FAFAFB;
+  --ink: #000000;
+  --ink-2: #27272A;
+  --muted: #52525B;
+  --border: #D4D4D8;
+  --border-strong: #000000;
+  --border-control: #18181B;
+  --border-control-strong: #000000;
+
+  --accent: #000000;
+  --accent-hover: #E10600;
+  --accent-soft: #F4F4F5;
+  --accent-border: #000000;
+  --accent-ink: #000000;
+  --on-accent: #FFFFFF;
+
+  --good: #15803D;
+  --good-soft: #F0FDF4;
+  --good-border: #15803D;
+  --on-good: #FFFFFF;
+  --bad: #E10600;
+  --bad-soft: #FEF2F2;
+  --bad-border: #E10600;
+  --on-bad: #FFFFFF;
+  --mid: #A16207;
+  --mid-soft: #FEFCE8;
+  --mid-border: #A16207;
+  --warn-badge-bg: #FEFCE8;
+  --warn-badge-ink: #854D0E;
+
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.14);
+
+  --font-display: "Helvetica Neue", Helvetica, "PingFang SC", "Noto Sans SC", Arial, sans-serif;
+  --font-body: "Helvetica Neue", Helvetica, "PingFang SC", "Noto Sans SC", Arial, sans-serif;
+  --font-stem: var(--font-body);
+  --font-meta: var(--font-mono);
+  --line-height: 1.56;
+  --line-height-reading: 1.72;
+  --heading-weight: 800;
+
+  --card-radius: 0px;
+  --control-radius: 0px;
+  --border-width: 1.5px;
+  --card-padding: 22px;
+  --grid-gap: 16px;
+  --card-shadow: none;
+  --card-shadow-hover: none;
+  --card-hover-transform: none;
+}
+
+/* ===== Radical Theme Atmospheres & Shared Surface Treatments ===== */
+
+/* Cyberpunk: subtle neon HUD grid + glowing focus/buttons */
+html[data-theme="cyberpunk"] body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 240, 255, 0.11), transparent 65%),
+    radial-gradient(ellipse 60% 45% at 95% 100%, rgba(255, 42, 133, 0.1), transparent 60%),
+    linear-gradient(rgba(0, 240, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 240, 255, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+html[data-theme="cyberpunk"] .btn-primary {
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.35);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+html[data-theme="cyberpunk"] .theme-menu {
+  box-shadow: 0 0 0 1px rgba(0, 240, 255, 0.55), 0 0 26px rgba(255, 42, 133, 0.2), 0 18px 46px rgba(0, 0, 0, 0.8);
+}
+
+/* Neo-Brutalist: halftone dot canvas + hard offset shadows on controls & menus */
+html[data-theme="brutalist"] body {
+  background-color: var(--bg);
+  background-image: radial-gradient(rgba(9, 9, 11, 0.14) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+html[data-theme="brutalist"] .btn-primary,
+html[data-theme="brutalist"] .btn-secondary,
+html[data-theme="brutalist"] .btn-danger-outline {
+  border: 2px solid #09090B;
+  box-shadow: 3px 3px 0 #09090B;
+  font-weight: 800;
+}
+html[data-theme="brutalist"] .btn-primary:hover:not(:disabled),
+html[data-theme="brutalist"] .btn-secondary:hover:not(:disabled) {
+  box-shadow: 4px 4px 0 #09090B;
+}
+html[data-theme="brutalist"] .btn-primary:active:not(:disabled),
+html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
+  box-shadow: 1px 1px 0 #09090B;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme="brutalist"] .btn-primary:hover:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+  }
+  html[data-theme="brutalist"] .btn-primary:active:not(:disabled),
+  html[data-theme="brutalist"] .btn-secondary:active:not(:disabled) {
+    transform: translate(2px, 2px);
+  }
+}
+html[data-theme="brutalist"] .theme-menu,
+html[data-theme="brutalist"] dialog.modal-dialog {
+  border: 2.5px solid #09090B;
+  box-shadow: 6px 6px 0 #09090B;
+}
+html[data-theme="brutalist"] .theme-option.is-active {
+  background: #FFE600;
+  border-color: #09090B;
+  box-shadow: 2px 2px 0 #09090B;
+}
+
+/* Retro Terminal: subtle CRT scanlines + phosphor glow */
+html[data-theme="terminal"] body {
+  background-color: var(--bg);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(57, 255, 110, 0.035) 0px,
+      rgba(57, 255, 110, 0.035) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+}
+html[data-theme="terminal"] h1,
+html[data-theme="terminal"] h2,
+html[data-theme="terminal"] .portal-brand {
+  text-shadow: 0 0 10px rgba(57, 255, 110, 0.35);
+}
+html[data-theme="terminal"] .btn-primary {
+  box-shadow: 0 0 12px rgba(57, 255, 110, 0.32);
+}
+
+/* Editorial Magazine: warm print paper vignette & crisp vermilion rule */
+html[data-theme="editorial"] body {
+  background-color: var(--bg);
+  background-image: linear-gradient(180deg, rgba(185, 28, 44, 0.03) 0%, transparent 180px);
+}
+html[data-theme="editorial"] .theme-menu {
+  border-top: 3px solid var(--accent);
+}
+
+/* Synthwave: twilight sunset glow backdrop + frosted plum glass */
+html[data-theme="synthwave"] body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 85% 55% at 20% -5%, rgba(255, 95, 162, 0.22), transparent 62%),
+    radial-gradient(ellipse 75% 50% at 85% 15%, rgba(56, 232, 255, 0.16), transparent 60%),
+    radial-gradient(ellipse 90% 55% at 50% 105%, rgba(255, 184, 77, 0.12), transparent 65%);
+}
+html[data-theme="synthwave"] .theme-menu,
+html[data-theme="synthwave"] dialog.modal-dialog {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+html[data-theme="synthwave"] .btn-primary {
+  background: linear-gradient(135deg, #FF5FA2 0%, #FF8C69 100%);
+  color: #1E0414;
+  border-color: transparent;
+}
+html[data-theme="synthwave"] .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #FF7AB2 0%, #FFA384 100%);
+}
+
+/* Bioluminescent: deep ocean glow backdrop + frosted glass */
+html[data-theme="biolum"] body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 70% 50% at 15% 5%, rgba(34, 230, 184, 0.14), transparent 60%),
+    radial-gradient(ellipse 65% 55% at 88% 90%, rgba(14, 165, 233, 0.14), transparent 62%);
+}
+html[data-theme="biolum"] .theme-menu,
+html[data-theme="biolum"] dialog.modal-dialog {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* Swiss Minimal: subtle 24px architectural grid + signal-red accents */
+html[data-theme="swiss"] body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+html[data-theme="swiss"] .theme-menu {
+  border: 1.5px solid #000000;
+  border-top: 4px solid #E10600;
+}
+html[data-theme="swiss"] .theme-option.is-active {
+  background: #000000;
+  border-color: #000000;
+  color: #FFFFFF;
+}
+html[data-theme="swiss"] .theme-option.is-active .theme-option-name {
+  color: #FFFFFF;
+}
+html[data-theme="swiss"] .theme-option.is-active .theme-option-desc {
+  color: #D4D4D8;
+}
+html[data-theme="swiss"] .theme-option.is-active .theme-option-check {
+  color: #E10600;
+}
+
 /* Base Resets & Accessibility Utilities */
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -502,13 +1098,16 @@ textarea::placeholder {
   font-size: 0.85rem;
   font-weight: 650;
   border: var(--border-width) solid transparent;
+  text-decoration: none;
   cursor: pointer;
   transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard), transform var(--motion-instant) var(--ease-out), box-shadow var(--motion-fast) var(--ease-standard);
 }
-.btn-primary:active:not(:disabled),
-.btn-secondary:active:not(:disabled),
-.btn-danger-outline:active:not(:disabled) {
-  transform: scale(0.98);
+@media (prefers-reduced-motion: no-preference) {
+  .btn-primary:active:not(:disabled),
+  .btn-secondary:active:not(:disabled),
+  .btn-danger-outline:active:not(:disabled) {
+    transform: scale(0.98);
+  }
 }
 .btn-primary {
   background: var(--accent);
@@ -757,9 +1356,13 @@ dialog.modal-dialog[open]::backdrop {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 268px;
+  width: min(468px, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
-  padding: 8px;
+  max-height: min(76vh, 540px);
+  max-height: min(76dvh, 540px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
   border-radius: min(var(--card-radius), 18px);
   background: var(--surface);
   border: var(--border-width) solid var(--border-strong);
@@ -767,7 +1370,7 @@ dialog.modal-dialog[open]::backdrop {
   z-index: 90;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   transform-origin: top right;
   opacity: 1;
   visibility: visible;
@@ -790,33 +1393,35 @@ dialog.modal-dialog[open]::backdrop {
     visibility 0s linear var(--motion-fast);
 }
 .theme-menu-head {
-  padding: 4px 10px 8px;
+  padding: 4px 8px 8px;
   margin-bottom: 2px;
   border-bottom: 1px solid var(--border);
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--muted);
+  flex-shrink: 0;
 }
 .theme-menu-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
 }
 .theme-option {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
   width: 100%;
-  min-height: 50px;
-  padding: 7px 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 8px;
   border: var(--border-width) solid transparent;
   border-radius: min(var(--control-radius), 12px);
   background: transparent;
   color: var(--ink);
   text-align: left;
   cursor: pointer;
-  transition: background 120ms var(--ease), border-color 120ms var(--ease);
+  transition: background 120ms var(--ease), border-color 120ms var(--ease), box-shadow 120ms var(--ease);
 }
 .theme-option:hover {
   background: var(--surface-2);
@@ -830,9 +1435,9 @@ dialog.modal-dialog[open]::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  padding: 0 3px 4px;
+  width: 34px;
+  height: 34px;
+  padding: 0 2px 4px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
   flex-shrink: 0;
@@ -840,16 +1445,16 @@ dialog.modal-dialog[open]::backdrop {
   box-sizing: border-box;
 }
 .theme-option-swatch-glyph {
-  font-size: 0.88rem;
-  font-weight: 650;
+  font-size: 0.78rem;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: -0.02em;
 }
 .theme-option-swatch-bar {
   position: absolute;
-  left: 5px;
-  right: 5px;
-  bottom: 4px;
+  left: 4px;
+  right: 4px;
+  bottom: 3px;
   display: block;
   height: 3px;
   border-radius: 99px;
@@ -859,21 +1464,27 @@ dialog.modal-dialog[open]::backdrop {
   flex-direction: column;
   min-width: 0;
   flex: 1;
-  line-height: 1.25;
+  line-height: 1.24;
 }
 .theme-option-name {
-  font-size: 0.86rem;
-  font-weight: 650;
+  font-size: 0.83rem;
+  font-weight: 660;
   color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .theme-option-desc {
-  font-size: 0.72rem;
+  font-size: 0.69rem;
   color: var(--muted);
   margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .theme-option-check {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   color: var(--accent-ink);
   opacity: 0;
   transform: scale(0.75);
@@ -883,8 +1494,41 @@ dialog.modal-dialog[open]::backdrop {
   justify-content: center;
   transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-spring);
 }
-.theme-option-check svg { width: 15px; height: 15px; }
+.theme-option-check svg { width: 14px; height: 14px; }
 .theme-option.is-active .theme-option-check { opacity: 1; transform: scale(1); }
+
+@media (max-width: 520px) {
+  .theme-menu {
+    width: min(366px, calc(100vw - 16px));
+    max-height: min(72dvh, 460px);
+    padding: 8px;
+  }
+  .theme-menu-list {
+    grid-template-columns: 1fr;
+  }
+  .theme-option {
+    gap: 7px;
+    padding: 6px 7px;
+    min-height: 44px;
+  }
+  .theme-option-swatch {
+    width: 28px;
+    height: 28px;
+    padding: 0 2px 3px;
+  }
+  .theme-option-swatch-glyph {
+    font-size: 0.66rem;
+  }
+  .theme-option-name {
+    font-size: 0.79rem;
+  }
+  .theme-option-desc {
+    font-size: 0.65rem;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
 
 @keyframes inlineMenuReveal {
   from { opacity: 0; transform: translateY(-4px); }
@@ -912,6 +1556,9 @@ dialog.modal-dialog[open]::backdrop {
     position: static;
     width: 100%;
     max-width: none;
+    max-height: 52dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     margin-top: 4px;
     padding: 6px;
     border-radius: 10px;
@@ -1267,9 +1914,15 @@ dialog.modal-dialog[open]::backdrop {
   color: var(--on-accent);
   font-weight: 660;
 }
-.materials-dl-btn:hover {
+.materials-dl-btn:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
+}
+.materials-dl-btn:disabled,
+.materials-dl-btn[aria-disabled="true"],
+.materials-dl-btn[aria-busy="true"] {
+  opacity: 0.65;
+  cursor: wait;
 }
 .materials-toolbar {
   display: flex;
@@ -1603,11 +2256,13 @@ dialog.modal-dialog[open]::backdrop {
   to { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root {
+  :root,
+  html[data-theme] {
     --motion-instant: 0.01ms;
     --motion-fast: 0.01ms;
     --motion-base: 0.01ms;
     --motion-slow: 0.01ms;
+    --card-hover-transform: none;
   }
   .materials-spinner,
   .header-overflow-menu .theme-menu {

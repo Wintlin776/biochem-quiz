@@ -148,14 +148,7 @@
     return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   }
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const escapeHtml = window.QuizUtils.escapeHtml;
 
   // Allowlist HTML sanitizer for rich textbook content (tables, sub/sup, fractions)
   function sanitizeRichHtml(input) {
@@ -1018,6 +1011,7 @@
     searchQuery: "",
     sharedSet: null, // { title, ids, missingCount, active }
     tagPopoverOpen: false,
+    mobileFiltersOpen: false,
     list: [],
     index: 0,
     revealed: false,
@@ -1138,7 +1132,7 @@
       ws.classList.toggle("left-collapsed", !!memory.prefs.leftCollapsed);
       ws.classList.toggle("right-collapsed", !!memory.prefs.rightCollapsed);
     }
-    syncSidebarInertState();
+    syncViewChrome();
   }
 
   // Compute global counts
@@ -1652,6 +1646,7 @@
     syncSidebarCounterBadges(st);
     const isMaterials = state.view === "materials";
     document.querySelectorAll(".mode-btn").forEach(btn => {
+      if (!btn.dataset.mode) return;
       const active = isMaterials
         ? btn.dataset.mode === "materials"
         : (state.view !== "home" && btn.dataset.mode === state.mode);
@@ -1715,20 +1710,129 @@
     state.exam.active = false;
   }
 
+  function getExamProgressCounts() {
+    const questions = state.exam.questions || [];
+    let objective = 0;
+    let answered = 0;
+    let subjective = 0;
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i];
+      if (q.type === "mcq") {
+        objective++;
+        if (state.exam.answers[q.id]) answered++;
+      } else {
+        subjective++;
+      }
+    }
+    return {
+      total: questions.length,
+      objective,
+      answered,
+      unansweredObjective: Math.max(0, objective - answered),
+      subjective,
+    };
+  }
+
   function updateExamLeaveModalMeta() {
+    const { objective, answered, subjective } = getExamProgressCounts();
+    const dialog = $("examLeaveModal");
     const ansEl = $("examLeaveAnswered");
     const elapsedEl = $("examLeaveElapsed");
+    const summaryEl = dialog?.querySelector?.(".exam-leave-summary");
     if (ansEl) {
-      ansEl.textContent = `${Object.keys(state.exam.answers).length} / ${state.exam.questions.length}`;
+      ansEl.textContent = `${answered} / ${objective}`;
+      const ansWrap = ansEl.parentNode;
+      if (ansWrap && ansWrap !== summaryEl) {
+        ansWrap.classList?.toggle("hidden", objective === 0 && subjective > 0);
+        if (ansWrap.firstChild && ansWrap.firstChild.nodeType === 3) {
+          ansWrap.firstChild.textContent = subjective > 0 ? "客观题已答 " : "已作答 ";
+        }
+      }
     }
     if (elapsedEl) {
       elapsedEl.textContent = formatDuration(state.exam.elapsedSec);
+    }
+    let subjEl = $("examLeaveSubjective");
+    if (!subjEl && summaryEl && typeof document.createElement === "function") {
+      subjEl = document.createElement("span");
+      subjEl.id = "examLeaveSubjective";
+      subjEl.className = "exam-leave-subjective hidden";
+      summaryEl.appendChild(subjEl);
+    }
+    if (subjEl) {
+      if (subjective > 0) {
+        subjEl.classList.remove("hidden");
+        subjEl.classList.toggle("is-full-row", objective > 0);
+        subjEl.innerHTML = `主观题 <strong>${subjective}</strong> 题（交卷后自评）`;
+      } else {
+        subjEl.classList.add("hidden");
+        subjEl.classList.remove("is-full-row");
+        subjEl.textContent = "";
+      }
+    }
+  }
+
+  function configureExamConfirmModal(mode) {
+    const dialog = $("examLeaveModal");
+    const titleEl = $("examLeaveModalTitle");
+    const descEl = dialog?.querySelector?.(".exam-leave-desc");
+    const abandonBtn = $("btnExamLeaveAbandon");
+    const submitBtn = $("btnExamLeaveSubmit");
+    const continueBtn = $("btnExamLeaveContinue");
+    if (mode === "submit") {
+      const { objective, unansweredObjective, subjective } = getExamProgressCounts();
+      if (titleEl) titleEl.textContent = "确认现在交卷评分？";
+      if (descEl) {
+        if (objective === 0 && subjective > 0) {
+          descEl.textContent = `本卷包含 ${subjective} 道主观题，交卷后将在「逐题查看解析」中对照参考答案自评。确定现在交卷吗？`;
+        } else if (unansweredObjective > 0 && subjective > 0) {
+          descEl.textContent = `还有 ${unansweredObjective} 道客观题未作答（另有 ${subjective} 道主观题待交卷后自评），确定现在交卷评分吗？`;
+        } else if (unansweredObjective > 0) {
+          descEl.textContent = `还有 ${unansweredObjective} 道客观题未作答，未作答题目将计为未答并收入错题本，确定现在交卷评分吗？`;
+        } else {
+          descEl.textContent = "确定现在交卷评分吗？";
+        }
+      }
+      if (abandonBtn) abandonBtn.classList.add("hidden");
+      if (submitBtn) {
+        submitBtn.textContent = "确认交卷";
+        submitBtn.className = "btn-primary";
+      }
+      if (continueBtn) {
+        continueBtn.textContent = "继续作答";
+        continueBtn.className = "btn-secondary";
+      }
+    } else {
+      if (titleEl) titleEl.textContent = "离开当前模拟自测？";
+      if (descEl) {
+        descEl.textContent = "直接离开将清空本次未交卷的作答记录，你可以继续作答或立即交卷评分。";
+      }
+      if (abandonBtn) abandonBtn.classList.remove("hidden");
+      if (submitBtn) {
+        submitBtn.textContent = "交卷评分";
+        submitBtn.className = "btn-secondary";
+      }
+      if (continueBtn) {
+        continueBtn.textContent = "继续作答";
+        continueBtn.className = "btn-primary";
+      }
     }
   }
 
   function openExamLeaveModal(trigger) {
     const dialog = $("examLeaveModal");
     if (!dialog) return;
+    configureExamConfirmModal("leave");
+    updateExamLeaveModalMeta();
+    const opener = trigger instanceof HTMLElement ? trigger : undefined;
+    window.FocusManager.openModalDialog(dialog, opener, $("btnExamLeaveContinue"));
+  }
+
+  function openExamSubmitModal(trigger) {
+    const dialog = $("examLeaveModal");
+    if (!dialog) return;
+    pendingExamLeaveAction = null;
+    configureExamConfirmModal("submit");
     updateExamLeaveModalMeta();
     const opener = trigger instanceof HTMLElement ? trigger : undefined;
     window.FocusManager.openModalDialog(dialog, opener, $("btnExamLeaveContinue"));
@@ -1950,6 +2054,7 @@
     $("materialsView")?.classList.toggle("hidden", state.view !== "materials");
     $("quizView").classList.toggle("hidden", state.view !== "quiz");
     $("navFooter").classList.toggle("hidden", state.view !== "quiz" || !state.list.length);
+    if (typeof syncViewChrome === "function") syncViewChrome();
 
     if (state.view === "home") {
       renderHome(snapshot);
@@ -2005,7 +2110,7 @@
           </button>
           <div class="home-ch-tags">
             <button type="button" class="ch-tag-btn tag-oos${ct.outOfScope ? " active" : ""}" data-ch-tag-oos="${c.chapter}" aria-pressed="${ct.outOfScope}">超纲</button>
-            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-pressed="${ct.poop}">💩</button>
+            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-label="将「${escapeHtml(c.title)}」标为排除章节（刷题与组卷自动跳过）" aria-pressed="${ct.poop}"><span aria-hidden="true">💩</span></button>
           </div>
         </div>`;
       });
@@ -2025,10 +2130,11 @@
     const forecastBarsHtml = forecast.days.map(d => {
       const pct = forecast.max > 0 ? Math.round((d.count / forecast.max) * 100) : 0;
       const barClass = d.count > 0 ? "forecast-bar" : "forecast-bar is-zero";
-      return `<div class="forecast-col" title="${escapeHtml(d.label)}待复习 ${d.count} 题">
-        <span class="forecast-val">${d.count}</span>
-        <div class="forecast-track"><div class="${barClass}" style="height:${d.count > 0 ? Math.max(pct, 8) : 3}%"></div></div>
-        <span class="forecast-day">${escapeHtml(d.label)}</span>
+      return `<div class="forecast-col" role="listitem" title="${escapeHtml(d.label)}待复习 ${d.count} 题">
+        <span class="sr-only">${escapeHtml(d.label)}待复习 ${d.count} 题</span>
+        <span class="forecast-val" aria-hidden="true">${d.count}</span>
+        <div class="forecast-track" aria-hidden="true"><div class="${barClass}" style="height:${d.count > 0 ? Math.max(pct, 8) : 3}%"></div></div>
+        <span class="forecast-day" aria-hidden="true">${escapeHtml(d.label)}</span>
       </div>`;
     }).join("");
 
@@ -2120,6 +2226,7 @@
           <button id="homeNotesBtn" class="btn-secondary">我的笔记（${st.notes}）</button>
           <button id="homeExamBtn" class="btn-secondary">模拟自测</button>
           <button id="homeExcludedBtn" class="btn-secondary">超纲 / 💩（${st.excluded}）</button>
+          ${course.microscopyHref ? `<a id="homeMicroscopyBtn" class="btn-secondary" href="${escapeHtml(course.microscopyHref)}">标本识图</a>` : ""}
           <button id="homeMaterialsBtn" class="btn-secondary">资料下载</button>
         </div>
       </div>
@@ -2137,7 +2244,7 @@
             <h2>未来 7 天复习预测</h2>
             <span class="analytics-panel-meta">总计 ${forecast.total} 题</span>
           </div>
-          <div class="forecast-chart" role="img" aria-label="未来7天复习预测，总计${forecast.total}题">${forecastBarsHtml}</div>
+          <div class="forecast-chart" role="list" aria-label="未来7天复习预测，总计${forecast.total}题">${forecastBarsHtml}</div>
         </div>
 
         <div class="analytics-panel">
@@ -2427,7 +2534,34 @@
     if (startBtn) startBtn.disabled = p.avail === 0;
   }
 
+  function syncExamPreview() {
+    updateExamPreviewDOM(buildExamPool());
+    const text = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
+    if (lastExamPoolText !== null && text && text !== lastExamPoolText) {
+      window.LiveAnnouncer?.announce(text, "polite");
+    }
+    lastExamPoolText = text;
+  }
+
+  function updateExamChapterSelectionDOM() {
+    const picks = $("examChapterPicks");
+    if (picks) {
+      picks.querySelectorAll("input[data-exam-ch]").forEach(input => {
+        const checked = state.exam.chapters.has(parseInt(input.dataset.examCh, 10));
+        input.checked = checked;
+        const label = input.closest(".exam-pick");
+        if (label) label.classList.toggle("checked", checked);
+      });
+    }
+    const count = $("examChaptersCount");
+    if (count) count.textContent = state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "请勾选至少 1 个章节";
+    syncExamPreview();
+  }
+
   function renderExamSetup() {
+    const stage = $("mainStage");
+    const prevStageScroll = stage ? stage.scrollTop : 0;
+    const prevPicksScroll = $("examChapterPicks") ? $("examChapterPicks").scrollTop : 0;
     initExamTypes();
     const types = state.exam.types;
     const typeMatched = QUESTIONS.filter(q => examMatchesTypes(q, types));
@@ -2544,7 +2678,7 @@
             <fieldset id="examChaptersRow" class="form-row${isChaptersMode ? "" : " hidden"}">
               <legend>自选章节</legend>
               <div class="exam-picks-head">
-                <span class="exam-picks-count">${state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "请勾选至少 1 个章节"}</span>
+                <span id="examChaptersCount" class="exam-picks-count">${state.exam.chapters.size ? `已选 ${state.exam.chapters.size} 个章节` : "请勾选至少 1 个章节"}</span>
                 <div class="exam-picks-actions">
                   <button type="button" class="chip" id="btnExamChAll">全选</button>
                   <button type="button" class="chip" id="btnExamChNone">清空</button>
@@ -2605,11 +2739,7 @@
       </div>
     `;
 
-      const initialPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
-      if (lastExamPoolText !== null && initialPoolText && initialPoolText !== lastExamPoolText) {
-        window.LiveAnnouncer?.announce(initialPoolText, "polite");
-      }
-      lastExamPoolText = initialPoolText;
+      syncExamPreview();
 
       $("examSourceSwitch").addEventListener("click", e => {
         const btn = e.target.closest("button[data-source-mode]");
@@ -2627,11 +2757,11 @@
       });
       $("btnExamChAll").addEventListener("click", () => {
         state.exam.chapters = new Set(CHAPTERS.map(c => c.chapter));
-        renderExamSetup();
+        updateExamChapterSelectionDOM();
       });
       $("btnExamChNone").addEventListener("click", () => {
         state.exam.chapters.clear();
-        renderExamSetup();
+        updateExamChapterSelectionDOM();
       });
       $("examChapterPicks").addEventListener("change", e => {
         const input = e.target.closest("input[data-exam-ch]");
@@ -2639,7 +2769,7 @@
         const ch = parseInt(input.dataset.examCh, 10);
         if (input.checked) state.exam.chapters.add(ch);
         else state.exam.chapters.delete(ch);
-        renderExamSetup();
+        updateExamChapterSelectionDOM();
       });
       $("examTypePills").addEventListener("click", e => {
         const btn = e.target.closest("button[data-exam-type]");
@@ -2674,12 +2804,7 @@
         const clean = e.target.value.replace(/[^\d]/g, "").slice(0, 4);
         if (e.target.value !== clean) e.target.value = clean;
         state.exam.customSize = clean;
-        updateExamPreviewDOM(buildExamPool());
-        const updatedPoolText = ($("examPoolInfo")?.textContent || "").replace(/\s+/g, " ").trim();
-        if (updatedPoolText && updatedPoolText !== lastExamPoolText) {
-          lastExamPoolText = updatedPoolText;
-          window.LiveAnnouncer?.announce(updatedPoolText, "polite");
-        }
+        syncExamPreview();
         const customOn = /^[1-9]\d*$/.test(clean);
         $("examSizePills").querySelectorAll("[data-size]").forEach(b => {
           setPressedState(b, !customOn && parseInt(b.dataset.size, 10) === state.exam.size);
@@ -2687,6 +2812,10 @@
       });
       $("btnStartExam").addEventListener("click", startExam);
     });
+
+    if (stage) stage.scrollTop = prevStageScroll;
+    const picks = $("examChapterPicks");
+    if (picks) picks.scrollTop = prevPicksScroll;
   }
 
   function startExamWithQuestions(picked, toastMessage) {
@@ -3086,9 +3215,18 @@
   function setTagPopoverOpen(open, { focus = false } = {}) {
     const pop = $("tagPopover");
     const btn = $("btnTagPopover");
-    state.tagPopoverOpen = !!open;
+    const row = $("qCustomTagsRow");
+    const isActiveExam = state.mode === "exam" && state.exam.active;
+    state.tagPopoverOpen = !isActiveExam && !!open;
     if (pop) pop.classList.toggle("hidden", !state.tagPopoverOpen);
     if (btn) setExpandedState(btn, state.tagPopoverOpen, "tagPopover");
+    if (row) {
+      const q = state.list[state.index];
+      const rec = q ? getRec(q.id) : null;
+      const hasTags = Array.isArray(rec && rec.tags) && rec.tags.length > 0;
+      row.classList.toggle("hidden", isActiveExam || !q || (!hasTags && !state.tagPopoverOpen));
+      row.classList.toggle("is-empty", !hasTags);
+    }
     if (state.tagPopoverOpen) {
       renderTagSuggestions();
       if (focus) {
@@ -3131,18 +3269,18 @@
     if (!row || !listEl) return;
     if (isActiveExam || !q) {
       row.classList.add("hidden");
+      row.classList.remove("is-empty");
       setTagPopoverOpen(false);
       return;
     }
-    row.classList.remove("hidden");
     const tags = Array.isArray(rec && rec.tags) ? rec.tags : [];
     const pillsHtml = tags
       .map(t => `<span class="custom-tag-pill"><span>${escapeHtml(t)}</span><button type="button" class="custom-tag-remove" data-remove-tag="${escapeHtml(t)}" aria-label="移除标签 ${escapeHtml(t)}">×</button></span>`)
       .join("");
-    const addBtnHtml = tags.length < MAX_TAGS_PER_QUESTION
-      ? `<button type="button" id="btnAddTagInline" class="custom-tag-add-btn">+ 添加标签</button>`
-      : "";
-    listEl.innerHTML = pillsHtml + addBtnHtml;
+    listEl.innerHTML = pillsHtml;
+    const showRow = tags.length > 0 || state.tagPopoverOpen;
+    row.classList.toggle("hidden", !showRow);
+    row.classList.toggle("is-empty", tags.length === 0);
     const hint = $("tagPopoverHint");
     if (hint) {
       hint.textContent = `已添加 ${tags.length} / ${MAX_TAGS_PER_QUESTION} 个标签，单个不超过 ${MAX_TAG_LENGTH} 字`;
@@ -3479,6 +3617,68 @@
     rebuildListAndRender(true);
   }
 
+  const MOBILE_STATUS_LABELS = {
+    unseen: "未作答",
+    wrong: "答错",
+    fuzzy: "模糊",
+    mastered: "已掌握",
+    due: "待复习",
+  };
+  const MOBILE_EXCLUDED_LABELS = {
+    outOfScope: "仅超纲",
+    poop: "仅 💩",
+  };
+
+  function getActiveMobileFilterParts() {
+    const parts = [];
+    if (state.typeFilter && state.typeFilter !== "all") {
+      const sel = $("typeSelect");
+      const opt = sel && sel.options ? Array.from(sel.options).find(o => o.value === state.typeFilter) : null;
+      const label = opt ? opt.textContent.replace(/^题型[:：]\s*/, "").trim() : state.typeFilter;
+      parts.push(label || state.typeFilter);
+    }
+    if (state.statusFilter && state.statusFilter !== "all") {
+      parts.push(MOBILE_STATUS_LABELS[state.statusFilter] || state.statusFilter);
+    }
+    if (state.tagFilter) {
+      parts.push(`#${state.tagFilter}`);
+    }
+    if (state.mode === "excluded" && state.excludedFilter && state.excludedFilter !== "all") {
+      parts.push(MOBILE_EXCLUDED_LABELS[state.excludedFilter] || state.excludedFilter);
+    }
+    return parts;
+  }
+
+  function syncMobileFilterDisclosureUI() {
+    const quizView = $("quizView");
+    const toggleBtn = $("btnMobileFiltersToggle");
+    const summaryEl = $("mobileFilterSummary");
+    const badgeEl = $("mobileFilterCountBadge");
+    const isExam = state.mode === "exam";
+    const isOpen = !isExam && !!state.mobileFiltersOpen;
+    if (quizView) quizView.classList.toggle("mobile-filters-open", isOpen);
+    if (!toggleBtn) return;
+    toggleBtn.classList.toggle("hidden", isExam);
+    setExpandedState(toggleBtn, isOpen, "filterBar chapterTagBar");
+    const activeParts = getActiveMobileFilterParts();
+    const hasActive = activeParts.length > 0;
+    toggleBtn.classList.toggle("has-active-filters", hasActive);
+    if (summaryEl) {
+      summaryEl.textContent = hasActive ? activeParts.join(" · ") : "";
+      summaryEl.classList.toggle("hidden", !hasActive);
+    }
+    if (badgeEl) {
+      badgeEl.textContent = hasActive ? String(activeParts.length) : "0";
+      badgeEl.classList.toggle("hidden", !hasActive);
+    }
+    toggleBtn.title = hasActive ? `筛选条件：${activeParts.join("、")}` : "展开或收起筛选栏";
+  }
+
+  function setMobileFiltersOpen(open) {
+    state.mobileFiltersOpen = !!open;
+    syncMobileFilterDisclosureUI();
+  }
+
   function syncFilterUI() {
     document.querySelectorAll("#typeFilters .chip").forEach(btn => {
       setPressedState(btn, btn.dataset.type === state.typeFilter);
@@ -3499,6 +3699,7 @@
       shareBtn.disabled = !state.list.length;
     }
     syncResumeHintUI();
+    if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
   }
 
   function syncNoteToggleUI(isOpen) {
@@ -3564,6 +3765,7 @@
     }
 
     syncFilterUI();
+    if (typeof syncMobileFilterDisclosureUI === "function") syncMobileFilterDisclosureUI();
     if (typeof renderSharedSetBanner === "function") renderSharedSetBanner();
 
     if (!total) {
@@ -4065,9 +4267,17 @@
     applyGlobalStatsDelta(beforeFlags, afterFlags);
     applyChapterStatsDelta(q.chapter, beforeFlags, afterFlags);
     renderQuizView();
+    const sheetStatsDelta = isExamGrade
+      ? {
+          done: previousGrade ? 0 : 1,
+          good: Number(grade === "mastered") - Number(previousGrade === "mastered"),
+          bad: Number(grade === "unmastered" || grade === "fuzzy") - Number(previousGrade === "unmastered" || previousGrade === "fuzzy"),
+          graded: previousGrade ? 0 : 1,
+        }
+      : computeSheetStatsDelta(beforeFlags, afterFlags);
     renderRightSheet(state.list, {
       updatedIndex: state.index,
-      statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
+      statsDelta: sheetStatsDelta,
     });
     const label = grade === "mastered" ? "已标记为掌握" : grade === "fuzzy" ? "已标记为模糊（1 天后复习）" : "已加入错题本并安排立即复习";
     showToast(label);
@@ -4076,17 +4286,39 @@
     }
   }
 
+  function isRightSheetAvailableForView(view = state.view) {
+    return view === "quiz" || view === "examResult";
+  }
+
   function isRightSheetVisible() {
+    if (!isRightSheetAvailableForView()) return false;
     const ws = document.querySelector(".workspace");
-    if (!ws || ws.classList.contains("ai-open")) return false;
+    if (!ws || ws.classList.contains("ai-open") || ws.classList.contains("right-hidden-by-view")) return false;
     if (window.innerWidth <= 1120) return ws.classList.contains("right-open");
     return !ws.classList.contains("right-collapsed");
+  }
+
+  function isExamReviewMode() {
+    return state.mode === "exam" && state.exam.submitted;
   }
 
   function getSheetCellStatus(q, examActive) {
     if (examActive) {
       if (state.exam.answers[q.id]) return { statusClass: "selected", statusLabel: "已作答" };
       return { statusClass: "", statusLabel: "未作答" };
+    }
+    if (isExamReviewMode()) {
+      if (q.type === "mcq") {
+        const choice = state.exam.answers[q.id];
+        if (!choice) return { statusClass: "", statusLabel: "未作答" };
+        if (choice === q.answer) return { statusClass: "good", statusLabel: "回答正确" };
+        return { statusClass: "bad", statusLabel: "错题" };
+      }
+      const grade = state.exam.selfGrades[q.id];
+      if (grade === "mastered") return { statusClass: "good", statusLabel: "已掌握" };
+      if (grade === "unmastered") return { statusClass: "bad", statusLabel: "错题" };
+      if (grade === "fuzzy") return { statusClass: "mid", statusLabel: "有点模糊" };
+      return { statusClass: "pending", statusLabel: "待自评" };
     }
     const r = getRec(q.id);
     if (isMastered(r)) return { statusClass: "good", statusLabel: "已掌握" };
@@ -4126,28 +4358,43 @@
     };
   }
 
-  function applyRightSheetStatsDom(done, good, bad, examActive) {
+  function applyRightSheetStatsDom(done, good, bad, examActive, examReview = false, graded = 0) {
     $("statDone").textContent = done;
     $("statGood").textContent = examActive ? "—" : good;
     $("statBad").textContent = examActive ? "—" : bad;
-    $("statAcc").textContent = (!examActive && (good + bad) > 0) ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+    if (examActive) {
+      $("statAcc").textContent = "—";
+    } else if (examReview) {
+      $("statAcc").textContent = graded > 0 ? Math.round((good / graded) * 100) + "%" : "—";
+    } else {
+      $("statAcc").textContent = (good + bad) > 0 ? Math.round((good / (good + bad)) * 100) + "%" : "—";
+    }
   }
 
   function updateRightSheetStats(list, examActive) {
-    let done = 0, good = 0, bad = 0;
-    for (let i = 0; i < list.length; i++) {
-      const q = list[i];
-      if (examActive) {
-        if (state.exam.answers[q.id]) done++;
-      } else {
-        const r = getRec(q.id);
-        if (isDone(r)) done++;
-        if (isMastered(r)) good++;
-        if (isBad(r) || isFuzzy(r)) bad++;
+    const examReview = !examActive && isExamReviewMode();
+    let done = 0, good = 0, bad = 0, graded = 0;
+    if (examReview) {
+      const summary = computeExamSummary(list, state.exam.answers, state.exam.selfGrades);
+      done = summary.correct + summary.wrong + summary.fuzzy;
+      good = summary.correct;
+      bad = summary.wrong + summary.fuzzy;
+      graded = summary.total - summary.pendingSelfGrade;
+    } else {
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i];
+        if (examActive) {
+          if (state.exam.answers[q.id]) done++;
+        } else {
+          const r = getRec(q.id);
+          if (isDone(r)) done++;
+          if (isMastered(r)) good++;
+          if (isBad(r) || isFuzzy(r)) bad++;
+        }
       }
     }
-    renderedSheetStats = { done, good, bad, examActive };
-    applyRightSheetStatsDom(done, good, bad, examActive);
+    renderedSheetStats = { done, good, bad, graded, examActive, examReview };
+    applyRightSheetStatsDom(done, good, bad, examActive, examReview, graded);
   }
 
   function flushRightSheetIfDirty() {
@@ -4162,8 +4409,9 @@
     if (!grid || !curCell) return;
     const cell = curCell.getBoundingClientRect();
     const box = grid.getBoundingClientRect();
-    if (cell.top < box.top) grid.scrollTop += cell.top - box.top;
-    else if (cell.bottom > box.bottom) grid.scrollTop += cell.bottom - box.bottom;
+    const pad = 6;
+    if (cell.top < box.top + pad) grid.scrollTop += cell.top - (box.top + pad);
+    else if (cell.bottom > box.bottom - pad) grid.scrollTop += cell.bottom - (box.bottom - pad);
   }
 
   // Render Right Answer Sheet (lazy when hidden, O(1) incremental updates)
@@ -4175,7 +4423,8 @@
     const options = opts || {};
     const total = list.length;
     const examActive = state.mode === "exam" && state.exam.active;
-    const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${state.mode}:${state.view}`;
+    const examReview = !examActive && isExamReviewMode();
+    const listKey = `${total}:${total ? list[0].id : ""}:${total ? list[total - 1].id : ""}:${examActive ? 1 : 0}:${state.exam.submitted ? 1 : 0}:${state.mode}:${state.view}`;
     const grid = $("questionGrid");
 
     if (
@@ -4209,16 +4458,22 @@
       if (
         options.statsDelta &&
         renderedSheetStats &&
-        renderedSheetStats.examActive === examActive
+        renderedSheetStats.examActive === examActive &&
+        renderedSheetStats.examReview === examReview
       ) {
         renderedSheetStats.done += options.statsDelta.done || 0;
         renderedSheetStats.good += options.statsDelta.good || 0;
         renderedSheetStats.bad += options.statsDelta.bad || 0;
+        if (examReview) {
+          renderedSheetStats.graded += options.statsDelta.graded || 0;
+        }
         applyRightSheetStatsDom(
           renderedSheetStats.done,
           renderedSheetStats.good,
           renderedSheetStats.bad,
-          examActive
+          examActive,
+          examReview,
+          renderedSheetStats.graded
         );
       } else {
         updateRightSheetStats(list, examActive);
@@ -4227,6 +4482,9 @@
       renderedSheetCurrentIdx = state.view === "quiz" ? state.index : -1;
       return;
     }
+
+    const hasSubjective = examReview && list.some(q => q.type !== "mcq");
+    $("sheetLegendPending")?.classList.toggle("hidden", !hasSubjective);
 
     $("sheetCount").textContent = `${total} 题`;
     updateRightSheetStats(list, examActive);
@@ -4386,6 +4644,23 @@
     window.LiveAnnouncer?.announce(msg, "polite");
   }
 
+  function syncViewChrome() {
+    const ws = document.querySelector(".workspace");
+    const showRightSheet = isRightSheetAvailableForView();
+    if (ws) {
+      ws.classList.toggle("right-hidden-by-view", !showRightSheet);
+      if (!showRightSheet && ws.classList.contains("right-open")) {
+        ws.classList.remove("right-open");
+        window.FocusManager?.setOverlayDrawerState($("rightSidebar"), false, { restoreFocus: false });
+        if (!ws.classList.contains("left-open") && !(aiTutor && aiTutor.isOpen() && window.innerWidth <= 1120)) {
+          $("drawerBackdrop")?.classList.add("hidden");
+        }
+      }
+    }
+    $("btnToggleSheet")?.classList.toggle("hidden", !showRightSheet);
+    syncSidebarInertState();
+  }
+
   function syncSidebarInertState() {
     const ws = document.querySelector(".workspace");
     if (!ws) return;
@@ -4403,9 +4678,12 @@
       $("btnToggleNav")?.setAttribute("aria-expanded", String(!leftHidden));
     }
     if (right) {
-      const rightHidden = isTabletOrSmaller
-        ? !ws.classList.contains("right-open")
-        : (ws.classList.contains("right-collapsed") || ws.classList.contains("ai-open"));
+      const rightHiddenByView = !isRightSheetAvailableForView() || ws.classList.contains("right-hidden-by-view");
+      const rightHidden = rightHiddenByView
+        ? true
+        : (isTabletOrSmaller
+          ? !ws.classList.contains("right-open")
+          : (ws.classList.contains("right-collapsed") || ws.classList.contains("ai-open")));
       right.inert = rightHidden || aiOverlayActive || ws.classList.contains("left-open");
       $("btnToggleSheet")?.setAttribute("aria-expanded", String(!rightHidden));
     }
@@ -4425,7 +4703,7 @@
       window.FocusManager.setOverlayDrawerState($("rightSidebar"), false, { restoreFocus });
     }
     if (aiTutor && aiTutor.isOpen() && window.innerWidth <= 1120) {
-      aiTutor.close();
+      aiTutor.close({ restoreFocus });
     }
     $("drawerBackdrop").classList.add("hidden");
     syncSidebarInertState();
@@ -4456,10 +4734,11 @@
   }
 
   function toggleRightSheet(e) {
+    if (!isRightSheetAvailableForView()) return;
     const ws = document.querySelector(".workspace");
     const trigger = e?.currentTarget instanceof HTMLElement ? e.currentTarget : $("btnToggleSheet");
     if (aiTutor && aiTutor.isOpen()) {
-      aiTutor.close();
+      aiTutor.close({ restoreFocus: false });
       if (window.innerWidth > 1120) {
         memory.prefs.rightCollapsed = false;
         ws.classList.remove("right-collapsed");
@@ -4798,6 +5077,7 @@
 
     // Modes
     document.querySelectorAll(".mode-btn").forEach(btn => {
+      if (!btn.dataset.mode) return;
       btn.addEventListener("click", () => switchMode(btn.dataset.mode));
     });
 
@@ -4843,6 +5123,9 @@
         state.excludedFilter = btn.dataset.exTag;
         rebuildListAndRender(true);
       });
+    });
+    $("btnMobileFiltersToggle")?.addEventListener("click", () => {
+      setMobileFiltersOpen(!state.mobileFiltersOpen);
     });
     $("btnChOutOfScope").addEventListener("click", () => {
       if (state.chapter > 0) toggleChapterTag(state.chapter, "outOfScope");
@@ -4904,11 +5187,6 @@
       const rmBtn = e.target.closest?.("button[data-remove-tag]");
       if (rmBtn) {
         removeQuestionTag(state.list[state.index], rmBtn.dataset.removeTag);
-        return;
-      }
-      if (e.target.closest?.("#btnAddTagInline")) {
-        e.stopPropagation();
-        setTagPopoverOpen(true, { focus: true });
       }
     });
     $("tagInput")?.addEventListener("input", () => {
@@ -4950,10 +5228,8 @@
       if (!state.tagPopoverOpen) return;
       const pop = $("tagPopover");
       const trigger = $("btnTagPopover");
-      const addInline = $("btnAddTagInline");
       if (pop && pop.contains(e.target)) return;
       if (trigger && trigger.contains(e.target)) return;
-      if (addInline && addInline.contains(e.target)) return;
       setTagPopoverOpen(false);
     });
 
@@ -5088,15 +5364,14 @@
       }
     });
 
-    $("btnSubmitExam").addEventListener("click", () => {
-      const total = state.exam.questions.length;
-      const subjective = state.exam.questions.filter(q => q.type !== "mcq").length;
-      const objective = total - subjective;
-      const answered = Object.keys(state.exam.answers).length;
-      const ok = answered === objective || window.confirm(
-        `还有 ${objective - answered} 道客观题未作答${subjective ? `（另有 ${subjective} 道主观题待交卷后自评）` : ""}，确定现在交卷评分吗？`
-      );
-      if (ok) submitExam();
+    $("btnSubmitExam").addEventListener("click", e => {
+      if (!state.exam.active || state.exam.submitted) return;
+      const { objective, unansweredObjective } = getExamProgressCounts();
+      if (objective > 0 && unansweredObjective === 0) {
+        submitExam();
+        return;
+      }
+      openExamSubmitModal(e?.currentTarget || $("btnSubmitExam"));
     });
 
     // Backup & Study Export helpers
@@ -5509,16 +5784,33 @@
     document.addEventListener("keydown", e => {
       const tag = (e.target.tagName || "").toUpperCase();
       if (e.key === "Escape") {
+        if (e.defaultPrevented) return;
+        if ($("lightbox")?.open) {
+          closeLightbox();
+          return;
+        }
+        if ($("examLeaveModal")?.open) {
+          closeExamLeaveModal();
+          return;
+        }
+        if ($("dataModal")?.open) {
+          closeDataModal();
+          return;
+        }
         if (topbarEl && topbarEl.classList.contains("search-open")) {
           const wasInSearch = document.activeElement === $("globalSearch");
           setSearchOpen(false);
           if (wasInSearch && searchToggleBtn) searchToggleBtn.focus();
+          return;
         }
-        closeLightbox();
-        closeDataModal();
-        closeExamLeaveModal();
+        if (state.tagPopoverOpen) {
+          setTagPopoverOpen(false);
+          return;
+        }
         closeMobileDrawers();
-        if (state.tagPopoverOpen) setTagPopoverOpen(false);
+        if (aiTutor && aiTutor.isOpen() && window.innerWidth > 1120) {
+          aiTutor.close({ restoreFocus: true });
+        }
         return;
       }
       if ($("examLeaveModal")?.open || $("dataModal")?.open || $("lightbox")?.open) return;
@@ -5636,6 +5928,19 @@
   // ---- Course Vent Reactions ("科目拉" 👎 / 💩) ----
   const REACTIONS_ENDPOINT = "/api/reactions";
   const VENT_MAX_BATCH = 50;
+  const VENT_MAX_PROJECTILES = 16;
+  const VENT_MAX_BURSTS = 6;
+  const ventAckTimers = new WeakMap();
+  const ventFx = {
+    layer: null,
+    activeProjectiles: [],
+    activeBursts: 0,
+    titleAnim: null,
+    titleHitEl: null,
+    titleHitTimer: null,
+    lastHitAt: 0,
+    comboCount: 0,
+  };
   const ventState = {
     serverThumbsDown: 0,
     serverPoop: 0,
@@ -5695,18 +6000,386 @@
     syncVentVisibility();
   }
 
-  function spawnVentPop(btn, emoji) {
+  function isReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function ensureVentFxLayer() {
+    if (ventFx.layer && ventFx.layer.isConnected) return ventFx.layer;
+    const existing = $("ventFxLayer");
+    if (existing) {
+      ventFx.layer = existing;
+      return existing;
+    }
+    const layer = document.createElement("div");
+    layer.id = "ventFxLayer";
+    layer.className = "vent-fx-layer";
+    layer.setAttribute("aria-hidden", "true");
+    document.body.appendChild(layer);
+    ventFx.layer = layer;
+    return layer;
+  }
+
+  function clearVentFx() {
+    if (ventFx.titleAnim) {
+      try { ventFx.titleAnim.cancel(); } catch {}
+      ventFx.titleAnim = null;
+    }
+    if (ventFx.titleHitTimer !== null) {
+      clearTimeout(ventFx.titleHitTimer);
+      ventFx.titleHitTimer = null;
+    }
+    for (const el of [ventFx.titleHitEl, $("btnGoHome"), $("stageTitle")]) {
+      if (el) el.classList.remove("is-vent-hit-down", "is-vent-hit-poop");
+    }
+    ventFx.titleHitEl = null;
+    const projectiles = ventFx.activeProjectiles.slice();
+    ventFx.activeProjectiles = [];
+    for (const entry of projectiles) {
+      if (entry && typeof entry.dispose === "function") entry.dispose();
+    }
+    if (ventFx.layer) {
+      ventFx.layer.replaceChildren();
+    }
+    ventFx.activeBursts = 0;
+    ventFx.comboCount = 0;
+    ventFx.lastHitAt = 0;
+  }
+
+  function resolveVentTarget() {
+    const brandBtn = $("btnGoHome");
+    if (brandBtn) {
+      const brandTitle = brandBtn.querySelector(".brand-text strong");
+      if (brandTitle) {
+        const titleRect = brandTitle.getBoundingClientRect();
+        if (titleRect.width > 0 && titleRect.height > 0) {
+          return { hostEl: brandBtn, rect: titleRect };
+        }
+      }
+      const btnRect = brandBtn.getBoundingClientRect();
+      if (btnRect.width > 0 && btnRect.height > 0) {
+        return { hostEl: brandBtn, rect: btnRect };
+      }
+    }
+    const stageTitle = $("stageTitle");
+    if (stageTitle) {
+      const stageRect = stageTitle.getBoundingClientRect();
+      if (stageRect.width > 0 && stageRect.height > 0 && stageRect.bottom > 0 && stageRect.top < (window.innerHeight || 800)) {
+        return { hostEl: stageTitle, rect: stageRect };
+      }
+    }
+    const vw = window.innerWidth || 1200;
+    return { hostEl: brandBtn || null, rect: { left: vw * 0.25 - 24, top: 12, width: 48, height: 32 } };
+  }
+
+  function triggerVentTitleHit(hostEl, kind, { dx = 0, reduced = false } = {}) {
+    if (!hostEl) return;
+    if (ventFx.titleHitEl && ventFx.titleHitEl !== hostEl) {
+      ventFx.titleHitEl.classList.remove("is-vent-hit-down", "is-vent-hit-poop");
+    }
+    ventFx.titleHitEl = hostEl;
+    hostEl.classList.remove("is-vent-hit-down", "is-vent-hit-poop");
+    hostEl.classList.add(kind === "poop" ? "is-vent-hit-poop" : "is-vent-hit-down");
+    if (ventFx.titleHitTimer !== null) clearTimeout(ventFx.titleHitTimer);
+    ventFx.titleHitTimer = setTimeout(() => {
+      ventFx.titleHitTimer = null;
+      hostEl.classList.remove("is-vent-hit-down", "is-vent-hit-poop");
+      if (ventFx.titleHitEl === hostEl) ventFx.titleHitEl = null;
+    }, 320);
+
+    if (reduced || typeof hostEl.animate !== "function") return;
+    const now = Date.now();
+    ventFx.comboCount = now - ventFx.lastHitAt < 450 ? Math.min(6, ventFx.comboCount + 1) : 1;
+    ventFx.lastHitAt = now;
+    const intensity = 1 + (ventFx.comboCount - 1) * 0.08;
+    const hitDir = dx < -8 ? -1 : dx > 8 ? 1 : (Math.random() < 0.5 ? -1 : 1);
+    const knockX = hitDir * 3.5 * intensity;
+    const knockY = -3.8 * intensity;
+    const tilt = hitDir * 2.6 * intensity;
+
+    if (ventFx.titleAnim) {
+      try { ventFx.titleAnim.cancel(); } catch {}
+      ventFx.titleAnim = null;
+    }
+    const anim = hostEl.animate(
+      [
+        { transform: "translate3d(0, 0, 0) rotate(0deg) scale(1)", offset: 0 },
+        {
+          transform: `translate3d(${knockX.toFixed(2)}px, ${knockY.toFixed(2)}px, 0) rotate(${tilt.toFixed(2)}deg) scale(0.95)`,
+          offset: 0.18,
+        },
+        {
+          transform: `translate3d(${(-knockX * 0.65).toFixed(2)}px, ${(-knockY * 0.35).toFixed(2)}px, 0) rotate(${(-tilt * 0.55).toFixed(2)}deg) scale(1.03)`,
+          offset: 0.42,
+        },
+        {
+          transform: `translate3d(${(knockX * 0.25).toFixed(2)}px, 0, 0) rotate(${(tilt * 0.22).toFixed(2)}deg) scale(0.99)`,
+          offset: 0.7,
+        },
+        { transform: "translate3d(0, 0, 0) rotate(0deg) scale(1)", offset: 1 },
+      ],
+      { duration: 290, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+    ventFx.titleAnim = anim;
+    const clearRef = () => {
+      if (ventFx.titleAnim === anim) ventFx.titleAnim = null;
+    };
+    anim.onfinish = clearRef;
+    anim.oncancel = clearRef;
+  }
+
+  function spawnVentImpact(x, y, kind) {
+    if (ventFx.activeBursts >= VENT_MAX_BURSTS) return;
+    if (typeof Element === "undefined" || typeof Element.prototype.animate !== "function") return;
+    const layer = ensureVentFxLayer();
+    const tone = kind === "poop" ? "poop" : "down";
+    ventFx.activeBursts += 1;
+
+    const nodes = [];
+    const animations = [];
+    let cleaned = false;
+    let failsafeTimer = null;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (failsafeTimer !== null) {
+        clearTimeout(failsafeTimer);
+        failsafeTimer = null;
+      }
+      for (const n of nodes) n.remove();
+      ventFx.activeBursts = Math.max(0, ventFx.activeBursts - 1);
+    };
+
+    const ring = document.createElement("span");
+    ring.className = `vent-impact-ring vent-impact-${tone}`;
+    ring.setAttribute("aria-hidden", "true");
+    layer.appendChild(ring);
+    nodes.push(ring);
+    animations.push(
+      ring.animate(
+        [
+          {
+            transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(0.35)`,
+            opacity: 0.85,
+          },
+          {
+            transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(1.95)`,
+            opacity: 0,
+          },
+        ],
+        { duration: 260, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" },
+      ),
+    );
+
+    const sparkCount = 5;
+    const baseAngle = Math.random() * Math.PI * 2;
+    for (let i = 0; i < sparkCount; i += 1) {
+      const spark = document.createElement("span");
+      spark.className = `vent-impact-spark vent-impact-${tone}`;
+      spark.setAttribute("aria-hidden", "true");
+      layer.appendChild(spark);
+      nodes.push(spark);
+
+      const angle = baseAngle + (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.48;
+      const radius = 18 + Math.random() * 20;
+      const tx = x + Math.cos(angle) * radius;
+      const ty = y + Math.sin(angle) * radius + 8;
+      animations.push(
+        spark.animate(
+          [
+            {
+              transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(1)`,
+              opacity: 0.95,
+            },
+            {
+              transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) translate(-50%, -50%) scale(0.25)`,
+              opacity: 0,
+            },
+          ],
+          { duration: 280, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" },
+        ),
+      );
+    }
+
+    let remaining = animations.length;
+    const onDone = () => {
+      remaining -= 1;
+      if (remaining <= 0) cleanup();
+    };
+    for (const anim of animations) {
+      anim.onfinish = onDone;
+      anim.oncancel = onDone;
+    }
+    failsafeTimer = setTimeout(cleanup, 420);
+  }
+
+  function spawnVentThrow(btn, kind) {
     if (!btn) return;
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const emoji = kind === "poop" ? "💩" : "👎";
+    const tone = kind === "poop" ? "poop" : "down";
+    const originEl = btn.querySelector(".vent-emoji") || btn;
+    const btnRect = originEl.getBoundingClientRect();
+    const target = resolveVentTarget();
+
+    if (isReducedMotion()) {
+      const prevTimer = ventAckTimers.get(btn);
+      if (prevTimer) clearTimeout(prevTimer);
+      btn.classList.add("is-vent-reduced-ack");
+      ventAckTimers.set(
+        btn,
+        setTimeout(() => {
+          ventAckTimers.delete(btn);
+          btn.classList.remove("is-vent-reduced-ack");
+        }, 220),
+      );
+      triggerVentTitleHit(target.hostEl, kind, { reduced: true });
+      return;
+    }
+
     btn.classList.remove("is-popping");
     void btn.offsetWidth;
     btn.classList.add("is-popping");
-    const floater = document.createElement("span");
-    floater.className = "vent-floater";
-    floater.setAttribute("aria-hidden", "true");
-    floater.textContent = `${emoji} +1`;
-    btn.appendChild(floater);
-    setTimeout(() => floater.remove(), 580);
+
+    const startX = btnRect.left + btnRect.width / 2 + (Math.random() - 0.5) * 10;
+    const startY = btnRect.top + btnRect.height / 2 + (Math.random() - 0.5) * 4;
+    const endX = target.rect.left + target.rect.width * (0.28 + Math.random() * 0.44);
+    const endY = target.rect.top + target.rect.height * (0.38 + Math.random() * 0.24);
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const dist = Math.hypot(dx, dy);
+    const flightMs = Math.max(360, Math.min(520, Math.round(310 + dist * 0.25)));
+
+    const nx = dist > 1 ? -dy / dist : 1;
+    const ny = dist > 1 ? dx / dist : 0;
+    const bowMag = Math.min(130, Math.max(36, dist * 0.16)) * (0.78 + Math.random() * 0.44);
+    const vw = window.innerWidth || 1200;
+    const vh = window.innerHeight || 800;
+    const midX = (startX + endX) / 2;
+    const midY = (startY + endY) / 2 - Math.min(44, dist * 0.05);
+    let side = dx > 0 && midX > vw * 0.6 ? -1 : 1;
+    let ctrlX = midX + nx * bowMag * side;
+    if (ctrlX < 28 || ctrlX > vw - 28) {
+      side = -side;
+      ctrlX = midX + nx * bowMag * side;
+    }
+    ctrlX = Math.max(28, Math.min(vw - 28, ctrlX));
+    const ctrlY = Math.max(24, Math.min(vh - 24, midY + ny * bowMag * side));
+
+    while (ventFx.activeProjectiles.length >= VENT_MAX_PROJECTILES) {
+      const oldest = ventFx.activeProjectiles.shift();
+      if (oldest && typeof oldest.dispose === "function") oldest.dispose();
+    }
+
+    const layer = ensureVentFxLayer();
+    const projectile = document.createElement("span");
+    projectile.className = `vent-projectile vent-projectile-${tone}`;
+    projectile.setAttribute("aria-hidden", "true");
+    projectile.textContent = emoji;
+    layer.appendChild(projectile);
+
+    if (typeof projectile.animate !== "function") {
+      projectile.remove();
+      triggerVentTitleHit(target.hostEl, kind, { dx, reduced: true });
+      return;
+    }
+
+    let removed = false;
+    let impacted = false;
+    let flightAnim = null;
+    let splatAnim = null;
+    let cleanupTimer = null;
+
+    const entry = {
+      el: projectile,
+      dispose() {
+        if (removed) return;
+        removed = true;
+        if (cleanupTimer !== null) {
+          clearTimeout(cleanupTimer);
+          cleanupTimer = null;
+        }
+        if (flightAnim) {
+          try { flightAnim.cancel(); } catch {}
+          flightAnim = null;
+        }
+        if (splatAnim) {
+          try { splatAnim.cancel(); } catch {}
+          splatAnim = null;
+        }
+        const idx = ventFx.activeProjectiles.indexOf(entry);
+        if (idx !== -1) ventFx.activeProjectiles.splice(idx, 1);
+        projectile.remove();
+      },
+    };
+    ventFx.activeProjectiles.push(entry);
+
+    const spinDir = dx < 0 ? -1 : 1;
+    const totalSpin = kind === "poop"
+      ? spinDir * (300 + Math.random() * 140)
+      : spinDir * 360;
+    const frames = [];
+    for (let i = 0; i <= 12; i += 1) {
+      const t = i / 12;
+      const inv = 1 - t;
+      const x = inv * inv * startX + 2 * inv * t * ctrlX + t * t * endX;
+      const y = inv * inv * startY + 2 * inv * t * ctrlY + t * t * endY;
+      const scale = 0.92 + Math.sin(t * Math.PI) * 0.46 + t * 0.2;
+      const rot = t * totalSpin;
+      frames.push({
+        transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(3)})`,
+        opacity: i === 0 ? 0.92 : 1,
+      });
+    }
+
+    const scheduleFailsafe = delay => {
+      cleanupTimer = setTimeout(() => {
+        if (removed) return;
+        const activeAnim = splatAnim || flightAnim;
+        if (activeAnim && activeAnim.playState === "paused") {
+          scheduleFailsafe(500);
+          return;
+        }
+        entry.dispose();
+      }, delay);
+    };
+    scheduleFailsafe(flightMs + 340);
+    flightAnim = projectile.animate(frames, {
+      duration: flightMs,
+      easing: "cubic-bezier(0.26, 0.04, 0.78, 0.96)",
+      fill: "forwards",
+    });
+    flightAnim.onfinish = () => {
+      if (removed || impacted) return;
+      impacted = true;
+      flightAnim = null;
+      triggerVentTitleHit(target.hostEl, kind, { dx });
+      spawnVentImpact(endX, endY, kind);
+      splatAnim = projectile.animate(
+        [
+          {
+            transform: `translate3d(${endX.toFixed(1)}px, ${endY.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${totalSpin.toFixed(1)}deg) scale(1.12, 1.12)`,
+            opacity: 1,
+            offset: 0,
+          },
+          {
+            transform: `translate3d(${endX.toFixed(1)}px, ${endY.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${(totalSpin * 0.94).toFixed(1)}deg) scale(1.52, 0.48)`,
+            opacity: 0.95,
+            offset: 0.45,
+          },
+          {
+            transform: `translate3d(${endX.toFixed(1)}px, ${(endY + 7).toFixed(1)}px, 0) translate(-50%, -50%) rotate(${(totalSpin * 0.9).toFixed(1)}deg) scale(1.70, 0.30)`,
+            opacity: 0,
+            offset: 1,
+          },
+        ],
+        { duration: 170, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" },
+      );
+      splatAnim.onfinish = () => entry.dispose();
+      splatAnim.oncancel = () => entry.dispose();
+    };
+    flightAnim.oncancel = () => {
+      if (!removed && !impacted) entry.dispose();
+    };
   }
 
   async function fetchReactions({ force = false } = {}) {
@@ -5803,7 +6476,7 @@
   }
 
   function triggerVent(kind, btn) {
-    spawnVentPop(btn, kind === "poop" ? "💩" : "👎");
+    spawnVentThrow(btn, kind);
     const hasKey = CLOUD_SUPPORTED && syncCfg.key && syncCfg.key.length >= 6;
     if (hasKey) {
       if (kind === "poop") ventState.pendingPoop += 1;
@@ -5966,6 +6639,7 @@
         if (sessionSaveTimer !== null) saveSession(true);
         if (syncCfg.pending && !retryAt) syncCloud({ leaving: true });
         flushReactions({ leaving: true });
+        clearVentFx();
       } else {
         if (syncCfg.pending || Date.now() - lastCheck >= 5000) {
           syncCloud();
