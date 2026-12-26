@@ -251,6 +251,7 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     const prefetchedHead = extraResults[0]?.results?.[0] || null;
     const prefetchedAccountAndHead = hasPrefetchedAccount && extraResults.length > 0;
     const url = new URL(request.url);
+    const summary = request.method === "GET" && url.searchParams.get("summary") === "1";
     const since = Number(url.searchParams.get("since") || 0);
     if (!Number.isSafeInteger(since) || since < 0) return jsonResponse({ error: "同步版本无效" }, 400, request);
     const base = since || Number(url.searchParams.get("base") || 0);
@@ -321,6 +322,18 @@ async function sync(context, { course, namespace, migrateLegacyKv }) {
     }
     const rev = head?.rev || 0;
     const reply = { backend: "d1", ok: true, exists: !!head, updatedAt: rev, rev };
+    if (summary) {
+      let recordCount = 0;
+      if (head) {
+        if (head.record_count !== undefined && head.record_count !== null && Number.isFinite(Number(head.record_count))) {
+          recordCount = Number(head.record_count);
+        } else {
+          const countRow = await db.prepare("SELECT COUNT(*) AS n FROM sync_records WHERE owner = ?").bind(owner).first();
+          recordCount = Number(countRow?.n) || 0;
+        }
+      }
+      return jsonResponse({ ...reply, recordCount, data: null }, 200, request);
+    }
     if (!head || since === rev) {
       return jsonResponse({ ...reply, data: null }, 200, request);
     }

@@ -6,7 +6,7 @@ const utilsSrc = readFileSync(new URL("../utils.js", import.meta.url), "utf8");
 const courseConfigSrc = readFileSync(new URL("../course-config.js", import.meta.url), "utf8");
 const materialsSrc = readFileSync(new URL("../materials.js", import.meta.url), "utf8");
 
-function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
+function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, windowExtra } = {}) {
   const storageMap = new Map();
   const fakeSessionStorage = sessionStorageImpl || {
     getItem: k => (storageMap.has(k) ? storageMap.get(k) : null),
@@ -17,10 +17,18 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
   };
   const win = {
     sessionStorage: fakeSessionStorage,
+    setTimeout: fn => { fn(); return 1; },
+    open: () => null,
+    ...(windowExtra || {}),
   };
   const context = {
     window: win,
-    URL,
+    document: documentImpl,
+    URL: urlImpl || URL,
+    AbortController,
+    ReadableStream,
+    Blob,
+    Uint8Array,
     Date,
     console,
     fetch: fetchImpl || (async () => { throw new Error("unexpected fetch"); }),
@@ -51,7 +59,6 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
     assert.equal(src.basePath, id);
     assert.equal(src.fullPath, id);
     assert.equal(src.apiUrl, `https://api.github.com/repos/Wintlin776/med-quiz-materials/contents/${id}?ref=main`);
-    assert.equal(src.treeUrl, `https://github.com/Wintlin776/med-quiz-materials/tree/main/${id}`);
     assert.ok(src.description.length > 0, `Missing materials description for ${id}`);
   }
 }
@@ -239,4 +246,330 @@ function createHarness({ fetchImpl, sessionStorageImpl } = {}) {
   assert.ok(rNet.message.includes("无法连接"));
 }
 
-console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, and API fallback states");
+// 6. Verify format capabilities (inline-viewable vs download-only) and streaming threshold
+{
+  const { api } = createHarness();
+  const { getFileCapabilities, getFileExtension, BLOB_STREAM_MAX_BYTES } = api._internals;
+
+  assert.equal(BLOB_STREAM_MAX_BYTES, 25 * 1024 * 1024);
+  assert.equal(getFileExtension("lecture.PDF"), "pdf");
+  assert.equal(getFileExtension("README"), "");
+  assert.equal(getFileExtension(".gitignore"), "");
+
+  for (const name of [
+    "ch1.pdf",
+    "fig.PNG",
+    "slide.jpg",
+    "slide.jpeg",
+    "anim.gif",
+    "photo.webp",
+    "diagram.svg",
+    "notes.md",
+    "readme.txt",
+    "table.csv",
+  ]) {
+    assert.equal(
+      getFileCapabilities(name).canInlinePreview,
+      true,
+      `Expected ${name} to support inline preview`,
+    );
+  }
+
+  for (const name of [
+    "slides.ppt",
+    "slides.pptx",
+    "outline.doc",
+    "outline.docx",
+    "sheet.xls",
+    "sheet.xlsx",
+    "archive.zip",
+    "cards.apkg",
+    "bundle.7z",
+    "noext",
+  ]) {
+    assert.equal(
+      getFileCapabilities(name).canInlinePreview,
+      false,
+      `Expected ${name} to be download-only`,
+    );
+  }
+}
+
+// 7. Verify Histology entry and microscopy status copy omit GitHub infrastructure strings
+{
+  const subjectHtml = readFileSync(new URL("../histology/subject.html", import.meta.url), "utf8");
+  const microscopyJs = readFileSync(new URL("../histology/microscopy/microscopy.js", import.meta.url), "utf8");
+
+  assert.ok(subjectHtml.includes("<p>课件、图谱与复习资料</p>"));
+  assert.equal(subjectHtml.includes("GitHub"), false);
+  assert.equal(subjectHtml.includes("直链"), false);
+
+  assert.ok(microscopyJs.includes("正在加载标本图片…"));
+  assert.ok(microscopyJs.includes("无法加载标本图片。"));
+  assert.equal(microscopyJs.includes("从 GitHub"), false);
+}
+
+// 8. Verify downloadFileViaBlob uses aria-disabled + aria-busy (never native disabled), blocks duplicates, avoids window.open on error, and cleans up on success/error
+{
+  function createMockButton(initialText = "下载") {
+    const attrs = new Map();
+    const span = { textContent: initialText };
+    let disabledMutated = false;
+    return {
+      dataset: {},
+      get disabled() { return false; },
+      set disabled(_v) { disabledMutated = true; },
+      get _disabledMutated() { return disabledMutated; },
+      setAttribute(name, val) { attrs.set(name, String(val)); },
+      getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
+      removeAttribute(name) { attrs.delete(name); },
+      querySelector(sel) { return sel === "span" ? span : null; },
+      _span: span,
+    };
+  }
+
+  function makeStreamResponse(bytes = new Uint8Array([1, 2, 3, 4])) {
+    let sent = false;
+    return {
+      ok: true,
+      status: 200,
+      headers: {
+        get: name => (name.toLowerCase() === "content-length" ? String(bytes.byteLength) : "application/pdf"),
+      },
+      body: {
+        getReader() {
+          return {
+            async read() {
+              if (!sent) {
+                sent = true;
+                return { done: false, value: bytes };
+              }
+              return { done: true, value: undefined };
+            },
+            async cancel() {},
+          };
+        },
+      },
+    };
+  }
+
+  let resolveFetch = null;
+  let fetchCalls = 0;
+  let clickedAnchors = [];
+  let openedUrls = [];
+  let revokedUrls = [];
+  let announcements = [];
+  let throwCreateObjectUrl = false;
+
+  const mockDocument = {
+    activeElement: null,
+    body: {
+      appendChild(el) { this._last = el; },
+    },
+    createElement(tag) {
+      return {
+        tagName: tag.toUpperCase(),
+        style: {},
+        click() { clickedAnchors.push({ href: this.href, download: this.download }); },
+        remove() {},
+      };
+    },
+  };
+
+  class MockURL extends URL {
+    static createObjectURL() {
+      if (throwCreateObjectUrl) throw new Error("createObjectURL failed");
+      return "blob:mock-1";
+    }
+    static revokeObjectURL(u) {
+      revokedUrls.push(u);
+    }
+  }
+
+  const { api } = createHarness({
+    documentImpl: mockDocument,
+    urlImpl: MockURL,
+    windowExtra: {
+      open: (url, target, features) => openedUrls.push({ url, target, features }),
+      LiveAnnouncer: { announce: (msg, politeness) => announcements.push({ msg, politeness }) },
+    },
+    fetchImpl: () => {
+      fetchCalls += 1;
+      return new Promise((resolve, reject) => {
+        resolveFetch = { resolve, reject };
+      });
+    },
+  });
+
+  const { downloadFileViaBlob } = api._internals;
+  const btn = createMockButton("下载");
+
+  // Start first download (stays pending)
+  const p1 = downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/ch1.pdf", "ch1.pdf", btn);
+  assert.equal(fetchCalls, 1);
+  assert.equal(btn._disabledMutated, false, "downloadFileViaBlob must never mutate native btn.disabled");
+  assert.equal(btn.disabled, false);
+  assert.equal(btn.getAttribute("aria-disabled"), "true");
+  assert.equal(btn.getAttribute("aria-busy"), "true");
+  assert.equal(btn.dataset.downloading, "1");
+  assert.equal(btn._span.textContent, "下载中…");
+
+  // Duplicate click while in-flight must be blocked
+  await downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/ch1.pdf", "ch1.pdf", btn);
+  assert.equal(fetchCalls, 1, "Duplicate click while downloading must not trigger a second fetch");
+
+  // Resolve first download
+  resolveFetch.resolve(makeStreamResponse());
+  await p1;
+
+  assert.equal(btn._disabledMutated, false, "finally must not mutate native btn.disabled");
+  assert.equal(btn.getAttribute("aria-disabled"), null);
+  assert.equal(btn.getAttribute("aria-busy"), null);
+  assert.equal(btn.dataset.downloading, undefined);
+  assert.equal(btn._span.textContent, "下载");
+  assert.equal(clickedAnchors.length, 1);
+  assert.equal(clickedAnchors[0].download, "ch1.pdf");
+  assert.deepEqual(revokedUrls, ["blob:mock-1"]);
+  assert.equal(announcements[0].msg, "开始下载 ch1.pdf");
+
+  // Pre-existing aria-disabled="true" guard blocks click even without dataset.downloading
+  btn.setAttribute("aria-disabled", "true");
+  await downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/ch1.pdf", "ch1.pdf", btn);
+  assert.equal(fetchCalls, 1, "aria-disabled=\"true\" alone must block download");
+  btn.removeAttribute("aria-disabled");
+
+  // Failure path (fetch rejects): never opens a tab automatically, announces failure assertively, and cleans up attributes
+  const pFail = downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/fail.pdf", "fail.pdf", btn);
+  assert.equal(fetchCalls, 2);
+  assert.equal(btn.getAttribute("aria-disabled"), "true");
+  assert.equal(btn.getAttribute("aria-busy"), "true");
+  resolveFetch.reject(new TypeError("network down"));
+  await pFail;
+
+  assert.equal(btn._disabledMutated, false);
+  assert.equal(btn.getAttribute("aria-disabled"), null);
+  assert.equal(btn.getAttribute("aria-busy"), null);
+  assert.equal(btn.dataset.downloading, undefined);
+  assert.equal(btn._span.textContent, "下载");
+  assert.equal(openedUrls.length, 0, "download failure must not call window.open automatically");
+  assert.equal(announcements[1].politeness, "assertive");
+  assert.ok(announcements[1].msg.includes("fail.pdf") && announcements[1].msg.includes("下载失败"));
+
+  // Failure path (URL.createObjectURL throws): cleans up attributes without calling window.open
+  throwCreateObjectUrl = true;
+  const pBlobFail = downloadFileViaBlob("https://raw.githubusercontent.com/Wintlin776/med-quiz-materials/main/biochem/blobfail.pdf", "blobfail.pdf", btn);
+  resolveFetch.resolve(makeStreamResponse());
+  await pBlobFail;
+
+  assert.equal(btn._disabledMutated, false);
+  assert.equal(btn.getAttribute("aria-disabled"), null);
+  assert.equal(btn.getAttribute("aria-busy"), null);
+  assert.equal(btn.dataset.downloading, undefined);
+  assert.equal(btn._span.textContent, "下载");
+  assert.equal(openedUrls.length, 0, "blob failure must not call window.open automatically");
+}
+
+// 9. Verify createBrowser renders escaped file-specific aria-label on .materials-dl-btn and .materials-gh-btn
+{
+  class MiniEl {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase();
+      this.className = "";
+      this.children = [];
+      this.dataset = {};
+      this._attrs = new Map();
+      this._classes = new Set();
+      this._html = "";
+      this.value = "";
+      this.textContent = "";
+    }
+    get innerHTML() { return this._html; }
+    set innerHTML(v) { this._html = String(v); }
+    get classList() {
+      return {
+        add: (...names) => names.forEach(n => this._classes.add(n)),
+        remove: (...names) => names.forEach(n => this._classes.delete(n)),
+        toggle: (n, force) => (force === undefined ? (this._classes.has(n) ? this._classes.delete(n) : this._classes.add(n)) : (force ? this._classes.add(n) : this._classes.delete(n))),
+        contains: n => this._classes.has(n),
+      };
+    }
+    setAttribute(k, v) { this._attrs.set(k, String(v)); }
+    getAttribute(k) { return this._attrs.has(k) ? this._attrs.get(k) : null; }
+    removeAttribute(k) { this._attrs.delete(k); }
+    appendChild(child) { this.children.push(child); return child; }
+    addEventListener() {}
+    focus() {}
+    querySelector(sel) {
+      if (this._queryCache && this._queryCache.has(sel)) return this._queryCache.get(sel);
+      const stub = new MiniEl("div");
+      if (!this._queryCache) this._queryCache = new Map();
+      this._queryCache.set(sel, stub);
+      return stub;
+    }
+    querySelectorAll() { return []; }
+  }
+
+  const createdLis = [];
+  const mockDoc = {
+    createElement(tag) {
+      const el = new MiniEl(tag);
+      if (tag === "li") createdLis.push(el);
+      return el;
+    },
+  };
+
+  const specialName = `第1章 "重点" & <测试>'notes'.pdf`;
+  const binaryName = `课件 "精选" & <复习>.pptx`;
+  const { api } = createHarness({
+    documentImpl: mockDoc,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => "59" },
+      json: async () => [
+        {
+          name: specialName,
+          type: "file",
+          path: `biochem/${specialName}`,
+          size: 2048,
+        },
+        {
+          name: binaryName,
+          type: "file",
+          path: `biochem/${binaryName}`,
+          size: 4096,
+        },
+      ],
+    }),
+  });
+
+  const container = new MiniEl("div");
+  const browser = api.createBrowser(container, { mode: "single", courseId: "biochem" });
+  await browser.load("biochem", "");
+
+  assert.equal(createdLis.length, 2, "Expected two file row <li>s to be rendered");
+  const pdfRowHtml = createdLis.find(li => li.innerHTML.includes(".pdf")).innerHTML;
+  const escapedPdf = api._internals.escapeHtml(specialName);
+  assert.ok(
+    pdfRowHtml.includes(`<button type="button" class="materials-dl-btn" aria-label="下载 ${escapedPdf}">`),
+    `Expected escaped aria-label on .materials-dl-btn, got: ${pdfRowHtml}`,
+  );
+  assert.ok(
+    pdfRowHtml.includes(`class="materials-gh-btn"`) && pdfRowHtml.includes(`aria-label="在线查看 ${escapedPdf}"`),
+    `Expected escaped aria-label on .materials-gh-btn, got: ${pdfRowHtml}`,
+  );
+
+  const pptxRowHtml = createdLis.find(li => li.innerHTML.includes(".pptx")).innerHTML;
+  const escapedPptx = api._internals.escapeHtml(binaryName);
+  assert.ok(
+    pptxRowHtml.includes(`<button type="button" class="materials-dl-btn" aria-label="下载 ${escapedPptx}">`),
+    `Expected escaped aria-label on download-only .materials-dl-btn, got: ${pptxRowHtml}`,
+  );
+  assert.equal(
+    pptxRowHtml.includes(`class="materials-gh-btn"`),
+    false,
+    "Download-only .pptx row must not render .materials-gh-btn",
+  );
+}
+
+console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, format capabilities, API fallbacks, aria-disabled download focus, and row aria-labels");

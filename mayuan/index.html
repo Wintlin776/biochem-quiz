@@ -23,7 +23,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
           <span>首页</span>
         </a>
-        <button id="btnGoHome" class="brand" type="button" title="返回学习总览" aria-label="返回学习总览">
+        <button id="btnGoHome" class="brand" type="button" title="返回学习总览">
           <svg class="brand-overview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>
             <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
@@ -34,6 +34,7 @@
           <span class="brand-text">
             <strong>马克思主义基本原理题库</strong>
           </span>
+          <span class="sr-only"> 返回学习总览</span>
         </button>
       </div>
 
@@ -156,8 +157,48 @@
         <!-- Course Materials Download View -->
         <section id="materialsView" class="materials-view hidden" aria-label="学科资料下载"></section>
 
+        <!-- Deep-Link Loading Skeleton View -->
+        <section id="deepLinkLoadingView" class="deep-link-loading-view hidden" aria-label="正在载入链接内容" aria-busy="true">
+          <div class="deep-link-status-bar">
+            <div class="deep-link-status-info">
+              <span class="deep-link-pulse-dot" aria-hidden="true"></span>
+              <span id="deepLinkLoadingStatus" class="deep-link-status-text" role="status" aria-live="polite">正在载入链接内容…</span>
+            </div>
+            <button id="btnDeepLinkHome" class="btn-secondary btn-sm" type="button">返回首页</button>
+          </div>
+          <div class="deep-link-skeleton-card" aria-hidden="true">
+            <div class="deep-link-skel-badges">
+              <span class="deep-link-skel-pill deep-link-skel-pill-sm"></span>
+              <span class="deep-link-skel-pill deep-link-skel-pill-md"></span>
+            </div>
+            <div class="deep-link-skel-stem">
+              <span class="deep-link-skel-line deep-link-skel-w-100"></span>
+              <span class="deep-link-skel-line deep-link-skel-w-92"></span>
+              <span class="deep-link-skel-line deep-link-skel-w-60"></span>
+            </div>
+            <div class="deep-link-skel-options">
+              <div class="deep-link-skel-option">
+                <span class="deep-link-skel-dot"></span>
+                <span class="deep-link-skel-line deep-link-skel-w-66"></span>
+              </div>
+              <div class="deep-link-skel-option">
+                <span class="deep-link-skel-dot"></span>
+                <span class="deep-link-skel-line deep-link-skel-w-50"></span>
+              </div>
+              <div class="deep-link-skel-option">
+                <span class="deep-link-skel-dot"></span>
+                <span class="deep-link-skel-line deep-link-skel-w-75"></span>
+              </div>
+              <div class="deep-link-skel-option">
+                <span class="deep-link-skel-dot"></span>
+                <span class="deep-link-skel-line deep-link-skel-w-60"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- Quiz / Study Stage -->
-        <section id="quizView" class="quiz-view">
+        <section id="quizView" class="quiz-view hidden">
           <!-- Shared Study Set Banner -->
           <div id="sharedSetBanner" class="shared-set-banner hidden" role="region" aria-label="分享题单">
             <div class="shared-set-info">
@@ -183,6 +224,13 @@
               <h1 id="stageTitle" class="stage-title">导论</h1>
               <span id="stageMeta" class="stage-meta"></span>
             </div>
+            <button id="btnMobileFiltersToggle" class="mobile-filter-toggle" type="button" aria-expanded="false" aria-controls="filterBar chapterTagBar">
+              <svg class="mobile-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h18l-6.5 7.5v6.5l-5 2v-8.5L3 4.5z"/></svg>
+              <span id="mobileFilterToggleLabel" class="mobile-filter-label">筛选</span>
+              <span id="mobileFilterSummary" class="mobile-filter-summary hidden"></span>
+              <span id="mobileFilterCountBadge" class="mobile-filter-badge hidden">0</span>
+              <span class="mobile-filter-caret" aria-hidden="true">▾</span>
+            </button>
             <div id="chapterTagBar" class="chapter-tag-bar hidden" role="group" aria-label="本章标签">
               <button id="btnChOutOfScope" class="ch-tag-btn tag-oos" type="button" aria-pressed="false" title="将整章标为超纲（刷题与组卷时自动跳过）">整章超纲</button>
               <button id="btnChPoop" class="ch-tag-btn tag-poop" type="button" aria-pressed="false" title="将整章标为 💩（刷题与组卷时自动跳过）">整章 💩</button>
@@ -240,6 +288,28 @@
                   <span>答对自动下一题</span>
                 </span>
               </button>
+              <button id="btnShuffleQuestions" class="auto-next-switch" type="button" role="switch" aria-checked="false" title="随机打乱题目顺序（B1 共用题干组保持连续；背题模式保持教材顺序）">
+                <span class="auto-next-content">
+                  <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
+                    <rect width="38" height="22" rx="11" />
+                    <circle cx="11" cy="11" r="8" />
+                  </svg>
+                  <span>题目乱序</span>
+                </span>
+              </button>
+              <button id="btnShuffleOptions" class="auto-next-switch" type="button" role="switch" aria-checked="false" title="随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）">
+                <span class="auto-next-content">
+                  <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
+                    <rect width="38" height="22" rx="11" />
+                    <circle cx="11" cy="11" r="8" />
+                  </svg>
+                  <span>选项乱序</span>
+                </span>
+              </button>
+              <button id="btnReshuffle" class="reshuffle-btn hidden" type="button" title="重新生成随机顺序">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                <span>重新洗牌</span>
+              </button>
               <button id="btnResumeHint" class="link-btn hidden">回到上次题号</button>
             </div>
           </div>
@@ -269,7 +339,7 @@
                 <span id="qRecoveredBadge" class="q-badge recovered hidden" title="原题缺少印刷答案，可供复习参考">缺答提示</span>
               </div>
               <div class="q-actions">
-                <button id="btnWrongResolve" class="tool-btn hidden" title="将此题移出错题本">
+                <button id="btnWrongResolve" class="tool-btn hidden" title="将此题移出错题本" aria-label="移出错题">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
                   <span>移出错题</span>
                 </button>
@@ -280,18 +350,18 @@
                 <button id="btnTagOutOfScope" class="tool-btn tag-oos" type="button" title="标为超纲（刷题与组卷将跳过）" aria-pressed="false">
                   <span>超纲</span>
                 </button>
-                <button id="btnTagPoop" class="tool-btn tag-poop" type="button" title="标为 💩（刷题与组卷将跳过）" aria-pressed="false">
-                  <span>💩</span>
+                <button id="btnTagPoop" class="tool-btn tag-poop" type="button" title="标为 💩（刷题与组卷将跳过）" aria-label="标为排除题（刷题与组卷将跳过）" aria-pressed="false">
+                  <span aria-hidden="true">💩</span>
                 </button>
-                <button id="btnBookmark" class="tool-btn" title="收藏题目（F）" aria-pressed="false">
+                <button id="btnBookmark" class="tool-btn" title="收藏题目（F）" aria-label="收藏" aria-pressed="false">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
                   <span>收藏</span>
                 </button>
-                <button id="btnCopyLink" class="tool-btn tool-btn-outline" type="button" title="复制本题直达链接">
+                <button id="btnCopyLink" class="tool-btn tool-btn-outline" type="button" title="复制本题直达链接" aria-label="复制链接">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
                   <span>复制链接</span>
                 </button>
-                <button id="btnTagPopover" class="tool-btn tool-btn-outline" type="button" title="管理自定义标签" aria-expanded="false" aria-controls="tagPopover">
+                <button id="btnTagPopover" class="tool-btn tool-btn-outline" type="button" title="管理自定义标签" aria-label="标签" aria-expanded="false" aria-controls="tagPopover">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
                   <span>标签</span>
                 </button>
@@ -428,6 +498,7 @@
           <span><i class="dot good"></i>掌握</span>
           <span><i class="dot mid"></i>模糊</span>
           <span><i class="dot bad"></i>错题</span>
+          <span id="sheetLegendPending" class="hidden"><i class="dot pending"></i>待自评</span>
         </div>
 
         <div class="sheet-title-row">
