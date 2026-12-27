@@ -350,7 +350,8 @@
   let currentTheme = resolveTheme(currentPreference);
   const listeners = new Set();
   const mountedPickers = [];
-  let activeMenuCloser = null;
+  let settingsModal = null;
+  let activeSettingsTrigger = null;
 
   function applyDomTheme(prefId) {
     const pref = normalizeThemePreference(prefId);
@@ -367,10 +368,20 @@
   // Apply synchronously before first paint to prevent theme flash.
   applyDomTheme(currentPreference);
 
+  function getCurrentThemeSummary() {
+    const meta = getThemeMeta(currentTheme);
+    if (currentPreference === SYSTEM_THEME_ID) {
+      return `跟随系统 · ${getResolvedSchemeLabel(resolveSystemTheme())}`;
+    }
+    return meta.name;
+  }
+
   function syncPickerStates() {
     const meta = getThemeMeta(currentTheme);
     const isSystem = currentPreference === SYSTEM_THEME_ID;
     const systemResolvedLabel = getResolvedSchemeLabel(resolveSystemTheme());
+    const summary = getCurrentThemeSummary();
+
     mountedPickers.forEach(p => {
       if (p.dot) {
         if (isSystem) {
@@ -381,26 +392,28 @@
         }
       }
       if (p.label) {
-        p.label.textContent = isSystem ? "跟随系统" : meta.name;
+        p.label.textContent = "设置";
       }
       if (p.trigger) {
-        if (isSystem) {
-          p.trigger.title = `切换外观主题（当前：跟随系统 · ${systemResolvedLabel}）`;
-          p.trigger.setAttribute("aria-label", `切换外观主题，当前：跟随系统，${systemResolvedLabel}`);
-        } else {
-          p.trigger.title = `切换外观主题（当前：${meta.name}）`;
-          p.trigger.setAttribute("aria-label", `切换外观主题，当前：${meta.name}`);
-        }
+        p.trigger.title = `设置（当前主题：${summary}）`;
+        p.trigger.setAttribute("aria-label", `设置，当前主题：${summary}`);
       }
-      if (p.systemDesc) {
-        p.systemDesc.textContent = `自动切换 · 当前${systemResolvedLabel}`;
+    });
+
+    if (settingsModal) {
+      if (settingsModal.currentBadge) {
+        settingsModal.currentBadge.textContent = summary;
       }
-      p.items.forEach(item => {
+      if (settingsModal.systemDesc) {
+        settingsModal.systemDesc.textContent = `自动切换 · 当前${systemResolvedLabel}`;
+      }
+      settingsModal.items.forEach(item => {
         const checked = item.dataset.themeId === currentPreference;
         item.setAttribute("aria-checked", checked ? "true" : "false");
+        item.setAttribute("tabindex", checked ? "0" : "-1");
         item.classList.toggle("is-active", checked);
       });
-    });
+    }
   }
 
   function notifyListeners(source) {
@@ -517,76 +530,95 @@
     return sw;
   }
 
-  function mountPicker(triggerEl) {
-    if (!triggerEl || triggerEl.dataset.themePickerMounted === "1") return null;
-    triggerEl.dataset.themePickerMounted = "1";
+  function buildSettingsIconSvg() {
+    return (
+      `<svg class="theme-trigger-icon settings-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+        `<circle cx="12" cy="12" r="3"/>` +
+        `<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>` +
+      `</svg>`
+    );
+  }
 
-    const variant = triggerEl.getAttribute("data-theme-picker") || "icon";
-    const overflowLabelText = triggerEl.getAttribute("data-overflow-label")
-      || (triggerEl.querySelector(".overflow-item-label") ? triggerEl.querySelector(".overflow-item-label").textContent.trim() : "");
-    const wrapper = document.createElement("div");
-    wrapper.className = "theme-picker";
-    triggerEl.parentNode.insertBefore(wrapper, triggerEl);
-    wrapper.appendChild(triggerEl);
+  function buildCheckEl() {
+    const check = document.createElement("span");
+    check.className = "theme-option-check";
+    check.setAttribute("aria-hidden", "true");
+    check.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+    return check;
+  }
 
-    triggerEl.classList.add("theme-trigger");
-    triggerEl.setAttribute("type", "button");
-    triggerEl.setAttribute("aria-haspopup", "menu");
-    triggerEl.setAttribute("aria-expanded", "false");
+  function resetTriggersExpanded() {
+    mountedPickers.forEach(p => {
+      if (p.trigger) p.trigger.setAttribute("aria-expanded", "false");
+    });
+  }
 
-    let dotEl = null;
-    let labelEl = null;
-
-    if (variant === "pill") {
-      triggerEl.innerHTML =
-        `<span class="theme-swatch-dot" aria-hidden="true"></span>` +
-        `<span class="theme-trigger-label"></span>` +
-        `<svg class="theme-trigger-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
-      dotEl = triggerEl.querySelector(".theme-swatch-dot");
-      labelEl = triggerEl.querySelector(".theme-trigger-label");
-    } else {
-      triggerEl.innerHTML =
-        `<svg class="theme-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
-          `<circle cx="13.5" cy="6.5" r="0.8" fill="currentColor"/>` +
-          `<circle cx="17.5" cy="10.5" r="0.8" fill="currentColor"/>` +
-          `<circle cx="8.5" cy="7.5" r="0.8" fill="currentColor"/>` +
-          `<circle cx="6.5" cy="12.5" r="0.8" fill="currentColor"/>` +
-          `<path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/>` +
-        `</svg>` +
-        (overflowLabelText ? `<span class="overflow-item-label"></span>` : "") +
-        `<span class="theme-swatch-dot theme-swatch-badge" aria-hidden="true"></span>`;
-      dotEl = triggerEl.querySelector(".theme-swatch-dot");
-      if (overflowLabelText) {
-        const overflowSpan = triggerEl.querySelector(".overflow-item-label");
-        if (overflowSpan) overflowSpan.textContent = overflowLabelText;
-      }
+  function ensureSettingsModal() {
+    if (settingsModal && settingsModal.dialog && settingsModal.dialog.isConnected) {
+      return settingsModal;
     }
+    if (!document.body) return null;
 
-    const menuId = triggerEl.id ? `${triggerEl.id}Menu` : `themeMenu_${mountedPickers.length + 1}`;
-    triggerEl.setAttribute("aria-controls", menuId);
+    const dialog = document.createElement("dialog");
+    dialog.id = "settingsModal";
+    dialog.className = "modal-dialog settings-dialog";
+    dialog.setAttribute("aria-labelledby", "settingsModalTitle");
 
-    const menu = document.createElement("div");
-    menu.id = menuId;
-    menu.className = "theme-menu hidden";
-    menu.inert = true;
+    const card = document.createElement("div");
+    card.className = "modal-card settings-card";
+    dialog.appendChild(card);
 
-    const head = document.createElement("div");
-    head.id = `${menuId}Head`;
-    head.className = "theme-menu-head";
-    head.textContent = `外观主题 · ${THEMES.length} 种风格`;
-    menu.appendChild(head);
+    const header = document.createElement("div");
+    header.className = "modal-header";
+    const title = document.createElement("h2");
+    title.id = "settingsModalTitle";
+    title.textContent = "设置";
+    header.appendChild(title);
 
-    const menuList = document.createElement("div");
-    menuList.className = "theme-menu-list";
-    menuList.setAttribute("role", "menu");
-    if (head && head.id) {
-      menuList.setAttribute("aria-labelledby", head.id);
-    } else {
-      menuList.setAttribute("aria-label", "选择外观主题");
-    }
-    menu.appendChild(menuList);
+    const closeBtn = document.createElement("button");
+    closeBtn.id = "btnCloseSettingsModal";
+    closeBtn.className = "icon-btn";
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "关闭设置");
+    closeBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>`;
+    header.appendChild(closeBtn);
+    card.appendChild(header);
 
-    function selectTheme(themeId, { restoreFocus = true } = {}) {
+    const body = document.createElement("div");
+    body.id = "settingsModalBody";
+    body.className = "modal-body settings-body";
+    card.appendChild(body);
+
+    const customSections = document.createElement("div");
+    customSections.id = "settingsCustomSections";
+    customSections.className = "settings-custom-sections hidden";
+    body.appendChild(customSections);
+
+    const themeSection = document.createElement("section");
+    themeSection.className = "settings-section settings-theme-section";
+    themeSection.setAttribute("aria-labelledby", "settingsThemeHeading");
+    body.appendChild(themeSection);
+
+    const themeHead = document.createElement("div");
+    themeHead.className = "settings-section-head";
+    const themeHeading = document.createElement("h3");
+    themeHeading.id = "settingsThemeHeading";
+    themeHeading.className = "settings-section-title";
+    themeHeading.textContent = `外观主题 · ${THEMES.length} 种风格`;
+    const currentBadge = document.createElement("span");
+    currentBadge.id = "settingsThemeCurrent";
+    currentBadge.className = "settings-section-badge";
+    themeHead.appendChild(themeHeading);
+    themeHead.appendChild(currentBadge);
+    themeSection.appendChild(themeHead);
+
+    const themeGrid = document.createElement("div");
+    themeGrid.className = "theme-menu-list settings-theme-grid";
+    themeGrid.setAttribute("role", "radiogroup");
+    themeGrid.setAttribute("aria-labelledby", "settingsThemeHeading");
+    themeSection.appendChild(themeGrid);
+
+    function selectTheme(themeId) {
       const next = setTheme(themeId, { source: "picker" });
       const meta = getThemeMeta(next);
       if (window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
@@ -595,21 +627,12 @@
           : `已切换至${meta.name}主题`;
         window.LiveAnnouncer.announce(msg, "polite");
       }
-      closeMenu(restoreFocus);
-    }
-
-    function buildCheckEl() {
-      const check = document.createElement("span");
-      check.className = "theme-option-check";
-      check.setAttribute("aria-hidden", "true");
-      check.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
-      return check;
     }
 
     const systemBtn = document.createElement("button");
     systemBtn.type = "button";
     systemBtn.className = "theme-option theme-option--system";
-    systemBtn.setAttribute("role", "menuitemradio");
+    systemBtn.setAttribute("role", "radio");
     systemBtn.setAttribute("aria-checked", "false");
     systemBtn.setAttribute("tabindex", "-1");
     systemBtn.dataset.themeId = SYSTEM_THEME_ID;
@@ -628,25 +651,21 @@
     systemBtn.appendChild(systemTextWrap);
     systemBtn.appendChild(buildCheckEl());
 
-    systemBtn.addEventListener("click", e => {
-      const inOpenOverflow = Boolean(wrapper.closest(".header-overflow-menu.is-open"));
-      if (!inOpenOverflow) {
-        e.stopPropagation();
-      }
-      selectTheme(SYSTEM_THEME_ID, { restoreFocus: !inOpenOverflow });
+    systemBtn.addEventListener("click", () => {
+      selectTheme(SYSTEM_THEME_ID);
     });
-    menuList.appendChild(systemBtn);
+    themeGrid.appendChild(systemBtn);
 
     const divider = document.createElement("div");
     divider.className = "theme-menu-divider";
-    divider.setAttribute("role", "separator");
-    menuList.appendChild(divider);
+    divider.setAttribute("aria-hidden", "true");
+    themeGrid.appendChild(divider);
 
     const manualItems = THEMES.map(theme => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "theme-option";
-      btn.setAttribute("role", "menuitemradio");
+      btn.setAttribute("role", "radio");
       btn.setAttribute("aria-checked", "false");
       btn.setAttribute("tabindex", "-1");
       btn.dataset.themeId = theme.id;
@@ -666,213 +685,19 @@
       btn.appendChild(textWrap);
       btn.appendChild(buildCheckEl());
 
-      btn.addEventListener("click", e => {
-        const inOpenOverflow = Boolean(wrapper.closest(".header-overflow-menu.is-open"));
-        if (!inOpenOverflow) {
-          e.stopPropagation();
-        }
-        selectTheme(theme.id, { restoreFocus: !inOpenOverflow });
+      btn.addEventListener("click", () => {
+        selectTheme(theme.id);
       });
 
-      menuList.appendChild(btn);
+      themeGrid.appendChild(btn);
       return btn;
     });
 
     const items = [systemBtn].concat(manualItems);
 
-    wrapper.appendChild(menu);
-
-    let isOpen = false;
-    let closeTransitionCleanup = null;
-    let scrollCueRaf = 0;
-
-    function prefersReducedMotion() {
-      return Boolean(
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      );
-    }
-
-    function cancelCloseTransition() {
-      if (closeTransitionCleanup) {
-        closeTransitionCleanup();
-        closeTransitionCleanup = null;
-      }
-    }
-
-    function updateScrollCue() {
-      if (!isOpen) {
-        menu.classList.remove("has-scroll-bottom");
-        return;
-      }
-      const scrollHeight = Number(menuList.scrollHeight) || 0;
-      const clientHeight = Number(menuList.clientHeight) || 0;
-      const scrollTop = Number(menuList.scrollTop) || 0;
-      const maxScroll = scrollHeight - clientHeight;
-      const hasMoreBelow = maxScroll > 2 && scrollTop < maxScroll - 2;
-      menu.classList.toggle("has-scroll-bottom", hasMoreBelow);
-    }
-
-    function scheduleScrollCue() {
-      updateScrollCue();
-      if (typeof requestAnimationFrame === "function") {
-        if (scrollCueRaf && typeof cancelAnimationFrame === "function") {
-          cancelAnimationFrame(scrollCueRaf);
-        }
-        scrollCueRaf = requestAnimationFrame(() => {
-          scrollCueRaf = 0;
-          updateScrollCue();
-        });
-      }
-    }
-
-    menuList.addEventListener("scroll", updateScrollCue, { passive: true });
-
-    function clampMenuPosition() {
-      const setShiftX = val => {
-        if (typeof menu.style.setProperty === "function") {
-          menu.style.setProperty("--theme-menu-shift-x", val);
-        }
-      };
-      setShiftX("0px");
-      const pos = window.getComputedStyle(menu).position;
-      if (pos !== "absolute" && pos !== "fixed") return;
-      const rect = menu.getBoundingClientRect();
-      const width = menu.offsetWidth || rect.width;
-      const right = rect.right;
-      const left = right - width;
-      const pad = 8;
-      let shiftX = 0;
-      if (left < pad) {
-        shiftX = pad - left;
-      } else if (right > window.innerWidth - pad) {
-        shiftX = (window.innerWidth - pad) - right;
-      }
-      if (shiftX !== 0) {
-        setShiftX(`${Math.round(shiftX)}px`);
-      }
-    }
-
-    function openMenu(focusTarget) {
-      if (activeMenuCloser && activeMenuCloser !== closeMenu) {
-        activeMenuCloser(false);
-      }
-      cancelCloseTransition();
-      menu.classList.remove("is-closing", "is-entering");
-      menu.inert = false;
-      isOpen = true;
-      const isStaticInline =
-        typeof window !== "undefined" &&
-        typeof window.getComputedStyle === "function" &&
-        window.getComputedStyle(menu).position === "static";
-      if (isStaticInline && !prefersReducedMotion()) {
-        menu.classList.add("is-entering");
-        menu.classList.remove("hidden");
-        void menu.offsetWidth;
-        menu.classList.remove("is-entering");
-      } else {
-        menu.classList.remove("hidden");
-      }
-      triggerEl.setAttribute("aria-expanded", "true");
-      activeMenuCloser = closeMenu;
-      menuList.scrollTop = 0;
-      clampMenuPosition();
-
-      if (focusTarget === "first") {
-        items[0].focus();
-      } else if (focusTarget === "last") {
-        items[items.length - 1].focus();
-      } else if (focusTarget === "active") {
-        const active = items.find(i => i.dataset.themeId === currentPreference) || items[0];
-        active.focus();
-      }
-      scheduleScrollCue();
-    }
-
-    function closeMenu(restoreFocus) {
-      if (!isOpen) return;
-      isOpen = false;
-      cancelCloseTransition();
-      menu.classList.remove("is-entering");
-      menu.inert = true;
-      if (scrollCueRaf && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(scrollCueRaf);
-        scrollCueRaf = 0;
-      }
-      menu.classList.remove("has-scroll-bottom");
-      triggerEl.setAttribute("aria-expanded", "false");
-      if (activeMenuCloser === closeMenu) {
-        activeMenuCloser = null;
-      }
-      if (prefersReducedMotion()) {
-        menu.classList.remove("is-closing");
-        menu.classList.add("hidden");
-      } else {
-        menu.classList.add("is-closing", "hidden");
-        let finished = false;
-        let timerId = null;
-        const finish = () => {
-          if (finished) return;
-          finished = true;
-          if (timerId !== null) {
-            clearTimeout(timerId);
-            timerId = null;
-          }
-          menu.removeEventListener("transitionend", onEnd);
-          menu.classList.remove("is-closing");
-          if (closeTransitionCleanup === finish) {
-            closeTransitionCleanup = null;
-          }
-        };
-        const onEnd = e => {
-          if (e && e.target !== menu) return;
-          finish();
-        };
-        closeTransitionCleanup = finish;
-        menu.addEventListener("transitionend", onEnd);
-        timerId = setTimeout(finish, 220);
-        if (timerId && typeof timerId.unref === "function") timerId.unref();
-      }
-      if (restoreFocus) {
-        triggerEl.focus();
-      }
-    }
-
-    triggerEl.addEventListener("click", e => {
-      e.stopPropagation();
-      if (isOpen) {
-        closeMenu(false);
-      } else {
-        openMenu(e.detail === 0 ? "active" : null);
-      }
-    });
-
-    triggerEl.addEventListener("keydown", e => {
-      if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!isOpen) {
-          openMenu(e.key === "ArrowDown" ? "first" : "active");
-        } else if (e.key === "ArrowDown") {
-          items[0].focus();
-        } else {
-          closeMenu(true);
-        }
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        e.stopPropagation();
-        openMenu("last");
-      } else if (e.key === "Escape" && isOpen) {
-        e.preventDefault();
-        e.stopPropagation();
-        closeMenu(true);
-      }
-    });
-
     function getColumnCount() {
       const style = typeof window.getComputedStyle === "function"
-        ? window.getComputedStyle(menuList)
+        ? window.getComputedStyle(themeGrid)
         : null;
       const raw = style && typeof style.gridTemplateColumns === "string"
         ? style.gridTemplateColumns.trim()
@@ -882,14 +707,10 @@
       return tracks > 0 ? tracks : 1;
     }
 
-    menu.addEventListener("keydown", e => {
+    themeGrid.addEventListener("keydown", e => {
       const idx = items.indexOf(document.activeElement);
       const len = items.length;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        closeMenu(true);
-      } else if (e.key === "ArrowRight") {
+      if (e.key === "ArrowRight") {
         e.preventDefault();
         e.stopPropagation();
         const nextIdx = idx < 0 ? 0 : (idx + 1) % len;
@@ -937,14 +758,186 @@
         if (idx >= 0) {
           e.preventDefault();
           e.stopPropagation();
-          selectTheme(items[idx].dataset.themeId, { restoreFocus: true });
+          selectTheme(items[idx].dataset.themeId);
         }
-      } else if (e.key === "Tab") {
-        closeMenu(false);
       }
     });
 
-    const record = { wrapper, trigger: triggerEl, dot: dotEl, label: labelEl, menu, menuList, items, systemDesc: systemDescEl, closeMenu };
+    closeBtn.addEventListener("click", () => closeSettings(true));
+
+    dialog.addEventListener("close", () => {
+      resetTriggersExpanded();
+      const usingFocusManager = Boolean(
+        window.FocusManager
+        && typeof window.FocusManager.openModalDialog === "function"
+        && typeof dialog.showModal === "function"
+      );
+      if (!usingFocusManager && activeSettingsTrigger && typeof activeSettingsTrigger.focus === "function") {
+        activeSettingsTrigger.focus();
+      }
+      activeSettingsTrigger = null;
+    });
+
+    dialog.addEventListener("click", e => {
+      if (e.target === dialog) {
+        const usingFocusManager = Boolean(
+          window.FocusManager
+          && typeof window.FocusManager.openModalDialog === "function"
+          && typeof dialog.showModal === "function"
+        );
+        if (!usingFocusManager) {
+          closeSettings(true);
+        }
+      }
+    });
+
+    dialog.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !e.defaultPrevented && dialog.open && typeof dialog.showModal !== "function") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSettings(true);
+      }
+    });
+
+    document.body.appendChild(dialog);
+
+    settingsModal = {
+      dialog,
+      card,
+      body,
+      closeBtn,
+      customSections,
+      themeGrid,
+      currentBadge,
+      systemDesc: systemDescEl,
+      items,
+    };
+    syncPickerStates();
+    return settingsModal;
+  }
+
+  function openSettings(triggerEl) {
+    const modal = ensureSettingsModal();
+    if (!modal) return;
+    const { dialog, closeBtn } = modal;
+    activeSettingsTrigger = triggerEl || document.activeElement || null;
+    resetTriggersExpanded();
+    if (triggerEl && typeof triggerEl.setAttribute === "function") {
+      triggerEl.setAttribute("aria-expanded", "true");
+    }
+
+    if (
+      window.FocusManager
+      && typeof window.FocusManager.openModalDialog === "function"
+      && typeof dialog.showModal === "function"
+    ) {
+      window.FocusManager.openModalDialog(dialog, triggerEl, closeBtn);
+      return;
+    }
+
+    if (typeof dialog.showModal === "function") {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.open = true;
+      dialog.setAttribute("open", "");
+      dialog.classList.remove("hidden");
+    }
+    if (closeBtn && typeof closeBtn.focus === "function") {
+      closeBtn.focus();
+    }
+  }
+
+  function closeSettings(restoreFocus = true) {
+    if (!settingsModal || !settingsModal.dialog) return;
+    const { dialog } = settingsModal;
+    const triggerToRestore = activeSettingsTrigger;
+    resetTriggersExpanded();
+
+    if (
+      window.FocusManager
+      && typeof window.FocusManager.closeModalDialog === "function"
+      && typeof dialog.showModal === "function"
+    ) {
+      window.FocusManager.closeModalDialog(dialog);
+      return;
+    }
+
+    if (typeof dialog.close === "function" && dialog.open) {
+      if (!restoreFocus) activeSettingsTrigger = null;
+      dialog.close();
+      return;
+    }
+
+    if (dialog.open) {
+      dialog.open = false;
+      dialog.removeAttribute("open");
+      dialog.classList.add("hidden");
+      activeSettingsTrigger = null;
+      if (restoreFocus && triggerToRestore && typeof triggerToRestore.focus === "function") {
+        triggerToRestore.focus();
+      }
+    }
+  }
+
+  function getSettingsContainer() {
+    const modal = ensureSettingsModal();
+    return modal ? modal.customSections : null;
+  }
+
+  function mountPicker(triggerEl) {
+    if (!triggerEl || triggerEl.dataset.themePickerMounted === "1") return null;
+    triggerEl.dataset.themePickerMounted = "1";
+    ensureSettingsModal();
+
+    const variant = triggerEl.getAttribute("data-theme-picker") || "icon";
+    const overflowLabelText = triggerEl.getAttribute("data-overflow-label")
+      || (triggerEl.querySelector(".overflow-item-label") ? triggerEl.querySelector(".overflow-item-label").textContent.trim() : "");
+    const wrapper = document.createElement("div");
+    wrapper.className = "theme-picker";
+    triggerEl.parentNode.insertBefore(wrapper, triggerEl);
+    wrapper.appendChild(triggerEl);
+
+    triggerEl.classList.add("theme-trigger", "settings-trigger");
+    triggerEl.setAttribute("type", "button");
+    triggerEl.setAttribute("aria-haspopup", "dialog");
+    triggerEl.setAttribute("aria-expanded", "false");
+    triggerEl.setAttribute("aria-controls", "settingsModal");
+
+    let dotEl = null;
+    let labelEl = null;
+
+    if (variant === "pill") {
+      triggerEl.innerHTML =
+        buildSettingsIconSvg() +
+        `<span class="theme-trigger-label">设置</span>` +
+        `<span class="theme-swatch-dot" aria-hidden="true"></span>`;
+      dotEl = triggerEl.querySelector(".theme-swatch-dot");
+      labelEl = triggerEl.querySelector(".theme-trigger-label");
+    } else {
+      triggerEl.innerHTML =
+        buildSettingsIconSvg() +
+        (overflowLabelText ? `<span class="overflow-item-label"></span>` : "") +
+        `<span class="theme-swatch-dot theme-swatch-badge" aria-hidden="true"></span>`;
+      dotEl = triggerEl.querySelector(".theme-swatch-dot");
+      if (overflowLabelText) {
+        const overflowSpan = triggerEl.querySelector(".overflow-item-label");
+        if (overflowSpan) overflowSpan.textContent = overflowLabelText;
+      }
+    }
+
+    triggerEl.addEventListener("click", e => {
+      const inOpenOverflow = Boolean(wrapper.closest(".header-overflow-menu.is-open"));
+      if (!inOpenOverflow) {
+        e.stopPropagation();
+      }
+      if (settingsModal && settingsModal.dialog && settingsModal.dialog.open) {
+        closeSettings(true);
+      } else {
+        openSettings(triggerEl);
+      }
+    });
+
+    const record = { wrapper, trigger: triggerEl, dot: dotEl, label: labelEl };
     mountedPickers.push(record);
     syncPickerStates();
     return record;
@@ -956,29 +949,21 @@
   }
 
   function closeMenus(scope, restoreFocus) {
-    const container = scope && typeof scope.contains === "function" ? scope : null;
-    mountedPickers.forEach(p => {
-      if (!container || container.contains(p.wrapper)) {
-        p.closeMenu(Boolean(restoreFocus));
+    if (scope && typeof scope.contains === "function") {
+      if (!settingsModal || !settingsModal.dialog || !scope.contains(settingsModal.dialog)) {
+        return;
       }
-    });
+    }
+    closeSettings(Boolean(restoreFocus));
   }
 
-  document.addEventListener("click", e => {
-    if (!activeMenuCloser) return;
-    const hit = mountedPickers.some(p => p.wrapper.contains(e.target));
-    if (!hit) activeMenuCloser(false);
-  });
-
   document.addEventListener("keydown", e => {
-    if (e.key !== "Escape" || e.defaultPrevented || !activeMenuCloser) return;
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (!settingsModal || !settingsModal.dialog || !settingsModal.dialog.open) return;
+    if (typeof settingsModal.dialog.showModal === "function") return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    activeMenuCloser(true);
-  });
-
-  window.addEventListener("resize", () => {
-    if (activeMenuCloser) activeMenuCloser(false);
+    closeSettings(true);
   });
 
   window.addEventListener("storage", e => {
@@ -1009,6 +994,9 @@
     getThemePreference: () => currentPreference,
     setTheme,
     mountPickers,
+    openSettings,
+    closeSettings,
+    getSettingsContainer,
     closeMenus,
     onChange(fn) {
       if (typeof fn === "function") listeners.add(fn);

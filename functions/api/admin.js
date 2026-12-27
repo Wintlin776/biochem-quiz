@@ -4,6 +4,7 @@
 // Protected by the admin passphrase (is_admin=1 in passphrase_accounts, or ADMIN_PASSPHRASE_HASH).
 
 import {
+  COURSE_ID_SET,
   COURSE_SYNC_NAMESPACES,
   DEFAULT_MAX_MEMBER_KEYS,
   LEGACY_KV_NAMESPACE,
@@ -30,6 +31,19 @@ import {
   sha256Hex,
   syncOwnersForHash,
 } from "../_lib/accounts.js";
+import {
+  MAX_MAINTENANCE_MESSAGE_LEN,
+  getAllCourseSiteStatuses,
+  normalizeSiteStatuses,
+  setCourseSiteStatus,
+} from "../_lib/site-status.js";
+import {
+  createNotice,
+  deleteNotice,
+  listNotices,
+  serializeNotice,
+  updateNotice,
+} from "../_lib/notices.js";
 
 const METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
 const MAX_BODY_BYTES = 16 * 1024; // 16 KB
@@ -276,8 +290,23 @@ export async function onRequestGet(context) {
          WHERE status <> 'deleted'
        ) AND expires_at > ?`
     ).bind(todayKey, nowMs);
+    const buildSiteStatusStmt = () => db.prepare("SELECT course, is_open, maintenance_message, updated_at FROM course_site_status");
+    const buildNoticesStmt = () => db.prepare(
+      `SELECT id, title, content, is_active, created_at, updated_at
+       FROM admin_notices
+       ORDER BY updated_at DESC, id DESC
+       LIMIT 20`
+    );
 
-    const runDashboardBatch = () => batchRead(db, [acctStmt, buildVentStmt(), actStmt, buildSyncStmt(), buildRateStmt()]);
+    const runDashboardBatch = () => batchRead(db, [
+      acctStmt,
+      buildVentStmt(),
+      actStmt,
+      buildSyncStmt(),
+      buildRateStmt(),
+      buildSiteStatusStmt(),
+      buildNoticesStmt(),
+    ]);
     const runDashboardFallback = async () => {
       const readOptionalTable = async buildStmt => {
         try {
@@ -315,31 +344,35 @@ export async function onRequestGet(context) {
         actStmt.all(),
         readSyncFallback(),
         readOptionalTable(buildRateStmt),
+        readOptionalTable(buildSiteStatusStmt),
+        readOptionalTable(buildNoticesStmt),
       ]);
     };
 
-    let acctRes, ventRes, actRes, syncRes, rateRes;
+    let acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes;
     try {
-      [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardBatch();
+      [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardBatch();
     } catch (err) {
       if (isMissingColumnError(err)) {
         const migrated = await ensureSyncRecordCountColumn(db);
         if (migrated) {
           try {
-            [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardBatch();
+            [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardBatch();
           } catch (retryErr) {
             if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
-            [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+            [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardFallback();
           }
         } else {
-          [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+          [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardFallback();
         }
       } else if (isMissingTableError(err)) {
-        [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+        [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardFallback();
       } else {
         throw err;
       }
     }
+    const siteStatuses = normalizeSiteStatuses(siteStatusRes?.results || []);
+    const notices = (noticesRes?.results || []).map(serializeNotice);
 
     const accountRows = acctRes?.results || [];
     const recordCounts = new Map();
@@ -407,7 +440,7 @@ export async function onRequestGet(context) {
       totalAiTokens: accounts.reduce((s, a) => s + a.aiTokensTotal, 0),
     };
 
-    return jsonWithSecurity({ ok: true, summary, accounts, activities }, 200, request, METHODS);
+    return jsonWithSecurity({ ok: true, summary, accounts, activities, siteStatuses, notices }, 200, request, METHODS);
   } catch (err) {
     logError("admin_get_failed", err);
     const status = err?.status === 503 ? 503 : 500;
@@ -430,6 +463,24 @@ export async function onRequestPost(context) {
       return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
+
+    if (body?.action === "notice_create") {
+      try {
+        const notice = await createNotice(db, {
+          title: body?.title,
+          content: body?.content,
+          isActive: body?.isActive !== false,
+          nowMs,
+        });
+        const notices = await listNotices(db, { limit: 20 });
+        return jsonWithSecurity({ ok: true, notice, notices }, 201, request, METHODS);
+      } catch (err) {
+        if (err?.status === 400) {
+          return jsonWithSecurity({ error: err.message }, 400, request, METHODS);
+        }
+        throw err;
+      }
+    }
 
     const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const currentCount = await getMemberCount(db);
@@ -570,6 +621,52 @@ export async function onRequestPatch(context) {
     }
     const body = parsed.data;
 
+    if (body?.action === "site_status") {
+      const course = typeof body?.course === "string" ? body.course.trim() : "";
+      if (!COURSE_ID_SET.has(course)) {
+        return jsonWithSecurity({ error: "无效的学科 ID" }, 400, request, METHODS);
+      }
+      if (body.isOpen !== undefined && typeof body.isOpen !== "boolean") {
+        return jsonWithSecurity({ error: "站点开关状态必须为布尔值" }, 400, request, METHODS);
+      }
+      if (body.maintenanceMessage !== undefined && typeof body.maintenanceMessage !== "string") {
+        return jsonWithSecurity({ error: "维护提示语必须为文本" }, 400, request, METHODS);
+      }
+      if (typeof body.maintenanceMessage === "string" && body.maintenanceMessage.trim().length > MAX_MAINTENANCE_MESSAGE_LEN) {
+        return jsonWithSecurity({ error: `维护提示语不能超过 ${MAX_MAINTENANCE_MESSAGE_LEN} 个字符` }, 400, request, METHODS);
+      }
+      const siteStatus = await setCourseSiteStatus(db, {
+        course,
+        isOpen: body.isOpen,
+        maintenanceMessage: body.maintenanceMessage,
+        nowMs,
+      });
+      const siteStatuses = await getAllCourseSiteStatuses(db);
+      return jsonWithSecurity({ ok: true, siteStatus, siteStatuses }, 200, request, METHODS);
+    }
+
+    if (body?.action === "notice_update") {
+      try {
+        const notice = await updateNotice(db, {
+          id: body?.id,
+          title: body?.title,
+          content: body?.content,
+          isActive: body?.isActive,
+          nowMs,
+        });
+        if (!notice) {
+          return jsonWithSecurity({ error: "未找到该通知记录" }, 404, request, METHODS);
+        }
+        const notices = await listNotices(db, { limit: 20 });
+        return jsonWithSecurity({ ok: true, notice, notices }, 200, request, METHODS);
+      } catch (err) {
+        if (err?.status === 400) {
+          return jsonWithSecurity({ error: err.message }, 400, request, METHODS);
+        }
+        throw err;
+      }
+    }
+
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {
       return jsonWithSecurity({ error: "无效的口令 ID" }, 400, request, METHODS);
@@ -669,6 +766,22 @@ export async function onRequestDelete(context) {
       return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
+
+    if (body?.action === "notice_delete") {
+      try {
+        const deleted = await deleteNotice(db, body?.id);
+        if (!deleted) {
+          return jsonWithSecurity({ error: "未找到该通知记录" }, 404, request, METHODS);
+        }
+        const notices = await listNotices(db, { limit: 20 });
+        return jsonWithSecurity({ ok: true, notices }, 200, request, METHODS);
+      } catch (err) {
+        if (err?.status === 400) {
+          return jsonWithSecurity({ error: err.message }, 400, request, METHODS);
+        }
+        throw err;
+      }
+    }
 
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {

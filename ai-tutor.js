@@ -343,7 +343,7 @@
         // Display math token
         const dmMatch = trimmed.match(/^\uE000DMATH_(\d+)\uE001$/);
         if (dmMatch) {
-          out.push(`\uE000DMATH_${dmMatch[1]}\uE001`);
+          out.push(`\uE000DMATH_${Number(dmMatch[1])}\uE001`);
           i++;
           continue;
         }

@@ -361,6 +361,34 @@ button, a { font: inherit; }
 .course-card:has(.course-card-link:focus-visible) .course-card-link {
   outline: none;
 }
+.course-card.is-maintenance {
+  opacity: 0.78;
+  border-style: dashed;
+}
+.course-card.is-maintenance:hover {
+  border-color: var(--mid);
+}
+.course-maintenance-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--warn-badge-bg);
+  color: var(--warn-badge-ink);
+  vertical-align: middle;
+  margin-left: 8px;
+  white-space: nowrap;
+}
+.course-maintenance-note {
+  margin: -4px 0 0;
+  font-size: 0.8rem;
+  color: var(--warn-badge-ink);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
 
 .course-top {
   display: flex;
@@ -1258,6 +1286,156 @@ html[data-theme="biolum"] .sync-pill-btn.admin-action-btn.is-refreshed:hover {
 .admin-panel-head h2 { margin: 0; font-size: 1.04rem; font-weight: 720; }
 .admin-muted { font-size: 0.8rem; color: var(--muted); }
 .admin-pending-list { display: flex; flex-direction: column; gap: 10px; }
+.admin-site-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.admin-site-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  min-width: 0;
+}
+.admin-site-row.is-closed {
+  border-color: var(--mid);
+  background: var(--surface-2);
+}
+.admin-site-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.admin-site-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.admin-site-title strong {
+  font-size: 0.9rem;
+  font-weight: 680;
+  color: var(--ink);
+}
+.admin-site-msg-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.admin-site-msg-input {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 34px;
+  font-size: 0.8rem;
+}
+.admin-site-save-btn {
+  height: 34px;
+  padding: 0 10px;
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .admin-site-list {
+    grid-template-columns: 1fr;
+  }
+  .admin-site-msg-input {
+    font-size: 16px;
+    height: 38px;
+  }
+  .admin-site-save-btn {
+    height: 38px;
+  }
+}
+.admin-notice-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.admin-notice-textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+.admin-notice-textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.admin-notice-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.admin-notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.admin-notice-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.admin-notice-item.is-inactive {
+  opacity: 0.72;
+  background: var(--surface-2);
+}
+.admin-notice-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.admin-notice-item-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.admin-notice-item-title strong {
+  font-size: 0.9rem;
+  font-weight: 680;
+  color: var(--ink);
+}
+.admin-notice-item-ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.admin-notice-item-body {
+  font-size: 0.84rem;
+  color: var(--ink-2);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .admin-notice-textarea {
+    font-size: 16px;
+  }
+}
 .admin-pending-item {
   display: flex;
   align-items: center;

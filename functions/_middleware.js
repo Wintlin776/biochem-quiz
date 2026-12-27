@@ -1,3 +1,10 @@
+import {
+  getCourseSiteStatus,
+  getDefaultCourseSiteStatus,
+  renderMaintenanceResponse,
+  resolveCourseFromPagePath,
+} from "./_lib/site-status.js";
+
 const BLOCKED_EXACT = new Set([
   "/agents.md",
   "/readme.md",
@@ -82,6 +89,19 @@ export async function onRequest(context) {
       break;
     }
     current = next;
+  }
+
+  const course = resolveCourseFromPagePath(canonicalizePath(current).toLowerCase());
+  if (course) {
+    let status;
+    try {
+      status = await getCourseSiteStatus(context.env?.SYNC_DB || null, course);
+    } catch {
+      status = getDefaultCourseSiteStatus(course);
+    }
+    if (status && !status.isOpen) {
+      return renderMaintenanceResponse(status);
+    }
   }
 
   return context.next();

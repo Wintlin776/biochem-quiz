@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>医学基础题库 · 刷题工作台</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="shared.css?v=theme-picker" />
-  <link rel="stylesheet" href="portal.css?v=theme-picker" />
-  <script src="theme.js?v=theme-picker"></script>
+  <link rel="stylesheet" href="shared.css" />
+  <link rel="stylesheet" href="portal.css" />
+  <script src="theme.js"></script>
   <script defer src="christmas-skater.js"></script>
 </head>
 <body class="portal-home">
@@ -39,7 +39,7 @@
           <span id="portalSyncDot" class="sync-dot" aria-hidden="true"></span>
           <span id="portalSyncBtnLabel" class="sr-only">云同步口令</span>
         </button>
-        <button id="btnPortalTheme" class="icon-btn" type="button" data-theme-picker="icon" title="切换外观主题" aria-label="切换外观主题"></button>
+        <button id="btnPortalTheme" class="icon-btn" type="button" data-theme-picker="icon" title="设置" aria-label="设置"></button>
       </div>
     </div>
   </header>
@@ -298,7 +298,7 @@
 
         <div class="course-progress">
           <div class="course-progress-top">
-            <span id="anaProgressText">已完成 0 / 858</span>
+            <span id="anaProgressText">已完成 0 / 904</span>
             <span id="anaProgressPct">0%</span>
           </div>
           <div class="progress-track"><div id="anaProgressFill" class="progress-fill" style="width: 0%"></div></div>
@@ -390,6 +390,7 @@
   <script src="focus-manager.js"></script>
   <script src="course-config.js"></script>
   <script src="materials.js"></script>
+  <script src="notices.js"></script>
   <script src="portal.js"></script>
 </body>
 </html>
