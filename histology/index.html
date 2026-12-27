@@ -264,6 +264,18 @@
               <span id="examTimer">00:00</span>
               <button id="btnSubmitExam" class="btn-primary btn-sm">交卷评分</button>
             </div>
+            <div id="desktopToolbarControl" class="desktop-toolbar-control" aria-label="顶部筛选栏折叠控制">
+              <button id="btnDesktopFilterSummary" class="desktop-filter-summary-btn hidden" type="button" aria-expanded="false" aria-controls="filterBar chapterTagBar">
+                <svg class="desktop-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h18l-6.5 7.5v6.5l-5 2v-8.5L3 4.5z"/></svg>
+                <span id="desktopFilterSummary" class="desktop-filter-summary"></span>
+                <span id="desktopFilterCountBadge" class="desktop-filter-badge">0</span>
+              </button>
+              <div class="desktop-tier-group" role="group" aria-label="顶部选项折叠层级">
+                <button id="btnDesktopTierCollapsed" class="desktop-tier-btn" type="button" data-desktop-tier="collapsed" aria-pressed="false" aria-expanded="false" aria-controls="filterBar chapterTagBar" title="收起全部顶部筛选与选项（专注答题）">收起</button>
+                <button id="btnDesktopTierCompact" class="desktop-tier-btn" type="button" data-desktop-tier="compact" aria-pressed="false" aria-expanded="false" aria-controls="filterBar" title="仅保留常用题型与状态筛选">精简</button>
+                <button id="btnDesktopTierExpanded" class="desktop-tier-btn active" type="button" data-desktop-tier="expanded" aria-pressed="true" aria-expanded="true" aria-controls="filterBar chapterTagBar subtopicFilterBar" title="展开全部筛选、子主题与刷题开关">全部</button>
+              </div>
+            </div>
           </div>
 
           <div id="filterBar" class="filter-bar">
