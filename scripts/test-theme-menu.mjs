@@ -466,9 +466,21 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   const customSlot = win.MedicalQuizTheme.getSettingsContainer();
   assert.ok(customSlot && customSlot.id === "settingsCustomSections", "getSettingsContainer should return #settingsCustomSections");
 
-  const radioGroup = modal.querySelector('[role="radiogroup"]');
-  assert.ok(radioGroup, "Theme grid should use role='radiogroup'");
+  const radioGroup = modal.querySelector(".settings-theme-grid");
+  assert.ok(radioGroup, "Theme grid should exist");
+  assert.equal(radioGroup.getAttribute("role"), "radiogroup", "Theme grid should use role='radiogroup'");
   assert.equal(radioGroup.getAttribute("aria-labelledby"), "settingsThemeHeading");
+
+  // Verify ALL study & reading settings are mounted directly by theme.js (available on homepage index.html too)
+  assert.ok(doc.getElementById("btnAutoNext"), "#btnAutoNext must exist in Settings modal on all pages including homepage");
+  assert.ok(doc.getElementById("autoNextDelayRange"), "#autoNextDelayRange must exist in Settings modal on all pages including homepage");
+  assert.ok(doc.getElementById("autoNextDelayValue"), "#autoNextDelayValue must exist in Settings modal");
+  assert.ok(doc.getElementById("btnShuffleQuestions"), "#btnShuffleQuestions must exist in Settings modal");
+  assert.ok(doc.getElementById("btnShuffleOptions"), "#btnShuffleOptions must exist in Settings modal");
+  assert.ok(doc.getElementById("btnKeyboardShortcuts"), "#btnKeyboardShortcuts must exist in Settings modal");
+  const fontGroup = doc.getElementById("fontSizeGroup");
+  assert.ok(fontGroup && fontGroup.getAttribute("role") === "radiogroup", "#fontSizeGroup radiogroup must exist in Settings modal");
+  assert.equal(fontGroup.querySelectorAll("[data-font-size]").length, 3, "Font size selector should have 3 options (md/lg/xl)");
 
   const radioItems = radioGroup.children.filter(c => c.getAttribute("role") === "radio");
   assert.equal(radioItems.length, 13, "radiogroup should contain 'system' plus 12 manual theme options");
@@ -487,7 +499,7 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
 {
   const { doc, win, btnTheme, flushRaf } = createEnv({ narrowViewport: false });
   const modal = doc.getElementById("settingsModal");
-  const radioGroup = modal.querySelector('[role="radiogroup"]');
+  const radioGroup = modal.querySelector(".settings-theme-grid");
   const options = radioGroup.children.filter(c => c.getAttribute("role") === "radio");
 
   doc.dispatchEvent(btnTheme, "click");
@@ -552,7 +564,7 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
     gridTemplateColumns: "210px 210px",
   });
   const modal = doc.getElementById("settingsModal");
-  const options = modal.querySelector('[role="radiogroup"]').children.filter(c => c.getAttribute("role") === "radio");
+  const options = modal.querySelector(".settings-theme-grid").children.filter(c => c.getAttribute("role") === "radio");
   doc.dispatchEvent(btnTheme, "click");
 
   options[0].focus();
@@ -708,4 +720,86 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   assert.match(appSrc, /if \(grade === "mastered" && !inExamReview\) \{\s*scheduleAutoNext\(q\.id, getAutoNextDelayMs\(\)\);/);
 }
 
-console.log("OK: unified Settings modal, theme radiogroup & 2D keyboard nav, overflow menu coordination, quiz settings centralization, and 0.2s–3.0s auto-next delay slider verified");
+// 7. Homepage Settings changes persist globally and propagate to ALL 5 courses
+{
+  const { doc, win, flushRaf } = createEnv({ narrowViewport: false });
+  const courseKeys = [
+    "biochem_quiz_memory_v1",
+    "histology_quiz_memory_v1",
+    "immunology_quiz_memory_v1",
+    "mayuan_quiz_memory_v1",
+    "anatomy_quiz_memory_v1",
+  ];
+
+  // Seed existing memories for all 5 courses with old defaults
+  for (const key of courseKeys) {
+    win.localStorage.setItem(key, JSON.stringify({
+      version: 1,
+      updatedAt: 1000,
+      prefsUpdatedAt: 1000,
+      prefs: {
+        theme: "dark",
+        fontSize: "md",
+        autoNext: false,
+        autoNextDelayMs: 1000,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+        keyboardShortcuts: true,
+      },
+      records: {},
+    }));
+  }
+
+  const events = [];
+  win.MedicalQuizTheme.onPrefsChange((prefs, detail) => {
+    events.push({ prefs, detail });
+  });
+
+  // Toggle Auto-Next ON from Settings modal
+  const btnAutoNext = doc.getElementById("btnAutoNext");
+  doc.dispatchEvent(btnAutoNext, "click");
+  assert.equal(btnAutoNext.getAttribute("aria-checked"), "true");
+  assert.ok(!doc.getElementById("autoNextDelayRow").classList.contains("is-muted"));
+
+  // Adjust delay slider to 0.4s (input preview + change commit)
+  const slider = doc.getElementById("autoNextDelayRange");
+  slider.value = "0.4";
+  doc.dispatchEvent(slider, "input");
+  assert.equal(doc.getElementById("autoNextDelayValue").textContent, "0.4s");
+  doc.dispatchEvent(slider, "change");
+
+  // Toggle shuffle questions, shuffle options, keyboard shortcuts off, and font size to lg
+  doc.dispatchEvent(doc.getElementById("btnShuffleQuestions"), "click");
+  doc.dispatchEvent(doc.getElementById("btnShuffleOptions"), "click");
+  doc.dispatchEvent(doc.getElementById("btnKeyboardShortcuts"), "click");
+  const lgBtn = doc.getElementById("fontSizeGroup").querySelectorAll("[data-font-size]")[1];
+  doc.dispatchEvent(lgBtn, "click");
+  flushRaf();
+
+  // Verify global storage reflects all changes
+  const savedGlobal = JSON.parse(win.localStorage.getItem(win.MedicalQuizTheme.PREFS_STORAGE_KEY));
+  assert.equal(savedGlobal.autoNext, true);
+  assert.equal(savedGlobal.autoNextDelayMs, 400);
+  assert.equal(savedGlobal.shuffleQuestions, true);
+  assert.equal(savedGlobal.shuffleOptions, true);
+  assert.equal(savedGlobal.keyboardShortcuts, false);
+  assert.equal(savedGlobal.fontSize, "lg");
+  assert.ok(savedGlobal.updatedAt > 1000, "Global prefs updatedAt should advance");
+  assert.equal(doc.documentElement.getAttribute("data-font"), "lg");
+
+  // Verify ALL 5 courses received every preference update
+  for (const key of courseKeys) {
+    const mem = JSON.parse(win.localStorage.getItem(key));
+    assert.equal(mem.prefs.autoNext, true, `${key}: autoNext must propagate`);
+    assert.equal(mem.prefs.autoNextDelayMs, 400, `${key}: autoNextDelayMs must propagate`);
+    assert.equal(mem.prefs.shuffleQuestions, true, `${key}: shuffleQuestions must propagate`);
+    assert.equal(mem.prefs.shuffleOptions, true, `${key}: shuffleOptions must propagate`);
+    assert.equal(mem.prefs.keyboardShortcuts, false, `${key}: keyboardShortcuts must propagate`);
+    assert.equal(mem.prefs.fontSize, "lg", `${key}: fontSize must propagate`);
+    assert.ok(mem.prefsUpdatedAt >= savedGlobal.updatedAt, `${key}: prefsUpdatedAt must advance`);
+  }
+
+  assert.ok(events.length >= 6, "onPrefsChange listeners should receive preference change notifications");
+}
+
+console.log("OK: unified Settings modal, global all-course prefs propagation, theme radiogroup & 2D keyboard nav, overflow menu coordination, quiz settings centralization, and 0.2s–3.0s auto-next delay slider verified");
