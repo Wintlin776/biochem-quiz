@@ -110,7 +110,6 @@ window.QuizCourses = {
     globalKey: "ANATOMY_DATA",
     bilingual: true,
     defaultLanguage: "zh",
-    dataVersion: "rebuild-2026-bilingual",
     parts: ["Unit 1 · 绪论与骨关节", "Unit 2 · 下肢", "Unit 3 · 上肢与乳腺", "Unit 4 · 胸部", "Unit 5 · 腹部", "Unit 6 · 盆部与会阴", "综合 · 病例与跨区整合"],
     materials: { path: "anatomy", description: "人体解剖学课件、图谱与复习资料" },
     multiSelectLabel: "多项选择题",

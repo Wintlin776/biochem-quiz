@@ -722,7 +722,7 @@
       if (!isOpen()) return;
       const item = event.target instanceof Element ? event.target.closest("button, a[href]") : null;
       if (!item || !menuEl.contains(item)) return;
-      if (item.classList.contains("theme-trigger")) return;
+      if (item.classList.contains("theme-trigger") && menuEl.querySelector(".theme-menu")) return;
       queueMicrotask(() => {
         if (!isOpen()) return;
         const activeInMenu = document.activeElement instanceof Node && menuEl.contains(document.activeElement);
