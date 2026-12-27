@@ -114,9 +114,7 @@
 
   const grandTotal = COURSES.reduce((s, c) => s + c.total, 0);
   let courseActivityList = [];
-  let siteStatusMap = {
-    anatomy: { isOpen: false, maintenanceMessage: "人体解剖学题库正在维护中，请稍后再来访问。" },
-  };
+  let siteStatusMap = {};
 
   function updateResumePrimaryBtn(statusMap) {
     const resumeBtn = document.getElementById("resumePrimaryBtn");
