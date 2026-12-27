@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>医学免疫学 · 记忆型答题库</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="../shared.css?v=theme-picker" />
-  <link rel="stylesheet" href="../styles.css?v=theme-picker" />
-  <script src="../theme.js?v=theme-picker"></script>
+  <link rel="stylesheet" href="../shared.css" />
+  <link rel="stylesheet" href="../styles.css" />
+  <script src="../theme.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳转到主要内容</a>
@@ -63,11 +63,7 @@
               <span class="pill-label">待复习</span>
               <span id="dueCountBadge" class="badge-num">0</span>
             </button>
-            <button id="btnFontSize" class="icon-btn" type="button" title="切换字号（标准/大号/特大）" aria-label="切换字号">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18L9 6l5 12"/><path d="M6.2 13.5h5.6"/><path d="M15.5 18v-6.5a2.5 2.5 0 0 1 5 0V18"/><path d="M15.5 15h5"/></svg>
-              <span class="overflow-item-label">切换字号</span>
-            </button>
-            <button id="btnTheme" class="icon-btn" type="button" data-theme-picker="icon" data-overflow-label="外观主题" title="切换外观主题" aria-label="切换外观主题"></button>
+            <button id="btnTheme" class="icon-btn" type="button" data-theme-picker="icon" data-overflow-label="设置" title="设置" aria-label="设置"></button>
             <button id="btnCloudSync" class="icon-btn sync-btn" type="button" data-state="off" title="云同步与数据备份：未开启同步" aria-label="云同步与数据备份：未开启同步">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
               <span class="overflow-item-label">云同步与数据备份</span>
@@ -259,6 +255,18 @@
               <span id="examTimer">00:00</span>
               <button id="btnSubmitExam" class="btn-primary btn-sm">交卷评分</button>
             </div>
+            <div id="desktopToolbarControl" class="desktop-toolbar-control" aria-label="顶部筛选栏折叠控制">
+              <button id="btnDesktopFilterSummary" class="desktop-filter-summary-btn hidden" type="button" aria-expanded="false" aria-controls="filterBar chapterTagBar">
+                <svg class="desktop-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h18l-6.5 7.5v6.5l-5 2v-8.5L3 4.5z"/></svg>
+                <span id="desktopFilterSummary" class="desktop-filter-summary"></span>
+                <span id="desktopFilterCountBadge" class="desktop-filter-badge">0</span>
+              </button>
+              <div class="desktop-tier-group" role="group" aria-label="顶部选项折叠层级">
+                <button id="btnDesktopTierCollapsed" class="desktop-tier-btn" type="button" data-desktop-tier="collapsed" aria-pressed="false" aria-expanded="false" aria-controls="filterBar chapterTagBar" title="收起全部顶部筛选与选项（专注答题）">收起</button>
+                <button id="btnDesktopTierCompact" class="desktop-tier-btn" type="button" data-desktop-tier="compact" aria-pressed="false" aria-expanded="false" aria-controls="filterBar" title="仅保留常用题型与状态筛选">精简</button>
+                <button id="btnDesktopTierExpanded" class="desktop-tier-btn active" type="button" data-desktop-tier="expanded" aria-pressed="true" aria-expanded="true" aria-controls="filterBar chapterTagBar subtopicFilterBar" title="展开全部筛选、子主题与刷题开关">全部</button>
+              </div>
+            </div>
           </div>
 
           <div id="filterBar" class="filter-bar">
@@ -307,33 +315,6 @@
               <button id="btnShareSet" class="share-set-btn" type="button" title="将当前筛选或标签题目生成可分享链接">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                 <span>分享当前题单</span>
-              </button>
-              <button id="btnAutoNext" class="auto-next-switch" type="button" role="switch" aria-checked="false" title="选择题答对或主观题标为「已掌握」后自动跳转下一题">
-                <span class="auto-next-content">
-                  <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
-                    <rect width="38" height="22" rx="11" />
-                    <circle cx="11" cy="11" r="8" />
-                  </svg>
-                  <span>答对自动下一题</span>
-                </span>
-              </button>
-              <button id="btnShuffleQuestions" class="auto-next-switch" type="button" role="switch" aria-checked="false" title="随机打乱题目顺序（B1 共用题干组保持连续；背题模式保持教材顺序）">
-                <span class="auto-next-content">
-                  <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
-                    <rect width="38" height="22" rx="11" />
-                    <circle cx="11" cy="11" r="8" />
-                  </svg>
-                  <span>题目乱序</span>
-                </span>
-              </button>
-              <button id="btnShuffleOptions" class="auto-next-switch" type="button" role="switch" aria-checked="false" title="随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）">
-                <span class="auto-next-content">
-                  <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
-                    <rect width="38" height="22" rx="11" />
-                    <circle cx="11" cy="11" r="8" />
-                  </svg>
-                  <span>选项乱序</span>
-                </span>
               </button>
               <button id="btnReshuffle" class="reshuffle-btn hidden" type="button" title="重新生成随机顺序">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
@@ -583,24 +564,6 @@
 
         <div class="modal-divider"></div>
 
-        <div class="modal-section setting-section">
-          <h3 class="modal-subheading">键盘快捷键</h3>
-          <p id="keyboardShortcutsDesc" class="modal-desc">关闭后将停用单字符快捷键（<code>/</code>、<code>F</code>、<code>A–H</code>、<code>1–8</code>），避免语音输入或误触锁定答案；方向键、<code>Space</code> 与 <code>Esc</code> 仍保持可用。</p>
-          <div class="modal-setting-row">
-            <button id="btnKeyboardShortcuts" class="auto-next-switch modal-setting-switch" type="button" aria-pressed="true" aria-describedby="keyboardShortcutsDesc">
-              <span class="auto-next-content">
-                <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
-                  <rect width="38" height="22" rx="11" />
-                  <circle cx="11" cy="11" r="8" />
-                </svg>
-                <span>启用单字符快捷键</span>
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <div class="modal-divider"></div>
-
         <h3 class="modal-subheading">导出学习资料（Markdown / Anki）</h3>
         <p class="modal-desc">将笔记、错题或收藏题目本地导出为可打印的 Markdown 讲义，或可直接导入 Anki 的 UTF-8 制表符卡片（TSV）。</p>
         <div class="study-export-row">
@@ -684,7 +647,7 @@
   <script defer src="../sync-merge.js"></script>
   <script defer src="../study-export.js"></script>
   <script defer src="../notices.js"></script>
-  <script defer src="../app.js?v=theme-picker"></script>
+  <script defer src="../app.js"></script>
   <script defer src="../holiday-gate.js"></script>
 </body>
 </html>
