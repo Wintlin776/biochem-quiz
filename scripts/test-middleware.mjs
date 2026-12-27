@@ -6,6 +6,7 @@ import {
   ALLOWLISTED_ROOT_FILES,
   MAX_ROUTES_RULES,
   REQUIRED_COURSE_ENTRY_FILES,
+  REQUIRED_TOOL_ENTRY_FILES,
   getExpectedRoutesExclude,
   matchesRoutesPattern,
   validateRoutesConfig,
@@ -191,7 +192,7 @@ assert.ok(
   totalRules <= MAX_ROUTES_RULES,
   `Expected <= ${MAX_ROUTES_RULES} total rules in _routes.json, got ${totalRules}`,
 );
-assert.equal(totalRules, 46, `Expected 46 total rules in _routes.json, got ${totalRules}`);
+assert.equal(totalRules, 51, `Expected 51 total rules in _routes.json, got ${totalRules}`);
 assert.deepEqual(
   validateRoutesConfig(routes),
   [],
@@ -252,11 +253,12 @@ for (const apiPath of [
   );
 }
 
-// 7. Verify every public static asset loaded by all 10 HTML pages matches an exclude rule
+// 7. Verify every public static asset loaded by all HTML pages matches an exclude rule
 const ROOT_URL = new URL("../", import.meta.url);
 const HTML_PAGES = [
   ...ALLOWLISTED_ROOT_FILES.filter((file) => file.endsWith(".html")),
   ...REQUIRED_COURSE_ENTRY_FILES,
+  ...REQUIRED_TOOL_ENTRY_FILES,
 ];
 const QUIZ_PAGES = new Set([
   "biochem.html",

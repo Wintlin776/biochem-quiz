@@ -265,6 +265,7 @@ function createGateSandbox({
     "histology/subject.html",
     "histology/microscopy/index.html",
     "histology/microscopy/electron.html",
+    "vocab/index.html",
   ];
 
   function extractScripts(html) {
