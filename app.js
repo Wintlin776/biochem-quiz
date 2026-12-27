@@ -376,6 +376,26 @@
     return out;
   }
 
+  const AUTO_NEXT_DELAY_MIN_MS = 200;
+  const AUTO_NEXT_DELAY_MAX_MS = 3000;
+  const AUTO_NEXT_DELAY_STEP_MS = 100;
+  const AUTO_NEXT_DELAY_DEFAULT_MS = 1000;
+
+  function normalizeAutoNextDelayMs(raw) {
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return AUTO_NEXT_DELAY_DEFAULT_MS;
+    const clamped = Math.min(AUTO_NEXT_DELAY_MAX_MS, Math.max(AUTO_NEXT_DELAY_MIN_MS, num));
+    return Math.round(clamped / AUTO_NEXT_DELAY_STEP_MS) * AUTO_NEXT_DELAY_STEP_MS;
+  }
+
+  function getAutoNextDelayMs() {
+    return normalizeAutoNextDelayMs(memory && memory.prefs ? memory.prefs.autoNextDelayMs : AUTO_NEXT_DELAY_DEFAULT_MS);
+  }
+
+  function formatAutoNextDelaySec(ms) {
+    return `${(normalizeAutoNextDelayMs(ms) / 1000).toFixed(1)}s`;
+  }
+
   // Memory persistence layer
   function defaultMemory() {
     return {
@@ -391,6 +411,7 @@
         chapterTags: {},
         chapterSubtopics: {},
         autoNext: false,
+        autoNextDelayMs: 1000,
         shuffleQuestions: false,
         shuffleOptions: false,
         keyboardShortcuts: true,
@@ -458,6 +479,7 @@
             keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
               ? parsed.prefs.keyboardShortcuts
               : true,
+            autoNextDelayMs: normalizeAutoNextDelayMs(parsed.prefs && parsed.prefs.autoNextDelayMs),
             shuffleQuestions: Boolean(parsed.prefs && parsed.prefs.shuffleQuestions),
             shuffleOptions: Boolean(parsed.prefs && parsed.prefs.shuffleOptions),
           }, normalizeSrsPrefs(parsed.prefs)),
@@ -1394,11 +1416,125 @@
     return !(memory.prefs && memory.prefs.keyboardShortcuts === false);
   }
   function syncAutoNextUI() {
-    const btn = $("btnAutoNext");
-    if (!btn) return;
     const on = !!memory.prefs.autoNext;
-    btn.setAttribute("aria-checked", String(on));
+    const btn = $("btnAutoNext");
+    if (btn) {
+      btn.setAttribute("aria-checked", String(on));
+    }
+    const delayMs = getAutoNextDelayMs();
+    const delaySec = (delayMs / 1000).toFixed(1);
+    const delayRow = $("autoNextDelayRow");
+    if (delayRow) {
+      delayRow.classList.toggle("is-muted", !on);
+    }
+    const slider = $("autoNextDelayRange");
+    if (slider) {
+      slider.value = delaySec;
+      slider.setAttribute("aria-valuenow", delaySec);
+      slider.setAttribute("aria-valuetext", `${delaySec} 秒`);
+      const pct = ((delayMs - AUTO_NEXT_DELAY_MIN_MS) / (AUTO_NEXT_DELAY_MAX_MS - AUTO_NEXT_DELAY_MIN_MS)) * 100;
+      if (slider.style && typeof slider.style.setProperty === "function") {
+        slider.style.setProperty("--slider-pct", `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`);
+      }
+    }
+    const valueEl = $("autoNextDelayValue");
+    if (valueEl) {
+      valueEl.textContent = formatAutoNextDelaySec(delayMs);
+    }
     if (typeof syncDesktopToolbarUI === "function") syncDesktopToolbarUI();
+  }
+
+  function syncFontSizeUI() {
+    const size = memory.prefs.fontSize || "md";
+    const group = $("fontSizeGroup");
+    if (!group) return;
+    group.querySelectorAll("[data-font-size]").forEach(btn => {
+      const active = btn.dataset.fontSize === size;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-checked", String(active));
+      btn.setAttribute("tabindex", active ? "0" : "-1");
+    });
+  }
+
+  function mountQuizSettingsSection() {
+    if (!window.MedicalQuizTheme || typeof window.MedicalQuizTheme.getSettingsContainer !== "function") return;
+    const container = window.MedicalQuizTheme.getSettingsContainer();
+    if (!container || container.dataset.quizSettingsMounted === "1") return;
+    container.dataset.quizSettingsMounted = "1";
+    container.classList.remove("hidden");
+
+    const switchSvg =
+      `<svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">` +
+        `<rect width="38" height="22" rx="11" />` +
+        `<circle cx="11" cy="11" r="8" />` +
+      `</svg>`;
+
+    container.innerHTML =
+      `<section class="settings-section" aria-labelledby="settingsStudyHeading">` +
+        `<div class="settings-section-head">` +
+          `<h3 id="settingsStudyHeading" class="settings-section-title">刷题与交互</h3>` +
+        `</div>` +
+        `<div class="settings-group">` +
+          `<div class="settings-item settings-item-stack">` +
+            `<div class="settings-item-top">` +
+              `<div class="settings-item-info">` +
+                `<span id="autoNextLabel" class="settings-item-title">答对自动下一题</span>` +
+                `<span id="autoNextDesc" class="settings-item-desc">选择题答对或主观题标为「已掌握」后自动跳转下一题</span>` +
+              `</div>` +
+              `<button id="btnAutoNext" class="settings-switch-btn" type="button" role="switch" aria-checked="false" aria-labelledby="autoNextLabel" aria-describedby="autoNextDesc">` +
+                switchSvg +
+              `</button>` +
+            `</div>` +
+            `<div id="autoNextDelayRow" class="settings-subrow is-muted">` +
+              `<div class="settings-slider-head">` +
+                `<label for="autoNextDelayRange" class="settings-slider-label">自动跳题时间</label>` +
+                `<output id="autoNextDelayValue" for="autoNextDelayRange" class="settings-slider-value">1.0s</output>` +
+              `</div>` +
+              `<input id="autoNextDelayRange" class="settings-range" type="range" min="0.2" max="3" step="0.1" value="1.0" aria-valuemin="0.2" aria-valuemax="3" aria-valuenow="1.0" aria-valuetext="1.0 秒" />` +
+              `<div class="settings-slider-ticks" aria-hidden="true">` +
+                `<span>0.2s</span><span>1.5s</span><span>3.0s</span>` +
+              `</div>` +
+            `</div>` +
+          `</div>` +
+          `<div class="settings-item">` +
+            `<div class="settings-item-info">` +
+              `<span id="shuffleQuestionsLabel" class="settings-item-title">题目乱序</span>` +
+              `<span id="shuffleQuestionsDesc" class="settings-item-desc">随机打乱题目顺序（B1 共用题干组保持连续；背题模式保持教材顺序）</span>` +
+            `</div>` +
+            `<button id="btnShuffleQuestions" class="settings-switch-btn" type="button" role="switch" aria-checked="false" aria-labelledby="shuffleQuestionsLabel" aria-describedby="shuffleQuestionsDesc">` +
+              switchSvg +
+            `</button>` +
+          `</div>` +
+          `<div class="settings-item">` +
+            `<div class="settings-item-info">` +
+              `<span id="shuffleOptionsLabel" class="settings-item-title">选项乱序</span>` +
+              `<span id="shuffleOptionsDesc" class="settings-item-desc">随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）</span>` +
+            `</div>` +
+            `<button id="btnShuffleOptions" class="settings-switch-btn" type="button" role="switch" aria-checked="false" aria-labelledby="shuffleOptionsLabel" aria-describedby="shuffleOptionsDesc">` +
+              switchSvg +
+            `</button>` +
+          `</div>` +
+          `<div class="settings-item">` +
+            `<div class="settings-item-info">` +
+              `<span id="keyboardShortcutsLabel" class="settings-item-title">启用单字符快捷键</span>` +
+              `<span id="keyboardShortcutsDesc" class="settings-item-desc">关闭后停用 <code>/</code>、<code>F</code>、<code>A–H</code>、<code>1–8</code> 避免误触；方向键、<code>Space</code> 与 <code>Esc</code> 仍可用</span>` +
+            `</div>` +
+            `<button id="btnKeyboardShortcuts" class="settings-switch-btn" type="button" role="switch" aria-checked="true" aria-labelledby="keyboardShortcutsLabel" aria-describedby="keyboardShortcutsDesc">` +
+              switchSvg +
+            `</button>` +
+          `</div>` +
+        `</div>` +
+      `</section>` +
+      `<section class="settings-section" aria-labelledby="settingsReadingHeading">` +
+        `<div class="settings-section-head">` +
+          `<h3 id="settingsReadingHeading" class="settings-section-title">字体大小</h3>` +
+        `</div>` +
+        `<div id="fontSizeGroup" class="settings-seg-group" role="radiogroup" aria-labelledby="settingsReadingHeading">` +
+          `<button type="button" class="settings-seg-btn is-active" role="radio" data-font-size="md" aria-checked="true" tabindex="0">标准</button>` +
+          `<button type="button" class="settings-seg-btn" role="radio" data-font-size="lg" aria-checked="false" tabindex="-1">大号</button>` +
+          `<button type="button" class="settings-seg-btn" role="radio" data-font-size="xl" aria-checked="false" tabindex="-1">特大</button>` +
+        `</div>` +
+      `</section>`;
   }
 
   // Deterministic PRNG & B1-safe shuffle / option remapping helpers
@@ -1573,7 +1709,11 @@
     const on = isKeyboardShortcutsEnabled();
     const btn = $("btnKeyboardShortcuts");
     if (btn) {
-      btn.setAttribute("aria-pressed", String(on));
+      if (btn.getAttribute("role") === "switch") {
+        btn.setAttribute("aria-checked", String(on));
+      } else {
+        btn.setAttribute("aria-pressed", String(on));
+      }
     }
     const hint = document.querySelector(".shortcut-hint");
     if (hint) {
@@ -1588,6 +1728,7 @@
     syncAutoNextUI();
     syncShuffleUI();
     syncKeyboardShortcutsUI();
+    syncFontSizeUI();
     const theme = memory.prefs.theme || "system";
     if (window.MedicalQuizTheme) {
       window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: false, source: "prefs" });
@@ -6002,8 +6143,7 @@
         statsDelta: computeSheetStatsDelta(beforeFlags, afterFlags),
       });
       if (optKey === q.answer) {
-        const delay = Math.max(650, Number(memory.prefs && memory.prefs.mcqGuessOverrideDelayMs) || 2200);
-        scheduleAutoNext(q.id, delay);
+        scheduleAutoNext(q.id, getAutoNextDelayMs());
       }
     }
   }
@@ -6119,7 +6259,7 @@
     const label = grade === "mastered" ? "已标记为掌握" : grade === "fuzzy" ? "已标记为模糊（1 天后复习）" : "已加入错题本并安排立即复习";
     showToast(label);
     if (grade === "mastered" && !inExamReview) {
-      scheduleAutoNext(q.id, 450);
+      scheduleAutoNext(q.id, getAutoNextDelayMs());
     }
   }
 
@@ -7125,7 +7265,22 @@
         if (!next) cancelAutoNext();
         syncAutoNextUI();
         saveMemory(false, { sync: "scheduled" });
-        showToast(next ? "已开启：答对/已掌握自动跳下一题" : "已关闭自动下一题");
+        showToast(next ? `已开启：答对/已掌握 ${formatAutoNextDelaySec(getAutoNextDelayMs())} 后自动下一题` : "已关闭自动下一题");
+      });
+    }
+    const autoNextDelaySlider = $("autoNextDelayRange");
+    if (autoNextDelaySlider) {
+      const readSliderMs = () => normalizeAutoNextDelayMs(Math.round(parseFloat(autoNextDelaySlider.value) * 1000));
+      autoNextDelaySlider.addEventListener("input", () => {
+        memory.prefs.autoNextDelayMs = readSliderMs();
+        syncAutoNextUI();
+      });
+      autoNextDelaySlider.addEventListener("change", () => {
+        memory.prefs.autoNextDelayMs = readSliderMs();
+        touchPrefs();
+        syncAutoNextUI();
+        saveMemory(false, { sync: "scheduled" });
+        showToast(`自动跳题时间：${formatAutoNextDelaySec(memory.prefs.autoNextDelayMs)}`);
       });
     }
     const shuffleQuestionsBtn = $("btnShuffleQuestions");
@@ -7293,14 +7448,41 @@
 
     $("btnReviewQueue").addEventListener("click", () => switchMode("review", 0));
 
-    $("btnFontSize").addEventListener("click", () => {
-      const order = ["md", "lg", "xl"];
-      const next = order[(order.indexOf(memory.prefs.fontSize || "md") + 1) % order.length];
-      memory.prefs.fontSize = next;
+    const setFontSize = next => {
+      const valid = next === "lg" || next === "xl" ? next : "md";
+      if (memory.prefs.fontSize === valid) return;
+      memory.prefs.fontSize = valid;
       touchPrefs();
       applyPrefs();
       saveMemory(false, { sync: "scheduled" });
-      showToast(next === "md" ? "字号：标准" : next === "lg" ? "字号：大号" : "字号：特大");
+      showToast(valid === "md" ? "字号：标准" : valid === "lg" ? "字号：大号" : "字号：特大");
+    };
+
+    const fontSizeGroup = $("fontSizeGroup");
+    if (fontSizeGroup) {
+      const fontButtons = Array.from(fontSizeGroup.querySelectorAll("[data-font-size]"));
+      fontButtons.forEach((btn, idx) => {
+        btn.addEventListener("click", () => setFontSize(btn.dataset.fontSize));
+        btn.addEventListener("keydown", e => {
+          if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+            e.preventDefault();
+            const target = fontButtons[(idx + 1) % fontButtons.length];
+            target.focus();
+            setFontSize(target.dataset.fontSize);
+          } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+            e.preventDefault();
+            const target = fontButtons[(idx - 1 + fontButtons.length) % fontButtons.length];
+            target.focus();
+            setFontSize(target.dataset.fontSize);
+          }
+        });
+      });
+    }
+
+    $("btnFontSize")?.addEventListener("click", () => {
+      const order = ["md", "lg", "xl"];
+      const next = order[(order.indexOf(memory.prefs.fontSize || "md") + 1) % order.length];
+      setFontSize(next);
     });
 
     if (window.MedicalQuizTheme) {
@@ -8311,6 +8493,7 @@
 
   // Initialize
   function init() {
+    mountQuizSettingsSection();
     applyPrefs();
     if (course.searchPlaceholder && $("globalSearch")) {
       $("globalSearch").placeholder = course.searchPlaceholder;
