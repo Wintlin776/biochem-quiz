@@ -1,6 +1,200 @@
 (function () {
   "use strict";
 
+  function buildSpellModel(word) {
+    const tokens = String(word || "").trim().split(/\s+/).filter(Boolean);
+    const words = [];
+    const blanks = [];
+    let slotIdx = 0;
+
+    tokens.forEach((token, wordIdx) => {
+      const items = [];
+      let sawLetter = false;
+      let hintLower = "";
+      let firstBlankInWord = true;
+
+      for (const ch of token) {
+        if (/[A-Za-z]/.test(ch)) {
+          if (!sawLetter) {
+            sawLetter = true;
+            hintLower = ch.toLowerCase();
+            items.push({ kind: "hint", ch, expectedLower: hintLower, wordIdx });
+          } else {
+            const blank = {
+              kind: "blank",
+              expected: ch,
+              expectedLower: ch.toLowerCase(),
+              slotIdx,
+              wordIdx,
+              hintLower,
+              isWordFirstBlank: firstBlankInWord,
+            };
+            firstBlankInWord = false;
+            items.push(blank);
+            blanks.push(blank);
+            slotIdx += 1;
+          }
+        } else {
+          items.push({ kind: "sep", ch, wordIdx });
+        }
+      }
+      words.push(items);
+    });
+
+    return { raw: String(word || ""), words, blanks };
+  }
+
+  function composeSpellAnswer(model, chars) {
+    const arr = Array.isArray(chars) ? chars : [];
+    return model.words
+      .map((items) =>
+        items
+          .map((item) => {
+            if (item.kind === "blank") return arr[item.slotIdx] || "";
+            return item.ch;
+          })
+          .join(""),
+      )
+      .join(" ");
+  }
+
+  function extractPastedBlanks(model, rawText) {
+    const cleaned = String(rawText || "")
+      .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/\u3000/g, " ")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim();
+
+    const pastedTokens = cleaned.split(/\s+/).filter(Boolean);
+    if (pastedTokens.length === model.words.length) {
+      const allMatchHints = model.words.every((items, idx) => {
+        const hint = items.find((it) => it.kind === "hint");
+        if (!hint) return true;
+        const letters = pastedTokens[idx].replace(/[^A-Za-z]/g, "");
+        return letters.length > 0 && letters[0].toLowerCase() === hint.expectedLower;
+      });
+      if (allMatchHints) {
+        const out = [];
+        model.words.forEach((items, idx) => {
+          const hasHint = items.some((it) => it.kind === "hint");
+          const letters = pastedTokens[idx].replace(/[^A-Za-z]/g, "");
+          const rest = hasHint ? letters.slice(1) : letters;
+          for (const ch of rest) {
+            if (out.length < model.blanks.length) out.push(ch);
+          }
+        });
+        return out;
+      }
+    }
+
+    const lettersOnly = cleaned.replace(/[^A-Za-z]/g, "");
+    return lettersOnly.slice(0, model.blanks.length).split("");
+  }
+
+  function applySpellInput(model, prevChars, prevHintConsumed, rawInputValue) {
+    const prev = Array.isArray(prevChars) ? prevChars.slice(0, model.blanks.length) : [];
+    const prevStr = prev.join("");
+    const hintConsumed = Object.assign({}, prevHintConsumed || {});
+    const val = String(rawInputValue == null ? "" : rawInputValue)
+      .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/\u3000/g, " ")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+    // Deletion (Backspace or selection delete)
+    if (val.length < prevStr.length && prevStr.startsWith(val)) {
+      const next = val.replace(/[^A-Za-z]/g, "").slice(0, model.blanks.length).split("");
+      const activeBlank = model.blanks[next.length];
+      const activeWordIdx = activeBlank ? activeBlank.wordIdx : model.words.length;
+      Object.keys(hintConsumed).forEach((k) => {
+        if (Number(k) >= activeWordIdx) delete hintConsumed[k];
+      });
+      return { chars: next, hintConsumed, pulsedWordIdx: -1, changedIndex: -1 };
+    }
+
+    // Single-character or short incremental append at end
+    if (val.startsWith(prevStr)) {
+      const added = val.slice(prevStr.length);
+      if (added.length === 1) {
+        const ch = added;
+        if (!/[A-Za-z]/.test(ch)) {
+          return { chars: prev, hintConsumed, pulsedWordIdx: -1, changedIndex: -1 };
+        }
+        const nextBlank = model.blanks[prev.length];
+        if (!nextBlank) {
+          return { chars: prev, hintConsumed, pulsedWordIdx: -1, changedIndex: -1 };
+        }
+        const lower = ch.toLowerCase();
+        if (
+          nextBlank.isWordFirstBlank &&
+          lower === nextBlank.hintLower &&
+          lower !== nextBlank.expectedLower &&
+          !hintConsumed[nextBlank.wordIdx]
+        ) {
+          hintConsumed[nextBlank.wordIdx] = true;
+          return { chars: prev, hintConsumed, pulsedWordIdx: nextBlank.wordIdx, changedIndex: -1 };
+        }
+        const next = prev.concat(ch);
+        return { chars: next, hintConsumed, pulsedWordIdx: -1, changedIndex: next.length - 1 };
+      }
+
+      if (added.length > 1) {
+        // Multi-character paste or swipe input
+        const fullExtract = prev.length === 0 ? extractPastedBlanks(model, added) : null;
+        if (fullExtract && fullExtract.length > 0) {
+          return {
+            chars: fullExtract.slice(0, model.blanks.length),
+            hintConsumed,
+            pulsedWordIdx: -1,
+            changedIndex: fullExtract.length - 1,
+          };
+        }
+        const next = prev.slice();
+        for (const ch of added) {
+          if (!/[A-Za-z]/.test(ch)) continue;
+          const slot = model.blanks[next.length];
+          if (!slot) break;
+          const lower = ch.toLowerCase();
+          if (
+            slot.isWordFirstBlank &&
+            lower === slot.hintLower &&
+            lower !== slot.expectedLower &&
+            !hintConsumed[slot.wordIdx]
+          ) {
+            hintConsumed[slot.wordIdx] = true;
+            continue;
+          }
+          next.push(ch);
+        }
+        return {
+          chars: next,
+          hintConsumed,
+          pulsedWordIdx: -1,
+          changedIndex: next.length > prev.length ? next.length - 1 : -1,
+        };
+      }
+      return { chars: prev, hintConsumed, pulsedWordIdx: -1, changedIndex: -1 };
+    }
+
+    // Replaced value (e.g., select-all + paste or mobile autocorrect)
+    const extracted = extractPastedBlanks(model, val);
+    return {
+      chars: extracted.slice(0, model.blanks.length),
+      hintConsumed: {},
+      pulsedWordIdx: -1,
+      changedIndex: extracted.length ? extracted.length - 1 : -1,
+    };
+  }
+
+  if (typeof window !== "undefined") {
+    window.VocabSpellHelpers = {
+      buildSpellModel,
+      composeSpellAnswer,
+      applySpellInput,
+    };
+  }
+
   const DATA = window.VOCAB_DATA;
   const $ = (id) => document.getElementById(id);
 
@@ -1147,6 +1341,7 @@
       q.stem = e.origins[0][1] || e.w;
       q.prompt = "该词（或词根）主要来源于哪种语言？";
     } else if (type === "spell") {
+      const spellModel = buildSpellModel(e.w);
       const masked = e.w
         .split(/(\s+)/)
         .map((part) => {
@@ -1156,8 +1351,9 @@
         .join("");
       q.stem = e.zh;
       q.mask = masked;
+      q.spellModel = spellModel;
       q.maskLabel = isDual(e) ? "拉丁学名拼写提示" : "拼写提示";
-      q.prompt = isDual(e) ? "按拉丁学名提示补全（也可直接输入英文名，任一即可）" : "按首字母提示补全英文拼写";
+      q.prompt = isDual(e) ? "按拉丁学名逐格补全（也可切换输入英文名，任一即可）" : "直接键盘输入，字母会逐格填入横线";
       q.accepted = e.aa;
     } else {
       q.stem = type === "zh2en" ? e.zh : e.w;
@@ -1187,6 +1383,17 @@
     return candidates.some((x) => u === x || u.replace(/-$/, "") === x.replace(/-$/, ""));
   }
 
+  function makeEmptyAnswer() {
+    return {
+      user: "",
+      checked: false,
+      correct: false,
+      spellChars: [],
+      spellHintConsumed: {},
+      freeText: false,
+    };
+  }
+
   function startQuiz() {
     const c = state.cfg;
     const pool = quizPool(c);
@@ -1200,7 +1407,7 @@
       mode: "run",
       cfg: { ...c },
       questions,
-      answers: questions.map(() => ({ user: "", checked: false, correct: false })),
+      answers: questions.map(makeEmptyAnswer),
       idx: 0,
       start: Date.now(),
     };
@@ -1217,7 +1424,7 @@
       mode: "run",
       cfg: { scope: "single", tier: e.tier || "core", qtype: qt, count: 1 },
       questions: [makeQuestion(e, qt, ENTRIES)],
-      answers: [{ user: "", checked: false, correct: false }],
+      answers: [makeEmptyAnswer()],
       idx: 0,
       start: Date.now(),
     };
@@ -1249,6 +1456,88 @@
     renderNav();
   }
 
+  function renderSpellSlotsHtml(q, a) {
+    const model = q.spellModel;
+    const chars = Array.isArray(a.spellChars) ? a.spellChars : [];
+    const activeIdx = a.checked ? -1 : chars.length;
+
+    const wordsHtml = model.words
+      .map((items, wordIdx) => {
+        const inner = items
+          .map((item) => {
+            if (item.kind === "hint") {
+              return `<span class="spell-slot is-hint" data-spell-hint="${wordIdx}">${esc(item.ch)}</span>`;
+            }
+            if (item.kind === "sep") {
+              return `<span class="spell-sep">${esc(item.ch)}</span>`;
+            }
+            const ch = chars[item.slotIdx] || "";
+            const classes = ["spell-slot", "is-blank"];
+            if (ch) classes.push("is-filled");
+            if (!a.checked && item.slotIdx === activeIdx) classes.push("is-active");
+            if (a.checked) {
+              if (a.correct) {
+                classes.push("is-right");
+              } else if (ch && ch.toLowerCase() === item.expectedLower) {
+                classes.push("is-right");
+              } else {
+                classes.push("is-wrong");
+              }
+            }
+            return `<span class="${classes.join(" ")}" data-slot-idx="${item.slotIdx}">${ch ? esc(ch) : "&nbsp;"}</span>`;
+          })
+          .join("");
+        return `<span class="spell-word">${inner}</span>`;
+      })
+      .join("");
+
+    const filledCount = chars.length;
+    const totalBlanks = model.blanks.length;
+
+    return (
+      `<div class="spell-stage ${a.checked ? "is-checked" : ""}" id="spellStage" data-action="focus-spell">` +
+      `<input class="spell-hidden-input" id="answerInput" type="text" inputmode="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" ` +
+      `aria-label="补全拼写输入（共需填入 ${totalBlanks} 个字母）" value="${esc(chars.join(""))}" ${a.checked ? "disabled" : ""} />` +
+      `<div class="spell-words" aria-hidden="true">${wordsHtml}</div>` +
+      `<div class="spell-meta">` +
+      `<span id="spellProgress" class="spell-progress">${filledCount} / ${totalBlanks} 字母</span>` +
+      `${!a.checked ? `<button class="spell-mode-link" type="button" data-action="toggle-spell-mode">${isDual(q.e) ? "改填英文名 / 文本框输入" : "改用文本框输入"}</button>` : ""}` +
+      `</div></div>`
+    );
+  }
+
+  function updateSpellSlotsDom(q, a, { pulsedWordIdx = -1, changedIndex = -1 } = {}) {
+    const stage = $("spellStage");
+    if (!stage || !q.spellModel) return;
+    const chars = Array.isArray(a.spellChars) ? a.spellChars : [];
+    const activeIdx = a.checked ? -1 : chars.length;
+
+    stage.querySelectorAll("[data-slot-idx]").forEach((el) => {
+      const idx = Number(el.dataset.slotIdx);
+      const ch = chars[idx] || "";
+      el.textContent = ch || "\u00A0";
+      el.classList.toggle("is-filled", Boolean(ch));
+      el.classList.toggle("is-active", !a.checked && idx === activeIdx);
+      if (idx === changedIndex && ch) {
+        el.classList.remove("is-pop");
+        void el.offsetWidth;
+        el.classList.add("is-pop");
+      }
+    });
+
+    if (pulsedWordIdx >= 0) {
+      const hintEl = stage.querySelector(`[data-spell-hint="${pulsedWordIdx}"]`);
+      if (hintEl) {
+        hintEl.classList.remove("is-hint-pulse");
+        void hintEl.offsetWidth;
+        hintEl.classList.add("is-hint-pulse");
+      }
+    }
+
+    const prog = $("spellProgress");
+    if (prog) prog.textContent = `${chars.length} / ${q.spellModel.blanks.length} 字母`;
+  }
+
   function renderQuestion() {
     $("quizSetup").classList.add("hidden");
     $("quizResult").classList.add("hidden");
@@ -1260,6 +1549,7 @@
     const e = q.e;
     const pct = Math.round((s.idx / s.questions.length) * 100);
     const isFav = state.fav.includes(e.id);
+    const useSpellSlots = q.type === "spell" && q.spellModel && q.spellModel.blanks.length > 0 && !a.freeText;
 
     let h =
       `<div class="quiz-card">` +
@@ -1278,12 +1568,18 @@
       `<div class="q-stem ${q.type === "en2zh" || q.type === "zh2en_ch" || q.type === "spell" || q.stemHtml ? "small" : ""}">${q.stemHtml || esc(q.stem || "")}</div>`;
 
     if (q.morphHint) h += `<div class="q-hint">构词：<b>${esc(q.morphHint)}</b></div>`;
-    if (q.mask) h += `<div class="q-hint">${esc(q.maskLabel || "拼写提示")}：</div><div class="q-hint q-spell">${esc(q.mask)}</div>`;
+    if (q.mask && !useSpellSlots) {
+      h += `<div class="q-hint">${esc(q.maskLabel || "拼写提示")}：</div><div class="q-hint q-spell">${esc(q.mask)}</div>`;
+    }
     if (q.statement) {
       h += `<div class="q-statement">${q.statement.html || esc(q.statement.en)} <span class="vocab-muted">=</span> ${esc(q.statement.zh)}</div>`;
     }
 
-    if (QTYPES[q.type].input) {
+    if (useSpellSlots) {
+      h += `<div class="q-hint">${esc(q.maskLabel || "拼写提示")}（点击横线或直接打字，支持 Backspace 回退）：</div>`;
+      h += renderSpellSlotsHtml(q, a);
+      h += `<div class="q-hint">直接敲空白字母或完整输入均可，自动跳过首字母与空格，按回车提交</div>`;
+    } else if (QTYPES[q.type].input) {
       h +=
         `<input class="q-input" id="answerInput" autocomplete="off" spellcheck="false" ` +
         `placeholder="${q.type === "en2zh" ? "输入中文释义" : isDual(e) ? "输入拉丁学名或英文名" : "输入英文答案"}" ` +
@@ -1294,7 +1590,7 @@
             : isDual(e)
               ? "拉丁学名或英文名任选其一，忽略大小写，按回车提交"
               : "忽略大小写，按回车提交；支持别名、复数及拉丁学名"
-        }</div>`;
+        }${q.type === "spell" && q.spellModel && !a.checked ? ` · <button class="spell-mode-link" type="button" data-action="toggle-spell-mode">切回逐格拼写</button>` : ""}</div>`;
     } else {
       h +=
         `<div class="q-options">` +
@@ -1347,7 +1643,15 @@
     $("quizRun").innerHTML = h;
     if (QTYPES[q.type].input && !a.checked) {
       const inp = $("answerInput");
-      if (inp) inp.focus();
+      if (inp) {
+        inp.focus();
+        if (useSpellSlots) {
+          const end = inp.value.length;
+          try {
+            inp.setSelectionRange(end, end);
+          } catch {}
+        }
+      }
     }
   }
 
@@ -1372,12 +1676,23 @@
     const q = s.questions[s.idx];
     const a = s.answers[s.idx];
     if (a.checked) return;
+    const useSpellSlots = q.type === "spell" && q.spellModel && q.spellModel.blanks.length > 0 && !a.freeText;
     const inp = $("answerInput");
-    const u = inp ? inp.value.trim() : "";
-    if (!u) {
-      toast("请先填写答案");
-      if (inp) inp.focus();
-      return;
+    let u = "";
+    if (useSpellSlots) {
+      if (!a.spellChars || a.spellChars.length === 0) {
+        toast("请先补全字母");
+        if (inp) inp.focus();
+        return;
+      }
+      u = composeSpellAnswer(q.spellModel, a.spellChars).trim();
+    } else {
+      u = inp ? inp.value.trim() : "";
+      if (!u) {
+        toast("请先填写答案");
+        if (inp) inp.focus();
+        return;
+      }
     }
     a.user = u;
     a.correct = checkAnswerText(q, u);
@@ -1585,6 +1900,30 @@
       if (k) setCfg(k, v);
     } else if (action === "start-quiz") {
       startQuiz();
+    } else if (action === "focus-spell") {
+      const inp = $("answerInput");
+      if (inp && !inp.disabled) {
+        inp.focus();
+        const end = inp.value.length;
+        try {
+          inp.setSelectionRange(end, end);
+        } catch {}
+      }
+    } else if (action === "toggle-spell-mode") {
+      ev.stopPropagation();
+      if (!state.quiz || state.quiz.mode !== "run") return;
+      const q = state.quiz.questions[state.quiz.idx];
+      const a = state.quiz.answers[state.quiz.idx];
+      if (!q || !a || a.checked || !q.spellModel) return;
+      a.freeText = !a.freeText;
+      if (!a.freeText && a.user) {
+        const res = applySpellInput(q.spellModel, [], {}, a.user);
+        a.spellChars = res.chars;
+        a.spellHintConsumed = res.hintConsumed;
+      } else if (a.freeText && a.spellChars && a.spellChars.length) {
+        a.user = composeSpellAnswer(q.spellModel, a.spellChars);
+      }
+      renderQuestion();
     } else if (action === "choose-opt") {
       chooseOption(Number(target.dataset.idx));
     } else if (action === "submit-answer") {
@@ -1608,7 +1947,7 @@
         mode: "run",
         cfg: state.quiz.cfg,
         questions: items,
-        answers: items.map(() => ({ user: "", checked: false, correct: false })),
+        answers: items.map(makeEmptyAnswer),
         idx: 0,
         start: Date.now(),
       };
@@ -1661,13 +2000,89 @@
           finishQuiz();
         }
       }
+      return;
+    }
+
+    // Smooth typing into spell slots even if user clicked elsewhere on the quiz card
+    if (
+      state.view === "quiz" &&
+      state.quiz &&
+      state.quiz.mode === "run" &&
+      !$("detailModal")?.open &&
+      !["INPUT", "TEXTAREA", "SELECT"].includes(active?.tagName || "") &&
+      !ev.metaKey &&
+      !ev.ctrlKey &&
+      !ev.altKey
+    ) {
+      const s = state.quiz;
+      const q = s.questions[s.idx];
+      const a = s.answers[s.idx];
+      if (ev.key === "Enter" && a && a.checked && !(active instanceof HTMLButtonElement)) {
+        ev.preventDefault();
+        if (s.idx < s.questions.length - 1) {
+          s.idx += 1;
+          renderQuestion();
+        } else {
+          finishQuiz();
+        }
+        return;
+      }
+      if (
+        q &&
+        q.type === "spell" &&
+        q.spellModel &&
+        a &&
+        !a.checked &&
+        !a.freeText &&
+        (/^[a-zA-Z]$/.test(ev.key) || ev.key === "Backspace")
+      ) {
+        const inp = $("answerInput");
+        if (inp && !inp.disabled) {
+          inp.focus();
+          const end = inp.value.length;
+          try {
+            inp.setSelectionRange(end, end);
+          } catch {}
+        }
+      }
     }
   });
 
   document.addEventListener("input", (ev) => {
     if (ev.target && ev.target.id === "answerInput" && state.quiz && state.quiz.mode === "run") {
+      const q = state.quiz.questions[state.quiz.idx];
       const a = state.quiz.answers[state.quiz.idx];
-      if (a && !a.checked) a.user = ev.target.value;
+      if (!q || !a || a.checked) return;
+      if (q.type === "spell" && q.spellModel && q.spellModel.blanks.length > 0 && !a.freeText) {
+        const res = applySpellInput(q.spellModel, a.spellChars, a.spellHintConsumed, ev.target.value);
+        a.spellChars = res.chars;
+        a.spellHintConsumed = res.hintConsumed;
+        a.user = composeSpellAnswer(q.spellModel, a.spellChars);
+        const synced = a.spellChars.join("");
+        if (ev.target.value !== synced) {
+          ev.target.value = synced;
+          try {
+            ev.target.setSelectionRange(synced.length, synced.length);
+          } catch {}
+        }
+        updateSpellSlotsDom(q, a, res);
+      } else {
+        a.user = ev.target.value;
+      }
+    }
+  });
+
+  document.addEventListener("focusin", (ev) => {
+    if (ev.target && ev.target.id === "answerInput") {
+      const stage = $("spellStage");
+      if (stage) stage.classList.add("is-focused");
+    }
+  });
+
+  document.addEventListener("focusout", (ev) => {
+    if (ev.target && ev.target.id === "answerInput") {
+      const stage = $("spellStage");
+      if (stage) stage.classList.remove("is-focused");
     }
   });
 
