@@ -6,7 +6,21 @@
   "use strict";
 
   const STORAGE_KEY = "portal_theme";
+  const PREFS_STORAGE_KEY = "portal_quiz_prefs_v1";
   const SYSTEM_THEME_ID = "system";
+  const AUTO_NEXT_DELAY_MIN_MS = 200;
+  const AUTO_NEXT_DELAY_MAX_MS = 3000;
+  const AUTO_NEXT_DELAY_STEP_MS = 100;
+  const AUTO_NEXT_DELAY_DEFAULT_MS = 1000;
+  const VALID_FONT_SIZES = { md: true, lg: true, xl: true };
+  const SHARED_PREF_KEYS = [
+    "autoNext",
+    "autoNextDelayMs",
+    "shuffleQuestions",
+    "shuffleOptions",
+    "keyboardShortcuts",
+    "fontSize",
+  ];
   const COURSE_MEM_KEYS = [
     "biochem_quiz_memory_v1",
     "histology_quiz_memory_v1",
@@ -346,9 +360,123 @@
     return SYSTEM_THEME_ID;
   }
 
+  function normalizeAutoNextDelayMs(raw) {
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return AUTO_NEXT_DELAY_DEFAULT_MS;
+    const clamped = Math.min(AUTO_NEXT_DELAY_MAX_MS, Math.max(AUTO_NEXT_DELAY_MIN_MS, num));
+    return Math.round(clamped / AUTO_NEXT_DELAY_STEP_MS) * AUTO_NEXT_DELAY_STEP_MS;
+  }
+
+  function formatAutoNextDelaySec(ms) {
+    return `${(normalizeAutoNextDelayMs(ms) / 1000).toFixed(1)}s`;
+  }
+
+  function normalizeFontSize(raw) {
+    return typeof raw === "string" && VALID_FONT_SIZES[raw] ? raw : "md";
+  }
+
+  function defaultSharedPrefs() {
+    return {
+      autoNext: false,
+      autoNextDelayMs: AUTO_NEXT_DELAY_DEFAULT_MS,
+      shuffleQuestions: false,
+      shuffleOptions: false,
+      keyboardShortcuts: true,
+      fontSize: "md",
+    };
+  }
+
+  function normalizePrefs(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    return {
+      autoNext: Boolean(src.autoNext),
+      autoNextDelayMs: normalizeAutoNextDelayMs(src.autoNextDelayMs),
+      shuffleQuestions: Boolean(src.shuffleQuestions),
+      shuffleOptions: Boolean(src.shuffleOptions),
+      keyboardShortcuts: typeof src.keyboardShortcuts === "boolean" ? src.keyboardShortcuts : true,
+      fontSize: normalizeFontSize(src.fontSize),
+    };
+  }
+
+  function readLegacyCoursePrefsState() {
+    const course = document.documentElement.getAttribute("data-course");
+    const keys = course
+      ? [`${course}_quiz_memory_v1`].concat(COURSE_MEM_KEYS.filter(k => k !== `${course}_quiz_memory_v1`))
+      : COURSE_MEM_KEYS;
+    let best = null;
+    for (let i = 0; i < keys.length; i++) {
+      const raw = readStorage(keys[i]);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.prefs || typeof parsed.prefs !== "object") continue;
+        const ts = Number(parsed.prefsUpdatedAt) || Number(parsed.updatedAt) || 0;
+        const hasAny = SHARED_PREF_KEYS.some(k => parsed.prefs[k] !== undefined);
+        if (!hasAny) continue;
+        if (!best || (course && i === 0 && best.ts === 0) || ts > best.ts) {
+          best = { prefs: normalizePrefs(parsed.prefs), updatedAt: ts };
+        }
+      } catch {}
+    }
+    return best;
+  }
+
+  function detectInitialPrefsState() {
+    const raw = readStorage(PREFS_STORAGE_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          return {
+            prefs: normalizePrefs(parsed),
+            updatedAt: Number(parsed.updatedAt) || 0,
+          };
+        }
+      } catch {}
+    }
+
+    const legacy = readLegacyCoursePrefsState();
+    if (legacy) {
+      writeStorage(PREFS_STORAGE_KEY, JSON.stringify(Object.assign({}, legacy.prefs, { updatedAt: legacy.updatedAt })));
+      return legacy;
+    }
+
+    return { prefs: defaultSharedPrefs(), updatedAt: 0 };
+  }
+
+  function propagatePrefsToCourseMemories(nextPrefs, updatedAt) {
+    const ts = Number(updatedAt) || Date.now();
+    for (let i = 0; i < COURSE_MEM_KEYS.length; i++) {
+      const key = COURSE_MEM_KEYS[i];
+      const raw = readStorage(key);
+      if (!raw) continue;
+      try {
+        const mem = JSON.parse(raw);
+        if (!mem || typeof mem !== "object") continue;
+        if (!mem.prefs || typeof mem.prefs !== "object") mem.prefs = {};
+        let dirty = false;
+        for (let kIdx = 0; kIdx < SHARED_PREF_KEYS.length; kIdx++) {
+          const k = SHARED_PREF_KEYS[kIdx];
+          if (mem.prefs[k] !== nextPrefs[k]) {
+            mem.prefs[k] = nextPrefs[k];
+            dirty = true;
+          }
+        }
+        if (dirty) {
+          mem.prefsUpdatedAt = Math.max(Number(mem.prefsUpdatedAt) || 0, ts);
+          writeStorage(key, JSON.stringify(mem));
+        }
+      } catch {}
+    }
+  }
+
   let currentPreference = detectInitialPreference();
   let currentTheme = resolveTheme(currentPreference);
+  const initialPrefsState = detectInitialPrefsState();
+  let currentPrefs = initialPrefsState.prefs;
+  let currentPrefsUpdatedAt = initialPrefsState.updatedAt;
   const listeners = new Set();
+  const prefsListeners = new Set();
   const mountedPickers = [];
   let settingsModal = null;
   let activeSettingsTrigger = null;
@@ -365,8 +493,157 @@
     return meta.id;
   }
 
-  // Apply synchronously before first paint to prevent theme flash.
+  function applyDomFontSize(fontSize) {
+    const normalized = normalizeFontSize(fontSize);
+    document.documentElement.setAttribute("data-font", normalized);
+    return normalized;
+  }
+
+  // Apply synchronously before first paint to prevent theme & font-size flash.
   applyDomTheme(currentPreference);
+  applyDomFontSize(currentPrefs.fontSize);
+
+  function announcePolite(msg) {
+    if (window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
+      window.LiveAnnouncer.announce(msg, "polite");
+    }
+  }
+
+  function syncPrefsUI() {
+    if (!settingsModal || !settingsModal.controls) return;
+    const c = settingsModal.controls;
+    const on = Boolean(currentPrefs.autoNext);
+    const delayMs = normalizeAutoNextDelayMs(currentPrefs.autoNextDelayMs);
+    const delaySec = (delayMs / 1000).toFixed(1);
+    const pct = ((delayMs - AUTO_NEXT_DELAY_MIN_MS) / (AUTO_NEXT_DELAY_MAX_MS - AUTO_NEXT_DELAY_MIN_MS)) * 100;
+
+    if (c.btnAutoNext) {
+      c.btnAutoNext.setAttribute("aria-checked", String(on));
+    }
+    if (c.autoNextDelayRow) {
+      c.autoNextDelayRow.classList.toggle("is-muted", !on);
+    }
+    if (c.autoNextDelayRange) {
+      c.autoNextDelayRange.value = delaySec;
+      c.autoNextDelayRange.setAttribute("aria-valuenow", delaySec);
+      c.autoNextDelayRange.setAttribute("aria-valuetext", `${delaySec} 秒`);
+      if (c.autoNextDelayRange.style && typeof c.autoNextDelayRange.style.setProperty === "function") {
+        c.autoNextDelayRange.style.setProperty("--slider-pct", `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`);
+      }
+    }
+    if (c.autoNextDelayValue) {
+      c.autoNextDelayValue.textContent = formatAutoNextDelaySec(delayMs);
+    }
+    if (c.btnShuffleQuestions) {
+      c.btnShuffleQuestions.setAttribute("aria-checked", String(Boolean(currentPrefs.shuffleQuestions)));
+    }
+    if (c.btnShuffleOptions) {
+      c.btnShuffleOptions.setAttribute("aria-checked", String(Boolean(currentPrefs.shuffleOptions)));
+    }
+    if (c.btnKeyboardShortcuts) {
+      c.btnKeyboardShortcuts.setAttribute("aria-checked", String(currentPrefs.keyboardShortcuts !== false));
+    }
+    if (c.fontButtons) {
+      c.fontButtons.forEach(btn => {
+        const active = btn.dataset.fontSize === currentPrefs.fontSize;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-checked", String(active));
+        btn.setAttribute("tabindex", active ? "0" : "-1");
+      });
+    }
+  }
+
+  function notifyPrefsListeners(changedKeys, options) {
+    const opts = options || {};
+    const detail = {
+      prefs: Object.assign({}, currentPrefs),
+      changedKeys: changedKeys.slice(),
+      updatedAt: currentPrefsUpdatedAt,
+      commit: opts.commit !== false,
+      source: opts.source || "api",
+    };
+    prefsListeners.forEach(fn => {
+      try { fn(detail.prefs, detail); } catch {}
+    });
+    try {
+      window.dispatchEvent(new CustomEvent("mq-prefs-change", { detail }));
+    } catch {}
+  }
+
+  function setPrefs(patch, options) {
+    const opts = options || {};
+    const src = patch && typeof patch === "object" ? patch : {};
+    const next = Object.assign({}, currentPrefs);
+    const changedKeys = [];
+
+    if (src.autoNext !== undefined) {
+      const v = Boolean(src.autoNext);
+      if (v !== next.autoNext) {
+        next.autoNext = v;
+        changedKeys.push("autoNext");
+      }
+    }
+    if (src.autoNextDelayMs !== undefined) {
+      const v = normalizeAutoNextDelayMs(src.autoNextDelayMs);
+      if (v !== next.autoNextDelayMs) {
+        next.autoNextDelayMs = v;
+        changedKeys.push("autoNextDelayMs");
+      }
+    }
+    if (src.shuffleQuestions !== undefined) {
+      const v = Boolean(src.shuffleQuestions);
+      if (v !== next.shuffleQuestions) {
+        next.shuffleQuestions = v;
+        changedKeys.push("shuffleQuestions");
+      }
+    }
+    if (src.shuffleOptions !== undefined) {
+      const v = Boolean(src.shuffleOptions);
+      if (v !== next.shuffleOptions) {
+        next.shuffleOptions = v;
+        changedKeys.push("shuffleOptions");
+      }
+    }
+    if (src.keyboardShortcuts !== undefined) {
+      const v = src.keyboardShortcuts !== false;
+      if (v !== next.keyboardShortcuts) {
+        next.keyboardShortcuts = v;
+        changedKeys.push("keyboardShortcuts");
+      }
+    }
+    if (src.fontSize !== undefined) {
+      const v = normalizeFontSize(src.fontSize);
+      if (v !== next.fontSize) {
+        next.fontSize = v;
+        changedKeys.push("fontSize");
+      }
+    }
+
+    currentPrefs = next;
+    applyDomFontSize(currentPrefs.fontSize);
+
+    const shouldPersist = opts.persist !== false && (changedKeys.length > 0 || opts.forcePersist === true);
+    if (shouldPersist) {
+      const nextTs = Number(opts.updatedAt) || Date.now();
+      currentPrefsUpdatedAt = Math.max(currentPrefsUpdatedAt, nextTs);
+      writeStorage(
+        PREFS_STORAGE_KEY,
+        JSON.stringify(Object.assign({}, currentPrefs, { updatedAt: currentPrefsUpdatedAt })),
+      );
+      if (opts.propagateCourses !== false && opts.source !== "storage") {
+        propagatePrefsToCourseMemories(currentPrefs, currentPrefsUpdatedAt);
+      }
+    } else if (opts.source === "storage" && Number(opts.updatedAt) > 0) {
+      currentPrefsUpdatedAt = Math.max(currentPrefsUpdatedAt, Number(opts.updatedAt));
+    }
+
+    syncPrefsUI();
+
+    if ((changedKeys.length > 0 || opts.forceNotify === true) && !opts.silent) {
+      notifyPrefsListeners(changedKeys, opts);
+    }
+    return Object.assign({}, currentPrefs);
+  }
 
   function getCurrentThemeSummary() {
     const meta = getThemeMeta(currentTheme);
@@ -553,6 +830,54 @@
     });
   }
 
+  function buildSwitchSvgHtml() {
+    return (
+      `<svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">` +
+        `<rect width="38" height="22" rx="11" />` +
+        `<circle cx="11" cy="11" r="8" />` +
+      `</svg>`
+    );
+  }
+
+  function buildSettingsSwitchRow(opts) {
+    const row = document.createElement("div");
+    row.className = opts.stack ? "settings-item settings-item-stack" : "settings-item";
+
+    const top = opts.stack ? document.createElement("div") : row;
+    if (opts.stack) {
+      top.className = "settings-item-top";
+      row.appendChild(top);
+    }
+
+    const info = document.createElement("div");
+    info.className = "settings-item-info";
+    const titleEl = document.createElement("span");
+    titleEl.id = opts.labelId;
+    titleEl.className = "settings-item-title";
+    titleEl.textContent = opts.title;
+    const descEl = document.createElement("span");
+    descEl.id = opts.descId;
+    descEl.className = "settings-item-desc";
+    if (opts.descHtml) descEl.innerHTML = opts.descHtml;
+    else descEl.textContent = opts.desc;
+    info.appendChild(titleEl);
+    info.appendChild(descEl);
+
+    const btn = document.createElement("button");
+    btn.id = opts.buttonId;
+    btn.className = "settings-switch-btn";
+    btn.type = "button";
+    btn.setAttribute("role", "switch");
+    btn.setAttribute("aria-checked", opts.defaultChecked ? "true" : "false");
+    btn.setAttribute("aria-labelledby", opts.labelId);
+    btn.setAttribute("aria-describedby", opts.descId);
+    btn.innerHTML = buildSwitchSvgHtml();
+
+    top.appendChild(info);
+    top.appendChild(btn);
+    return { row, btn };
+  }
+
   function ensureSettingsModal() {
     if (settingsModal && settingsModal.dialog && settingsModal.dialog.isConnected) {
       return settingsModal;
@@ -594,6 +919,224 @@
     customSections.className = "settings-custom-sections hidden";
     body.appendChild(customSections);
 
+    // Section 1: Study & Interaction (shared globally across all subjects)
+    const studySection = document.createElement("section");
+    studySection.className = "settings-section";
+    studySection.setAttribute("aria-labelledby", "settingsStudyHeading");
+    body.appendChild(studySection);
+
+    const studyHead = document.createElement("div");
+    studyHead.className = "settings-section-head";
+    const studyHeading = document.createElement("h3");
+    studyHeading.id = "settingsStudyHeading";
+    studyHeading.className = "settings-section-title";
+    studyHeading.textContent = "刷题与交互";
+    const studyScopeBadge = document.createElement("span");
+    studyScopeBadge.className = "settings-section-badge";
+    studyScopeBadge.textContent = "全学科生效";
+    studyHead.appendChild(studyHeading);
+    studyHead.appendChild(studyScopeBadge);
+    studySection.appendChild(studyHead);
+
+    const studyGroup = document.createElement("div");
+    studyGroup.className = "settings-group";
+    studySection.appendChild(studyGroup);
+
+    const autoNextRowBuilt = buildSettingsSwitchRow({
+      stack: true,
+      buttonId: "btnAutoNext",
+      labelId: "autoNextLabel",
+      descId: "autoNextDesc",
+      title: "答对自动下一题",
+      desc: "选择题答对或主观题标为「已掌握」后自动跳转下一题",
+      defaultChecked: false,
+    });
+    const btnAutoNext = autoNextRowBuilt.btn;
+
+    const autoNextDelayRow = document.createElement("div");
+    autoNextDelayRow.id = "autoNextDelayRow";
+    autoNextDelayRow.className = "settings-subrow is-muted";
+
+    const sliderHead = document.createElement("div");
+    sliderHead.className = "settings-slider-head";
+    const sliderLabel = document.createElement("label");
+    sliderLabel.setAttribute("for", "autoNextDelayRange");
+    sliderLabel.className = "settings-slider-label";
+    sliderLabel.textContent = "自动跳题时间";
+    const autoNextDelayValue = document.createElement("output");
+    autoNextDelayValue.id = "autoNextDelayValue";
+    autoNextDelayValue.setAttribute("for", "autoNextDelayRange");
+    autoNextDelayValue.className = "settings-slider-value";
+    autoNextDelayValue.textContent = "1.0s";
+    sliderHead.appendChild(sliderLabel);
+    sliderHead.appendChild(autoNextDelayValue);
+
+    const autoNextDelayRange = document.createElement("input");
+    autoNextDelayRange.id = "autoNextDelayRange";
+    autoNextDelayRange.className = "settings-range";
+    autoNextDelayRange.type = "range";
+    autoNextDelayRange.setAttribute("min", "0.2");
+    autoNextDelayRange.setAttribute("max", "3");
+    autoNextDelayRange.setAttribute("step", "0.1");
+    autoNextDelayRange.value = "1.0";
+    autoNextDelayRange.setAttribute("aria-valuemin", "0.2");
+    autoNextDelayRange.setAttribute("aria-valuemax", "3");
+    autoNextDelayRange.setAttribute("aria-valuenow", "1.0");
+    autoNextDelayRange.setAttribute("aria-valuetext", "1.0 秒");
+
+    const sliderTicks = document.createElement("div");
+    sliderTicks.className = "settings-slider-ticks";
+    sliderTicks.setAttribute("aria-hidden", "true");
+    ["0.2s", "1.5s", "3.0s"].forEach(text => {
+      const tick = document.createElement("span");
+      tick.textContent = text;
+      sliderTicks.appendChild(tick);
+    });
+
+    autoNextDelayRow.appendChild(sliderHead);
+    autoNextDelayRow.appendChild(autoNextDelayRange);
+    autoNextDelayRow.appendChild(sliderTicks);
+    autoNextRowBuilt.row.appendChild(autoNextDelayRow);
+    studyGroup.appendChild(autoNextRowBuilt.row);
+
+    const shuffleQuestionsBuilt = buildSettingsSwitchRow({
+      buttonId: "btnShuffleQuestions",
+      labelId: "shuffleQuestionsLabel",
+      descId: "shuffleQuestionsDesc",
+      title: "题目乱序",
+      desc: "随机打乱题目顺序（B1 共用题干组保持连续；背题模式保持教材顺序）",
+      defaultChecked: false,
+    });
+    const btnShuffleQuestions = shuffleQuestionsBuilt.btn;
+    studyGroup.appendChild(shuffleQuestionsBuilt.row);
+
+    const shuffleOptionsBuilt = buildSettingsSwitchRow({
+      buttonId: "btnShuffleOptions",
+      labelId: "shuffleOptionsLabel",
+      descId: "shuffleOptionsDesc",
+      title: "选项乱序",
+      desc: "随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）",
+      defaultChecked: false,
+    });
+    const btnShuffleOptions = shuffleOptionsBuilt.btn;
+    studyGroup.appendChild(shuffleOptionsBuilt.row);
+
+    const keyboardShortcutsBuilt = buildSettingsSwitchRow({
+      buttonId: "btnKeyboardShortcuts",
+      labelId: "keyboardShortcutsLabel",
+      descId: "keyboardShortcutsDesc",
+      title: "启用单字符快捷键",
+      descHtml: "关闭后停用 <code>/</code>、<code>F</code>、<code>A–H</code>、<code>1–8</code> 避免误触；方向键、<code>Space</code> 与 <code>Esc</code> 仍可用",
+      defaultChecked: true,
+    });
+    const btnKeyboardShortcuts = keyboardShortcutsBuilt.btn;
+    studyGroup.appendChild(keyboardShortcutsBuilt.row);
+
+    // Section 2: Reading Font Size (shared globally across all subjects)
+    const fontSection = document.createElement("section");
+    fontSection.className = "settings-section";
+    fontSection.setAttribute("aria-labelledby", "settingsReadingHeading");
+    body.appendChild(fontSection);
+
+    const fontHead = document.createElement("div");
+    fontHead.className = "settings-section-head";
+    const fontHeading = document.createElement("h3");
+    fontHeading.id = "settingsReadingHeading";
+    fontHeading.className = "settings-section-title";
+    fontHeading.textContent = "字体大小";
+    const fontScopeBadge = document.createElement("span");
+    fontScopeBadge.className = "settings-section-badge";
+    fontScopeBadge.textContent = "全学科生效";
+    fontHead.appendChild(fontHeading);
+    fontHead.appendChild(fontScopeBadge);
+    fontSection.appendChild(fontHead);
+
+    const fontSizeGroup = document.createElement("div");
+    fontSizeGroup.id = "fontSizeGroup";
+    fontSizeGroup.className = "settings-seg-group";
+    fontSizeGroup.setAttribute("role", "radiogroup");
+    fontSizeGroup.setAttribute("aria-labelledby", "settingsReadingHeading");
+    fontSection.appendChild(fontSizeGroup);
+
+    const fontSpecs = [
+      { id: "md", label: "标准" },
+      { id: "lg", label: "大号" },
+      { id: "xl", label: "特大" },
+    ];
+    const fontButtons = fontSpecs.map(spec => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "settings-seg-btn";
+      btn.setAttribute("role", "radio");
+      btn.setAttribute("data-font-size", spec.id);
+      btn.setAttribute("aria-checked", "false");
+      btn.setAttribute("tabindex", "-1");
+      btn.textContent = spec.label;
+      fontSizeGroup.appendChild(btn);
+      return btn;
+    });
+
+    btnAutoNext.addEventListener("click", () => {
+      const next = !currentPrefs.autoNext;
+      setPrefs({ autoNext: next }, { source: "picker" });
+      announcePolite(next ? `已开启答对自动下一题（${formatAutoNextDelaySec(currentPrefs.autoNextDelayMs)}）` : "已关闭答对自动下一题");
+    });
+
+    const readSliderMs = () => normalizeAutoNextDelayMs(Math.round(parseFloat(autoNextDelayRange.value) * 1000));
+    autoNextDelayRange.addEventListener("input", () => {
+      setPrefs({ autoNextDelayMs: readSliderMs() }, { persist: false, commit: false, source: "picker" });
+    });
+    autoNextDelayRange.addEventListener("change", () => {
+      const ms = readSliderMs();
+      setPrefs({ autoNextDelayMs: ms }, { persist: true, commit: true, forcePersist: true, forceNotify: true, source: "picker" });
+      announcePolite(`自动跳题时间已设为 ${formatAutoNextDelaySec(ms)}`);
+    });
+
+    btnShuffleQuestions.addEventListener("click", () => {
+      const next = !currentPrefs.shuffleQuestions;
+      setPrefs({ shuffleQuestions: next }, { source: "picker" });
+      announcePolite(next ? "已开启题目乱序（应用于全部学科）" : "已关闭题目乱序");
+    });
+
+    btnShuffleOptions.addEventListener("click", () => {
+      const next = !currentPrefs.shuffleOptions;
+      setPrefs({ shuffleOptions: next }, { source: "picker" });
+      announcePolite(next ? "已开启选项乱序（应用于全部学科）" : "已关闭选项乱序");
+    });
+
+    btnKeyboardShortcuts.addEventListener("click", () => {
+      const next = !(currentPrefs.keyboardShortcuts !== false);
+      setPrefs({ keyboardShortcuts: next }, { source: "picker" });
+      announcePolite(next ? "已开启单字符快捷键" : "已关闭单字符快捷键");
+    });
+
+    function selectFontSize(sizeId) {
+      const next = normalizeFontSize(sizeId);
+      setPrefs({ fontSize: next }, { source: "picker" });
+      const label = next === "md" ? "标准" : next === "lg" ? "大号" : "特大";
+      announcePolite(`字体大小已切换为${label}`);
+    }
+
+    fontButtons.forEach((btn, idx) => {
+      btn.addEventListener("click", () => selectFontSize(btn.dataset.fontSize));
+      btn.addEventListener("keydown", e => {
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+          e.preventDefault();
+          e.stopPropagation();
+          const target = fontButtons[(idx + 1) % fontButtons.length];
+          target.focus();
+          selectFontSize(target.dataset.fontSize);
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+          e.preventDefault();
+          e.stopPropagation();
+          const target = fontButtons[(idx - 1 + fontButtons.length) % fontButtons.length];
+          target.focus();
+          selectFontSize(target.dataset.fontSize);
+        }
+      });
+    });
+
+    // Section 3: Appearance Theme (shared globally across all pages & subjects)
     const themeSection = document.createElement("section");
     themeSection.className = "settings-section settings-theme-section";
     themeSection.setAttribute("aria-labelledby", "settingsThemeHeading");
@@ -811,8 +1354,20 @@
       currentBadge,
       systemDesc: systemDescEl,
       items,
+      controls: {
+        btnAutoNext,
+        autoNextDelayRow,
+        autoNextDelayRange,
+        autoNextDelayValue,
+        btnShuffleQuestions,
+        btnShuffleOptions,
+        btnKeyboardShortcuts,
+        fontSizeGroup,
+        fontButtons,
+      },
     };
     syncPickerStates();
+    syncPrefsUI();
     return settingsModal;
   }
 
@@ -967,11 +1522,28 @@
   });
 
   window.addEventListener("storage", e => {
-    if (e.key !== STORAGE_KEY || !e.newValue) return;
-    const latest = readStorage(STORAGE_KEY);
-    const next = isValidPreference(latest) ? latest : e.newValue;
-    if (isValidPreference(next) && next !== currentPreference) {
-      setTheme(next, { persist: false, propagateCourses: false, source: "storage" });
+    if (e.key === STORAGE_KEY && e.newValue) {
+      const latest = readStorage(STORAGE_KEY);
+      const next = isValidPreference(latest) ? latest : e.newValue;
+      if (isValidPreference(next) && next !== currentPreference) {
+        setTheme(next, { persist: false, propagateCourses: false, source: "storage" });
+      }
+      return;
+    }
+    if (e.key === PREFS_STORAGE_KEY && e.newValue) {
+      try {
+        const raw = readStorage(PREFS_STORAGE_KEY) || e.newValue;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          setPrefs(parsed, {
+            persist: false,
+            propagateCourses: false,
+            commit: true,
+            source: "storage",
+            updatedAt: Number(parsed.updatedAt) || Date.now(),
+          });
+        }
+      } catch {}
     }
   });
 
@@ -983,16 +1555,28 @@
 
   window.MedicalQuizTheme = {
     STORAGE_KEY,
+    PREFS_STORAGE_KEY,
     SYSTEM_THEME_ID,
+    AUTO_NEXT_DELAY_MIN_MS,
+    AUTO_NEXT_DELAY_MAX_MS,
+    AUTO_NEXT_DELAY_STEP_MS,
+    AUTO_NEXT_DELAY_DEFAULT_MS,
     THEMES: THEMES.slice(),
     normalizeTheme,
     normalizeThemePreference,
     resolveTheme,
     getThemeMeta,
     isDarkTheme,
+    normalizeAutoNextDelayMs,
+    formatAutoNextDelaySec,
+    normalizeFontSize,
+    normalizePrefs,
     getTheme: () => currentTheme,
     getThemePreference: () => currentPreference,
     setTheme,
+    getPrefs: () => Object.assign({}, currentPrefs),
+    getPrefsState: () => ({ prefs: Object.assign({}, currentPrefs), updatedAt: currentPrefsUpdatedAt }),
+    setPrefs,
     mountPickers,
     openSettings,
     closeSettings,
@@ -1001,6 +1585,10 @@
     onChange(fn) {
       if (typeof fn === "function") listeners.add(fn);
       return () => listeners.delete(fn);
+    },
+    onPrefsChange(fn) {
+      if (typeof fn === "function") prefsListeners.add(fn);
+      return () => prefsListeners.delete(fn);
     },
   };
 })();
