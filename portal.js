@@ -925,4 +925,32 @@
     window.addEventListener("popstate", () => applyUrlPortalView({ pushHistory: false }));
   }
   applyUrlPortalView({ pushHistory: false });
+
+  // Specialized tool entry: Medical Vocabulary Workbench
+  const vocabHref = isFileProto ? "vocab/index.html" : "vocab/";
+  ["navPortalVocab", "vocabToolLink"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute("href", vocabHref);
+  });
+  const vocabMetaEl = document.getElementById("vocabToolMeta");
+  if (vocabMetaEl) {
+    const vocabFav = readJson("vocab_fav_v1") || readJson("meddic.fav");
+    const vocabRecords = readJson("vocab_records_v1");
+    const vocabStats = readJson("vocab_stats_v1") || readJson("meddic.stats");
+    const favCount = Array.isArray(vocabFav) ? vocabFav.length : 0;
+    const wrongCount = vocabRecords && typeof vocabRecords === "object"
+      ? Object.values(vocabRecords).filter(r => r && r.status === "wrong").length
+      : 0;
+    const answered = vocabStats && typeof vocabStats.answered === "number" ? vocabStats.answered : 0;
+    if (favCount || wrongCount || answered) {
+      const parts = [];
+      if (answered) {
+        const pct = Math.round(((Number(vocabStats.correct) || 0) / answered) * 100);
+        parts.push(`已练 ${answered} 题 (${pct}%)`);
+      }
+      if (favCount) parts.push(`收藏 ${favCount} 词`);
+      if (wrongCount) parts.push(`错词 ${wrongCount} 条`);
+      vocabMetaEl.textContent = parts.join(" · ");
+    }
+  }
 })();

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>医学词库 · 查词背词工作台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="../shared.css" />
+  <link rel="stylesheet" href="../portal.css" />
+  <link rel="stylesheet" href="vocab.css" />
+  <script src="../theme.js"></script>
+  <script defer src="../christmas-skater.js"></script>
+  <script defer src="../utils.js"></script>
+  <script defer src="../live-announcer.js"></script>
+  <script defer src="../focus-manager.js"></script>
+  <script defer src="data/vocab.js"></script>
+  <script defer src="vocab.js"></script>
+</head>
+<body class="vocab-page">
+  <a class="skip-link" href="#main-content">跳转到主要内容</a>
+
+  <header class="portal-header vocab-header">
+    <div class="portal-header-inner vocab-header-inner">
+      <div class="vocab-header-left">
+        <a id="vocabBackHome" class="vocab-back-link" href="../index.html" title="返回医学基础题库首页">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          <span>首页</span>
+        </a>
+        <span class="vocab-header-sep" aria-hidden="true">/</span>
+        <div class="vocab-brand">
+          <span class="vocab-brand-title">医学词库</span>
+          <span id="pageTitle" class="vocab-page-badge">总览</span>
+        </div>
+      </div>
+
+      <div class="vocab-header-right">
+        <div class="vocab-top-search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <label for="globalSearch" class="sr-only">快速查词</label>
+          <input id="globalSearch" type="search" placeholder="快速查词" autocomplete="off" spellcheck="false" />
+          <kbd aria-hidden="true">/</kbd>
+        </div>
+        <button id="btnVocabTheme" class="icon-btn" type="button" data-theme-picker="icon" title="设置" aria-label="设置"></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="vocab-shell">
+    <aside class="vocab-sidebar" aria-label="词库导航">
+      <nav class="portal-side-nav vocab-side-nav" id="sideNav" aria-label="词库功能视图"></nav>
+      <div class="portal-side-divider"></div>
+      <div class="vocab-side-foot">
+        <div>词库总量：<b id="sideCount">—</b> 条</div>
+        <div id="sideMetaSource" class="vocab-side-meta">本地保存 · 支持离线使用</div>
+        <div class="vocab-side-credit">
+          词汇整理筛选：<b>Elystar</b><br />
+          词库上游：<a href="https://github.com/Wintlin776/SomethingMayHelp" target="_blank" rel="noopener noreferrer">SomethingMayHelp</a>
+        </div>
+      </div>
+    </aside>
+
+    <main id="main-content" class="vocab-main" tabindex="-1">
+      <div id="vocabLoadError" class="vocab-card vocab-empty hidden" role="alert">
+        词库数据加载失败，请刷新页面或重新运行同步脚本。
+      </div>
+
+      <!-- 总览 -->
+      <section class="vocab-view" id="view-home" aria-label="词库总览">
+        <div class="vocab-hero">
+          <div class="vocab-hero-text">
+            <h1>医学英语 · 组胚 · 胚胎 · 解剖 · 免疫 · 生化</h1>
+            <p>整合六大医学词库，按「掌握词 / 辨识词 / 认识词」三级管理，支持中英与拉丁学名互查、词源构词拆解、错词收藏与 8 种题型自测。</p>
+          </div>
+          <div class="vocab-hero-actions">
+            <button class="btn-primary" type="button" data-action="go" data-view="quiz">开始背词自测</button>
+            <button class="btn-secondary" type="button" data-action="go" data-view="search">查词检索</button>
+            <button class="btn-secondary" type="button" data-action="quick-quiz">随机 10 题</button>
+            <button class="btn-secondary" type="button" data-action="open-tier" data-tier="recog">辨识词</button>
+            <button class="btn-secondary" type="button" data-action="open-tier" data-tier="ext">认识词</button>
+          </div>
+        </div>
+
+        <div class="vocab-stat-grid" id="homeStats"></div>
+
+        <div class="vocab-home-grid">
+          <div class="vocab-card vocab-pad">
+            <h2 class="vocab-section-title">按学科进入 <small>点击直达本科词库</small></h2>
+            <div class="vocab-subj-grid" id="homeSubjects"></div>
+
+            <h2 class="vocab-section-title vocab-mt">按词分层进入 <small>掌握 · 辨识 · 认识</small></h2>
+            <div class="vocab-tier-grid" id="homeTiers"></div>
+
+            <div class="vocab-notice vocab-mt">
+              <strong>三级词库说明：</strong>「掌握词」覆盖全部题型，要求拼写；「辨识词」（免疫学、生物化学中只要求识别的名词）与「认识词」（原文档标蓝 / 标橙词）均<strong>不要求拼写</strong>，仅参加「看英文选中文」「判断配对」。
+            </div>
+          </div>
+
+          <div class="vocab-card vocab-pad">
+            <h2 class="vocab-section-title">练习记录 <small>保存在本机浏览器</small></h2>
+            <div class="vocab-acc-line">
+              <div class="vocab-acc-ring" id="homeRing"><span>—</span></div>
+              <div class="vocab-acc-info">
+                <div class="vocab-acc-title" id="homeAccTitle">尚未开始练习</div>
+                <div class="vocab-muted" id="homeAccSub">累计答题与正确率会自动记录</div>
+              </div>
+            </div>
+            <div id="homeHistory" class="vocab-history-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 查词 -->
+      <section class="vocab-view hidden" id="view-search" aria-label="查词检索">
+        <div class="vocab-card vocab-pad vocab-mb">
+          <div class="vocab-searchbox">
+            <label for="searchInput" class="sr-only">搜索词条</label>
+            <input id="searchInput" type="search" placeholder="输入英文、中文、拉丁学名、词根、别名或分类…" autocomplete="off" spellcheck="false" />
+            <button class="btn-secondary" type="button" data-action="clear-search">清空</button>
+          </div>
+          <div class="vocab-filters">
+            <div class="vocab-filter-row" id="searchSubjRow"></div>
+            <div class="vocab-filter-row" id="searchTierRow"></div>
+          </div>
+          <div class="vocab-filter-row" id="searchHistoryRow"></div>
+        </div>
+        <div class="vocab-count-info" id="searchInfo" aria-live="polite"></div>
+        <div class="vocab-entry-list" id="searchResults"></div>
+        <div class="vocab-more-wrap" id="searchMore"></div>
+      </section>
+
+      <!-- 词库浏览 -->
+      <section class="vocab-view hidden" id="view-browse" aria-label="词库浏览">
+        <div class="vocab-card vocab-pad vocab-mb">
+          <div class="vocab-filters">
+            <div class="vocab-filter-row" id="browseSubjRow"></div>
+            <div class="vocab-filter-row" id="browseTierRow"></div>
+          </div>
+          <div class="vocab-filters">
+            <div class="vocab-filter-row" id="browseTopicRow"></div>
+          </div>
+          <div class="vocab-filters vocab-filters-between vocab-filters-last">
+            <div class="vocab-filter-row" id="browseSortRow">
+              <span class="vocab-filter-label">排序</span>
+              <button class="vocab-chip on" type="button" data-action="browse-sort" data-val="topic">按主题</button>
+              <button class="vocab-chip" type="button" data-action="browse-sort" data-val="alpha">按字母</button>
+              <button class="vocab-chip" type="button" data-action="browse-sort" data-val="diff">按难度</button>
+            </div>
+            <div class="vocab-filter-row">
+              <label class="vocab-filter-label" for="browseLimit">每页</label>
+              <select id="browseLimit" class="vocab-select">
+                <option value="80">80 条</option>
+                <option value="200">200 条</option>
+                <option value="99999">全部展开</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="vocab-count-info" id="browseInfo" aria-live="polite"></div>
+        <div id="browseResults"></div>
+        <div class="vocab-more-wrap" id="browseMore"></div>
+      </section>
+
+      <!-- 收藏与错词 -->
+      <section class="vocab-view hidden" id="view-fav" aria-label="我的收藏与错词本">
+        <div class="vocab-card vocab-pad vocab-mb">
+          <div class="vocab-fav-bar">
+            <div class="vocab-fav-tabs" role="tablist" aria-label="词单切换">
+              <button id="tabFavSaved" class="vocab-chip on" type="button" role="tab" aria-selected="true" data-action="fav-tab" data-val="fav">
+                我的收藏 <span id="favCount">(0)</span>
+              </button>
+              <button id="tabFavWrong" class="vocab-chip" type="button" role="tab" aria-selected="false" data-action="fav-tab" data-val="wrong">
+                错词本 <span id="wrongCount">(0)</span>
+              </button>
+            </div>
+            <div class="vocab-fav-actions">
+              <button class="btn-primary vocab-btn-sm" id="favQuizBtn" type="button" data-action="quiz-collection">专项练习</button>
+            </div>
+          </div>
+          <div class="vocab-filter-row vocab-mt-sm" id="favSubjRow"></div>
+        </div>
+        <div class="vocab-count-info" id="favInfo" aria-live="polite"></div>
+        <div class="vocab-entry-list" id="favResults"></div>
+      </section>
+
+      <!-- 做题自测 -->
+      <section class="vocab-view hidden" id="view-quiz" aria-label="词汇自测">
+        <div id="quizSetup"></div>
+        <div id="quizRun" class="hidden"></div>
+        <div id="quizResult" class="hidden"></div>
+      </section>
+    </main>
+  </div>
+
+  <nav class="vocab-bottom-nav" id="bottomNav" aria-label="移动端词库导航"></nav>
+
+  <dialog id="detailModal" class="modal-dialog vocab-detail-dialog" aria-labelledby="detailDialogTitle">
+    <div class="modal-card vocab-detail-card">
+      <div class="modal-header">
+        <h2 id="detailDialogTitle">词条详情</h2>
+        <button id="btnCloseDetail" class="icon-btn" type="button" aria-label="关闭词条详情" data-action="close-detail">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body vocab-detail-body" id="detailBody"></div>
+    </div>
+  </dialog>
+
+  <div class="vocab-toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
