@@ -69,6 +69,10 @@ try {
     "immunology/data/manifest.json",
     "mayuan/index.html",
     "mayuan/data/manifest.json",
+    "vocab/index.html",
+    "vocab/vocab.css",
+    "vocab/vocab.js",
+    "vocab/data/vocab.js",
   ]) {
     assert.equal(
       existsSync(path.join(realOut, rel)),
@@ -224,6 +228,10 @@ try {
     "histology/data/raw/canary.txt",
     "immunology/index.html",
     "mayuan/index.html",
+    "vocab/index.html",
+    "vocab/vocab.css",
+    "vocab/vocab.js",
+    "vocab/data/vocab.js",
     "scripts/d1-schema.sql",
     "functions/_middleware.js",
     "AGENTS.md",
