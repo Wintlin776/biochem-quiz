@@ -904,6 +904,7 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   align-items: baseline;
   gap: 12px;
   min-width: 0;
+  margin-right: auto;
 }
 .stage-title {
   margin: 0;
@@ -5806,6 +5807,193 @@ dialog.lightbox[open]::backdrop {
 .mobile-filter-toggle {
   display: none;
 }
+
+/* Desktop Tiered Toolbar Collapse */
+.desktop-toolbar-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.desktop-filter-summary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  max-width: 240px;
+  padding: 0 9px;
+  border: var(--border-width) solid var(--accent-border);
+  border-radius: var(--control-radius);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), transform var(--motion-instant) var(--ease-out);
+}
+.desktop-filter-summary-btn:hover {
+  border-color: var(--accent);
+}
+.desktop-filter-summary-btn:active {
+  transform: scale(0.98);
+}
+.desktop-filter-summary-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.desktop-filter-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--accent-ink);
+}
+.desktop-filter-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.desktop-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-meta);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.desktop-tier-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  background: var(--surface-2);
+  border: var(--border-width) solid var(--border-control);
+  border-radius: var(--control-radius);
+}
+.desktop-tier-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: max(0px, calc(var(--control-radius) - 2px));
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.76rem;
+  font-weight: 560;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), transform var(--motion-instant) var(--ease-out);
+}
+.desktop-tier-btn:hover:not(.active) {
+  color: var(--ink);
+  background: var(--surface);
+}
+.desktop-tier-btn:active {
+  transform: scale(0.97);
+}
+.desktop-tier-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.desktop-tier-btn.active {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+
+@media (min-width: 821px) and (min-height: 501px) {
+  #quizView #filterBar:not(.is-exam-review) {
+    max-height: 960px;
+    opacity: 1;
+    visibility: visible;
+    overflow: hidden;
+    transition: max-height var(--motion-base, 220ms) var(--ease-standard, ease),
+                opacity var(--motion-fast, 160ms) var(--ease-standard, ease),
+                margin-bottom var(--motion-base, 220ms) var(--ease-standard, ease),
+                visibility 0s linear 0s;
+  }
+  #quizView #subtopicFilterBar {
+    max-height: 480px;
+    opacity: 1;
+    visibility: visible;
+    overflow: hidden;
+    transition: max-height var(--motion-base, 220ms) var(--ease-standard, ease),
+                opacity var(--motion-fast, 160ms) var(--ease-standard, ease),
+                padding var(--motion-base, 220ms) var(--ease-standard, ease),
+                border-width var(--motion-fast, 160ms) var(--ease-standard, ease),
+                visibility 0s linear 0s;
+  }
+
+  /* Tier 0: Collapsed — hide filter bar & chapter tag bar smoothly */
+  #quizView[data-desktop-toolbar-tier="collapsed"] #chapterTagBar {
+    display: none;
+  }
+  #quizView[data-desktop-toolbar-tier="collapsed"] #filterBar:not(.is-exam-review) {
+    max-height: 0;
+    opacity: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: max-height var(--motion-base, 220ms) var(--ease-standard, ease),
+                opacity var(--motion-fast, 160ms) var(--ease-standard, ease),
+                margin-bottom var(--motion-base, 220ms) var(--ease-standard, ease),
+                visibility 0s linear var(--motion-base, 220ms);
+  }
+  #quizView[data-desktop-toolbar-tier="collapsed"] .stage-toolbar {
+    margin-bottom: 10px;
+  }
+
+  /* Tier 1: Compact — keep primary type/status/tag/review filters, fold secondary switches, subtopics & chapter tags */
+  #quizView[data-desktop-toolbar-tier="compact"] #chapterTagBar,
+  #quizView[data-desktop-toolbar-tier="compact"] #btnShareSet,
+  #quizView[data-desktop-toolbar-tier="compact"] #btnAutoNext,
+  #quizView[data-desktop-toolbar-tier="compact"] #btnShuffleQuestions,
+  #quizView[data-desktop-toolbar-tier="compact"] #btnShuffleOptions,
+  #quizView[data-desktop-toolbar-tier="compact"] #btnReshuffle {
+    display: none;
+  }
+  #quizView[data-desktop-toolbar-tier="compact"] #subtopicFilterBar {
+    max-height: 0;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin: 0;
+    border-width: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: max-height var(--motion-base, 220ms) var(--ease-standard, ease),
+                opacity var(--motion-fast, 160ms) var(--ease-standard, ease),
+                padding var(--motion-base, 220ms) var(--ease-standard, ease),
+                border-width var(--motion-fast, 160ms) var(--ease-standard, ease),
+                visibility 0s linear var(--motion-base, 220ms);
+  }
+  #quizView[data-desktop-toolbar-tier="compact"] #filterBar:not(.is-exam-review) {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-filter-summary-btn,
+  .desktop-tier-btn,
+  #quizView #filterBar:not(.is-exam-review),
+  #quizView #subtopicFilterBar {
+    transition: none !important;
+  }
+}
 .q-custom-tags-row.is-empty {
   margin: 0;
 }
@@ -5831,6 +6019,10 @@ dialog.lightbox[open]::backdrop {
     gap: 6px;
     align-items: baseline;
     justify-content: flex-start;
+    margin-right: 0;
+  }
+  .desktop-toolbar-control {
+    display: none !important;
   }
   .stage-title {
     font-size: 0.96rem;
