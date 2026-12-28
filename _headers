@@ -88,6 +88,10 @@
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff
 
+/access-gate.js
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+
 /admin.js
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff
@@ -157,6 +161,18 @@
   X-Content-Type-Options: nosniff
 
 /histology/microscopy/electron.js
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+
+/vocab/vocab.css
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+
+/vocab/vocab.js
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+
+/vocab/data/vocab.js
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff
 
@@ -300,3 +316,17 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/vocab/
+  Cache-Control: no-cache
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/vocab/index.html
+  Cache-Control: no-cache
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

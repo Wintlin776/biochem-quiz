@@ -576,6 +576,18 @@
     memory.prefs.theme = typeof window.MedicalQuizTheme.getThemePreference === "function"
       ? window.MedicalQuizTheme.getThemePreference()
       : window.MedicalQuizTheme.getTheme();
+    if (typeof window.MedicalQuizTheme.getPrefsState === "function") {
+      const globalState = window.MedicalQuizTheme.getPrefsState();
+      const globalPrefs = globalState && globalState.prefs;
+      const globalTs = Number(globalState && globalState.updatedAt) || 0;
+      const localTs = Number(memory.prefsUpdatedAt) || 0;
+      if (globalPrefs && (globalTs >= localTs || localTs === 0)) {
+        Object.assign(memory.prefs, globalPrefs);
+        if (globalTs > localTs) {
+          memory.prefsUpdatedAt = globalTs;
+        }
+      }
+    }
   }
   let syncCfg = loadSyncConfig();
   let saveTimer = null;
@@ -1185,6 +1197,36 @@
     }
   }
 
+  const QUEUE_SUBTOPIC_MODES = new Set(["review", "wrong", "bookmark", "notes"]);
+  function isQueueSubtopicMode(mode) {
+    return QUEUE_SUBTOPIC_MODES.has(mode);
+  }
+
+  function drillChapterSubtopic(chNum, subtopic) {
+    const ch = Number(chNum);
+    const st = typeof subtopic === "string" ? subtopic.trim() : "";
+    if (!(ch > 0) || !st) return;
+    if (typeof loader !== "undefined" && loader && !loader.isChapterLoaded(ch)) {
+      showToast("正在载入章节题目…");
+      loader.ensureChapter(ch).then(() => drillChapterSubtopic(ch, st));
+      return;
+    }
+    saveChapterSubtopicEntry(ch, { mode: "include", include: [st], exclude: [] });
+    if (state.sharedSet) state.sharedSet.active = false;
+    state.examReplayMode = false;
+    state.mode = "practice";
+    state.chapter = ch;
+    state.typeFilter = "all";
+    state.statusFilter = "all";
+    state.tagFilter = "";
+    state.searchQuery = "";
+    state.queueSubtopicFilter.clear();
+    state.view = "quiz";
+    if (typeof syncFilterUI === "function") syncFilterUI();
+    closeMobileDrawers();
+    rebuildListAndRender(true);
+  }
+
   function isMastered(rec) {
     return rec.status === "correct" || rec.status === "mastered";
   }
@@ -1305,6 +1347,9 @@
     tagFilter: "",
     excludedFilter: "all", // all | outOfScope | poop
     searchQuery: "",
+    queueSubtopicFilter: new Set(), // ephemeral session-only subtopic filter for cross-chapter queues
+    homeWeakView: null, // null (auto) | "subtopics" | "chapters"
+    expandedHomeChapters: new Set(), // chapter numbers expanded under 全书章节进度
     sharedSet: null, // { title, ids, missingCount, active }
     tagPopoverOpen: false,
     mobileFiltersOpen: false,
@@ -1346,6 +1391,7 @@
       size: 50,
       customSize: "",
       chapters: new Set(),
+      multiSubtopics: new Set(), // ephemeral "chapter::subtopic" keys when >= 2 custom chapters are selected
       types: null, // null = initialize to objective (auto-graded) types on first setup
       activeTypes: null, // selected type keys captured when the exam starts
     },
@@ -1454,87 +1500,6 @@
       btn.setAttribute("aria-checked", String(active));
       btn.setAttribute("tabindex", active ? "0" : "-1");
     });
-  }
-
-  function mountQuizSettingsSection() {
-    if (!window.MedicalQuizTheme || typeof window.MedicalQuizTheme.getSettingsContainer !== "function") return;
-    const container = window.MedicalQuizTheme.getSettingsContainer();
-    if (!container || container.dataset.quizSettingsMounted === "1") return;
-    container.dataset.quizSettingsMounted = "1";
-    container.classList.remove("hidden");
-
-    const switchSvg =
-      `<svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">` +
-        `<rect width="38" height="22" rx="11" />` +
-        `<circle cx="11" cy="11" r="8" />` +
-      `</svg>`;
-
-    container.innerHTML =
-      `<section class="settings-section" aria-labelledby="settingsStudyHeading">` +
-        `<div class="settings-section-head">` +
-          `<h3 id="settingsStudyHeading" class="settings-section-title">刷题与交互</h3>` +
-        `</div>` +
-        `<div class="settings-group">` +
-          `<div class="settings-item settings-item-stack">` +
-            `<div class="settings-item-top">` +
-              `<div class="settings-item-info">` +
-                `<span id="autoNextLabel" class="settings-item-title">答对自动下一题</span>` +
-                `<span id="autoNextDesc" class="settings-item-desc">选择题答对或主观题标为「已掌握」后自动跳转下一题</span>` +
-              `</div>` +
-              `<button id="btnAutoNext" class="settings-switch-btn" type="button" role="switch" aria-checked="false" aria-labelledby="autoNextLabel" aria-describedby="autoNextDesc">` +
-                switchSvg +
-              `</button>` +
-            `</div>` +
-            `<div id="autoNextDelayRow" class="settings-subrow is-muted">` +
-              `<div class="settings-slider-head">` +
-                `<label for="autoNextDelayRange" class="settings-slider-label">自动跳题时间</label>` +
-                `<output id="autoNextDelayValue" for="autoNextDelayRange" class="settings-slider-value">1.0s</output>` +
-              `</div>` +
-              `<input id="autoNextDelayRange" class="settings-range" type="range" min="0.2" max="3" step="0.1" value="1.0" aria-valuemin="0.2" aria-valuemax="3" aria-valuenow="1.0" aria-valuetext="1.0 秒" />` +
-              `<div class="settings-slider-ticks" aria-hidden="true">` +
-                `<span>0.2s</span><span>1.5s</span><span>3.0s</span>` +
-              `</div>` +
-            `</div>` +
-          `</div>` +
-          `<div class="settings-item">` +
-            `<div class="settings-item-info">` +
-              `<span id="shuffleQuestionsLabel" class="settings-item-title">题目乱序</span>` +
-              `<span id="shuffleQuestionsDesc" class="settings-item-desc">随机打乱题目顺序（B1 共用题干组保持连续；背题模式保持教材顺序）</span>` +
-            `</div>` +
-            `<button id="btnShuffleQuestions" class="settings-switch-btn" type="button" role="switch" aria-checked="false" aria-labelledby="shuffleQuestionsLabel" aria-describedby="shuffleQuestionsDesc">` +
-              switchSvg +
-            `</button>` +
-          `</div>` +
-          `<div class="settings-item">` +
-            `<div class="settings-item-info">` +
-              `<span id="shuffleOptionsLabel" class="settings-item-title">选项乱序</span>` +
-              `<span id="shuffleOptionsDesc" class="settings-item-desc">随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）</span>` +
-            `</div>` +
-            `<button id="btnShuffleOptions" class="settings-switch-btn" type="button" role="switch" aria-checked="false" aria-labelledby="shuffleOptionsLabel" aria-describedby="shuffleOptionsDesc">` +
-              switchSvg +
-            `</button>` +
-          `</div>` +
-          `<div class="settings-item">` +
-            `<div class="settings-item-info">` +
-              `<span id="keyboardShortcutsLabel" class="settings-item-title">启用单字符快捷键</span>` +
-              `<span id="keyboardShortcutsDesc" class="settings-item-desc">关闭后停用 <code>/</code>、<code>F</code>、<code>A–H</code>、<code>1–8</code> 避免误触；方向键、<code>Space</code> 与 <code>Esc</code> 仍可用</span>` +
-            `</div>` +
-            `<button id="btnKeyboardShortcuts" class="settings-switch-btn" type="button" role="switch" aria-checked="true" aria-labelledby="keyboardShortcutsLabel" aria-describedby="keyboardShortcutsDesc">` +
-              switchSvg +
-            `</button>` +
-          `</div>` +
-        `</div>` +
-      `</section>` +
-      `<section class="settings-section" aria-labelledby="settingsReadingHeading">` +
-        `<div class="settings-section-head">` +
-          `<h3 id="settingsReadingHeading" class="settings-section-title">字体大小</h3>` +
-        `</div>` +
-        `<div id="fontSizeGroup" class="settings-seg-group" role="radiogroup" aria-labelledby="settingsReadingHeading">` +
-          `<button type="button" class="settings-seg-btn is-active" role="radio" data-font-size="md" aria-checked="true" tabindex="0">标准</button>` +
-          `<button type="button" class="settings-seg-btn" role="radio" data-font-size="lg" aria-checked="false" tabindex="-1">大号</button>` +
-          `<button type="button" class="settings-seg-btn" role="radio" data-font-size="xl" aria-checked="false" tabindex="-1">特大</button>` +
-        `</div>` +
-      `</section>`;
   }
 
   // Deterministic PRNG & B1-safe shuffle / option remapping helpers
@@ -1732,6 +1697,22 @@
     const theme = memory.prefs.theme || "system";
     if (window.MedicalQuizTheme) {
       window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: false, source: "prefs" });
+      if (typeof window.MedicalQuizTheme.setPrefs === "function") {
+        window.MedicalQuizTheme.setPrefs({
+          autoNext: !!memory.prefs.autoNext,
+          autoNextDelayMs: getAutoNextDelayMs(),
+          shuffleQuestions: !!memory.prefs.shuffleQuestions,
+          shuffleOptions: !!memory.prefs.shuffleOptions,
+          keyboardShortcuts: isKeyboardShortcutsEnabled(),
+          fontSize: memory.prefs.fontSize || "md",
+        }, {
+          persist: true,
+          propagateCourses: true,
+          silent: false,
+          source: "prefs",
+          updatedAt: memory.prefsUpdatedAt || Date.now(),
+        });
+      }
     } else {
       const resolved = theme === "system"
         ? (typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
@@ -1849,6 +1830,51 @@
     return ranked.slice(0, maxItems);
   }
 
+  function computeWeakSubtopics(limit = 5) {
+    const maxItems = Math.max(1, Number(limit) || 5);
+    const shortTitleFn = course.chapterShortTitle || (c => c.title);
+    const buckets = new Map();
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      const q = QUESTIONS[i];
+      if (isExcluded(q)) continue;
+      const st = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+      if (!st) continue;
+      const key = `${q.chapter}::${st}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = { chapter: q.chapter, subtopic: st, total: 0, done: 0, good: 0, bad: 0 };
+        buckets.set(key, b);
+      }
+      b.total++;
+      const r = memory.records[q.id];
+      if (r) {
+        if (isDone(r)) b.done++;
+        if (isMastered(r)) b.good++;
+        if (isBad(r)) b.bad++;
+      }
+    }
+    const ranked = [];
+    buckets.forEach(b => {
+      if (b.total <= 0 || b.done <= 0) return;
+      const c = CHAPTER_MAP.get(b.chapter);
+      const acc = Math.round((b.good / b.done) * 100);
+      ranked.push({
+        key: `${b.chapter}::${b.subtopic}`,
+        chapter: b.chapter,
+        chapterTitle: c ? c.title : `第 ${b.chapter} 章`,
+        chapterShortTitle: c ? shortTitleFn(c) : `第 ${b.chapter} 章`,
+        subtopic: b.subtopic,
+        total: b.total,
+        done: b.done,
+        good: b.good,
+        bad: b.done - b.good,
+        acc,
+      });
+    });
+    ranked.sort((a, b) => (a.acc - b.acc) || (b.bad - a.bad) || (a.chapter - b.chapter) || a.subtopic.localeCompare(b.subtopic));
+    return ranked.slice(0, maxItems);
+  }
+
   // Single-pass dashboard snapshot aggregator for home overview and sidebar
   function computeDashboardSnapshot(forecastDays = 7, weakLimit = 5) {
     const now = Date.now();
@@ -1869,6 +1895,7 @@
       : null;
     const chapterTags = new Map();
     const chapters = new Map();
+    const subtopicStats = new Map();
 
     for (let i = 0; i < CHAPTERS.length; i++) {
       const chNum = CHAPTERS[i].chapter;
@@ -1962,6 +1989,18 @@
       activeTotal++;
       chStats.total++;
 
+      const stName = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+      let stBucket = null;
+      if (stName) {
+        const stKey = `${chNum}::${stName}`;
+        stBucket = subtopicStats.get(stKey);
+        if (!stBucket) {
+          stBucket = { chapter: chNum, subtopic: stName, total: 0, done: 0, good: 0, bad: 0, acc: null };
+          subtopicStats.set(stKey, stBucket);
+        }
+        stBucket.total++;
+      }
+
       let matchedNonMcq = null;
       let matchedOrigIdx = Infinity;
       for (let j = 0; j < nonMcqStats.length; j++) {
@@ -1987,18 +2026,21 @@
         if (recDone) {
           done++;
           chStats.done++;
+          if (stBucket) stBucket.done++;
           if (matchedNonMcq) matchedNonMcq.done++;
           if (matchMcq) mcqStat.done++;
         }
         if (recMastered) {
           good++;
           chStats.good++;
+          if (stBucket) stBucket.good++;
           if (matchedNonMcq) matchedNonMcq.good++;
           if (matchMcq) mcqStat.good++;
         }
         if (recBad) {
           bad++;
           chStats.bad++;
+          if (stBucket) stBucket.bad++;
           if (matchedNonMcq) matchedNonMcq.bad++;
           if (matchMcq) mcqStat.bad++;
         }
@@ -2094,6 +2136,29 @@
     ranked.sort((a, b) => (a.acc - b.acc) || (b.bad - a.bad) || (a.chapter - b.chapter));
     const weakChapters = ranked.slice(0, maxWeak);
 
+    const rankedSubtopics = [];
+    subtopicStats.forEach((stBucket, stKey) => {
+      stBucket.acc = stBucket.done > 0 ? Math.round((stBucket.good / stBucket.done) * 100) : null;
+      if (stBucket.total <= 0 || stBucket.done <= 0) return;
+      const ct = chapterTags.get(stBucket.chapter);
+      if (ct && (ct.outOfScope || ct.poop)) return;
+      const c = CHAPTER_MAP.get(stBucket.chapter);
+      rankedSubtopics.push({
+        key: stKey,
+        chapter: stBucket.chapter,
+        chapterTitle: c ? c.title : `第 ${stBucket.chapter} 章`,
+        chapterShortTitle: c ? shortTitleFn(c) : `第 ${stBucket.chapter} 章`,
+        subtopic: stBucket.subtopic,
+        total: stBucket.total,
+        done: stBucket.done,
+        good: stBucket.good,
+        bad: stBucket.done - stBucket.good,
+        acc: stBucket.acc,
+      });
+    });
+    rankedSubtopics.sort((a, b) => (a.acc - b.acc) || (b.bad - a.bad) || (a.chapter - b.chapter) || a.subtopic.localeCompare(b.subtopic));
+    const weakSubtopics = rankedSubtopics.slice(0, maxWeak);
+
     const globalStats = {
       total: activeTotal,
       rawTotal: QUESTIONS.length,
@@ -2120,9 +2185,11 @@
       global: globalStats,
       chapters,
       chapterTags,
+      subtopicStats,
       forecast: { days: forecastBuckets, total: forecastTotal, max: forecastMax },
       typeAccuracy,
       weakChapters,
+      weakSubtopics,
     };
   }
 
@@ -2521,6 +2588,14 @@
     const activeSubtopicFilter = !useSharedSet && state.chapter > 0 && typeof getChapterSubtopicFilter === "function"
       ? getChapterSubtopicFilter(state.chapter)
       : null;
+    const activeQueueSubtopicFilter = !useSharedSet
+      && state.chapter === 0
+      && typeof isQueueSubtopicMode === "function"
+      && isQueueSubtopicMode(state.mode)
+      && state.queueSubtopicFilter instanceof Set
+      && state.queueSubtopicFilter.size > 0
+      ? state.queueSubtopicFilter
+      : null;
     const sourceQuestions = useSharedSet
       ? state.sharedSet.ids.map(id => QUESTION_MAP.get(id)).filter(Boolean)
       : QUESTIONS;
@@ -2528,6 +2603,10 @@
     const matched = sourceQuestions.filter(q => {
       if (!useSharedSet && state.chapter > 0 && q.chapter !== state.chapter) return false;
       if (activeSubtopicFilter && !matchesSubtopicFilter(q, activeSubtopicFilter)) return false;
+      if (activeQueueSubtopicFilter) {
+        const st = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+        if (!st || !activeQueueSubtopicFilter.has(st)) return false;
+      }
 
       const r = getRec(q.id);
       if (qLower) {
@@ -2739,6 +2818,8 @@
 
     const expanded = new Set([...$("homeView").querySelectorAll(".home-part-panel[open]")]
       .map(part => part.dataset.homePart));
+    const subtopicStatsMap = snap.subtopicStats instanceof Map ? snap.subtopicStats : new Map();
+    const expandedChapters = state.expandedHomeChapters instanceof Set ? state.expandedHomeChapters : new Set();
     let partsHtml = "";
     byPart.forEach((g, number) => {
       partsHtml += `<details class="home-part-panel" data-home-part="${number}"${expanded.has(String(number)) ? " open" : ""}>
@@ -2749,17 +2830,50 @@
         const chEx = ct.outOfScope || ct.poop;
         const pct = cs.total ? Math.round((cs.done / cs.total) * 100) : 0;
         const cAcc = (cs.good + cs.bad) > 0 ? Math.round((cs.good / (cs.good + cs.bad)) * 100) + "%" : "—";
-        partsHtml += `<div class="home-ch-item${chEx ? " ch-excluded" : ""}">
-          <button class="home-ch-row" data-home-ch="${c.chapter}">
-            <span class="home-ch-name">${escapeHtml(c.title)}</span>
-            <div class="ch-bar"><div class="ch-bar-fill" style="transform:scaleX(${pct / 100})"></div></div>
-            <span class="home-ch-num">${chEx ? "已排除" : `${cs.done}/${cs.total}`}</span>
-            <span class="home-ch-num home-ch-acc">${chEx ? "—" : cAcc}</span>
-          </button>
-          <div class="home-ch-tags">
-            <button type="button" class="ch-tag-btn tag-oos${ct.outOfScope ? " active" : ""}" data-ch-tag-oos="${c.chapter}" aria-pressed="${ct.outOfScope}">超纲</button>
-            <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-label="将「${escapeHtml(c.title)}」标为排除章节（刷题与组卷自动跳过）" aria-pressed="${ct.poop}"><span aria-hidden="true">💩</span></button>
-          </div>
+        const chSubtopics = typeof getChapterSubtopics === "function"
+          ? getChapterSubtopics(c.chapter)
+          : (Array.isArray(c.subtopics) ? c.subtopics : []);
+        const hasSubtopics = chSubtopics.length > 0;
+        const isChExpanded = hasSubtopics && expandedChapters.has(c.chapter);
+        const isUnloadedShard = typeof loader !== "undefined" && loader && !loader.isChapterLoaded(c.chapter);
+        let subtopicsHtml = "";
+        if (hasSubtopics && isChExpanded) {
+          const rowsHtml = chSubtopics.map(st => {
+            const stStat = subtopicStatsMap.get(`${c.chapter}::${st}`);
+            const stTotal = stStat ? stStat.total : 0;
+            const stDone = stStat ? stStat.done : 0;
+            const stAcc = stStat ? stStat.acc : null;
+            const stPct = stTotal > 0 ? Math.round((stDone / stTotal) * 100) : 0;
+            const stAccCls = stAcc === null ? "" : stAcc < 60 ? "bad" : stAcc >= 80 ? "good" : "";
+            const stFillCls = stAcc !== null && stAcc < 60 ? " is-bad" : "";
+            const countText = chEx ? "已排除" : (!stStat && isUnloadedShard ? "加载中…" : `${stDone}/${stTotal}`);
+            const accText = chEx || stAcc === null ? "—" : `${stAcc}%`;
+            return `<div class="home-st-row">
+              <span class="home-st-name" title="${escapeHtml(st)}">${escapeHtml(st)}</span>
+              <div class="home-st-meta">
+                <div class="ch-bar home-st-bar"><div class="ch-bar-fill${stFillCls}" style="transform:scaleX(${stPct / 100})"></div></div>
+                <span class="home-ch-num home-st-count">${countText}</span>
+                <span class="home-ch-num home-st-acc ${stAccCls}">${accText}</span>
+                <button type="button" class="analytics-action-btn home-st-drill-btn" data-drill-ch="${c.chapter}" data-drill-subtopic="${escapeHtml(st)}"${chEx ? " disabled" : ""}>专项练习</button>
+              </div>
+            </div>`;
+          }).join("");
+          subtopicsHtml = `<div class="home-ch-subtopics" id="home-ch-subtopics-${c.chapter}">${rowsHtml}</div>`;
+        }
+        partsHtml += `<div class="home-ch-block${isChExpanded ? " is-expanded" : ""}${chEx ? " ch-excluded" : ""}" data-ch-block="${c.chapter}">
+          <div class="home-ch-item${chEx ? " ch-excluded" : ""}">
+            ${hasSubtopics ? `<button type="button" id="btnExpandCh-${c.chapter}" class="home-ch-expand-btn" data-expand-ch="${c.chapter}" aria-expanded="${isChExpanded ? "true" : "false"}" aria-controls="home-ch-subtopics-${c.chapter}" aria-label="${isChExpanded ? "收起" : "展开"}「${escapeHtml(c.title)}」的 ${chSubtopics.length} 个子主题"><svg class="home-ch-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : ""}
+            <button class="home-ch-row" data-home-ch="${c.chapter}">
+              <span class="home-ch-name">${escapeHtml(c.title)}</span>
+              <div class="ch-bar"><div class="ch-bar-fill" style="transform:scaleX(${pct / 100})"></div></div>
+              <span class="home-ch-num">${chEx ? "已排除" : `${cs.done}/${cs.total}`}</span>
+              <span class="home-ch-num home-ch-acc">${chEx ? "—" : cAcc}</span>
+            </button>
+            <div class="home-ch-tags">
+              <button type="button" class="ch-tag-btn tag-oos${ct.outOfScope ? " active" : ""}" data-ch-tag-oos="${c.chapter}" aria-pressed="${ct.outOfScope}">超纲</button>
+              <button type="button" class="ch-tag-btn tag-poop${ct.poop ? " active" : ""}" data-ch-tag-poop="${c.chapter}" aria-label="将「${escapeHtml(c.title)}」标为排除章节（刷题与组卷自动跳过）" aria-pressed="${ct.poop}"><span aria-hidden="true">💩</span></button>
+            </div>
+          </div>${subtopicsHtml}
         </div>`;
       });
       partsHtml += `</div></details>`;
@@ -2772,6 +2886,13 @@
     const forecast = snap.forecast;
     const typeAccList = snap.typeAccuracy;
     const weakChapters = snap.weakChapters;
+    const weakSubtopics = Array.isArray(snap.weakSubtopics) ? snap.weakSubtopics : [];
+    const activeWeakView = state.homeWeakView === "chapters"
+      ? "chapters"
+      : state.homeWeakView === "subtopics"
+        ? "subtopics"
+        : (weakSubtopics.length > 0 ? "subtopics" : "chapters");
+    const showWeakSubtopics = activeWeakView === "subtopics";
     const examHistory = Array.isArray(memory.examHistory) ? memory.examHistory : [];
     const visibleExams = state.showAllExamHistory ? examHistory : examHistory.slice(0, 5);
 
@@ -2801,6 +2922,22 @@
         }).join("")
       : `<p class="analytics-empty">暂无可统计题型</p>`;
 
+    const weakSubtopicsHtml = weakSubtopics.length
+      ? `<ul class="weak-ch-list">${weakSubtopics.map(item => {
+          const accCls = item.acc < 60 ? "bad" : item.acc >= 80 ? "good" : "";
+          return `<li class="weak-ch-row">
+            <div class="weak-st-info">
+              <span class="weak-ch-name" title="${escapeHtml(item.subtopic)}">${escapeHtml(item.subtopic)}</span>
+              <span class="weak-st-chapter" title="${escapeHtml(item.chapterTitle)}">${escapeHtml(item.chapterShortTitle)}</span>
+            </div>
+            <div class="weak-st-right">
+              <span class="weak-ch-meta"><span class="weak-ch-acc ${accCls}">${item.acc}%</span><em>${item.good}/${item.done}</em></span>
+              <button type="button" class="analytics-action-btn" data-drill-ch="${item.chapter}" data-drill-subtopic="${escapeHtml(item.subtopic)}">专项练习</button>
+            </div>
+          </li>`;
+        }).join("")}</ul>`
+      : `<p class="analytics-empty">暂无已作答子主题，开始刷题后将自动识别薄弱子主题。</p>`;
+
     const weakChHtml = weakChapters.length
       ? `<ul class="weak-ch-list">${weakChapters.map(ch => {
           const accCls = ch.acc < 60 ? "bad" : ch.acc >= 80 ? "good" : "";
@@ -2813,6 +2950,11 @@
           </li>`;
         }).join("")}</ul>`
       : `<p class="analytics-empty">暂无已作答章节，开始刷题后将自动识别薄弱章节。</p>`;
+
+    const weakPanelBodyHtml = showWeakSubtopics ? weakSubtopicsHtml : weakChHtml;
+    const weakPanelActionHtml = showWeakSubtopics
+      ? (weakSubtopics.length ? `<button type="button" id="btnWeakSubtopicExam" class="analytics-link-btn">薄弱子主题组卷</button>` : `<span class="analytics-panel-meta">按正确率由低到高</span>`)
+      : (weakChapters.length ? `<button type="button" id="btnWeakExam" class="analytics-link-btn">薄弱章组卷</button>` : `<span class="analytics-panel-meta">按正确率由低到高</span>`);
 
     const examTrendHtml = typeof renderExamScoreTrendSvg === "function"
       ? renderExamScoreTrendSvg(examHistory)
@@ -2936,11 +3078,17 @@
         </div>
 
         <div class="analytics-panel">
-          <div class="analytics-panel-head">
-            <h2>薄弱章节专项</h2>
-            ${weakChapters.length ? `<button type="button" id="btnWeakExam" class="analytics-link-btn">薄弱章组卷</button>` : `<span class="analytics-panel-meta">按正确率由低到高</span>`}
+          <div class="analytics-panel-head weak-panel-head">
+            <div class="analytics-panel-title-wrap">
+              <h2>${showWeakSubtopics ? "薄弱子主题专项" : "薄弱章节专项"}</h2>
+              <div class="weak-view-switch" role="group" aria-label="薄弱项维度切换">
+                <button type="button" id="btnWeakView-subtopics" class="weak-view-btn${showWeakSubtopics ? " active" : ""}" data-weak-view="subtopics" aria-pressed="${showWeakSubtopics ? "true" : "false"}">薄弱子主题</button>
+                <button type="button" id="btnWeakView-chapters" class="weak-view-btn${!showWeakSubtopics ? " active" : ""}" data-weak-view="chapters" aria-pressed="${!showWeakSubtopics ? "true" : "false"}">薄弱章节</button>
+              </div>
+            </div>
+            ${weakPanelActionHtml}
           </div>
-          ${weakChHtml}
+          ${weakPanelBodyHtml}
         </div>
 
         <div class="analytics-panel">
@@ -2979,6 +3127,48 @@
         state.exam.scope = "weak";
         state.exam.chapters.clear();
         openExamSetup();
+      });
+      $("btnWeakSubtopicExam")?.addEventListener("click", () => {
+        state.exam.sourceMode = "preset";
+        state.exam.scope = "weakSubtopics";
+        state.exam.chapters.clear();
+        openExamSetup();
+      });
+      homeEl.querySelectorAll("[data-weak-view]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const next = btn.dataset.weakView === "chapters" ? "chapters" : "subtopics";
+          if (state.homeWeakView === next) return;
+          state.homeWeakView = next;
+          renderHome(snap);
+        });
+      });
+      homeEl.querySelectorAll("[data-drill-ch][data-drill-subtopic]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const ch = parseInt(btn.dataset.drillCh, 10);
+          const st = btn.dataset.drillSubtopic || "";
+          if (typeof drillChapterSubtopic === "function") drillChapterSubtopic(ch, st);
+        });
+      });
+      homeEl.querySelectorAll("[data-expand-ch]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const ch = parseInt(btn.dataset.expandCh, 10);
+          if (!(ch > 0)) return;
+          if (!(state.expandedHomeChapters instanceof Set)) state.expandedHomeChapters = new Set();
+          if (state.expandedHomeChapters.has(ch)) {
+            state.expandedHomeChapters.delete(ch);
+            renderHome(snap);
+          } else {
+            state.expandedHomeChapters.add(ch);
+            if (typeof loader !== "undefined" && loader && !loader.isChapterLoaded(ch)) {
+              renderHome(snap);
+              loader.ensureChapter(ch).then(() => {
+                if (state.view === "home") renderHome();
+              });
+            } else {
+              renderHome(snap);
+            }
+          }
+        });
       });
       $("btnToggleExamHistory")?.addEventListener("click", () => {
         state.showAllExamHistory = !state.showAllExamHistory;
@@ -3211,11 +3401,18 @@
         if (state.exam.chapters.size === 0) return [];
         pool = pool.filter(q => state.exam.chapters.has(q.chapter));
       }
-      if (!opts.ignoreSubtopics && !opts.ignoreChapters && state.exam.chapters.size === 1) {
-        const singleCh = getSingleSelectedExamChapter(opts);
-        const stFilter = singleCh > 0 ? getChapterSubtopicFilter(singleCh) : null;
-        if (stFilter && hasActiveSubtopicFilter(stFilter)) {
-          pool = pool.filter(q => matchesSubtopicFilter(q, stFilter));
+      if (!opts.ignoreSubtopics && !opts.ignoreChapters) {
+        if (state.exam.chapters.size === 1) {
+          const singleCh = getSingleSelectedExamChapter(opts);
+          const stFilter = singleCh > 0 ? getChapterSubtopicFilter(singleCh) : null;
+          if (stFilter && hasActiveSubtopicFilter(stFilter)) {
+            pool = pool.filter(q => matchesSubtopicFilter(q, stFilter));
+          }
+        } else if (state.exam.chapters.size >= 2 && state.exam.multiSubtopics instanceof Set && state.exam.multiSubtopics.size > 0) {
+          pool = pool.filter(q => {
+            const st = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+            return st && state.exam.multiSubtopics.has(`${q.chapter}::${st}`);
+          });
         }
       }
       return pool;
@@ -3247,6 +3444,12 @@
       } else if (scope === "weak") {
         const weakSet = new Set(computeWeakChapters(5).map(c => c.chapter));
         pool = pool.filter(q => weakSet.has(q.chapter));
+      } else if (scope === "weakSubtopics") {
+        const weakStSet = new Set(computeWeakSubtopics(5).map(item => `${item.chapter}::${item.subtopic}`));
+        pool = pool.filter(q => {
+          const st = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+          return st && weakStSet.has(`${q.chapter}::${st}`);
+        });
       } else if (scope.startsWith("tag:")) {
         const tagName = scope.slice(4);
         pool = pool.filter(q => {
@@ -3271,11 +3474,14 @@
         const singleCh = getSingleSelectedExamChapter();
         const stFilter = singleCh > 0 ? getChapterSubtopicFilter(singleCh) : null;
         if (hasActiveSubtopicFilter(stFilter)) return "自选 1 个章节（子主题筛选）";
+      } else if (n >= 2 && state.exam.multiSubtopics instanceof Set && state.exam.multiSubtopics.size > 0) {
+        return `自选 ${n} 个章节（已选 ${state.exam.multiSubtopics.size} 个子主题）`;
       }
       return n > 0 ? `自选 ${n} 个章节` : "未选章节";
     }
     const scope = state.exam.scope;
     if (scope === "all") return "全书范围";
+    if (scope === "weakSubtopics") return "薄弱子主题专项";
     if (scope === "weak") return "薄弱章节专项";
     if (scope === "wrong") return "错题本专项重测";
     if (scope === "excluded") return "仅抽「超纲 / 💩」";
@@ -3415,6 +3621,19 @@
     const weakChapters = computeWeakChapters(5);
     const weakChSet = new Set(weakChapters.map(c => c.chapter));
     const weakCount = activeTypeMatched.filter(q => weakChSet.has(q.chapter)).length;
+    const weakSubtopics = computeWeakSubtopics(5);
+    const weakStSet = new Set(weakSubtopics.map(item => `${item.chapter}::${item.subtopic}`));
+    const weakSubtopicCount = activeTypeMatched.filter(q => {
+      const st = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+      return st && weakStSet.has(`${q.chapter}::${st}`);
+    }).length;
+    if (state.exam.multiSubtopics instanceof Set && state.exam.multiSubtopics.size > 0) {
+      for (const key of Array.from(state.exam.multiSubtopics)) {
+        const sep = key.indexOf("::");
+        const ch = sep > 0 ? parseInt(key.slice(0, sep), 10) : 0;
+        if (!state.exam.chapters.has(ch)) state.exam.multiSubtopics.delete(key);
+      }
+    }
     const chapterCounts = new Map();
     const customTagCounts = new Map();
     activeTypeMatched.forEach(q => {
@@ -3432,6 +3651,7 @@
 
     const validScopes = new Set([
       "all",
+      ...(weakSubtopics.length > 0 ? ["weakSubtopics"] : []),
       ...(weakChapters.length > 0 ? ["weak"] : []),
       "wrong",
       ...course.parts.map((_, index) => `part${index + 1}`),
@@ -3453,6 +3673,7 @@
 
     const scopeOpts = [
       `<option value="all">全书范围（${activeTypeMatched.length} 题）</option>`,
+      ...(weakSubtopics.length > 0 ? [`<option value="weakSubtopics">薄弱子主题专项（前 ${weakSubtopics.length} 项 · ${weakSubtopicCount} 题）</option>`] : []),
       ...(weakChapters.length > 0 ? [`<option value="weak">薄弱章节专项（前 ${weakChapters.length} 章 · ${weakCount} 题）</option>`] : []),
       ...course.parts.map((label, index) => `<option value="part${index + 1}">${escapeHtml(label)}</option>`),
       `<option value="wrong">错题本专项重测（${wrongCount} 题）</option>`,
@@ -3510,6 +3731,54 @@
                 ${buildSubtopicFilterBarHtml(singleExamCh, singleExamSubtopics, stFilter, stCounts, baseExamPool.length, pool.length)}
               </div>
             </fieldset>`;
+    } else if (isChaptersMode && state.exam.chapters.size >= 2) {
+      const baseExamPool = buildExamPool({ ignoreSubtopics: true });
+      const stCounts = new Map();
+      baseExamPool.forEach(q => {
+        const st = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+        if (st) {
+          const k = `${q.chapter}::${st}`;
+          stCounts.set(k, (stCounts.get(k) || 0) + 1);
+        }
+      });
+      const selectedChs = Array.from(state.exam.chapters).sort((a, b) => a - b);
+      const selectedSet = state.exam.multiSubtopics instanceof Set ? state.exam.multiSubtopics : new Set();
+      const activeCount = selectedSet.size;
+      const groupsHtml = selectedChs.map(chNum => {
+        const sts = getChapterSubtopics(chNum);
+        if (!sts.length) return "";
+        const chObj = CHAPTER_MAP.get(chNum);
+        const chTitle = chObj ? shortTitle(chObj) : `第 ${chNum} 章`;
+        const chipsHtml = sts.map(st => {
+          const key = `${chNum}::${st}`;
+          const cnt = stCounts.get(key) || 0;
+          const isSelected = selectedSet.has(key);
+          const stateCls = isSelected ? "include" : "neutral";
+          const ariaLabel = `${chTitle} ${st}，${cnt} 题，${isSelected ? "已选" : "未选"}`;
+          return `<button type="button" class="subtopic-chip is-${stateCls}" data-exam-multi-st="${escapeHtml(key)}" aria-pressed="${isSelected ? "true" : "false"}" aria-label="${escapeHtml(ariaLabel)}">${isSelected ? `<span class="subtopic-chip-mark" aria-hidden="true">✓</span>` : ""}<span class="subtopic-chip-label">${escapeHtml(st)}</span><span class="subtopic-chip-count">${cnt}</span></button>`;
+        }).join("");
+        return `<div class="exam-multi-subtopic-group">
+          <div class="exam-multi-subtopic-title">${escapeHtml(chTitle)}</div>
+          <div class="subtopic-chips" role="group" aria-label="${escapeHtml(chTitle)}子主题">${chipsHtml}</div>
+        </div>`;
+      }).filter(Boolean).join("");
+      if (groupsHtml) {
+        const summaryText = activeCount > 0
+          ? `已选 ${activeCount} 项 · 匹配 ${pool.length} / ${baseExamPool.length} 题`
+          : `共 ${baseExamPool.length} 题（未选则包含全部子主题）`;
+        examSubtopicHtml = `
+            <fieldset id="examSubtopicsRow" class="form-row">
+              <legend>跨章子主题筛选（可选）</legend>
+              <div id="examMultiSubtopicBar" class="subtopic-filter-bar is-exam-setup">
+                <div class="subtopic-bar-head">
+                  <span class="subtopic-bar-title">按章节选择子主题</span>
+                  <span class="subtopic-summary${pool.length === 0 && activeCount > 0 ? " is-zero" : ""}" role="status" aria-live="polite">${escapeHtml(summaryText)}</span>
+                  ${activeCount > 0 ? `<button type="button" class="subtopic-clear-btn" data-exam-multi-st-clear="true" aria-label="清空跨章子主题筛选">清空</button>` : ""}
+                </div>
+                <div class="exam-multi-subtopic-groups">${groupsHtml}</div>
+              </div>
+            </fieldset>`;
+      }
     }
 
     const examSetupEl = $("examSetupView");
@@ -3631,23 +3900,35 @@
       });
       $("btnExamChAll").addEventListener("click", () => {
         state.exam.chapters = new Set(CHAPTERS.map(c => c.chapter));
-        updateExamChapterSelectionDOM();
+        renderExamSetup();
       });
       $("btnExamChNone").addEventListener("click", () => {
         state.exam.chapters.clear();
-        updateExamChapterSelectionDOM();
+        state.exam.multiSubtopics.clear();
+        renderExamSetup();
       });
       $("examChapterPicks").addEventListener("change", e => {
         const input = e.target.closest("input[data-exam-ch]");
         if (!input) return;
         const ch = parseInt(input.dataset.examCh, 10);
-        const prevSize = state.exam.chapters.size;
         if (input.checked) state.exam.chapters.add(ch);
         else state.exam.chapters.delete(ch);
-        if (prevSize === 1 || state.exam.chapters.size === 1) {
+        renderExamSetup();
+      });
+      $("examMultiSubtopicBar")?.addEventListener("click", e => {
+        const clearBtn = e.target.closest("button[data-exam-multi-st-clear]");
+        if (clearBtn) {
+          state.exam.multiSubtopics.clear();
           renderExamSetup();
-        } else {
-          updateExamChapterSelectionDOM();
+          return;
+        }
+        const chipBtn = e.target.closest("button[data-exam-multi-st]");
+        if (chipBtn) {
+          const key = chipBtn.dataset.examMultiSt;
+          if (!key) return;
+          if (state.exam.multiSubtopics.has(key)) state.exam.multiSubtopics.delete(key);
+          else state.exam.multiSubtopics.add(key);
+          renderExamSetup();
         }
       });
       $("examSubtopicFilterBar")?.addEventListener("click", e => {
@@ -3713,6 +3994,10 @@
         memory.prefs.shuffleOptions = next;
         memory.prefsUpdatedAt = Date.now();
         syncShuffleUI();
+        window.MedicalQuizTheme?.setPrefs?.(
+          { shuffleOptions: next },
+          { persist: true, propagateCourses: true, silent: false, source: "prefs", updatedAt: memory.prefsUpdatedAt },
+        );
         saveMemory(false, { sync: "scheduled" });
         showToast(next ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已关闭选项乱序");
       });
@@ -3855,6 +4140,7 @@
     let subjectiveGraded = 0;
     const missedIds = [];
     const chapterStats = {};
+    const subtopicStats = {};
 
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
@@ -3864,6 +4150,16 @@
       }
       const cs = chapterStats[chKey];
       cs.total++;
+      const stName = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+      let ss = null;
+      if (stName) {
+        const stKey = `${chKey}::${stName}`;
+        if (!subtopicStats[stKey]) {
+          subtopicStats[stKey] = { total: 0, correct: 0, wrong: 0, blank: 0, fuzzy: 0, pending: 0 };
+        }
+        ss = subtopicStats[stKey];
+        ss.total++;
+      }
       if (q.type !== "mcq") {
         subjectiveTotal++;
         const grade = selfGrades[q.id];
@@ -3871,19 +4167,23 @@
           correct++;
           subjectiveGraded++;
           cs.correct++;
+          if (ss) ss.correct++;
         } else if (grade === "unmastered") {
           wrong++;
           subjectiveGraded++;
           cs.wrong++;
+          if (ss) ss.wrong++;
           missedIds.push(q.id);
         } else if (grade === "fuzzy") {
           fuzzy++;
           subjectiveGraded++;
           cs.fuzzy++;
+          if (ss) ss.fuzzy++;
           missedIds.push(q.id);
         } else {
           pendingSelfGrade++;
           cs.pending++;
+          if (ss) ss.pending++;
         }
       } else {
         objectiveTotal++;
@@ -3891,14 +4191,17 @@
         if (!choice) {
           blank++;
           cs.blank++;
+          if (ss) ss.blank++;
           missedIds.push(q.id);
         } else if (choice === q.answer) {
           correct++;
           objectiveCorrect++;
           cs.correct++;
+          if (ss) ss.correct++;
         } else {
           wrong++;
           cs.wrong++;
+          if (ss) ss.wrong++;
           missedIds.push(q.id);
         }
       }
@@ -3913,7 +4216,7 @@
     const types = Array.isArray(meta.types)
       ? meta.types.filter(t => typeof t === "string" && t.trim()).slice(0, 12)
       : [];
-    return {
+    const summaryObj = {
       date: meta.date ?? Date.now(),
       scopeLabel,
       types,
@@ -3932,6 +4235,10 @@
       missedIds,
       chapterStats,
     };
+    if (Object.keys(subtopicStats).length > 0) {
+      summaryObj.subtopicStats = subtopicStats;
+    }
+    return summaryObj;
   }
 
   function classifyExamItem(q, answers = state.exam.answers, selfGrades = state.exam.selfGrades) {
@@ -4128,6 +4435,64 @@
         </table></div>`
       : `<p class="analytics-empty">分章节统计：—</p>`;
 
+    const stStats = s.subtopicStats && typeof s.subtopicStats === "object" ? s.subtopicStats : null;
+    const stRows = [];
+    if (stStats) {
+      for (const [stKey, ss] of Object.entries(stStats)) {
+        const sep = stKey.indexOf("::");
+        if (sep <= 0 || !ss || typeof ss !== "object") continue;
+        const chNum = Number(stKey.slice(0, sep));
+        const subtopic = stKey.slice(sep + 2).trim();
+        if (!(chNum > 0) || !subtopic) continue;
+        const total = Number(ss.total) || 0;
+        const correctNum = Number(ss.correct) || 0;
+        const wrongOrBlank = (Number(ss.wrong) || 0) + (Number(ss.blank) || 0) + (Number(ss.fuzzy) || 0);
+        const pendingNum = Number(ss.pending) || 0;
+        const graded = total - pendingNum;
+        const accNum = graded > 0 ? Math.round((correctNum / graded) * 100) : null;
+        stRows.push({ chNum, subtopic, total, correctNum, wrongOrBlank, accNum });
+      }
+      stRows.sort((a, b) => {
+        const aAcc = a.accNum === null ? 101 : a.accNum;
+        const bAcc = b.accNum === null ? 101 : b.accNum;
+        return (aAcc - bAcc) || (b.wrongOrBlank - a.wrongOrBlank) || (a.chNum - b.chNum) || a.subtopic.localeCompare(b.subtopic);
+      });
+    }
+    const subtopicTableHtml = stRows.length
+      ? `<div class="analytics-table-wrap"><table class="analytics-table exam-subtopic-table">
+          <thead>
+            <tr>
+              <th>子主题</th>
+              <th>题数</th>
+              <th>答对</th>
+              <th>错/未答</th>
+              <th>正确率</th>
+              <th class="col-action">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${stRows.map(row => {
+              const ch = CHAPTER_MAP.get(row.chNum);
+              const chLabel = ch ? (course.chapterShortTitle ? course.chapterShortTitle(ch) : ch.title) : `第 ${row.chNum} 章`;
+              const accCls = row.accNum === null ? "" : row.accNum >= 80 ? "good" : row.accNum < 60 ? "bad" : "";
+              return `<tr>
+                <td class="col-ch">
+                  <div class="exam-st-cell">
+                    <span class="exam-st-name" title="${escapeHtml(row.subtopic)}">${escapeHtml(row.subtopic)}</span>
+                    <span class="exam-st-ch" title="${escapeHtml(ch ? ch.title : chLabel)}">${escapeHtml(chLabel)}</span>
+                  </div>
+                </td>
+                <td>${row.total}</td>
+                <td>${row.correctNum}</td>
+                <td>${row.wrongOrBlank}</td>
+                <td class="col-score ${accCls}">${row.accNum === null ? "—" : `${row.accNum}%`}</td>
+                <td class="col-action"><button type="button" class="analytics-action-btn" data-drill-ch="${row.chNum}" data-drill-subtopic="${escapeHtml(row.subtopic)}">专项练习</button></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>`
+      : `<p class="analytics-empty">该历史试卷未记录子主题统计，新提交的模拟自测将自动生成分子主题正确率分析。</p>`;
+
     const scopeLabel = typeof s.scopeLabel === "string" && s.scopeLabel.trim() ? s.scopeLabel.trim() : "模拟试卷";
     const dt = formatExamDate(s.date);
     const correctVal = Number(s.correct) || 0;
@@ -4208,11 +4573,22 @@
           ${ctaHtml}
         </div>
         <div class="exam-chapter-breakdown">
+          <h2 class="home-section-title">分子主题正确率统计</h2>
+          ${subtopicTableHtml}
+        </div>
+        <div class="exam-chapter-breakdown">
           <h2 class="home-section-title">分章节正确率统计</h2>
           ${chapterTableHtml}
         </div>
       </div>
     `;
+    $("examResultView").querySelectorAll("[data-drill-ch][data-drill-subtopic]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const ch = parseInt(btn.dataset.drillCh, 10);
+        const st = btn.dataset.drillSubtopic || "";
+        if (typeof drillChapterSubtopic === "function") drillChapterSubtopic(ch, st);
+      });
+    });
     $("btnBackToHomeFromReplay")?.addEventListener("click", () => {
       state.examReplayMode = false;
       state.view = "home";
@@ -5129,6 +5505,8 @@
       const stFilter = getChapterSubtopicFilter(state.chapter);
       if (stFilter.include.length) parts.push(`仅练${stFilter.include.length}主题`);
       if (stFilter.exclude.length) parts.push(`排${stFilter.exclude.length}主题`);
+    } else if (state.chapter === 0 && typeof isQueueSubtopicMode === "function" && isQueueSubtopicMode(state.mode) && !(state.sharedSet && state.sharedSet.active) && state.queueSubtopicFilter instanceof Set && state.queueSubtopicFilter.size > 0) {
+      parts.push(`已选${state.queueSubtopicFilter.size}主题`);
     }
     return parts;
   }
@@ -5206,10 +5584,87 @@
       + `<div class="subtopic-chips" role="group" aria-label="本章子主题标签">${chipsHtml}</div>`;
   }
 
+  function computeQueueSubtopicCounts() {
+    const counts = new Map();
+    let totalBase = 0;
+    const now = Date.now();
+    const qLower = state.searchQuery.trim().toLowerCase();
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      const q = QUESTIONS[i];
+      if (isExcluded(q)) continue;
+      const r = getRec(q.id);
+      if (qLower) {
+        const hay = getSearchIndex().get(q.id) || "";
+        const noteHay = (r.note || "").toLowerCase();
+        if (!hay.includes(qLower) && !noteHay.includes(qLower)) continue;
+      }
+      if (state.mode === "wrong" && !isActiveWrong(r)) continue;
+      if (state.mode === "bookmark" && !r.bookmarked) continue;
+      if (state.mode === "notes" && !(r.note && r.note.trim())) continue;
+      if (state.mode === "review" && !isDueForReview(r, now)) continue;
+      if (state.tagFilter && !(Array.isArray(r.tags) && r.tags.includes(state.tagFilter))) continue;
+      if (state.typeFilter !== "all" && state.typeFilter !== q.type && state.typeFilter !== q.subType) continue;
+      if (state.statusFilter !== "all") {
+        if (state.statusFilter === "unseen" && isDone(r)) continue;
+        if (state.statusFilter === "wrong" && !isBad(r)) continue;
+        if (state.statusFilter === "fuzzy" && !isFuzzy(r)) continue;
+        if (state.statusFilter === "mastered" && !isMastered(r)) continue;
+        if (state.statusFilter === "due" && !isDueForReview(r, now)) continue;
+      }
+      totalBase++;
+      const st = typeof q.subtopic === "string" ? q.subtopic.trim() : "";
+      if (st) counts.set(st, (counts.get(st) || 0) + 1);
+    }
+    return { counts, totalBase };
+  }
+
+  function buildQueueSubtopicFilterBarHtml(subtopics, selectedSet, countsMap, totalBase, matchedCount) {
+    const active = selectedSet.size > 0;
+    const summaryText = active
+      ? `已选 ${selectedSet.size} 项 · 匹配 ${matchedCount} / ${totalBase} 题`
+      : `共 ${totalBase} 题`;
+    const chipsHtml = subtopics.map(st => {
+      const cnt = countsMap.get(st) || 0;
+      const isSelected = selectedSet.has(st);
+      const chipState = isSelected ? "include" : "neutral";
+      const ariaLabel = `${st}，${cnt} 题，${isSelected ? "已选" : "未选"}`;
+      return `<button type="button" class="subtopic-chip is-${chipState}" data-queue-subtopic="${escapeHtml(st)}" data-subtopic-state="${chipState}" aria-pressed="${isSelected ? "true" : "false"}" aria-label="${escapeHtml(ariaLabel)}">${isSelected ? `<span class="subtopic-chip-mark" aria-hidden="true">✓</span>` : ""}<span class="subtopic-chip-label">${escapeHtml(st)}</span><span class="subtopic-chip-count">${cnt}</span></button>`;
+    }).join("");
+    return `<div class="subtopic-bar-head">`
+      + `<span class="subtopic-bar-title">子主题筛选</span>`
+      + `<span class="subtopic-summary${matchedCount === 0 && active ? " is-zero" : ""}" role="status" aria-live="polite">${escapeHtml(summaryText)}</span>`
+      + (active ? `<button type="button" class="subtopic-clear-btn" data-queue-subtopic-clear="true" aria-label="清空当前队列子主题筛选">清空</button>` : "")
+      + `</div>`
+      + `<div class="subtopic-chips" role="group" aria-label="当前队列子主题标签">${chipsHtml}</div>`;
+  }
+
   function renderSubtopicFilterBar() {
     const bar = $("subtopicFilterBar");
     if (!bar) return;
     const useSharedSet = !!(state.sharedSet && state.sharedSet.active && (state.mode === "practice" || state.mode === "study"));
+    if (state.chapter === 0 && typeof isQueueSubtopicMode === "function" && isQueueSubtopicMode(state.mode) && !useSharedSet) {
+      const selectedSet = state.queueSubtopicFilter instanceof Set ? state.queueSubtopicFilter : new Set();
+      const { counts, totalBase } = computeQueueSubtopicCounts();
+      const allStSet = new Set(counts.keys());
+      selectedSet.forEach(st => allStSet.add(st));
+      const subtopics = Array.from(allStSet).sort((a, b) => {
+        const diff = (counts.get(b) || 0) - (counts.get(a) || 0);
+        return diff !== 0 ? diff : a.localeCompare(b);
+      });
+      if (!subtopics.length) {
+        bar.classList.add("hidden");
+        return;
+      }
+      const matchedCount = state.uncappedTotal ?? state.list.length;
+      bar.classList.remove("hidden");
+      const html = buildQueueSubtopicFilterBarHtml(subtopics, selectedSet, counts, totalBase, matchedCount);
+      if (bar._lastRenderedHtml === html) return;
+      preserveContainerFocus(bar, () => {
+        bar.innerHTML = html;
+        bar._lastRenderedHtml = html;
+      });
+      return;
+    }
     const show = state.chapter > 0 && state.mode !== "exam" && !useSharedSet;
     if (!show) {
       bar.classList.add("hidden");
@@ -5309,6 +5764,8 @@
       const stFilter = getChapterSubtopicFilter(state.chapter);
       if (stFilter.include.length) parts.push(`仅练${stFilter.include.length}主题`);
       if (stFilter.exclude.length) parts.push(`排${stFilter.exclude.length}主题`);
+    } else if (state.chapter === 0 && typeof isQueueSubtopicMode === "function" && isQueueSubtopicMode(state.mode) && !(state.sharedSet && state.sharedSet.active) && state.queueSubtopicFilter instanceof Set && state.queueSubtopicFilter.size > 0) {
+      parts.push(`已选${state.queueSubtopicFilter.size}主题`);
     }
     const prefs = (typeof memory !== "undefined" && memory && memory.prefs) ? memory.prefs : null;
     if (prefs && prefs.autoNext) parts.push("自动下一题");
@@ -6889,6 +7346,9 @@
         stopExamTimer();
         state.exam.active = false;
       }
+      if (state.mode !== mode && state.queueSubtopicFilter instanceof Set) {
+        state.queueSubtopicFilter.clear();
+      }
       state.mode = mode;
       state.view = "quiz";
       if (mode === "review") invalidateGlobalStatsCache();
@@ -7369,61 +7829,77 @@
 
   // Event Binding
   function bindEvents() {
-    const autoNextBtn = $("btnAutoNext");
-    if (autoNextBtn) {
-      autoNextBtn.addEventListener("click", () => {
-        const next = !memory.prefs.autoNext;
-        memory.prefs.autoNext = next;
-        memory.prefsUpdatedAt = Date.now();
-        if (!next) cancelAutoNext();
-        syncAutoNextUI();
-        saveMemory(false, { sync: "scheduled" });
-        showToast(next ? `已开启：答对/已掌握 ${formatAutoNextDelaySec(getAutoNextDelayMs())} 后自动下一题` : "已关闭自动下一题");
-      });
-    }
-    const autoNextDelaySlider = $("autoNextDelayRange");
-    if (autoNextDelaySlider) {
-      const readSliderMs = () => normalizeAutoNextDelayMs(Math.round(parseFloat(autoNextDelaySlider.value) * 1000));
-      autoNextDelaySlider.addEventListener("input", () => {
-        memory.prefs.autoNextDelayMs = readSliderMs();
-        syncAutoNextUI();
-      });
-      autoNextDelaySlider.addEventListener("change", () => {
-        memory.prefs.autoNextDelayMs = readSliderMs();
-        touchPrefs();
-        syncAutoNextUI();
-        saveMemory(false, { sync: "scheduled" });
-        showToast(`自动跳题时间：${formatAutoNextDelaySec(memory.prefs.autoNextDelayMs)}`);
-      });
-    }
-    const shuffleQuestionsBtn = $("btnShuffleQuestions");
-    if (shuffleQuestionsBtn) {
-      shuffleQuestionsBtn.addEventListener("click", () => {
-        const next = !memory.prefs.shuffleQuestions;
-        memory.prefs.shuffleQuestions = next;
-        memory.prefsUpdatedAt = Date.now();
-        if (next) rotateShuffleSeed();
-        syncShuffleUI();
-        saveMemory(false, { sync: "scheduled" });
-        if (state.mode === "study") {
-          showToast(next ? "已开启题目乱序（背题模式保持教材顺序）" : "已关闭题目乱序");
-        } else {
-          showToast(next ? "已开启题目乱序（B1 共用题干组保持连续）" : "已恢复教材顺序");
-          if (state.view === "quiz") rebuildListAndRender(true);
-        }
-      });
-    }
-    const shuffleOptionsBtn = $("btnShuffleOptions");
-    if (shuffleOptionsBtn) {
-      shuffleOptionsBtn.addEventListener("click", () => {
-        const next = !memory.prefs.shuffleOptions;
-        memory.prefs.shuffleOptions = next;
-        memory.prefsUpdatedAt = Date.now();
-        syncShuffleUI();
-        saveMemory(false, { sync: "scheduled" });
-        showToast(next ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已恢复选项默认顺序");
-        if (state.view === "quiz") renderQuizView(false);
-      });
+    const hasSharedSettings = Boolean(
+      window.MedicalQuizTheme && typeof window.MedicalQuizTheme.onPrefsChange === "function"
+    );
+    if (!hasSharedSettings) {
+      const autoNextBtn = $("btnAutoNext");
+      if (autoNextBtn) {
+        autoNextBtn.addEventListener("click", () => {
+          const next = !memory.prefs.autoNext;
+          memory.prefs.autoNext = next;
+          memory.prefsUpdatedAt = Date.now();
+          if (!next) cancelAutoNext();
+          syncAutoNextUI();
+          saveMemory(false, { sync: "scheduled" });
+          showToast(next ? `已开启：答对/已掌握 ${formatAutoNextDelaySec(getAutoNextDelayMs())} 后自动下一题` : "已关闭自动下一题");
+        });
+      }
+      const autoNextDelaySlider = $("autoNextDelayRange");
+      if (autoNextDelaySlider) {
+        const readSliderMs = () => normalizeAutoNextDelayMs(Math.round(parseFloat(autoNextDelaySlider.value) * 1000));
+        autoNextDelaySlider.addEventListener("input", () => {
+          memory.prefs.autoNextDelayMs = readSliderMs();
+          syncAutoNextUI();
+        });
+        autoNextDelaySlider.addEventListener("change", () => {
+          memory.prefs.autoNextDelayMs = readSliderMs();
+          touchPrefs();
+          syncAutoNextUI();
+          saveMemory(false, { sync: "scheduled" });
+          showToast(`自动跳题时间：${formatAutoNextDelaySec(memory.prefs.autoNextDelayMs)}`);
+        });
+      }
+      const shuffleQuestionsBtn = $("btnShuffleQuestions");
+      if (shuffleQuestionsBtn) {
+        shuffleQuestionsBtn.addEventListener("click", () => {
+          const next = !memory.prefs.shuffleQuestions;
+          memory.prefs.shuffleQuestions = next;
+          memory.prefsUpdatedAt = Date.now();
+          if (next) rotateShuffleSeed();
+          syncShuffleUI();
+          saveMemory(false, { sync: "scheduled" });
+          if (state.mode === "study") {
+            showToast(next ? "已开启题目乱序（背题模式保持教材顺序）" : "已关闭题目乱序");
+          } else {
+            showToast(next ? "已开启题目乱序（B1 共用题干组保持连续）" : "已恢复教材顺序");
+            if (state.view === "quiz") rebuildListAndRender(true);
+          }
+        });
+      }
+      const shuffleOptionsBtn = $("btnShuffleOptions");
+      if (shuffleOptionsBtn) {
+        shuffleOptionsBtn.addEventListener("click", () => {
+          const next = !memory.prefs.shuffleOptions;
+          memory.prefs.shuffleOptions = next;
+          memory.prefsUpdatedAt = Date.now();
+          syncShuffleUI();
+          saveMemory(false, { sync: "scheduled" });
+          showToast(next ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已恢复选项默认顺序");
+          if (state.view === "quiz") renderQuizView(false);
+        });
+      }
+      const keyboardShortcutsBtn = $("btnKeyboardShortcuts");
+      if (keyboardShortcutsBtn) {
+        keyboardShortcutsBtn.addEventListener("click", () => {
+          const next = !isKeyboardShortcutsEnabled();
+          memory.prefs.keyboardShortcuts = next;
+          memory.prefsUpdatedAt = Date.now();
+          syncKeyboardShortcutsUI();
+          saveMemory(true, { sync: "scheduled" });
+          showToast(next ? "已开启单字符快捷键" : "已关闭单字符快捷键（方向键、空格与 Esc 仍可用）");
+        });
+      }
     }
     const reshuffleBtn = $("btnReshuffle");
     if (reshuffleBtn) {
@@ -7438,17 +7914,6 @@
           }
         }
         showToast("已重新洗牌");
-      });
-    }
-    const keyboardShortcutsBtn = $("btnKeyboardShortcuts");
-    if (keyboardShortcutsBtn) {
-      keyboardShortcutsBtn.addEventListener("click", () => {
-        const next = !isKeyboardShortcutsEnabled();
-        memory.prefs.keyboardShortcuts = next;
-        memory.prefsUpdatedAt = Date.now();
-        syncKeyboardShortcutsUI();
-        saveMemory(true, { sync: "scheduled" });
-        showToast(next ? "已开启单字符快捷键" : "已关闭单字符快捷键（方向键、空格与 Esc 仍可用）");
       });
     }
     $("btnToggleNav").addEventListener("click", toggleLeftNav);
@@ -7561,42 +8026,44 @@
 
     $("btnReviewQueue").addEventListener("click", () => switchMode("review", 0));
 
-    const setFontSize = next => {
-      const valid = next === "lg" || next === "xl" ? next : "md";
-      if (memory.prefs.fontSize === valid) return;
-      memory.prefs.fontSize = valid;
-      touchPrefs();
-      applyPrefs();
-      saveMemory(false, { sync: "scheduled" });
-      showToast(valid === "md" ? "字号：标准" : valid === "lg" ? "字号：大号" : "字号：特大");
-    };
+    if (!hasSharedSettings) {
+      const setFontSize = next => {
+        const valid = next === "lg" || next === "xl" ? next : "md";
+        if (memory.prefs.fontSize === valid) return;
+        memory.prefs.fontSize = valid;
+        touchPrefs();
+        applyPrefs();
+        saveMemory(false, { sync: "scheduled" });
+        showToast(valid === "md" ? "字号：标准" : valid === "lg" ? "字号：大号" : "字号：特大");
+      };
 
-    const fontSizeGroup = $("fontSizeGroup");
-    if (fontSizeGroup) {
-      const fontButtons = Array.from(fontSizeGroup.querySelectorAll("[data-font-size]"));
-      fontButtons.forEach((btn, idx) => {
-        btn.addEventListener("click", () => setFontSize(btn.dataset.fontSize));
-        btn.addEventListener("keydown", e => {
-          if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-            e.preventDefault();
-            const target = fontButtons[(idx + 1) % fontButtons.length];
-            target.focus();
-            setFontSize(target.dataset.fontSize);
-          } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-            e.preventDefault();
-            const target = fontButtons[(idx - 1 + fontButtons.length) % fontButtons.length];
-            target.focus();
-            setFontSize(target.dataset.fontSize);
-          }
+      const fontSizeGroup = $("fontSizeGroup");
+      if (fontSizeGroup) {
+        const fontButtons = Array.from(fontSizeGroup.querySelectorAll("[data-font-size]"));
+        fontButtons.forEach((btn, idx) => {
+          btn.addEventListener("click", () => setFontSize(btn.dataset.fontSize));
+          btn.addEventListener("keydown", e => {
+            if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+              e.preventDefault();
+              const target = fontButtons[(idx + 1) % fontButtons.length];
+              target.focus();
+              setFontSize(target.dataset.fontSize);
+            } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const target = fontButtons[(idx - 1 + fontButtons.length) % fontButtons.length];
+              target.focus();
+              setFontSize(target.dataset.fontSize);
+            }
+          });
         });
+      }
+
+      $("btnFontSize")?.addEventListener("click", () => {
+        const order = ["md", "lg", "xl"];
+        const next = order[(order.indexOf(memory.prefs.fontSize || "md") + 1) % order.length];
+        setFontSize(next);
       });
     }
-
-    $("btnFontSize")?.addEventListener("click", () => {
-      const order = ["md", "lg", "xl"];
-      const next = order[(order.indexOf(memory.prefs.fontSize || "md") + 1) % order.length];
-      setFontSize(next);
-    });
 
     if (window.MedicalQuizTheme) {
       window.MedicalQuizTheme.onChange((nextTheme, detail) => {
@@ -7610,6 +8077,85 @@
           }
         }
       });
+
+      if (typeof window.MedicalQuizTheme.onPrefsChange === "function") {
+        window.MedicalQuizTheme.onPrefsChange((prefs, detail) => {
+          if (detail && detail.source === "prefs") return;
+          const changed = new Set(Array.isArray(detail && detail.changedKeys) ? detail.changedKeys : []);
+          const isCommit = !detail || detail.commit !== false;
+          const isStorage = Boolean(detail && detail.source === "storage");
+
+          memory.prefs.autoNext = !!prefs.autoNext;
+          memory.prefs.autoNextDelayMs = normalizeAutoNextDelayMs(prefs.autoNextDelayMs);
+          memory.prefs.shuffleQuestions = !!prefs.shuffleQuestions;
+          memory.prefs.shuffleOptions = !!prefs.shuffleOptions;
+          memory.prefs.keyboardShortcuts = prefs.keyboardShortcuts !== false;
+          memory.prefs.fontSize = prefs.fontSize === "lg" || prefs.fontSize === "xl" ? prefs.fontSize : "md";
+
+          if (changed.has("autoNext")) {
+            if (!memory.prefs.autoNext) cancelAutoNext();
+            syncAutoNextUI();
+            if (!isStorage) {
+              showToast(memory.prefs.autoNext
+                ? `已开启：答对/已掌握 ${formatAutoNextDelaySec(getAutoNextDelayMs())} 后自动下一题`
+                : "已关闭自动下一题");
+            }
+          } else if (changed.has("autoNextDelayMs") || (isCommit && !changed.size)) {
+            syncAutoNextUI();
+            if (isCommit && !isStorage) {
+              showToast(`自动跳题时间：${formatAutoNextDelaySec(getAutoNextDelayMs())}`);
+            }
+          }
+
+          if (changed.has("shuffleQuestions")) {
+            if (memory.prefs.shuffleQuestions) rotateShuffleSeed();
+            syncShuffleUI();
+            if (!isStorage) {
+              if (state.mode === "study") {
+                showToast(memory.prefs.shuffleQuestions ? "已开启题目乱序（背题模式保持教材顺序）" : "已关闭题目乱序");
+              } else {
+                showToast(memory.prefs.shuffleQuestions ? "已开启题目乱序（B1 共用题干组保持连续）" : "已恢复教材顺序");
+              }
+            }
+            if (state.mode !== "study" && state.view === "quiz") {
+              rebuildListAndRender(true);
+            }
+          }
+
+          if (changed.has("shuffleOptions")) {
+            syncShuffleUI();
+            if (!isStorage) {
+              showToast(memory.prefs.shuffleOptions ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已恢复选项默认顺序");
+            }
+            if (state.view === "quiz") {
+              renderQuizView(false);
+            }
+          }
+
+          if (changed.has("keyboardShortcuts")) {
+            syncKeyboardShortcutsUI();
+            if (!isStorage) {
+              showToast(memory.prefs.keyboardShortcuts
+                ? "已开启单字符快捷键"
+                : "已关闭单字符快捷键（方向键、空格与 Esc 仍可用）");
+            }
+          }
+
+          if (changed.has("fontSize")) {
+            document.documentElement.setAttribute("data-font", memory.prefs.fontSize);
+            syncFontSizeUI();
+            if (!isStorage) {
+              const sz = memory.prefs.fontSize;
+              showToast(sz === "md" ? "字号：标准" : sz === "lg" ? "字号：大号" : "字号：特大");
+            }
+          }
+
+          if (isCommit && !isStorage) {
+            memory.prefsUpdatedAt = (detail && Number(detail.updatedAt)) || Date.now();
+            saveMemory(changed.has("keyboardShortcuts"), { sync: "scheduled" });
+          }
+        });
+      }
     }
 
     $("btnCloudSync")?.addEventListener("click", e => openDataModal(e.currentTarget));
@@ -7941,6 +8487,23 @@
       });
     }
     $("subtopicFilterBar")?.addEventListener("click", e => {
+      if (state.chapter === 0 && isQueueSubtopicMode(state.mode)) {
+        const clearQueueBtn = e.target.closest("button[data-queue-subtopic-clear]");
+        if (clearQueueBtn) {
+          state.queueSubtopicFilter.clear();
+          rebuildListAndRender(true);
+          return;
+        }
+        const queueChip = e.target.closest("button[data-queue-subtopic]");
+        if (queueChip) {
+          const st = queueChip.dataset.queueSubtopic;
+          if (!st) return;
+          if (state.queueSubtopicFilter.has(st)) state.queueSubtopicFilter.delete(st);
+          else state.queueSubtopicFilter.add(st);
+          rebuildListAndRender(true);
+        }
+        return;
+      }
       if (!(state.chapter > 0)) return;
       const modeBtn = e.target.closest("button[data-subtopic-mode]");
       if (modeBtn) {
@@ -7985,6 +8548,9 @@
       state.searchQuery = "";
       if (state.chapter > 0 && hasActiveSubtopicFilter(getChapterSubtopicFilter(state.chapter))) {
         clearChapterSubtopicFilter(state.chapter, { rerender: false });
+      }
+      if (state.queueSubtopicFilter instanceof Set && state.queueSubtopicFilter.size > 0) {
+        state.queueSubtopicFilter.clear();
       }
       if (state.mode === "wrong" || state.mode === "bookmark" || state.mode === "review" || state.mode === "excluded" || state.mode === "notes") {
         state.chapter = 0;
@@ -8616,7 +9182,6 @@
 
   // Initialize
   function init() {
-    mountQuizSettingsSection();
     applyPrefs();
     if (course.searchPlaceholder && $("globalSearch")) {
       $("globalSearch").placeholder = course.searchPlaceholder;
@@ -9604,20 +10169,40 @@
     } catch {}
   }
 
-  if (window.CourseLoader && typeof window.CourseLoader.createLoader === "function") {
-    showPreBootDeepLinkLoading();
-    const loader = window.CourseLoader.createLoader({
-      storageKey: STORAGE_KEY,
-      sessionKey: SESSION_STORAGE_KEY,
-      globalKey: course.globalKey,
-      dataVersion: course.dataVersion,
-    });
-    loader.loadInitial()
-      .then(data => boot(data, loader))
-      .catch(err => {
-        document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;text-align:center;"><h2>题库加载失败</h2><p>' + String(err && err.message ? err.message : err) + '</p></div>';
+  function startCourseApp() {
+    if (window.CourseLoader && typeof window.CourseLoader.createLoader === "function") {
+      showPreBootDeepLinkLoading();
+      const loader = window.CourseLoader.createLoader({
+        storageKey: STORAGE_KEY,
+        sessionKey: SESSION_STORAGE_KEY,
+        globalKey: course.globalKey,
+        dataVersion: course.dataVersion,
       });
+      loader.loadInitial()
+        .then(data => boot(data, loader))
+        .catch(err => {
+          const wrap = document.createElement("div");
+          wrap.style.cssText = "padding:40px;font-family:sans-serif;text-align:center;";
+          const heading = document.createElement("h2");
+          heading.textContent = "题库加载失败";
+          const detail = document.createElement("p");
+          detail.textContent = String(err && err.message ? err.message : err);
+          wrap.appendChild(heading);
+          wrap.appendChild(detail);
+          document.body.replaceChildren(wrap);
+        });
+    } else {
+      boot(window[course.globalKey], null);
+    }
+  }
+
+  if (
+    window.QuizAccessGate &&
+    typeof window.QuizAccessGate.isUnlocked === "function" &&
+    !window.QuizAccessGate.isUnlocked()
+  ) {
+    window.QuizAccessGate.whenUnlocked().then(startCourseApp);
   } else {
-    boot(window[course.globalKey], null);
+    startCourseApp();
   }
 })();
