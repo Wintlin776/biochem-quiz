@@ -776,4 +776,224 @@ function createHarness({ fetchImpl, sessionStorageImpl, documentImpl, urlImpl, w
   );
 }
 
-console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, tree index, search, chapter matching, format capabilities, API fallbacks, aria-disabled download focus, and row aria-labels");
+// 13. Verify preview header removes '在线预览 · ' prefix, preserves aria-label/title, and .materials-tabs manages scroll-fade & keyboard focus scroll-into-view
+{
+  class InteractiveMiniEl {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase();
+      this.className = "";
+      this.children = [];
+      this.dataset = {};
+      this._attrs = new Map();
+      this._classes = new Set();
+      this._listeners = new Map();
+      this._html = "";
+      this.value = "";
+      this.textContent = "";
+      this.title = "";
+      this.href = "";
+      this.scrollWidth = 0;
+      this.clientWidth = 0;
+      this.scrollLeft = 0;
+      this.offsetLeft = 0;
+      this.offsetWidth = 0;
+      this.scrollToCalls = [];
+    }
+    get innerHTML() { return this._html; }
+    set innerHTML(v) { this._html = String(v); }
+    get classList() {
+      return {
+        add: (...names) => names.forEach(n => this._classes.add(n)),
+        remove: (...names) => names.forEach(n => this._classes.delete(n)),
+        toggle: (n, force) => (force === undefined ? (this._classes.has(n) ? this._classes.delete(n) : this._classes.add(n)) : (force ? this._classes.add(n) : this._classes.delete(n))),
+        contains: n => this._classes.has(n),
+      };
+    }
+    setAttribute(k, v) { this._attrs.set(k, String(v)); }
+    getAttribute(k) { return this._attrs.has(k) ? this._attrs.get(k) : null; }
+    removeAttribute(k) { this._attrs.delete(k); }
+    appendChild(child) { this.children.push(child); return child; }
+    addEventListener(type, fn, opts) {
+      if (!this._listeners.has(type)) this._listeners.set(type, []);
+      this._listeners.get(type).push({ fn, opts });
+    }
+    dispatch(type, event = {}) {
+      const list = this._listeners.get(type) || [];
+      for (const entry of list) entry.fn(event);
+    }
+    scrollTo(opts) {
+      this.scrollToCalls.push(opts);
+      if (opts && typeof opts.left === "number") this.scrollLeft = opts.left;
+    }
+    closest(sel) {
+      if (sel === ".materials-tab" && this.className.includes("materials-tab")) return this;
+      return null;
+    }
+    focus() {}
+    querySelector(sel) {
+      if (this._queryCache && this._queryCache.has(sel)) return this._queryCache.get(sel);
+      const stub = new InteractiveMiniEl("div");
+      if (!this._queryCache) this._queryCache = new Map();
+      this._queryCache.set(sel, stub);
+      return stub;
+    }
+    querySelectorAll(sel) {
+      if (sel === ".materials-tab") return this.children.filter(c => c.className.includes("materials-tab"));
+      return [];
+    }
+  }
+
+  let tabsElRef = null;
+  let previewPaneRef = null;
+  let roCallback = null;
+  let reducedMotion = false;
+
+  class MockResizeObserver {
+    constructor(cb) { roCallback = cb; }
+    observe() {}
+    disconnect() {}
+  }
+
+  const createdLis = [];
+  const mockDoc = {
+    createElement(tag) {
+      const el = new InteractiveMiniEl(tag);
+      if (tag === "li") createdLis.push(el);
+      return el;
+    },
+  };
+
+  const { api } = createHarness({
+    documentImpl: mockDoc,
+    windowExtra: {
+      ResizeObserver: MockResizeObserver,
+      matchMedia: q => ({ matches: q.includes("prefers-reduced-motion") ? reducedMotion : false }),
+    },
+    fetchImpl: async (url) => {
+      if (String(url).includes("/api/materials?action=tree")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            owner: "Wintlin776",
+            repo: "med-quiz-materials",
+            branch: "main",
+            courses: {
+              biochem: {
+                basePath: "biochem",
+                entries: [
+                  {
+                    name: "第一章_蛋白质结构与功能_复习讲义.md",
+                    type: "file",
+                    path: "biochem/第一章_蛋白质结构与功能_复习讲义.md",
+                    relPath: "第一章_蛋白质结构与功能_复习讲义.md",
+                    dir: "",
+                    size: 1024,
+                  },
+                ],
+              },
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "59" },
+        text: async () => "# 第一章 蛋白质的结构与功能",
+        json: async () => [
+          {
+            name: "第一章_蛋白质结构与功能_复习讲义.md",
+            type: "file",
+            path: "biochem/第一章_蛋白质结构与功能_复习讲义.md",
+            size: 1024,
+          },
+        ],
+      };
+    },
+  });
+
+  // Inject ResizeObserver into global context by passing via windowExtra + verifying fallback/passive scroll
+  const container = new InteractiveMiniEl("div");
+  const browser = api.createBrowser(container, { mode: "hub", courseId: "biochem" });
+  const mainCol = container.children.find(c => c.className === "materials-main-col");
+  tabsElRef = mainCol.children.find(c => c.className === "materials-tabs");
+  previewPaneRef = container.children.find(c => c.className.includes("materials-preview-pane"));
+
+  assert.ok(tabsElRef, "Expected .materials-tabs in hub mode");
+  assert.ok(previewPaneRef, "Expected .materials-preview-pane");
+  assert.equal(previewPaneRef.getAttribute("aria-label"), "文件在线预览");
+  assert.ok(
+    previewPaneRef.innerHTML.includes(`</div>\n        <button type="button" class="materials-preview-close-btn"`),
+    "Close button must sit outside .materials-preview-actions for two-row mobile header layout",
+  );
+
+  // Verify scroll listener is passive and toggles has-scroll-left / has-scroll-right
+  const scrollListeners = tabsElRef._listeners.get("scroll") || [];
+  assert.equal(scrollListeners.length, 1);
+  assert.equal(scrollListeners[0].opts?.passive, true);
+
+  tabsElRef.scrollWidth = 600;
+  tabsElRef.clientWidth = 300;
+  tabsElRef.scrollLeft = 0;
+  tabsElRef.dispatch("scroll");
+  assert.equal(tabsElRef.classList.contains("has-scroll-left"), false);
+  assert.equal(tabsElRef.classList.contains("has-scroll-right"), true);
+
+  tabsElRef.scrollLeft = 120;
+  tabsElRef.dispatch("scroll");
+  assert.equal(tabsElRef.classList.contains("has-scroll-left"), true);
+  assert.equal(tabsElRef.classList.contains("has-scroll-right"), true);
+
+  tabsElRef.scrollLeft = 300;
+  tabsElRef.dispatch("scroll");
+  assert.equal(tabsElRef.classList.contains("has-scroll-left"), true);
+  assert.equal(tabsElRef.classList.contains("has-scroll-right"), false);
+
+  // Focus on an off-screen tab scrolls into view smoothly by default, and auto with reduced motion
+  const tabs = tabsElRef.querySelectorAll(".materials-tab");
+  tabs[0].offsetLeft = 0;
+  tabs[0].offsetWidth = 100;
+  tabs[4].offsetLeft = 480;
+  tabs[4].offsetWidth = 120;
+
+  tabsElRef.scrollLeft = 0;
+  tabsElRef.dispatch("focusin", { target: tabs[4] });
+  assert.equal(tabsElRef.scrollToCalls.length, 1);
+  assert.equal(tabsElRef.scrollToCalls[0].behavior, "smooth");
+  assert.equal(tabsElRef.scrollLeft, 300);
+
+  reducedMotion = true;
+  tabsElRef.dispatch("focusin", { target: tabs[0] });
+  assert.equal(tabsElRef.scrollToCalls.length, 2);
+  assert.equal(tabsElRef.scrollToCalls[1].behavior, "auto");
+  assert.equal(tabsElRef.scrollLeft, 0);
+
+  // No overflow removes both classes
+  tabsElRef.scrollWidth = 300;
+  tabsElRef.clientWidth = 300;
+  tabsElRef.scrollLeft = 0;
+  tabsElRef.dispatch("scroll");
+  assert.equal(tabsElRef.classList.contains("has-scroll-left"), false);
+  assert.equal(tabsElRef.classList.contains("has-scroll-right"), false);
+
+  // Verify openPreview sets bare filename without '在线预览 · ' prefix
+  await browser.load("biochem", "");
+  const previewBtn = createdLis[0].querySelector(".materials-preview-btn");
+  previewBtn.dispatch("click");
+  const previewTitleEl = previewPaneRef.querySelector(".materials-preview-title");
+  assert.equal(previewTitleEl.textContent, "第一章_蛋白质结构与功能_复习讲义.md");
+  assert.equal(previewTitleEl.title, "第一章_蛋白质结构与功能_复习讲义.md");
+  assert.equal(previewTitleEl.textContent.includes("在线预览"), false);
+
+  // Verify shared.css contains the required responsive rules
+  const sharedCss = readFileSync(new URL("../shared.css", import.meta.url), "utf8");
+  assert.ok(sharedCss.includes(".materials-tabs.has-scroll-right"), "shared.css must define .materials-tabs.has-scroll-right");
+  assert.ok(sharedCss.includes(".materials-tabs.has-scroll-left"), "shared.css must define .materials-tabs.has-scroll-left");
+  assert.ok(sharedCss.includes("mask-image: linear-gradient("), "shared.css must use mask-image for theme-agnostic edge fade");
+  assert.ok(sharedCss.includes("height: 100dvh;") && sharedCss.includes("min-height: 0;"), "shared.css must reset min-height and use 100dvh on mobile preview drawer");
+  assert.ok(sharedCss.includes(".materials-preview-pane .materials-preview-head"), "shared.css must define two-row mobile preview header");
+}
+
+console.log("OK: course materials config, URL/path safety, sorting, escaping, caching, tree index, search, chapter matching, format capabilities, API fallbacks, aria-disabled download focus, row aria-labels, preview header, and tab scroll-fade");
