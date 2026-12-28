@@ -15,6 +15,7 @@
     "/index.html",
     "/admin",
     "/admin.html",
+    "/access-gate.js",
     "/admin.js",
     "/ai-tutor.js",
     "/app.js",
@@ -46,6 +47,11 @@
     "/histology/microscopy/microscopy.css",
     "/histology/microscopy/microscopy.js",
     "/histology/microscopy/light.js",
-    "/histology/microscopy/electron.js"
+    "/histology/microscopy/electron.js",
+    "/vocab/",
+    "/vocab/index.html",
+    "/vocab/vocab.css",
+    "/vocab/vocab.js",
+    "/vocab/data/vocab.js"
   ]
 }

@@ -321,7 +321,13 @@
     if (pill) pill.addEventListener("click", e => openSyncModal(e.currentTarget));
   });
   document.getElementById("btnClosePortalSync").addEventListener("click", closeSyncModal);
-  if (new URLSearchParams(location.search).get("sync") === "1") {
+  const gateLocked = !!(
+    window.QuizAccessGate &&
+    typeof window.QuizAccessGate.isUnlocked === "function" &&
+    !window.QuizAccessGate.isUnlocked()
+  );
+
+  if (!gateLocked && new URLSearchParams(location.search).get("sync") === "1") {
     openSyncModal(document.getElementById("btnPortalSync"));
     if (location.protocol !== "file:") {
       try { history.replaceState(null, "", location.pathname); } catch (e) {}
@@ -587,7 +593,20 @@
     return req;
   }
   applySiteStatuses(siteStatusMap);
-  loadSiteStatuses();
+  if (gateLocked && window.QuizAccessGate && typeof window.QuizAccessGate.whenUnlocked === "function") {
+    window.QuizAccessGate.whenUnlocked().then(() => {
+      activeSharedKey = resolveSharedKey();
+      refreshSyncIndicators(activeSharedKey);
+      if (activeSharedKey) {
+        checkAdminBadge(activeSharedKey);
+        window.QuizNotices?.check();
+      }
+      loadSiteStatuses();
+      loadCourseReactions();
+    });
+  } else {
+    loadSiteStatuses();
+  }
 
   let inFlightReactionsPromise = null;
   function loadCourseReactions() {
@@ -618,7 +637,9 @@
     inFlightReactionsPromise = requestPromise;
     return requestPromise;
   }
-  loadCourseReactions();
+  if (!gateLocked) {
+    loadCourseReactions();
+  }
   window.addEventListener("pageshow", event => {
     if (event && event.persisted) {
       loadSiteStatuses();
@@ -925,4 +946,32 @@
     window.addEventListener("popstate", () => applyUrlPortalView({ pushHistory: false }));
   }
   applyUrlPortalView({ pushHistory: false });
+
+  // Specialized tool entry: Medical Vocabulary Workbench
+  const vocabHref = isFileProto ? "vocab/index.html" : "vocab/";
+  ["navPortalVocab", "vocabToolLink"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute("href", vocabHref);
+  });
+  const vocabMetaEl = document.getElementById("vocabToolMeta");
+  if (vocabMetaEl) {
+    const vocabFav = readJson("vocab_fav_v1") || readJson("meddic.fav");
+    const vocabRecords = readJson("vocab_records_v1");
+    const vocabStats = readJson("vocab_stats_v1") || readJson("meddic.stats");
+    const favCount = Array.isArray(vocabFav) ? vocabFav.length : 0;
+    const wrongCount = vocabRecords && typeof vocabRecords === "object"
+      ? Object.values(vocabRecords).filter(r => r && r.status === "wrong").length
+      : 0;
+    const answered = vocabStats && typeof vocabStats.answered === "number" ? vocabStats.answered : 0;
+    if (favCount || wrongCount || answered) {
+      const parts = [];
+      if (answered) {
+        const pct = Math.round(((Number(vocabStats.correct) || 0) / answered) * 100);
+        parts.push(`已练 ${answered} 题 (${pct}%)`);
+      }
+      if (favCount) parts.push(`收藏 ${favCount} 词`);
+      if (wrongCount) parts.push(`错词 ${wrongCount} 条`);
+      vocabMetaEl.textContent = parts.join(" · ");
+    }
+  }
 })();
