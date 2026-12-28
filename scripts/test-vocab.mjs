@@ -225,6 +225,18 @@ try {
     assert.equal(composeSpellAnswer(hemi, ["e", "m", "i"]), "hemi-");
     const hemiPaste = applySpellInput(hemi, [], {}, "hemi-");
     assert.equal(hemiPaste.chars.join(""), "emi");
+
+    // Long hyphenated & unhyphenated medical terms preserve model/paste contracts
+    const hypo = buildSpellModel("Hypothalamo-hypophyseal system");
+    assert.equal(hypo.words.length, 2);
+    assert.equal(hypo.blanks.length, 26);
+    const hypoPaste = applySpellInput(hypo, [], {}, "Hypothalamo-hypophyseal system");
+    assert.equal(composeSpellAnswer(hypo, hypoPaste.chars), "Hypothalamo-hypophyseal system");
+
+    const panc = buildSpellModel("Arteria pancreaticoduodenalis superior");
+    assert.equal(panc.words.length, 3);
+    const pancPaste = applySpellInput(panc, [], {}, "Arteria pancreaticoduodenalis superior");
+    assert.equal(composeSpellAnswer(panc, pancPaste.chars), "Arteria pancreaticoduodenalis superior");
   }
 
   console.log("OK: vocabulary sync extraction, validation, escaping, ID-removal guard, bundle, and spell-slot checks");
