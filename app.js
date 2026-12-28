@@ -9517,20 +9517,32 @@
     } catch {}
   }
 
-  if (window.CourseLoader && typeof window.CourseLoader.createLoader === "function") {
-    showPreBootDeepLinkLoading();
-    const loader = window.CourseLoader.createLoader({
-      storageKey: STORAGE_KEY,
-      sessionKey: SESSION_STORAGE_KEY,
-      globalKey: course.globalKey,
-      dataVersion: course.dataVersion,
-    });
-    loader.loadInitial()
-      .then(data => boot(data, loader))
-      .catch(err => {
-        document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;text-align:center;"><h2>题库加载失败</h2><p>' + String(err && err.message ? err.message : err) + '</p></div>';
+  function startCourseApp() {
+    if (window.CourseLoader && typeof window.CourseLoader.createLoader === "function") {
+      showPreBootDeepLinkLoading();
+      const loader = window.CourseLoader.createLoader({
+        storageKey: STORAGE_KEY,
+        sessionKey: SESSION_STORAGE_KEY,
+        globalKey: course.globalKey,
+        dataVersion: course.dataVersion,
       });
+      loader.loadInitial()
+        .then(data => boot(data, loader))
+        .catch(err => {
+          document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;text-align:center;"><h2>题库加载失败</h2><p>' + String(err && err.message ? err.message : err) + '</p></div>';
+        });
+    } else {
+      boot(window[course.globalKey], null);
+    }
+  }
+
+  if (
+    window.QuizAccessGate &&
+    typeof window.QuizAccessGate.isUnlocked === "function" &&
+    !window.QuizAccessGate.isUnlocked()
+  ) {
+    window.QuizAccessGate.whenUnlocked().then(startCourseApp);
   } else {
-    boot(window[course.globalKey], null);
+    startCourseApp();
   }
 })();
