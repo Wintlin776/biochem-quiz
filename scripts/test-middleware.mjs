@@ -6,6 +6,7 @@ import {
   ALLOWLISTED_ROOT_FILES,
   MAX_ROUTES_RULES,
   REQUIRED_COURSE_ENTRY_FILES,
+  REQUIRED_TOOL_ENTRY_FILES,
   getExpectedRoutesExclude,
   matchesRoutesPattern,
   validateRoutesConfig,
@@ -152,23 +153,22 @@ for (const path of [
   await assertAllowed(path);
 }
 
-// 4. Course maintenance interception: anatomy is closed by default, controlled via D1
+// 4. Course maintenance interception: all courses open by default, controlled via D1
 {
   const { response, nextCalled } = await invoke("/anatomy/");
-  assert.equal(response.status, 503, "Anatomy should return 503 maintenance page by default");
-  assert.equal(nextCalled, false);
-  const body = await response.text();
-  assert.ok(body.includes("正在维护中"), "Maintenance page should show maintenance notice");
-  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal(response.status, 200, "Anatomy should be open by default");
+  assert.equal(nextCalled, true);
 
   const { db } = createMockD1();
-  // Open anatomy via D1
+  // Close anatomy via D1 with custom message
   await db.prepare(
-    "INSERT INTO course_site_status (course, is_open, maintenance_message, updated_at) VALUES ('anatomy', 1, '', ?)"
+    "INSERT INTO course_site_status (course, is_open, maintenance_message, updated_at) VALUES ('anatomy', 0, '解剖题库升级中', ?)"
   ).bind(Date.now()).run();
-  const opened = await invoke("/anatomy/", { SYNC_DB: db });
-  assert.equal(opened.response.status, 200, "Anatomy should open when D1 is_open = 1");
-  assert.equal(opened.nextCalled, true);
+  const closedAna = await invoke("/anatomy/", { SYNC_DB: db });
+  assert.equal(closedAna.response.status, 503);
+  assert.equal(closedAna.nextCalled, false);
+  assert.ok((await closedAna.response.text()).includes("解剖题库升级中"));
+  assert.equal(closedAna.response.headers.get("Cache-Control"), "no-store");
 
   // Close biochem via D1 with custom message
   await db.prepare(
@@ -177,7 +177,68 @@ for (const path of [
   const closedBio = await invoke("/biochem.html", { SYNC_DB: db });
   assert.equal(closedBio.response.status, 503);
   assert.equal(closedBio.nextCalled, false);
-  assert.ok((await closedBio.response.text()).includes("生化题库升级中"));
+  assert.equal(closedBio.response.headers.get("Cache-Control"), "no-store");
+  const closedBioHtml = await closedBio.response.text();
+  assert.ok(closedBioHtml.includes("生化题库升级中"));
+
+  // Maintenance page shared theme assets, portal_theme fallback, and token usage
+  assert.ok(
+    closedBioHtml.includes('<link rel="stylesheet" href="/shared.css?v=theme-picker"'),
+    "Maintenance page must load root-relative /shared.css?v=theme-picker",
+  );
+  assert.ok(
+    closedBioHtml.includes('<script src="/theme.js?v=theme-picker"></script>'),
+    "Maintenance page must load root-relative /theme.js?v=theme-picker",
+  );
+  assert.ok(
+    closedBioHtml.includes("window.MedicalQuizTheme"),
+    "Maintenance fallback script must guard on window.MedicalQuizTheme",
+  );
+  assert.ok(
+    closedBioHtml.includes('localStorage.getItem("portal_theme")'),
+    "Maintenance fallback script must read portal_theme",
+  );
+  assert.equal(
+    closedBioHtml.includes("medical_quiz_theme_v1"),
+    false,
+    "Maintenance page must not read stale medical_quiz_theme_v1 key",
+  );
+  assert.equal(
+    closedBioHtml.includes('localStorage.getItem("theme")'),
+    false,
+    "Maintenance page must not read stale theme key",
+  );
+  assert.equal(
+    closedBioHtml.includes('"sage"'),
+    false,
+    "Maintenance page must not reference nonexistent sage theme ID",
+  );
+  assert.equal(
+    closedBioHtml.includes(":root {"),
+    false,
+    "Maintenance page must not hardcode a :root palette block",
+  );
+  assert.equal(
+    closedBioHtml.includes('html[data-theme="light"]'),
+    false,
+    "Maintenance page must not hardcode an inline html[data-theme=\"light\"] palette block",
+  );
+  assert.ok(
+    closedBioHtml.includes("background-color: var(--bg,"),
+    "Maintenance page body must use background-color so radical theme atmospheres stay visible",
+  );
+
+  // Nested closed course route also receives root-relative shared theme assets
+  await db.prepare(
+    "INSERT INTO course_site_status (course, is_open, maintenance_message, updated_at) VALUES ('histology', 0, '', ?)"
+  ).bind(Date.now()).run();
+  const closedNested = await invoke("/histology/microscopy/electron", { SYNC_DB: db });
+  assert.equal(closedNested.response.status, 503);
+  assert.equal(closedNested.nextCalled, false);
+  assert.equal(closedNested.response.headers.get("Cache-Control"), "no-store");
+  const closedNestedHtml = await closedNested.response.text();
+  assert.ok(closedNestedHtml.includes('href="/shared.css?v=theme-picker"'));
+  assert.ok(closedNestedHtml.includes('src="/theme.js?v=theme-picker"'));
 }
 
 // 5. Verify _routes.json routes wildcard paths through middleware and stays synced with build-dist.mjs
@@ -192,7 +253,7 @@ assert.ok(
   totalRules <= MAX_ROUTES_RULES,
   `Expected <= ${MAX_ROUTES_RULES} total rules in _routes.json, got ${totalRules}`,
 );
-assert.equal(totalRules, 44, `Expected 44 total rules in _routes.json, got ${totalRules}`);
+assert.equal(totalRules, 50, `Expected 50 total rules in _routes.json, got ${totalRules}`);
 assert.deepEqual(
   validateRoutesConfig(routes),
   [],
@@ -253,11 +314,12 @@ for (const apiPath of [
   );
 }
 
-// 7. Verify every public static asset loaded by all 10 HTML pages matches an exclude rule
+// 7. Verify every public static asset loaded by all HTML pages matches an exclude rule
 const ROOT_URL = new URL("../", import.meta.url);
 const HTML_PAGES = [
   ...ALLOWLISTED_ROOT_FILES.filter((file) => file.endsWith(".html")),
   ...REQUIRED_COURSE_ENTRY_FILES,
+  ...REQUIRED_TOOL_ENTRY_FILES,
 ];
 const QUIZ_PAGES = new Set([
   "biochem.html",
