@@ -5959,6 +5959,7 @@ dialog.lightbox[open]::backdrop {
   /* Tier 1: Compact — keep primary type/status/tag/review filters, fold secondary switches, subtopics & chapter tags */
   #quizView[data-desktop-toolbar-tier="compact"] #chapterTagBar,
   #quizView[data-desktop-toolbar-tier="compact"] #btnShareSet,
+  #quizView[data-desktop-toolbar-tier="compact"] #btnBulkTagSet,
   #quizView[data-desktop-toolbar-tier="compact"] #btnAutoNext,
   #quizView[data-desktop-toolbar-tier="compact"] #btnShuffleQuestions,
   #quizView[data-desktop-toolbar-tier="compact"] #btnShuffleOptions,
@@ -6797,5 +6798,438 @@ dialog.lightbox[open]::backdrop {
     max-width: 160px;
   }
 }
+
+/* =========================================================
+   Course Home: My Study Sets ("我的题单")
+   ========================================================= */
+.home-study-sets {
+  margin-bottom: 22px;
+}
+.home-study-sets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.home-study-sets-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.study-sets-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.study-set-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 15px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  transition: border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
+}
+.study-set-card:hover {
+  border-color: var(--border-strong);
+}
+.study-set-card-body {
+  min-width: 0;
+}
+.study-set-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.study-set-meta {
+  margin: 5px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.study-set-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin-top: 10px;
+}
+.study-set-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width var(--motion-base) var(--ease-out);
+}
+.study-set-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.study-set-action-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard);
+}
+.study-set-action-btn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Filter Bar Manage Tags Button */
+.tag-manage-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 140ms var(--ease);
+}
+.tag-manage-btn:hover {
+  border-color: var(--border-control-strong);
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+/* =========================================================
+   Tag Manager Slide-Over Drawer
+   ========================================================= */
+.tag-manager-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  background: rgba(6, 10, 18, 0.48);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+.tag-manager-backdrop.hidden {
+  display: none;
+}
+.tag-manager-drawer {
+  position: fixed;
+  top: var(--topbar-h, 52px);
+  right: 0;
+  bottom: 0;
+  width: min(400px, 100vw);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--ink);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: exportDrawerSlideIn var(--motion-base) var(--ease-out);
+}
+.tag-manager-drawer.hidden {
+  display: none;
+}
+.tag-manager-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.tag-manager-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.tag-manager-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 18px 16px;
+}
+.tag-manager-empty {
+  padding: 36px 12px;
+  text-align: center;
+  color: var(--muted);
+}
+.tag-manager-empty p {
+  margin: 0 0 6px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.tag-manager-empty span {
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.tag-manager-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tag-manager-item {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+}
+.tag-manager-item:last-child {
+  border-bottom: none;
+}
+.tag-manager-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tag-manager-item-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.tag-manager-item-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tag-manager-item-count {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.tag-manager-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.tag-manager-op-btn {
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.76rem;
+  font-weight: 560;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
+}
+.tag-manager-op-btn:hover:not(:disabled),
+.tag-manager-op-btn.active {
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--accent-border);
+}
+.tag-manager-op-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.tag-manager-op-btn.is-danger {
+  border-color: var(--bad-border);
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.tag-manager-op-btn.is-danger:hover,
+.tag-manager-op-btn.is-danger.active {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.tag-manager-inline-editor {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tag-manager-inline-editor.is-danger {
+  border-color: var(--bad-border);
+  background: var(--bad-soft);
+}
+.tag-manager-inline-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.86rem;
+}
+.tag-manager-inline-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--ink-2);
+}
+.tag-manager-inline-select {
+  width: 100%;
+}
+.tag-manager-confirm-text {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.tag-manager-inline-btns {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.tag-manager-footer {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 0.76rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+/* =========================================================
+   Bulk Tag Modal & Study Export Tag Row
+   ========================================================= */
+.bulk-tag-card {
+  max-width: 440px;
+}
+.bulk-tag-input-row {
+  margin: 10px 0;
+}
+.bulk-tag-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+.bulk-tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.bulk-tag-chips.hidden {
+  display: none;
+}
+.bulk-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+.bulk-tag-chip:hover {
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+.bulk-tag-chip em {
+  font-style: normal;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.bulk-tag-hint {
+  margin: 0 0 12px;
+  font-size: 0.76rem;
+}
+.bulk-tag-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.study-export-tag-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.study-export-tag-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.study-export-tag-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+@media (max-width: 1020px) {
+  .study-sets-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .study-sets-grid {
+    grid-template-columns: 1fr;
+  }
+  .tag-manager-drawer {
+    top: 0;
+    width: 100vw;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tag-manager-inline-input,
+  .bulk-tag-input {
+    font-size: 16px;
+  }
+  .tag-manage-btn {
+    min-height: 36px;
+  }
+}
+@media (pointer: coarse) {
+  .filter-bar .tag-manage-btn {
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag-manager-drawer {
+    animation: none;
+  }
+}
+
 
 
