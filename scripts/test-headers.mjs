@@ -156,6 +156,7 @@ const REVALIDATED_ASSETS = [
   "/live-announcer.js",
   "/styles.css",
   "/app.js",
+  "/access-gate.js",
   "/admin.js",
   "/ai-tutor.js",
   "/course-config.js",

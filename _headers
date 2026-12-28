@@ -88,6 +88,10 @@
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff
 
+/access-gate.js
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+
 /admin.js
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff

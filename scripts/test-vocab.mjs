@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import {
   DEFAULT_OUTPUT_PATH,
   diffVocabDatasets,
@@ -163,7 +164,82 @@ try {
     assert.equal(realData.meta?.sourceRepo, "Wintlin776/SomethingMayHelp");
   }
 
-  console.log("OK: vocabulary sync extraction, validation, escaping, ID-removal guard, and bundle checks");
+  // 6. Test interactive inline spell-slot helpers from vocab/vocab.js
+  {
+    const vocabJs = readFileSync(new URL("../vocab/vocab.js", import.meta.url), "utf8");
+    const sandbox = { window: {}, document: { getElementById: () => null } };
+    vm.runInNewContext(vocabJs, sandbox);
+    const { buildSpellModel, composeSpellAnswer, applySpellInput } = sandbox.window.VocabSpellHelpers;
+
+    // Multi-word phrase: Dense connective tissue
+    const model = buildSpellModel("Dense connective tissue");
+    assert.equal(model.words.length, 3);
+    assert.equal(model.blanks.length, 18);
+
+    // Direct blank typing: e -> n -> s -> e
+    let chars = [];
+    let hints = {};
+    for (const ch of "ense") {
+      const r = applySpellInput(model, chars, hints, chars.join("") + ch);
+      chars = r.chars;
+      hints = r.hintConsumed;
+    }
+    assert.equal(chars.join(""), "ense");
+    assert.equal(composeSpellAnswer(model, chars), "Dense c t");
+
+    // Muscle-memory space + hint 'c' at word 1 boundary is skipped gracefully
+    const spaceRes = applySpellInput(model, chars, hints, chars.join("") + " ");
+    assert.equal(spaceRes.chars.join(""), "ense");
+    const hintRes = applySpellInput(model, chars, hints, chars.join("") + "c");
+    assert.equal(hintRes.chars.join(""), "ense");
+    assert.equal(hintRes.pulsedWordIdx, 1);
+    hints = hintRes.hintConsumed;
+
+    // Pressing 'c' a second time enters it as a real letter if genuinely intended
+    const secondC = applySpellInput(model, chars, hints, chars.join("") + "c");
+    assert.equal(secondC.chars.join(""), "ensec");
+
+    // Backspace removes the last letter and resets hintConsumed for that word
+    const bs = applySpellInput(model, secondC.chars, secondC.hintConsumed, "ense");
+    assert.equal(bs.chars.join(""), "ense");
+    assert.equal(bs.hintConsumed[1], undefined);
+
+    // Full-phrase paste maps cleanly onto all 18 blank slots
+    const pasted = applySpellInput(model, [], {}, "Dense connective tissue");
+    assert.equal(pasted.chars.join(""), "enseonnectiveissue");
+    assert.equal(composeSpellAnswer(model, pasted.chars), "Dense connective tissue");
+
+    // Double-letter start (oocyte): first 'o' fills blank 0 instead of being swallowed
+    const ooModel = buildSpellModel("oocyte");
+    const ooFirst = applySpellInput(ooModel, [], {}, "o");
+    assert.equal(ooFirst.chars.join(""), "o");
+    assert.equal(ooFirst.pulsedWordIdx, -1);
+
+    // 1-letter subword (I band) & hyphenated prefix (hemi-)
+    const iBand = buildSpellModel("I band");
+    assert.equal(iBand.blanks.length, 3);
+    assert.equal(composeSpellAnswer(iBand, ["a", "n", "d"]), "I band");
+
+    const hemi = buildSpellModel("hemi-");
+    assert.equal(hemi.blanks.length, 3);
+    assert.equal(composeSpellAnswer(hemi, ["e", "m", "i"]), "hemi-");
+    const hemiPaste = applySpellInput(hemi, [], {}, "hemi-");
+    assert.equal(hemiPaste.chars.join(""), "emi");
+
+    // Long hyphenated & unhyphenated medical terms preserve model/paste contracts
+    const hypo = buildSpellModel("Hypothalamo-hypophyseal system");
+    assert.equal(hypo.words.length, 2);
+    assert.equal(hypo.blanks.length, 26);
+    const hypoPaste = applySpellInput(hypo, [], {}, "Hypothalamo-hypophyseal system");
+    assert.equal(composeSpellAnswer(hypo, hypoPaste.chars), "Hypothalamo-hypophyseal system");
+
+    const panc = buildSpellModel("Arteria pancreaticoduodenalis superior");
+    assert.equal(panc.words.length, 3);
+    const pancPaste = applySpellInput(panc, [], {}, "Arteria pancreaticoduodenalis superior");
+    assert.equal(composeSpellAnswer(panc, pancPaste.chars), "Arteria pancreaticoduodenalis superior");
+  }
+
+  console.log("OK: vocabulary sync extraction, validation, escaping, ID-removal guard, bundle, and spell-slot checks");
 } finally {
   rmSync(tmpDir, { recursive: true, force: true });
 }
