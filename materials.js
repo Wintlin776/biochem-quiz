@@ -1342,8 +1342,8 @@
         <div class="materials-preview-actions">
           <a class="materials-preview-dl-btn" href="#" target="_blank" rel="noopener noreferrer">直链下载</a>
           <a class="materials-preview-gh-btn" href="#" target="_blank" rel="noopener noreferrer">在 GitHub 查看</a>
-          <button type="button" class="materials-preview-close-btn" aria-label="关闭预览" title="关闭预览">${ICONS.clear}</button>
         </div>
+        <button type="button" class="materials-preview-close-btn" aria-label="关闭预览" title="关闭预览">${ICONS.clear}</button>
       </div>
       <div class="materials-preview-body"></div>
     `;
@@ -1384,6 +1384,69 @@
       onCourseChange?.(id);
     }
 
+    const TAB_FADE_GUARD_PX = 32;
+
+    function prefersReducedMotion() {
+      return typeof window.matchMedia === "function"
+        && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }
+
+    function updateTabsScrollFade() {
+      if (!tabsEl) return;
+      const scrollWidth = Number(tabsEl.scrollWidth) || 0;
+      const clientWidth = Number(tabsEl.clientWidth) || 0;
+      const scrollLeft = Number(tabsEl.scrollLeft) || 0;
+      const maxScroll = Math.max(0, scrollWidth - clientWidth);
+      const hasOverflow = maxScroll > 1;
+      const hasLeft = hasOverflow && scrollLeft > 1;
+      const hasRight = hasOverflow && scrollLeft < maxScroll - 1;
+      tabsEl.classList.toggle("has-scroll-left", hasLeft);
+      tabsEl.classList.toggle("has-scroll-right", hasRight);
+    }
+
+    function scrollTabIntoView(tab) {
+      if (!tabsEl || !tab) return;
+      const scrollWidth = Number(tabsEl.scrollWidth) || 0;
+      const clientWidth = Number(tabsEl.clientWidth) || 0;
+      const maxScroll = Math.max(0, scrollWidth - clientWidth);
+      if (maxScroll <= 1) return;
+
+      let tabLeft = 0;
+      let tabWidth = 0;
+      if (typeof tabsEl.getBoundingClientRect === "function" && typeof tab.getBoundingClientRect === "function") {
+        const tabsRect = tabsEl.getBoundingClientRect();
+        const tabRect = tab.getBoundingClientRect();
+        tabLeft = tabRect.left - tabsRect.left + (Number(tabsEl.scrollLeft) || 0);
+        tabWidth = tabRect.width;
+      } else {
+        tabLeft = Number(tab.offsetLeft) || 0;
+        tabWidth = Number(tab.offsetWidth) || 0;
+      }
+      const tabRight = tabLeft + tabWidth;
+      const viewLeft = Number(tabsEl.scrollLeft) || 0;
+      const viewRight = viewLeft + clientWidth;
+      const leftMargin = tabLeft <= TAB_FADE_GUARD_PX ? 0 : TAB_FADE_GUARD_PX;
+      const rightMargin = (scrollWidth - tabRight) <= TAB_FADE_GUARD_PX ? 0 : TAB_FADE_GUARD_PX;
+
+      let targetScrollLeft = null;
+      if (tabLeft < viewLeft + leftMargin) {
+        targetScrollLeft = Math.max(0, tabLeft - leftMargin);
+      } else if (tabRight > viewRight - rightMargin) {
+        targetScrollLeft = Math.min(maxScroll, tabRight - clientWidth + rightMargin);
+      }
+      if (targetScrollLeft === null || Math.abs(targetScrollLeft - viewLeft) <= 0.5) return;
+
+      const behavior = prefersReducedMotion() ? "auto" : "smooth";
+      if (typeof tabsEl.scrollTo === "function") {
+        tabsEl.scrollTo({ left: targetScrollLeft, behavior });
+      } else {
+        tabsEl.scrollLeft = targetScrollLeft;
+      }
+      if (behavior === "auto" || typeof tabsEl.scrollTo !== "function") {
+        updateTabsScrollFade();
+      }
+    }
+
     if (tabsEl) {
       if (window.FocusManager && typeof window.FocusManager.initTablist === "function") {
         tablistController = window.FocusManager.initTablist(tabsEl, {
@@ -1397,6 +1460,27 @@
         tabsEl.querySelectorAll(".materials-tab").forEach(btn => {
           btn.addEventListener("click", () => selectCourseTab(btn.dataset.courseId));
         });
+      }
+
+      tabsEl.addEventListener("scroll", updateTabsScrollFade, { passive: true });
+      tabsEl.addEventListener("focusin", e => {
+        const target = e && e.target;
+        const tab = target && typeof target.closest === "function"
+          ? target.closest(".materials-tab")
+          : (target && target.classList && target.classList.contains("materials-tab") ? target : null);
+        if (tab) scrollTabIntoView(tab);
+      });
+
+      if (typeof ResizeObserver === "function") {
+        const ro = new ResizeObserver(() => updateTabsScrollFade());
+        ro.observe(tabsEl);
+      } else if (typeof window.addEventListener === "function") {
+        window.addEventListener("resize", updateTabsScrollFade, { passive: true });
+      }
+
+      updateTabsScrollFade();
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(updateTabsScrollFade);
       }
     }
 
@@ -1415,6 +1499,7 @@
       } else if (activeBtn && activeBtn.id) {
         panel.setAttribute("aria-labelledby", activeBtn.id);
       }
+      updateTabsScrollFade();
     }
 
     function updateScopeUI() {
@@ -1554,14 +1639,18 @@
       const src = itemSource || resolveSource(item.courseId || activeCourseId, subPath);
       if (!src) return;
       clearPreviewCloseTimer();
-      if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement && !previewPane.contains(document.activeElement)) {
-        previewTriggerEl = document.activeElement;
+      const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+      const isFocusableActiveEl = Boolean(
+        activeEl && (typeof HTMLElement === "undefined" ? typeof activeEl.focus === "function" : activeEl instanceof HTMLElement)
+      );
+      if (isFocusableActiveEl && (typeof previewPane.contains !== "function" || !previewPane.contains(activeEl))) {
+        previewTriggerEl = activeEl;
       }
       const urls = buildEntryUrls(src, item);
       selectedPreviewItem = { path: item.path, name: item.name };
 
-      previewTitleEl.textContent = `在线预览 · ${item.name}`;
-      previewTitleEl.title = `在线预览 · ${item.name}`;
+      previewTitleEl.textContent = item.name;
+      previewTitleEl.title = item.name;
       previewDlBtn.href = urls.proxyDownloadUrl || urls.rawUrl || urls.blobUrl;
       previewGhBtn.href = urls.blobUrl || urls.htmlUrl;
 
@@ -1580,9 +1669,13 @@
     function closePreview() {
       if (!selectedPreviewItem) return;
       selectedPreviewItem = null;
-      const hadFocusInside = typeof document !== "undefined"
-        && document.activeElement instanceof HTMLElement
-        && previewPane.contains(document.activeElement);
+      const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+      const hadFocusInside = Boolean(
+        activeEl
+        && (typeof HTMLElement === "undefined" ? typeof activeEl.focus === "function" : activeEl instanceof HTMLElement)
+        && typeof previewPane.contains === "function"
+        && previewPane.contains(activeEl)
+      );
       previewPane.classList.add("hidden");
       previewPane.inert = true;
       previewPane.setAttribute("aria-hidden", "true");
