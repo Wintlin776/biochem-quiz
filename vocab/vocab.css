@@ -63,6 +63,9 @@
   font-size: 0.98rem;
   color: var(--ink);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vocab-page-badge {
@@ -1312,15 +1315,26 @@
 
 .spell-word {
   display: inline-flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: flex-end;
-  gap: 4px;
+  gap: 8px 4px;
+  max-width: 100%;
+}
+
+.spell-part {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: inherit;
   max-width: 100%;
 }
 
 .spell-slot {
   position: relative;
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: clamp(18px, 3.2vw, 26px);
@@ -1386,6 +1400,7 @@
 
 .spell-sep {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   height: 36px;
@@ -1722,7 +1737,13 @@
     display: none;
   }
   .vocab-top-search {
-    width: 132px;
+    width: clamp(104px, 34vw, 132px);
+  }
+  .vocab-top-search input {
+    padding-right: 10px;
+  }
+  .vocab-top-search input:placeholder-shown::-webkit-search-cancel-button {
+    display: none;
   }
   .vocab-top-search kbd {
     display: none;
@@ -1770,10 +1791,10 @@
     gap: 10px 14px;
   }
   .spell-word {
-    gap: 2px;
+    gap: 8px 2px;
   }
   .spell-slot {
-    width: clamp(14px, 4.4vw, 22px);
+    width: clamp(16px, 4.6vw, 22px);
     height: 32px;
     font-size: clamp(0.95rem, 3.6vw, 1.18rem);
   }
@@ -1824,5 +1845,28 @@
     fill: none;
     stroke: currentColor;
     stroke-width: 1.8;
+  }
+}
+
+@media (max-width: 380px) {
+  .vocab-header-inner {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .vocab-header-left {
+    gap: 4px;
+  }
+  .vocab-back-link {
+    padding: 6px 4px 6px 2px;
+    gap: 2px;
+  }
+  .vocab-header-right {
+    gap: 6px;
+  }
+  .vocab-top-search svg {
+    left: 8px;
+  }
+  .vocab-top-search input {
+    padding-left: 28px;
   }
 }

@@ -1461,31 +1461,44 @@
     const chars = Array.isArray(a.spellChars) ? a.spellChars : [];
     const activeIdx = a.checked ? -1 : chars.length;
 
+    const renderItem = (item, wordIdx) => {
+      if (item.kind === "hint") {
+        return `<span class="spell-slot is-hint" data-spell-hint="${wordIdx}">${esc(item.ch)}</span>`;
+      }
+      if (item.kind === "sep") {
+        return `<span class="spell-sep">${esc(item.ch)}</span>`;
+      }
+      const ch = chars[item.slotIdx] || "";
+      const classes = ["spell-slot", "is-blank"];
+      if (ch) classes.push("is-filled");
+      if (!a.checked && item.slotIdx === activeIdx) classes.push("is-active");
+      if (a.checked) {
+        if (a.correct) {
+          classes.push("is-right");
+        } else if (ch && ch.toLowerCase() === item.expectedLower) {
+          classes.push("is-right");
+        } else {
+          classes.push("is-wrong");
+        }
+      }
+      return `<span class="${classes.join(" ")}" data-slot-idx="${item.slotIdx}">${ch ? esc(ch) : "&nbsp;"}</span>`;
+    };
+
     const wordsHtml = model.words
       .map((items, wordIdx) => {
-        const inner = items
-          .map((item) => {
-            if (item.kind === "hint") {
-              return `<span class="spell-slot is-hint" data-spell-hint="${wordIdx}">${esc(item.ch)}</span>`;
-            }
-            if (item.kind === "sep") {
-              return `<span class="spell-sep">${esc(item.ch)}</span>`;
-            }
-            const ch = chars[item.slotIdx] || "";
-            const classes = ["spell-slot", "is-blank"];
-            if (ch) classes.push("is-filled");
-            if (!a.checked && item.slotIdx === activeIdx) classes.push("is-active");
-            if (a.checked) {
-              if (a.correct) {
-                classes.push("is-right");
-              } else if (ch && ch.toLowerCase() === item.expectedLower) {
-                classes.push("is-right");
-              } else {
-                classes.push("is-wrong");
-              }
-            }
-            return `<span class="${classes.join(" ")}" data-slot-idx="${item.slotIdx}">${ch ? esc(ch) : "&nbsp;"}</span>`;
-          })
+        const parts = [];
+        let current = [];
+        for (const item of items) {
+          current.push(item);
+          if (item.kind === "sep" && item.ch === "-") {
+            parts.push(current);
+            current = [];
+          }
+        }
+        if (current.length) parts.push(current);
+
+        const inner = parts
+          .map((part) => `<span class="spell-part">${part.map((item) => renderItem(item, wordIdx)).join("")}</span>`)
           .join("");
         return `<span class="spell-word">${inner}</span>`;
       })
