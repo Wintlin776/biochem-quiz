@@ -227,7 +227,243 @@ try {
     assert.equal(hemiPaste.chars.join(""), "emi");
   }
 
-  console.log("OK: vocabulary sync extraction, validation, escaping, ID-removal guard, bundle, and spell-slot checks");
+  // 7. Test browse topic gating and compact native topic selector in vocab/vocab.js
+  {
+    const vocabJs = readFileSync(new URL("../vocab/vocab.js", import.meta.url), "utf8");
+    const utilsJs = readFileSync(new URL("../utils.js", import.meta.url), "utf8");
+    const realData = existsSync(DEFAULT_OUTPUT_PATH)
+      ? parseExistingBundle(readFileSync(DEFAULT_OUTPUT_PATH, "utf8"))
+      : makeSampleDataset({
+          subjects: {
+            human_anatomy: "人体解剖学",
+            immunology: "免疫学",
+          },
+          entries: [
+            {
+              id: "ana1",
+              w: "femur",
+              en: "femur",
+              zh: "股骨",
+              t: "word",
+              subj: "human_anatomy",
+              cats: [["human_anatomy", "骨学"]],
+              tier: "core",
+            },
+            {
+              id: "ana2",
+              w: "aorta",
+              en: "aorta",
+              zh: "主动脉",
+              t: "word",
+              subj: "human_anatomy",
+              cats: [["human_anatomy", "心血管系统"]],
+              tier: "core",
+            },
+            {
+              id: "imm1",
+              w: "cytokine",
+              en: "cytokine",
+              zh: "细胞因子",
+              t: "word",
+              subj: "immunology",
+              cats: [["immunology", "细胞因子"]],
+              tier: "core",
+            },
+          ],
+        });
+
+    function createBrowseHarness(searchQuery = "") {
+      const elements = new Map();
+      const docListeners = new Map();
+
+      function makeEl(id, initialClasses = []) {
+        const classes = new Set(initialClasses);
+        const listeners = new Map();
+        const el = {
+          id,
+          _innerHTML: "",
+          textContent: "",
+          value: "",
+          dataset: {},
+          style: { setProperty() {} },
+          classList: {
+            add: (...c) => c.forEach((x) => classes.add(x)),
+            remove: (...c) => c.forEach((x) => classes.delete(x)),
+            toggle: (c, force) => {
+              if (force === undefined) {
+                if (classes.has(c)) classes.delete(c);
+                else classes.add(c);
+              } else if (force) classes.add(c);
+              else classes.delete(c);
+            },
+            contains: (c) => classes.has(c),
+          },
+          addEventListener(type, fn) {
+            if (!listeners.has(type)) listeners.set(type, []);
+            listeners.get(type).push(fn);
+          },
+          dispatchEvent(ev) {
+            for (const fn of listeners.get(ev.type) || []) fn(ev);
+          },
+          setAttribute() {},
+          focus() {},
+          blur() {},
+        };
+        Object.defineProperty(el, "innerHTML", {
+          get() {
+            return el._innerHTML;
+          },
+          set(val) {
+            el._innerHTML = String(val);
+            if (id === "browseTopicRow") {
+              const selMatch = el._innerHTML.match(/<select[^>]*id="browseTopic"[^>]*data-subj="([^"]*)"[^>]*>/);
+              if (selMatch) {
+                const sel = makeEl("browseTopic", ["vocab-select"]);
+                sel.dataset.subj = selMatch[1];
+                const selectedOpt = el._innerHTML.match(/<option value="([^"]*)" selected>/);
+                sel.value = selectedOpt ? selectedOpt[1] : "";
+                elements.set("browseTopic", sel);
+              } else {
+                elements.delete("browseTopic");
+              }
+            }
+          },
+        });
+        elements.set(id, el);
+        return el;
+      }
+
+      for (const id of [
+        "sideNav",
+        "bottomNav",
+        "pageTitle",
+        "sideCount",
+        "homeStats",
+        "homeSubjects",
+        "homeTiers",
+        "homeRing",
+        "homeAccTitle",
+        "homeAccSub",
+        "homeHistory",
+        "view-home",
+        "view-search",
+        "view-browse",
+        "view-fav",
+        "view-quiz",
+        "browseSubjRow",
+        "browseTierRow",
+        "browseTopicRow",
+        "browseInfo",
+        "browseResults",
+        "browseMore",
+        "browseLimit",
+      ]) {
+        makeEl(id, id === "view-browse" ? ["hidden"] : []);
+      }
+      makeEl("browseTopicWrap", ["vocab-filters", "hidden"]);
+      elements.get("browseLimit").value = "80";
+
+      class FakeElement {}
+      const storage = new Map();
+      const sandbox = {
+        URLSearchParams,
+        location: { search: searchQuery },
+        localStorage: {
+          getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+          setItem: (k, v) => storage.set(k, String(v)),
+        },
+        setTimeout,
+        clearTimeout,
+        Element: FakeElement,
+        HTMLElement: FakeElement,
+        HTMLButtonElement: function HTMLButtonElement() {},
+        document: {
+          getElementById: (id) => elements.get(id) || null,
+          querySelectorAll: () => [],
+          addEventListener(type, fn) {
+            if (!docListeners.has(type)) docListeners.set(type, []);
+            docListeners.get(type).push(fn);
+          },
+          activeElement: null,
+        },
+      };
+      sandbox.window = sandbox;
+      sandbox.window.VOCAB_DATA = realData;
+      sandbox.window.scrollTo = () => {};
+
+      vm.runInNewContext(utilsJs, sandbox);
+      vm.runInNewContext(vocabJs, sandbox);
+
+      function clickAction(action, dataset = {}) {
+        const target = Object.assign(new FakeElement(), {
+          dataset: { action, ...dataset },
+          closest(sel) {
+            return sel === "[data-action]" ? target : null;
+          },
+        });
+        for (const fn of docListeners.get("click") || []) {
+          fn({ target, stopPropagation() {}, preventDefault() {} });
+        }
+      }
+
+      function changeTopic(val) {
+        const sel = elements.get("browseTopic");
+        assert.ok(sel, "Expected #browseTopic select to exist");
+        sel.value = val;
+        elements.get("browseTopicRow").dispatchEvent({ type: "change", target: sel });
+      }
+
+      return { elements, clickAction, changeTopic };
+    }
+
+    // 7a. Default all-subjects browse hides #browseTopicWrap and renders no topic chips
+    const h = createBrowseHarness("?view=browse");
+    assert.equal(h.elements.get("view-browse").classList.contains("hidden"), false);
+    assert.equal(h.elements.get("browseTopicWrap").classList.contains("hidden"), true);
+    assert.equal(h.elements.get("browseTopicRow").innerHTML, "");
+    assert.equal(h.elements.get("browseTopic"), undefined);
+
+    // 7b. Selecting human_anatomy reveals #browseTopicWrap with native <select id="browseTopic">
+    h.clickAction("browse-subj", { val: "human_anatomy" });
+    assert.equal(h.elements.get("browseTopicWrap").classList.contains("hidden"), false);
+    const anaHtml = h.elements.get("browseTopicRow").innerHTML;
+    assert.ok(anaHtml.includes('<label class="vocab-filter-label" for="browseTopic">主题</label>'));
+    assert.ok(anaHtml.includes('<select id="browseTopic" class="vocab-select"'));
+    assert.ok(anaHtml.includes('<option value="">全部主题</option>'));
+    assert.equal(anaHtml.includes("browse-topic"), false);
+    assert.equal(h.elements.get("browseTopic").value, "");
+    const anaAllInfo = h.elements.get("browseInfo").textContent;
+
+    // Pick a specific human_anatomy topic via change event
+    const anaTopicMatch = anaHtml.match(/<option value="([^"]+)">[^<]+<\/option>/g);
+    assert.ok(anaTopicMatch && anaTopicMatch.length > 1, "Expected human_anatomy topic options");
+    const firstAnaTopic = anaTopicMatch[1].match(/value="([^"]+)"/)[1];
+    h.elements.get("browseLimit").value = "200";
+    h.changeTopic(firstAnaTopic);
+    assert.equal(h.elements.get("browseTopic").value, firstAnaTopic);
+    assert.equal(h.elements.get("browseLimit").value, "80");
+    assert.notEqual(h.elements.get("browseInfo").textContent, anaAllInfo);
+
+    // 7c. Switching to immunology resets topic to "" and swaps options
+    h.clickAction("browse-subj", { val: "immunology" });
+    assert.equal(h.elements.get("browseTopicWrap").classList.contains("hidden"), false);
+    assert.equal(h.elements.get("browseTopic").value, "");
+    assert.equal(h.elements.get("browseTopic").dataset.subj, "immunology");
+
+    // 7d. Switching back to all subjects hides #browseTopicWrap and clears #browseTopicRow
+    h.clickAction("browse-subj", { val: "" });
+    assert.equal(h.elements.get("browseTopicWrap").classList.contains("hidden"), true);
+    assert.equal(h.elements.get("browseTopicRow").innerHTML, "");
+
+    // 7e. Deep link ?subj=human_anatomy opens browse with #browseTopicWrap visible and 全部主题 selected
+    const deep = createBrowseHarness("?subj=human_anatomy");
+    assert.equal(deep.elements.get("view-browse").classList.contains("hidden"), false);
+    assert.equal(deep.elements.get("browseTopicWrap").classList.contains("hidden"), false);
+    assert.ok(deep.elements.get("browseTopic"), "Expected #browseTopic on ?subj=human_anatomy deep link");
+    assert.equal(deep.elements.get("browseTopic").value, "");
+  }
+
+  console.log("OK: vocabulary sync extraction, validation, escaping, ID-removal guard, bundle, spell-slot, and browse topic selector checks");
 } finally {
   rmSync(tmpDir, { recursive: true, force: true });
 }
