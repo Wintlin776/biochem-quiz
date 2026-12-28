@@ -12,8 +12,8 @@
 
   const ACCESS_GRANTED_KEY = "medical_quiz_access_granted_v1";
   const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
-  const MIN_PASSPHRASE_LEN = 6;
-  const MAX_PASSPHRASE_LEN = 128;
+  const MIN_SYNC_KEY_LEN = 6;
+  const MAX_SYNC_KEY_LEN = 128;
   const VERIFY_ENDPOINT = "/api/sync?summary=1";
   const APPLY_ENDPOINT = "/api/passphrase-apply";
   const GATE_ROOT_ID = "accessGateRoot";
@@ -72,10 +72,10 @@
     return !!(obj && typeof obj === "object" && !Array.isArray(obj) && Object.keys(obj).length > 0);
   }
 
-  function hasValidPassphraseFormat(raw) {
+  function hasValidSyncKeyFormat(raw) {
     if (typeof raw !== "string") return false;
     const trimmed = raw.trim();
-    return trimmed.length >= MIN_PASSPHRASE_LEN && trimmed.length <= MAX_PASSPHRASE_LEN;
+    return trimmed.length >= MIN_SYNC_KEY_LEN && trimmed.length <= MAX_SYNC_KEY_LEN;
   }
 
   function hasMeaningfulCourseMemory(mem) {
@@ -110,9 +110,9 @@
       return "access_granted";
     }
 
-    // 2. Shared cloud sync passphrase
+    // 2. Shared cloud sync key
     const sharedKey = safeGetItem(SHARED_SYNC_KEY);
-    if (hasValidPassphraseFormat(sharedKey)) {
+    if (hasValidSyncKeyFormat(sharedKey)) {
       return "shared_sync_key";
     }
 
@@ -122,7 +122,7 @@
 
       const syncCfg = safeParseJson(safeGetItem(`${courseId}_quiz_sync_cfg_v1`));
       if (syncCfg && typeof syncCfg === "object") {
-        if (hasValidPassphraseFormat(syncCfg.key) || Number(syncCfg.lastSyncedAt) > 0) {
+        if (hasValidSyncKeyFormat(syncCfg.key) || Number(syncCfg.lastSyncedAt) > 0) {
           return `course_sync:${courseId}`;
         }
       }
@@ -167,12 +167,12 @@
   function persistAccessGranted(mode) {
     safeSetItem(
       ACCESS_GRANTED_KEY,
-      JSON.stringify({ mode: mode || "passphrase", grantedAt: Date.now() })
+      JSON.stringify({ mode: mode || "verified", grantedAt: Date.now() })
     );
   }
 
-  function propagatePassphraseToCourseCfgs(key) {
-    if (!hasValidPassphraseFormat(key)) return;
+  function propagateSyncKeyToCourseCfgs(key) {
+    if (!hasValidSyncKeyFormat(key)) return;
     for (let i = 0; i < COURSE_IDS.length; i++) {
       const cfgKey = `${COURSE_IDS[i]}_quiz_sync_cfg_v1`;
       const existing = safeParseJson(safeGetItem(cfgKey)) || {};
@@ -217,7 +217,7 @@
       return serverMsg || "校验失败次数过多，请稍后再试。";
     }
     if (status === 400) {
-      return serverMsg || `口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间。`;
+      return serverMsg || `口令长度需在 ${MIN_SYNC_KEY_LEN}～${MAX_SYNC_KEY_LEN} 个字符之间。`;
     }
     if (status === 403) {
       return serverMsg || "口令无效或无访问权限，请核对后重试。";
@@ -228,13 +228,13 @@
     return `口令校验失败（HTTP ${status}），请稍后重试。`;
   }
 
-  async function verifyPassphrase(rawKey, fetchImpl) {
+  async function verifySyncKey(rawKey, fetchImpl) {
     const key = typeof rawKey === "string" ? rawKey.trim() : "";
-    if (key.length < MIN_PASSPHRASE_LEN || key.length > MAX_PASSPHRASE_LEN) {
+    if (key.length < MIN_SYNC_KEY_LEN || key.length > MAX_SYNC_KEY_LEN) {
       return {
         ok: false,
         code: "invalid_length",
-        error: `请输入 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 位有效口令。`,
+        error: `请输入 ${MIN_SYNC_KEY_LEN}～${MAX_SYNC_KEY_LEN} 位有效口令。`,
       };
     }
 
@@ -270,7 +270,7 @@
       };
     }
 
-    return { ok: true, key, payload };
+    return { ok: true, payload };
   }
 
   function isCloudOrigin() {
@@ -313,7 +313,7 @@
     if (typeof unlockResolve === "function") {
       const resolve = unlockResolve;
       unlockResolve = null;
-      resolve(detail || { reason: "passphrase_verified" });
+      resolve(detail || { reason: "verified" });
     }
     try {
       if (typeof window !== "undefined" && typeof CustomEvent === "function") {
@@ -443,7 +443,7 @@
     keyInput.placeholder = "输入 6 位以上有效口令";
     keyInput.autocomplete = "off";
     keyInput.spellcheck = false;
-    keyInput.maxLength = MAX_PASSPHRASE_LEN;
+    keyInput.maxLength = MAX_SYNC_KEY_LEN;
 
     const visBtn = document.createElement("button");
     visBtn.id = "accessGateVisBtn";
@@ -522,7 +522,7 @@
     const applyKeyInput = document.createElement("input");
     applyKeyInput.id = "accessGateApplyKey";
     applyKeyInput.type = "text";
-    applyKeyInput.maxLength = MAX_PASSPHRASE_LEN;
+    applyKeyInput.maxLength = MAX_SYNC_KEY_LEN;
     applyKeyInput.className = "sync-input access-gate-input";
     applyKeyInput.placeholder = "自定义 6 位以上口令或点随机生成";
     applyKeyInput.autocomplete = "off";
@@ -618,8 +618,8 @@
       if (verifying) return;
       const rawKey = keyInput.value || "";
       const trimmed = rawKey.trim();
-      if (trimmed.length < MIN_PASSPHRASE_LEN || trimmed.length > MAX_PASSPHRASE_LEN) {
-        setVerifyStatus(`请输入 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 位有效口令。`, "bad");
+      if (trimmed.length < MIN_SYNC_KEY_LEN || trimmed.length > MAX_SYNC_KEY_LEN) {
+        setVerifyStatus(`请输入 ${MIN_SYNC_KEY_LEN}～${MAX_SYNC_KEY_LEN} 位有效口令。`, "bad");
         keyInput.focus();
         return;
       }
@@ -630,17 +630,17 @@
       setVerifyStatus("正在向服务端校验口令…", "mid");
 
       try {
-        const result = await verifyPassphrase(trimmed);
+        const result = await verifySyncKey(trimmed);
         if (!result.ok) {
           setVerifyStatus(result.error, "bad");
           keyInput.focus();
           return;
         }
-        safeSetItem(SHARED_SYNC_KEY, result.key);
-        propagatePassphraseToCourseCfgs(result.key);
-        persistAccessGranted("passphrase");
+        safeSetItem(SHARED_SYNC_KEY, trimmed);
+        propagateSyncKeyToCourseCfgs(trimmed);
+        persistAccessGranted("verified");
         setVerifyStatus("口令验证通过，正在进入…", "good");
-        completeUnlock({ reason: "passphrase_verified", key: result.key });
+        completeUnlock({ reason: "verified" });
       } finally {
         verifying = false;
         if (!unlocked) {
@@ -661,8 +661,8 @@
         applyLabelInput.focus();
         return;
       }
-      if (passphrase.length < MIN_PASSPHRASE_LEN || passphrase.length > MAX_PASSPHRASE_LEN) {
-        setApplyStatus(`口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间。`, "bad");
+      if (passphrase.length < MIN_SYNC_KEY_LEN || passphrase.length > MAX_SYNC_KEY_LEN) {
+        setApplyStatus(`口令长度需在 ${MIN_SYNC_KEY_LEN}～${MAX_SYNC_KEY_LEN} 个字符之间。`, "bad");
         applyKeyInput.focus();
         return;
       }
@@ -713,8 +713,8 @@
         completeUnlock({ reason: "storage_sync" });
         return;
       }
-      if (ev.key === SHARED_SYNC_KEY && hasValidPassphraseFormat(ev.newValue)) {
-        persistAccessGranted("passphrase");
+      if (ev.key === SHARED_SYNC_KEY && hasValidSyncKeyFormat(ev.newValue)) {
+        persistAccessGranted("verified");
         completeUnlock({ reason: "storage_sync" });
       }
     });
@@ -730,7 +730,7 @@
     getReturningReason() {
       return returningReason;
     },
-    verifyPassphrase,
+    verifySyncKey,
     _internals: {
       ACCESS_GRANTED_KEY,
       SHARED_SYNC_KEY,
@@ -739,9 +739,9 @@
       LEGACY_JSON_NON_EMPTY_KEYS,
       detectReturningUser,
       hasMeaningfulCourseMemory,
-      hasValidPassphraseFormat,
+      hasValidSyncKeyFormat,
       formatVerifyError,
-      propagatePassphraseToCourseCfgs,
+      propagateSyncKeyToCourseCfgs,
       mountGateUi,
       completeUnlock,
     },
