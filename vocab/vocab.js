@@ -2177,6 +2177,18 @@
     go("home");
   }
 
-  renderNav();
-  applyInitialQuery();
+  function startVocabApp() {
+    renderNav();
+    applyInitialQuery();
+  }
+
+  if (
+    window.QuizAccessGate &&
+    typeof window.QuizAccessGate.isUnlocked === "function" &&
+    !window.QuizAccessGate.isUnlocked()
+  ) {
+    window.QuizAccessGate.whenUnlocked().then(startVocabApp);
+  } else {
+    startVocabApp();
+  }
 })();
