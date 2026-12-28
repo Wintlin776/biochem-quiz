@@ -1328,10 +1328,13 @@
     // Docked / Slide-over Preview Pane
     const previewBackdrop = document.createElement("div");
     previewBackdrop.className = "materials-preview-backdrop hidden";
+    previewBackdrop.setAttribute("aria-hidden", "true");
     container.appendChild(previewBackdrop);
 
     const previewPane = document.createElement("aside");
     previewPane.className = "materials-preview-pane hidden";
+    previewPane.inert = true;
+    previewPane.setAttribute("aria-hidden", "true");
     previewPane.setAttribute("aria-label", "文件在线预览");
     previewPane.innerHTML = `
       <div class="materials-preview-head">
@@ -1536,10 +1539,24 @@
       });
     }
 
+    let previewCloseTimer = null;
+    let previewTriggerEl = null;
+
+    function clearPreviewCloseTimer() {
+      if (previewCloseTimer !== null) {
+        clearTimeout(previewCloseTimer);
+        previewCloseTimer = null;
+      }
+    }
+
     function openPreview(item, itemSource) {
       if (!item || item.type !== "file") return;
       const src = itemSource || resolveSource(item.courseId || activeCourseId, subPath);
       if (!src) return;
+      clearPreviewCloseTimer();
+      if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement && !previewPane.contains(document.activeElement)) {
+        previewTriggerEl = document.activeElement;
+      }
       const urls = buildEntryUrls(src, item);
       selectedPreviewItem = { path: item.path, name: item.name };
 
@@ -1548,6 +1565,8 @@
       previewDlBtn.href = urls.proxyDownloadUrl || urls.rawUrl || urls.blobUrl;
       previewGhBtn.href = urls.blobUrl || urls.htmlUrl;
 
+      previewPane.inert = false;
+      if (typeof previewPane.removeAttribute === "function") previewPane.removeAttribute("aria-hidden");
       previewPane.classList.remove("hidden");
       previewBackdrop.classList.remove("hidden");
       container.classList.add("has-preview");
@@ -1561,12 +1580,33 @@
     function closePreview() {
       if (!selectedPreviewItem) return;
       selectedPreviewItem = null;
+      const hadFocusInside = typeof document !== "undefined"
+        && document.activeElement instanceof HTMLElement
+        && previewPane.contains(document.activeElement);
       previewPane.classList.add("hidden");
+      previewPane.inert = true;
+      previewPane.setAttribute("aria-hidden", "true");
       previewBackdrop.classList.add("hidden");
-      previewBodyEl.innerHTML = "";
       container.classList.remove("has-preview");
       container.closest(".materials-view")?.classList.remove("has-preview");
       renderBody(resolveSource(activeCourseId, subPath));
+      if (hadFocusInside && previewTriggerEl && previewTriggerEl.isConnected) {
+        previewTriggerEl.focus();
+      }
+      clearPreviewCloseTimer();
+      const reducedMotion = typeof window !== "undefined"
+        && typeof window.matchMedia === "function"
+        && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reducedMotion) {
+        previewBodyEl.innerHTML = "";
+      } else {
+        previewCloseTimer = setTimeout(() => {
+          previewCloseTimer = null;
+          if (!selectedPreviewItem && previewPane.classList.contains("hidden")) {
+            previewBodyEl.innerHTML = "";
+          }
+        }, 200);
+      }
     }
 
     previewCloseBtn.addEventListener("click", closePreview);

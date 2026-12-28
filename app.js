@@ -5096,6 +5096,19 @@
     });
   }
 
+  function ensureCollapsibleInner(container, innerClass) {
+    if (!container || typeof document === "undefined" || typeof container.querySelector !== "function") return null;
+    const existing = container.querySelector(`:scope > .${innerClass}`);
+    if (existing) return existing;
+    const inner = document.createElement("div");
+    inner.className = innerClass;
+    while (container.firstChild) {
+      inner.appendChild(container.firstChild);
+    }
+    container.appendChild(inner);
+    return inner;
+  }
+
   function syncMobileFilterDisclosureUI() {
     const quizView = $("quizView");
     const toggleBtn = $("btnMobileFiltersToggle");
@@ -5104,6 +5117,19 @@
     const isExam = state.mode === "exam";
     const isOpen = !isExam && !!state.mobileFiltersOpen;
     if (quizView) quizView.classList.toggle("mobile-filters-open", isOpen);
+    if (!isOpen && typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      const isMobileViewport = typeof window !== "undefined"
+        && typeof window.matchMedia === "function"
+        && window.matchMedia("(max-width: 820px), (max-height: 500px)").matches;
+      const filterBar = $("filterBar");
+      const chapterTagBar = $("chapterTagBar");
+      const activeEl = document.activeElement;
+      const insideClosedFilter = filterBar && !filterBar.classList.contains("is-exam-review") && filterBar.contains(activeEl);
+      const insideClosedChapterTag = chapterTagBar && chapterTagBar.contains(activeEl);
+      if (isMobileViewport && (insideClosedFilter || insideClosedChapterTag) && toggleBtn) {
+        toggleBtn.focus();
+      }
+    }
     if (!toggleBtn) return;
     toggleBtn.classList.toggle("hidden", isExam);
     setExpandedState(toggleBtn, isOpen, "filterBar chapterTagBar");
@@ -5473,9 +5499,28 @@
   function renderB1CompareDrawer(q, siblings, canCompare) {
     const drawer = $("b1CompareDrawer");
     if (!drawer) return;
+    if (drawer._b1CloseTimer != null) {
+      clearTimeout(drawer._b1CloseTimer);
+      drawer._b1CloseTimer = null;
+    }
     if (!canCompare || !state.b1CompareOpen || siblings.length < 2) {
+      const wasOpen = !drawer.classList.contains("hidden");
       drawer.classList.add("hidden");
-      drawer.innerHTML = "";
+      drawer.inert = true;
+      if (typeof drawer.setAttribute === "function") drawer.setAttribute("aria-hidden", "true");
+      const reducedMotion = typeof window !== "undefined"
+        && typeof window.matchMedia === "function"
+        && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!wasOpen || !canCompare || siblings.length < 2 || reducedMotion) {
+        drawer.innerHTML = "";
+      } else {
+        drawer._b1CloseTimer = setTimeout(() => {
+          drawer._b1CloseTimer = null;
+          if (drawer.classList.contains("hidden")) {
+            drawer.innerHTML = "";
+          }
+        }, 200);
+      }
       return;
     }
 
@@ -5501,8 +5546,10 @@
         + `</div>`;
     }).join("");
 
-    drawer.setAttribute("aria-label", isEn ? "B1 sibling comparison" : "同组对比");
-    drawer.innerHTML = rowsHtml;
+    if (typeof drawer.setAttribute === "function") drawer.setAttribute("aria-label", isEn ? "B1 sibling comparison" : "同组对比");
+    if (typeof drawer.removeAttribute === "function") drawer.removeAttribute("aria-hidden");
+    drawer.inert = false;
+    drawer.innerHTML = `<div class="b1-compare-drawer-inner">${rowsHtml}</div>`;
     drawer.classList.remove("hidden");
   }
 
@@ -5599,7 +5646,17 @@
     if (!total) {
       $("emptyState").classList.remove("hidden");
       $("questionCard").classList.add("hidden");
-      $("b1CompareDrawer")?.classList.add("hidden");
+      const b1Drawer = $("b1CompareDrawer");
+      if (b1Drawer) {
+        if (b1Drawer._b1CloseTimer != null) {
+          clearTimeout(b1Drawer._b1CloseTimer);
+          b1Drawer._b1CloseTimer = null;
+        }
+        b1Drawer.classList.add("hidden");
+        b1Drawer.inert = true;
+        b1Drawer.setAttribute("aria-hidden", "true");
+        b1Drawer.innerHTML = "";
+      }
       $("btnPrev").disabled = true;
       $("btnNext").disabled = true;
       const resetBtn = $("btnEmptyReset");
@@ -7074,6 +7131,7 @@
       : "HTML 表格自动转为标准 Markdown 管道表，保留上下标与 < > 符号";
 
     const html = `
+      <div class="study-export-drag-handle" aria-hidden="true"><span></span></div>
       <div class="study-export-header">
         <h2 id="studyExportTitle" class="study-export-title">导出学习资料</h2>
         <button id="btnCloseStudyExport" class="icon-btn" type="button" aria-label="关闭导出抽屉">
@@ -7159,6 +7217,8 @@
     if (!drawer || !state.exportDrawer.open) return;
     state.exportDrawer.open = false;
     drawer.classList.add("hidden");
+    drawer.inert = true;
+    drawer.setAttribute("aria-hidden", "true");
     if (backdrop) backdrop.classList.add("hidden");
     syncStudyExportTrigger();
     window.FocusManager?.setOverlayDrawerState(drawer, false, { restoreFocus });
@@ -7183,6 +7243,8 @@
     const needsFullLoad = loader && !loader.isAllLoaded() && !(state.view === "quiz" && state.mode === nextScope);
     state.exportDrawer.loading = Boolean(needsFullLoad);
 
+    drawer.inert = false;
+    drawer.removeAttribute("aria-hidden");
     drawer.classList.remove("hidden");
     if (backdrop) backdrop.classList.remove("hidden");
     renderStudyExportDrawer();
@@ -8531,6 +8593,18 @@
   // Initialize
   function init() {
     applyPrefs();
+    ensureCollapsibleInner($("filterBar"), "filter-bar-inner");
+    ensureCollapsibleInner($("chapterTagBar"), "chapter-tag-bar-inner");
+    const initExportDrawer = $("studyExportDrawer");
+    if (initExportDrawer && initExportDrawer.classList.contains("hidden")) {
+      initExportDrawer.inert = true;
+      initExportDrawer.setAttribute("aria-hidden", "true");
+    }
+    const initB1Drawer = $("b1CompareDrawer");
+    if (initB1Drawer && initB1Drawer.classList.contains("hidden")) {
+      initB1Drawer.inert = true;
+      initB1Drawer.setAttribute("aria-hidden", "true");
+    }
     if (course.searchPlaceholder && $("globalSearch")) {
       $("globalSearch").placeholder = course.searchPlaceholder;
     }
