@@ -20,6 +20,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "index.html",
   "biochem.html",
   "admin.html",
+  "access-gate.js",
   "admin.js",
   "ai-tutor.js",
   "app.js",
@@ -39,6 +40,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "theme.js",
   "utils.js",
   "christmas-skater.js",
+  "newyear-effect.js",
   "_headers",
   "_routes.json",
 ];

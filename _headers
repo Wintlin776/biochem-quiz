@@ -88,6 +88,10 @@
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff
 
+/access-gate.js
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+
 /admin.js
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff
@@ -145,6 +149,10 @@
   X-Content-Type-Options: nosniff
 
 /christmas-skater.js
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+
+/newyear-effect.js
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff
 

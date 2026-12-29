@@ -364,7 +364,13 @@
     if (pill) pill.addEventListener("click", e => openSyncModal(e.currentTarget));
   });
   document.getElementById("btnClosePortalSync").addEventListener("click", closeSyncModal);
-  if (new URLSearchParams(location.search).get("sync") === "1") {
+  const gateLocked = !!(
+    window.QuizAccessGate &&
+    typeof window.QuizAccessGate.isUnlocked === "function" &&
+    !window.QuizAccessGate.isUnlocked()
+  );
+
+  if (!gateLocked && new URLSearchParams(location.search).get("sync") === "1") {
     openSyncModal(document.getElementById("btnPortalSync"));
     if (location.protocol !== "file:") {
       try { history.replaceState(null, "", location.pathname); } catch (e) {}
@@ -890,7 +896,20 @@
     return req;
   }
   applySiteStatuses(siteStatusMap);
-  loadSiteStatuses();
+  if (gateLocked && window.QuizAccessGate && typeof window.QuizAccessGate.whenUnlocked === "function") {
+    window.QuizAccessGate.whenUnlocked().then(() => {
+      activeSharedKey = resolveSharedKey();
+      refreshSyncIndicators(activeSharedKey);
+      if (activeSharedKey) {
+        checkAdminBadge(activeSharedKey);
+        window.QuizNotices?.check();
+      }
+      loadSiteStatuses();
+      loadCourseReactions();
+    });
+  } else {
+    loadSiteStatuses();
+  }
 
   let inFlightReactionsPromise = null;
   function loadCourseReactions() {
@@ -921,7 +940,9 @@
     inFlightReactionsPromise = requestPromise;
     return requestPromise;
   }
-  loadCourseReactions();
+  if (!gateLocked) {
+    loadCourseReactions();
+  }
   window.addEventListener("pageshow", event => {
     if (event && event.persisted) {
       loadSiteStatuses();

@@ -14,16 +14,28 @@
   document.title = "标本识图 · " + title;
   $(type + "-tab").setAttribute("aria-current", "page");
 
-  if (window.MicroscopyBank && type === pageType) {
-    start(window.MicroscopyBank);
+  function launchMicroscopy() {
+    if (window.MicroscopyBank && type === pageType) {
+      start(window.MicroscopyBank);
+    } else {
+      const data = document.createElement("script");
+      data.src = type + ".js";
+      data.onload = () => start(window.MicroscopyBank);
+      data.onerror = () => {
+        $("bank-status").textContent = "题库加载失败，请刷新页面重试。";
+      };
+      document.head.append(data);
+    }
+  }
+
+  if (
+    window.QuizAccessGate &&
+    typeof window.QuizAccessGate.isUnlocked === "function" &&
+    !window.QuizAccessGate.isUnlocked()
+  ) {
+    window.QuizAccessGate.whenUnlocked().then(launchMicroscopy);
   } else {
-    const data = document.createElement("script");
-    data.src = type + ".js";
-    data.onload = () => start(window.MicroscopyBank);
-    data.onerror = () => {
-      $("bank-status").textContent = "题库加载失败，请刷新页面重试。";
-    };
-    document.head.append(data);
+    launchMicroscopy();
   }
 
   function loadImage(holder, img, url, onLoaded) {
