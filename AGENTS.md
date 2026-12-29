@@ -39,7 +39,7 @@ Agents do not share live chat transcripts, so coordinate strictly through GitHub
 
 - **Never touch production D1 during testing**: Real users and activity exist in `passphrase_accounts`, `sync_users`, `sync_records`, and `activity_logs`. Test exclusively against in-memory SQLite (`scripts/test-*.mjs`) or local mock HTTP servers.
 - **Zero secret leaks**: Never hardcode, commit, log, or echo `GEMINI_API_KEY` or plaintext user/admin passphrases. Preserve `scrubSecret()`, strict CORS Origin allowlist, security headers (`nosniff`, `no-referrer`, `no-store`, `Vary: Origin`), and multi-layer atomic D1 rate limiting in `functions/api/ai.js`.
-- **Passphrase model**: Server stores only SHA-256 hashes and masked `key_hint` (never plaintext passphrases). Preserve `DISABLE_NEW_SYNC_KEYS=1` enforcement, the 10-member quota (`MAX_MEMBER_KEYS=10`), and the single passphrase entry on `index.html` (`medical_quiz_shared_sync_key_v1`).
+- **Passphrase model**: Server stores only SHA-256 hashes and masked `key_hint` (never plaintext passphrases). Preserve `DISABLE_NEW_SYNC_KEYS=1` enforcement, the pending-application queue cap (`MAX_PENDING_APPLICATIONS`, default 3), and the single passphrase entry on `index.html` (`medical_quiz_shared_sync_key_v1`).
 
 ## 5. Technical Invariants & Known Pitfalls (Do Not Regress)
 
