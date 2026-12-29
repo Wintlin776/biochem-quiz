@@ -412,3 +412,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.microscopy-toolbar :is(#prev, #next) {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.25rem;
+}

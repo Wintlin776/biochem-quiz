@@ -410,8 +410,8 @@ function createBackupSandbox(initialStorage = {}) {
   assert.equal(lightAfterMerge.incomingSlide, "wrong");
   const emAfterMerge = JSON.parse(storage.getItem("histology-em-microscope-v1"));
   assert.equal(emAfterMerge.em1, "right");
-  assert.ok(getEl("bioProgressText").textContent.includes("已完成 2 /"), "Portal biochem card must refresh immediately");
-  assert.ok(getEl("histoProgressText").textContent.includes("已完成 1 /"), "Portal histology card must refresh immediately");
+  assert.ok(getEl("bioProgressText").textContent.startsWith("2 /"), "Portal biochem card must refresh immediately");
+  assert.ok(getEl("histoProgressText").textContent.startsWith("1 /"), "Portal histology card must refresh immediately");
 
   const bioSyncCfgAfterMerge = JSON.parse(storage.getItem("biochem_quiz_sync_cfg_v1"));
   assert.equal(bioSyncCfgAfterMerge.pending, true);

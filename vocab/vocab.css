@@ -652,6 +652,21 @@
   font-size: 0.82rem;
 }
 
+#browseTopicRow {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
+}
+
+#browseTopicRow .vocab-filter-label {
+  flex-shrink: 0;
+}
+
+#browseTopic {
+  max-width: 100%;
+  min-width: 0;
+}
+
 .vocab-count-info {
   font-size: 0.8rem;
   color: var(--muted);
@@ -1869,4 +1884,10 @@
   .vocab-top-search input {
     padding-left: 28px;
   }
+}
+
+[data-action="quiz-prev"], [data-action="quiz-next"] {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.25rem;
 }

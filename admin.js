@@ -738,6 +738,8 @@
       renderPending(data.accounts || []);
       renderSiteStatuses(data.siteStatuses || {});
       renderNotices(data.notices || []);
+      const threshold = $("correctionThreshold");
+      if (threshold && document.activeElement !== threshold) threshold.value = data.correctionThreshold ?? "";
       renderAccounts(data.accounts || []);
       renderActivities(data.activities || []);
       restorePending?.();
@@ -1082,6 +1084,23 @@
         if (saveBtn) saveBtn.click();
       });
     }
+
+    $("correctionSettings")?.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = event.currentTarget.querySelector("button");
+      if (isControlBusy(button)) return;
+      const threshold = $("correctionThreshold").valueAsNumber;
+      if (!confirm(`设为 ${threshold} 票？所有已达标题目将立即在全站标为超纲。`)) return;
+      setControlBusy(button, true);
+      try {
+        await apiFetch("PATCH", "/api/admin", { action: "correction_threshold", threshold });
+        showToast("已保存纠错票数");
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        setControlBusy(button, false);
+      }
+    });
 
     const btnPublishNotice = $("btnPublishNotice");
     if (btnPublishNotice) {

@@ -802,4 +802,77 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   assert.ok(events.length >= 6, "onPrefsChange listeners should receive preference change notifications");
 }
 
-console.log("OK: unified Settings modal, global all-course prefs propagation, theme radiogroup & 2D keyboard nav, overflow menu coordination, quiz settings centralization, and 0.2s–3.0s auto-next delay slider verified");
+// 8. Regression checks for Settings modal flex-column layout, width specificity, and slider touch height
+{
+  const sharedCss = fs.readFileSync(path.join(ROOT, "shared.css"), "utf8");
+  const stylesCss = fs.readFileSync(path.join(ROOT, "styles.css"), "utf8");
+
+  // Flex-column modal primitives in shared.css
+  const modalCardMatch = sharedCss.match(/^\.modal-card\s*\{([^}]+)\}/m);
+  assert.ok(modalCardMatch, "shared.css must define .modal-card");
+  assert.match(modalCardMatch[1], /display:\s*flex\b/, ".modal-card must use display: flex");
+  assert.match(modalCardMatch[1], /flex-direction:\s*column\b/, ".modal-card must use flex-direction: column");
+  assert.match(modalCardMatch[1], /max-height:\s*inherit\b/, ".modal-card must inherit max-height");
+
+  const modalHeaderMatch = sharedCss.match(/^\.modal-header\s*\{([^}]+)\}/m);
+  assert.ok(modalHeaderMatch, "shared.css must define .modal-header");
+  assert.match(modalHeaderMatch[1], /flex-shrink:\s*0\b/, ".modal-header must set flex-shrink: 0");
+
+  const modalBodyMatch = sharedCss.match(/^\.modal-body\s*\{([^}]+)\}/m);
+  assert.ok(modalBodyMatch, "shared.css must define .modal-body");
+  assert.match(modalBodyMatch[1], /flex:\s*1 1 auto\b/, ".modal-body must set flex: 1 1 auto");
+  assert.match(modalBodyMatch[1], /min-height:\s*0\b/, ".modal-body must set min-height: 0");
+  assert.match(modalBodyMatch[1], /overflow-y:\s*auto\b/, ".modal-body must set overflow-y: auto");
+  assert.match(modalBodyMatch[1], /overscroll-behavior:\s*contain\b/, ".modal-body must set overscroll-behavior: contain");
+
+  // styles.css must not impose a conflicting 78vh max-height on .modal-body
+  assert.doesNotMatch(
+    stylesCss,
+    /\.modal-body\s*\{[^}]*max-height:\s*78vh/,
+    "styles.css must not cap .modal-body with fixed max-height: 78vh",
+  );
+
+  // Higher-specificity dialog.modal-dialog.settings-dialog width rules and uncapped .settings-card
+  const settingsDialogMatches = [...sharedCss.matchAll(/dialog\.modal-dialog\.settings-dialog\s*\{([^}]+)\}/g)];
+  assert.ok(
+    settingsDialogMatches.length >= 2,
+    "shared.css must define dialog.modal-dialog.settings-dialog for both default and <=520px viewports",
+  );
+  assert.match(settingsDialogMatches[0][1], /width:\s*min\(560px,/, "default settings dialog width must target 560px");
+  assert.match(settingsDialogMatches[0][1], /max-width:/, "default settings dialog must override max-width");
+  assert.match(settingsDialogMatches[1][1], /width:\s*calc\(100vw\s*-/, "narrow settings dialog must override width");
+  assert.match(settingsDialogMatches[1][1], /max-width:\s*calc\(100vw\s*-/, "narrow settings dialog must override max-width");
+
+  const settingsCardMatch = sharedCss.match(/^\.settings-card\s*\{([^}]+)\}/m);
+  assert.ok(settingsCardMatch, "shared.css must define .settings-card");
+  assert.match(settingsCardMatch[1], /max-width:\s*none\b/, ".settings-card must clear .modal-card's 472px max-width");
+
+  // Slider hit-target height & centered thumb rules
+  const rangeMatch = sharedCss.match(/^\.settings-range\s*\{([^}]+)\}/m);
+  assert.ok(rangeMatch, "shared.css must define .settings-range");
+  assert.match(rangeMatch[1], /height:\s*32px\b/, ".settings-range desktop hit height must be 32px");
+  assert.match(rangeMatch[1], /background:\s*transparent\b/, ".settings-range input background must be transparent");
+
+  const webkitTrackMatch = sharedCss.match(/\.settings-range::-webkit-slider-runnable-track\s*\{([^}]+)\}/);
+  assert.ok(webkitTrackMatch, "shared.css must style .settings-range::-webkit-slider-runnable-track");
+  assert.match(webkitTrackMatch[1], /height:\s*6px\b/, "desktop WebKit track height must remain 6px");
+  assert.match(webkitTrackMatch[1], /linear-gradient\(/, "desktop WebKit track must carry the fill gradient");
+
+  const mozTrackMatch = sharedCss.match(/\.settings-range::-moz-range-track\s*\{([^}]+)\}/);
+  assert.ok(mozTrackMatch, "shared.css must style .settings-range::-moz-range-track");
+  assert.match(mozTrackMatch[1], /height:\s*6px\b/, "desktop Firefox track height must remain 6px");
+  assert.match(mozTrackMatch[1], /linear-gradient\(/, "desktop Firefox track must carry the fill gradient");
+
+  const webkitThumbMatch = sharedCss.match(/\.settings-range::-webkit-slider-thumb\s*\{([^}]+)\}/);
+  assert.ok(webkitThumbMatch, "shared.css must style .settings-range::-webkit-slider-thumb");
+  assert.match(webkitThumbMatch[1], /margin-top:\s*-6px\b/, "desktop WebKit thumb must center on 6px track via -6px margin-top");
+
+  const coarseBlockMatch = sharedCss.match(/@media\s*\(pointer:\s*coarse\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(coarseBlockMatch, "shared.css must define @media (pointer: coarse) block");
+  assert.match(coarseBlockMatch[1], /\.settings-range\s*\{[^}]*height:\s*44px\b/, "coarse-pointer .settings-range hit height must be 44px");
+  assert.match(coarseBlockMatch[1], /\.settings-range::-webkit-slider-runnable-track\s*\{[^}]*height:\s*8px\b/, "coarse-pointer WebKit track height must be 8px");
+  assert.match(coarseBlockMatch[1], /\.settings-range::-moz-range-track\s*\{[^}]*height:\s*8px\b/, "coarse-pointer Firefox track height must be 8px");
+  assert.match(coarseBlockMatch[1], /\.settings-range::-webkit-slider-thumb\s*\{[^}]*margin-top:\s*-8px\b/, "coarse-pointer WebKit thumb must center on 8px track via -8px margin-top");
+}
+
+console.log("OK: unified Settings modal, global all-course prefs propagation, theme radiogroup & 2D keyboard nav, overflow menu coordination, quiz settings centralization, 0.2s–3.0s auto-next delay slider, and modal layout/width/slider CSS verified");
