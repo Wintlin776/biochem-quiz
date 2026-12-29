@@ -567,7 +567,12 @@
     var size = measureControls();
     var pad = 8;
     var maxX = Math.max(pad, window.innerWidth - size.w - pad);
-    var maxY = Math.max(pad, window.innerHeight - size.h - pad);
+    // Keep the whole navigation row tappable, including restored drag positions.
+    var footer = document.getElementById("navFooter");
+    var bottom = footer && footer.offsetHeight
+      ? Math.min(window.innerHeight, footer.getBoundingClientRect().top)
+      : window.innerHeight;
+    var maxY = Math.max(pad, bottom - size.h - pad);
     return {
       x: Math.min(maxX, Math.max(pad, x)),
       y: Math.min(maxY, Math.max(pad, y))
@@ -580,10 +585,7 @@
     var saved = readControlsPos();
     var pos = saved
       ? clampControlsPos(saved.x, saved.y)
-      : {
-          x: Math.max(8, window.innerWidth - size.w - 14),
-          y: Math.max(8, window.innerHeight - size.h - 22)
-        };
+      : clampControlsPos(window.innerWidth - size.w - 14, window.innerHeight - size.h - 22);
     controls.style.left = Math.round(pos.x) + "px";
     controls.style.top = Math.round(pos.y) + "px";
     controls.style.right = "auto";
@@ -1111,6 +1113,10 @@
 
   function init() {
     buildDom();
+    var footer = document.getElementById("navFooter");
+    if (footer && typeof ResizeObserver === "function") {
+      new ResizeObserver(applyControlsPosition).observe(footer);
+    }
     syncUi();
     if (enabled) startAnimation();
     // 口令验证页锁定时先不播放，解锁后再尝试自动播放。

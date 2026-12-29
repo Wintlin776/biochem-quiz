@@ -50,7 +50,10 @@
   function load(relPath, options) {
     const opts = options || {};
     const checkReady = typeof opts.checkReady === "function" ? opts.checkReady : null;
-    const url = resolveUrl(relPath);
+    const release = document.querySelector?.("script[data-release]")?.dataset.release;
+    const path = release && /^[\w-]+\.js$/.test(relPath)
+      ? relPath + "?v=" + encodeURIComponent(release) : relPath;
+    const url = resolveUrl(path);
     const key = cacheKey(url);
 
     if (!url) {

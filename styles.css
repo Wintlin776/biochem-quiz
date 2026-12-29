@@ -7789,3 +7789,8 @@ dialog.lightbox[open]::backdrop {
 
 
 
+
+/* Keep floating seasonal controls outside open drawers and the AI composer. */
+body:has(.workspace:is(.ai-open, .left-open, .right-open)) #newYearEffectRoot .ny-controls {
+  visibility: hidden;
+}

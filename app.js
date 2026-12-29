@@ -1208,7 +1208,7 @@
     if (!(ch > 0) || !st) return;
     if (typeof loader !== "undefined" && loader && !loader.isChapterLoaded(ch)) {
       showToast("正在载入章节题目…");
-      loader.ensureChapter(ch).then(() => drillChapterSubtopic(ch, st));
+      loader.ensureChapter(ch).then(() => drillChapterSubtopic(ch, st), reportQuestionLoadFailure);
       return;
     }
     saveChapterSubtopicEntry(ch, { mode: "include", include: [st], exclude: [] });
@@ -1426,6 +1426,15 @@
 
   // Toast
   let toastTimer = null;
+  function reportQuestionLoadFailure() {
+    showToast("部分章节加载失败，请检查网络后重试");
+  }
+
+  function reportExportLoadFailure() {
+    if (state.exportDrawer.open && state.exportDrawer.loading) closeStudyExportDrawer();
+    reportQuestionLoadFailure();
+  }
+
   function showToast(msg) {
     const el = $("toast");
     el.textContent = msg;
@@ -2812,6 +2821,7 @@
     }
     if (aiTutor && state.view !== "quiz") aiTutor.syncContext();
     else if (!aiTutor && state.view !== "quiz") {
+      aiTutorOpenPending = false;
       const aiSection = $("aiTutorSection");
       if (aiSection && aiSection.dataset.lazyError === "1") {
         aiSection.classList.add("hidden");
@@ -3181,7 +3191,7 @@
               renderHome(snap);
               loader.ensureChapter(ch).then(() => {
                 if (state.view === "home") renderHome();
-              });
+              }, reportQuestionLoadFailure);
             } else {
               renderHome(snap);
             }
@@ -3364,7 +3374,7 @@
       cancelAutoNext();
       if (loader && !loader.isAllLoaded()) {
         showToast("正在载入完整题库…");
-        loader.ensureAll().then(() => openExamSetup());
+        loader.ensureAll().then(() => openExamSetup(), reportQuestionLoadFailure);
         return;
       }
       stopExamTimer();
@@ -4071,7 +4081,7 @@
     }
     if (loader && !loader.isAllLoaded()) {
       showToast("正在载入完整题库…");
-      loader.ensureAll().then(() => startMissedRetake(missedIds));
+      loader.ensureAll().then(() => startMissedRetake(missedIds), reportQuestionLoadFailure);
       return;
     }
     const seen = new Set();
@@ -6157,6 +6167,14 @@
 
   // Render Quiz / Study View
   function renderQuizView(persist = true) {
+    // Before the optional module mounts, keep both launchers usable outside exams.
+    if (!aiTutor) {
+      const hidden = state.view !== "quiz" || !state.list[state.index]
+        || (state.mode === "exam" && state.exam.active);
+      $("btnToggleAi")?.classList.toggle("hidden", hidden);
+      $("btnMobileAi")?.classList.toggle("hidden", hidden);
+      if (hidden) aiTutorOpenPending = false;
+    }
     $("stageTitle").textContent = getStageTitle();
     const total = state.list.length;
     const isQueueMode = state.mode === "review" || state.mode === "wrong";
@@ -7305,17 +7323,20 @@
   function syncChapterMaterialsButton(chNum) {
     const btn = $("btnChapterMaterials");
     const countEl = $("chapterMaterialsCount");
-    if (!btn || !window.QuizMaterials || typeof window.QuizMaterials.getChapterMaterials !== "function") {
+    const token = ++chapterMaterialsReqToken;
+    const chObj = CHAPTER_MAP.get(chNum);
+    if (!btn || !chObj || state.mode === "exam") {
       btn?.classList.add("hidden");
       return;
     }
-    const chObj = CHAPTER_MAP.get(chNum);
-    if (!chObj || state.mode === "exam") {
-      btn.classList.add("hidden");
-      return;
-    }
-    const token = ++chapterMaterialsReqToken;
-    window.QuizMaterials.getChapterMaterials(courseId, chObj).then(({ files }) => {
+    // Entering a chapter can be the first use of materials on this page.
+    loadMaterialsScript().then(() => {
+      if (token !== chapterMaterialsReqToken || state.view !== "quiz"
+          || state.chapter !== chNum || state.mode === "exam") return;
+      return window.QuizMaterials.getChapterMaterials(courseId, chObj);
+    }).then(result => {
+      if (!result) return;
+      const { files } = result;
       if (token !== chapterMaterialsReqToken) return;
       if (state.chapter !== chNum || state.mode === "exam") {
         btn.classList.add("hidden");
@@ -7403,11 +7424,11 @@
         const needAll = mode === "wrong" || mode === "bookmark" || mode === "review" || mode === "excluded" || mode === "notes" || targetCh === 0;
         if (needAll) {
           showToast("正在载入完整题库…");
-          loader.ensureAll().then(() => switchMode(mode, chapterOverride));
+          loader.ensureAll().then(() => switchMode(mode, chapterOverride), reportQuestionLoadFailure);
           return;
         }
         if (targetCh > 0 && !loader.isChapterLoaded(targetCh)) {
-          loader.ensureChapter(targetCh).then(() => switchMode(mode, chapterOverride));
+          loader.ensureChapter(targetCh).then(() => switchMode(mode, chapterOverride), reportQuestionLoadFailure);
           return;
         }
       }
@@ -7834,7 +7855,7 @@
     const missedIds = Array.isArray(s.missedIds) ? s.missedIds : [];
     if (missedIds.length && loader && !loader.isAllLoaded()) {
       showToast("正在载入错题详情以准备打印…");
-      loader.ensureAll().then(() => printExamResultSheet(triggerEl));
+      loader.ensureAll().then(() => printExamResultSheet(triggerEl), reportQuestionLoadFailure);
       return;
     }
     const seen = new Set();
@@ -8166,7 +8187,7 @@
       loader.ensureAll().then(() => {
         state.exportDrawer.loading = false;
         if (state.exportDrawer.open) renderStudyExportDrawer();
-      });
+      }, reportExportLoadFailure);
     }
   }
 
@@ -8696,7 +8717,7 @@
             showToast("正在载入完整题库以进行全书搜索…");
             loader.ensureAll().then(() => {
               if ($("globalSearch").value === v) applySearchQuery(v);
-            });
+            }, reportQuestionLoadFailure);
             return;
           }
           applySearchQuery(v);
@@ -8711,7 +8732,7 @@
           showToast("正在载入完整题库以进行全书搜索…");
           loader.ensureAll().then(() => {
             if ($("globalSearch").value === v) applySearchQuery(v);
-          });
+          }, reportQuestionLoadFailure);
           return;
         }
         applySearchQuery(v);
@@ -8764,7 +8785,7 @@
       };
       if (nextTag && loader && !loader.isAllLoaded()) {
         showToast("正在载入完整题库以按标签筛选…");
-        loader.ensureAll().then(applyTagFilter);
+        loader.ensureAll().then(applyTagFilter, reportQuestionLoadFailure);
         return;
       }
       applyTagFilter();
@@ -9288,7 +9309,7 @@
             loader.ensureAll().then(() => {
               state.exportDrawer.loading = false;
               if (state.exportDrawer.open) renderStudyExportDrawer();
-            });
+            }, reportExportLoadFailure);
           }
         }
         return;
@@ -9764,7 +9785,7 @@
       return Promise.resolve();
     }
     if (window.QuizScriptLoader && typeof window.QuizScriptLoader.load === "function") {
-      return window.QuizScriptLoader.load("ai-tutor.js?v=ai-sheet", {
+      return window.QuizScriptLoader.load("ai-tutor.js", {
         checkReady: () => Boolean(window.QuizAiTutor && typeof window.QuizAiTutor.mount === "function"),
       });
     }

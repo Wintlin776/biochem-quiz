@@ -917,7 +917,17 @@ kbd {
 @media (max-width: 820px) {
   .portal-main { padding: 18px 14px calc(40px + env(safe-area-inset-bottom, 0px)); }
   .portal-intro h1 { font-size: 1.42rem; }
-  .resume-btn { width: 100%; justify-content: center; }
+  .resume-btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
+    height: auto;
+    padding: 10px 12px;
+    white-space: normal;
+    line-height: 1.4;
+    text-align: center;
+    text-wrap: balance;
+  }
   .portal-stats { grid-template-columns: repeat(2, 1fr); gap: 9px; }
   .course-grid { grid-template-columns: 1fr; }
 }
