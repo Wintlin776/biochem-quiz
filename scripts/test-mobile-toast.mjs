@@ -167,6 +167,10 @@ async function runHeadlessBrowserCheck(chromePath) {
     const cdp = await createCdpClient(pageTarget.webSocketDebuggerUrl);
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
+    // Simulate a returning/unlocked user so the layout test verifies the quiz UI past the passcode gate
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: 'try { localStorage.setItem("medical_quiz_access_granted_v1", "test"); } catch {}',
+    });
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
