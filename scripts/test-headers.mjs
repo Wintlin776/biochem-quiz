@@ -95,6 +95,7 @@ const GITHUB_API_CSP_ROUTES = new Set([
 
 for (const route of REQUIRED_HTML_ROUTES) {
   const resolved = resolveHeaders(rules, route);
+  assert.deepEqual(resolved.get("cloudflare-cdn-cache-control"), ["no-cache, must-revalidate"], route);
   assert.deepEqual(resolved.get("cache-control"), ["no-cache"], `Cache-Control mismatch on ${route}`);
   assert.deepEqual(resolved.get("x-frame-options"), ["DENY"], `X-Frame-Options mismatch on ${route}`);
   assert.deepEqual(resolved.get("x-content-type-options"), ["nosniff"], `X-Content-Type-Options mismatch on ${route}`);
@@ -120,23 +121,12 @@ assert.equal(objectSrc, "object-src 'none'");
 
 // Verify static assets have a single Cache-Control header (no duplicate merging)
 // App assets and question banks use no-cache (ETag 304 revalidation) so refreshes pick up updates immediately;
-// only immutable vendored KaTeX assets retain long-term immutable caching.
-const IMMUTABLE_ASSETS = [
+const REVALIDATED_ASSETS = [
   "/vendor/katex/katex.min.js",
   "/vendor/katex/katex.min.css",
-];
-
-for (const asset of IMMUTABLE_ASSETS) {
-  const resolved = resolveHeaders(rules, asset);
-  assert.deepEqual(
-    resolved.get("cache-control"),
-    ["public, max-age=31536000, immutable"],
-    `Expected immutable Cache-Control on ${asset}`,
-  );
-  assert.deepEqual(resolved.get("x-content-type-options"), ["nosniff"], `X-Content-Type-Options mismatch on ${asset}`);
-}
-
-const REVALIDATED_ASSETS = [
+  "/print-sheet.js",
+  "/assets/version.json",
+  "/assets/update.js",
   "/assets/fig15_1.png",
   "/data/shards/ch01.json",
   "/histology/data/shards/ch01.json",
@@ -163,6 +153,8 @@ const REVALIDATED_ASSETS = [
   "/course-loader.js",
   "/theme.js",
   "/utils.js",
+  "/script-loader.js",
+  "/holiday-gate.js",
   "/christmas-skater.js",
   "/histology/microscopy/microscopy.css",
   "/histology/microscopy/microscopy.js",
@@ -172,6 +164,7 @@ const REVALIDATED_ASSETS = [
 
 for (const asset of REVALIDATED_ASSETS) {
   const resolved = resolveHeaders(rules, asset);
+  assert.deepEqual(resolved.get("cloudflare-cdn-cache-control"), ["no-cache, must-revalidate"], asset);
   assert.deepEqual(
     resolved.get("cache-control"),
     ["no-cache"],

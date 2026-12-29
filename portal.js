@@ -13,7 +13,7 @@
       sessionKey: `${key}_quiz_session_v1`,
       syncKey: `${key}_quiz_sync_cfg_v1`,
       total: Number(cfg.totalQuestions) || 0,
-      label: cfg.portalTitle || cfg.name || key,
+      label: (cfg.portalTitle || cfg.name || key).replace(/（中英双语）$/, ""),
       shortLabel: cfg.name || cfg.portalTitle || key,
       href,
       api: cfg.syncEndpoint || `/${key}/api/sync`,
@@ -131,7 +131,7 @@
     const enterEl = document.getElementById(pfx + "EnterLink");
     if (enterEl) enterEl.href = c.href;
 
-    document.getElementById(pfx + "ProgressText").textContent = `已完成 ${st.done.toLocaleString()} / ${c.total.toLocaleString()}`;
+    document.getElementById(pfx + "ProgressText").textContent = `${st.done.toLocaleString()} / ${c.total.toLocaleString()}`;
     document.getElementById(pfx + "ProgressPct").textContent = `${pct}%`;
     document.getElementById(pfx + "ProgressFill").style.width = `${pct}%`;
     document.getElementById(pfx + "Acc").textContent = acc;
@@ -201,7 +201,7 @@
     btn.title = active ? "统一云同步口令（已开启 · 全部科目共用）" : "统一云同步口令（未开启）";
     btn.setAttribute("aria-label", active ? "统一云同步口令：已开启" : "统一云同步口令：未开启");
     document.getElementById("portalSyncBtnLabel").textContent = active ? "云同步 · 已开启" : "云同步口令";
-    document.getElementById("btnPortalSyncSave").textContent = active ? "更换口令并校验" : "开启并校验";
+    document.getElementById("btnPortalSyncSave").textContent = active ? "更换口令" : "开启同步";
     document.getElementById("btnPortalSyncDisconnect").classList.toggle("hidden", !active);
     COURSES.forEach(c => {
       const pill = document.getElementById(c.pfx + "SyncPill");
@@ -300,9 +300,9 @@
     keyInput.value = activeSharedKey;
     syncPortalKeyVis(false);
     if (activeSharedKey.length >= 6) {
-      setSyncStatus("当前状态：已开启全部科目共用口令，进入任一题库后会自动合并云端进度。", "good");
+      setSyncStatus("已开启全科同步", "good");
     } else {
-      setSyncStatus("当前状态：未开启云同步（仅保存在本机浏览器）", "");
+      setSyncStatus("仅保存在本机", "");
     }
     window.FocusManager.openModalDialog(
       modal,
@@ -464,7 +464,7 @@
         showApplyMsg(data.error || ("申请失败（HTTP " + res.status + "）"), "bad");
         return;
       }
-      showApplyMsg((data.message || "申请已提交") + "（请记好你填写的口令，批准后在「已有口令登录」中输入即可开启同步）", "good");
+      showApplyMsg((data.message || "申请已提交") + "（请记好你填写的口令，批准后在「登录」中输入即可开启同步）", "good");
     } catch {
       showApplyMsg("网络异常，请稍后重试。", "bad");
     } finally {
@@ -510,10 +510,10 @@
     const fallbackOpen = COURSES.find(c => isOpen(c.key)) || COURSES[0];
     if (best) {
       resumeBtn.href = best.c.href;
-      resumeLabel.textContent = `继续上次学习 · ${best.c.label}`;
+      resumeLabel.textContent = `继续 · ${best.c.label}`;
     } else if (fallbackOpen) {
       resumeBtn.href = fallbackOpen.href;
-      resumeLabel.textContent = `开始刷题 · ${fallbackOpen.label}`;
+      resumeLabel.textContent = fallbackOpen.label;
     }
   }
   updateResumePrimaryBtn(null);
@@ -646,29 +646,6 @@
       return loadCourseReactions();
     }
   });
-
-  // Intent prefetch: warm tiny manifest.json (~1.5 KB br) when hovering/touching a course entry
-  if (CLOUD_SUPPORTED) {
-    const prefetched = new Set();
-    const prefetchManifest = href => {
-      const base = href.endsWith("/") ? href : href.replace(/[^/]*$/, "");
-      const url = (base || "./") + "data/manifest.json";
-      if (prefetched.has(url)) return;
-      prefetched.add(url);
-      const link = document.createElement("link");
-      link.rel = "prefetch";
-      link.as = "fetch";
-      link.href = url;
-      document.head.appendChild(link);
-    };
-    [...COURSES.map(c => `${c.pfx}EnterLink`), "resumePrimaryBtn"].forEach(id => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const go = () => prefetchManifest(el.getAttribute("href") || "");
-      el.addEventListener("pointerenter", go, { once: true, passive: true });
-      el.addEventListener("touchstart", go, { once: true, passive: true });
-    });
-  }
 
   // Portal Sidebar & Download Center
   const portalShell = document.getElementById("portalShell");
@@ -804,6 +781,55 @@
     } catch {}
   }
 
+  let materialsLoadInFlight = false;
+
+  function loadMaterialsScript() {
+    if (window.QuizMaterials && typeof window.QuizMaterials.createBrowser === "function") {
+      return Promise.resolve();
+    }
+    if (window.QuizScriptLoader && typeof window.QuizScriptLoader.load === "function") {
+      return window.QuizScriptLoader.load("materials.js", {
+        checkReady: () => Boolean(window.QuizMaterials && typeof window.QuizMaterials.createBrowser === "function"),
+      });
+    }
+    return Promise.reject(new Error("脚本加载器不可用"));
+  }
+
+  function renderMaterialsLoadState(mode) {
+    if (!portalDownloadsView || materialsBrowser) return;
+    portalDownloadsView.innerHTML = "";
+    const box = document.createElement("div");
+    if (mode === "error") {
+      box.className = "materials-state materials-error";
+      box.setAttribute("role", "alert");
+      const msg = document.createElement("p");
+      msg.textContent = "下载中心模块加载失败，请检查网络连接后重试。";
+      const actions = document.createElement("div");
+      actions.className = "materials-state-actions";
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn-primary";
+      retryBtn.textContent = "重新加载";
+      retryBtn.addEventListener("click", () => {
+        setPortalView("downloads", activeMaterialsCourse, {
+          subPath: activeMaterialsPath,
+          pushHistory: false,
+        });
+      });
+      actions.appendChild(retryBtn);
+      box.appendChild(msg);
+      box.appendChild(actions);
+    } else {
+      box.className = "materials-state materials-loading";
+      box.setAttribute("role", "status");
+      box.setAttribute("aria-live", "polite");
+      const msg = document.createElement("p");
+      msg.textContent = "正在加载下载中心…";
+      box.appendChild(msg);
+    }
+    portalDownloadsView.appendChild(box);
+  }
+
   function ensureMaterialsBrowser(courseId) {
     if (!portalDownloadsView || !window.QuizMaterials || typeof window.QuizMaterials.createBrowser !== "function") {
       return null;
@@ -867,6 +893,27 @@
           browser.getSubPath() === nextPath;
         if (!shouldSkipReload) {
           browser.load(validCourse, nextPath, { resetQuery: false, notify: false });
+        }
+      } else {
+        renderMaterialsLoadState("loading");
+        if (!materialsLoadInFlight) {
+          materialsLoadInFlight = true;
+          loadMaterialsScript()
+            .then(() => {
+              materialsLoadInFlight = false;
+              if (activePortalView !== "downloads") return;
+              activeMaterialsPath = normalizePortalSubPath(activeMaterialsPath);
+              const lazyBrowser = ensureMaterialsBrowser(activeMaterialsCourse);
+              if (lazyBrowser) {
+                lazyBrowser.load(activeMaterialsCourse, activeMaterialsPath, { resetQuery: true, notify: false });
+              }
+            })
+            .catch(() => {
+              materialsLoadInFlight = false;
+              if (activePortalView === "downloads" && !materialsBrowser) {
+                renderMaterialsLoadState("error");
+              }
+            });
         }
       }
       if (portalMain && (!sameCourse || subPath !== undefined)) {

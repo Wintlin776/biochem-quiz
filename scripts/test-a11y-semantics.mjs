@@ -280,3 +280,19 @@ function extractFunctionSource(src, name) {
 }
 
 console.log("OK: portal vent pills, quiz #btnTagPoop, chapter [data-ch-tag-poop], list-based .forecast-chart, and admin vent cell accessibility semantics verified");
+
+// Icon-only navigation must keep its accessible name on every course page.
+for (const page of ["biochem.html", "histology/index.html", "immunology/index.html", "mayuan/index.html", "anatomy/index.html"]) {
+  const html = readFile(page);
+  for (const [id, label] of [["btnPrev", "上一题"], ["btnNext", "下一题"], ["btnToggleAi", "AI 助教"], ["btnMobileAi", "AI 助教"]]) {
+    const start = html.indexOf('id="' + id + '"');
+    assert.notEqual(start, -1, page + " missing " + id);
+    const end = html.indexOf("</button>", start);
+    const body = html.slice(html.indexOf(">", start) + 1, end);
+    assert.ok(html.slice(start, html.indexOf(">", start)).includes('aria-label="' + label + '"'), page + " " + id);
+    assert.ok(body.trimStart().startsWith("<svg "), page + " missing icon " + id);
+    const iconEnd = body.indexOf("</svg>");
+    assert.notEqual(iconEnd, -1);
+    assert.equal(body.slice(iconEnd + 6).trim(), id.endsWith("Ai") ? "<span>AI</span>" : "", page + " " + id);
+  }
+}

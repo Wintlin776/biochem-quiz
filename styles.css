@@ -1753,12 +1753,14 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 }
 .note-header-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 .note-toggle {
   display: inline-flex;
+  min-height: 40px;
   align-items: center;
   gap: 6px;
   border: 0;
@@ -1792,12 +1794,6 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 .note-clear-btn:hover {
   background: var(--bad-soft);
   color: var(--bad);
-}
-.note-export-hint {
-  margin: 6px 0 0;
-  font-size: 0.74rem;
-  color: var(--muted);
-  line-height: 1.5;
 }
 .saved-tag {
   font-size: 0.74rem;
@@ -1854,13 +1850,26 @@ button:disabled { opacity: 0.44; cursor: not-allowed; }
   gap: 12px;
   border-top: 1px solid var(--border);
 }
-.nav-step-btn { min-width: 108px; }
-.nav-progress { display: none; }
-.shortcut-hint {
-  font-size: 0.77rem;
-  color: var(--muted);
-  text-align: center;
+.nav-step-btn { min-width: 64px; min-height: 44px; }
+.nav-footer .nav-step-btn svg { width: 20px; height: 20px; }
+.nav-progress {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
+.nav-progress:active { background: var(--accent-soft); }
+.nav-progress svg { width: 15px; height: 15px; flex-shrink: 0; }
 kbd {
   display: inline-block;
   padding: 1px 5px;
@@ -2532,7 +2541,6 @@ fieldset.form-row {
 /* Modals & Lightbox (base styles in shared.css) */
 .modal-card { box-shadow: var(--modal-shadow, var(--shadow-lg)); }
 .modal-header h2 { font-size: 1.05rem; }
-.modal-body { max-height: 78vh; overflow-y: auto; }
 .modal-subheading {
   margin: 0 0 6px;
   font-size: 0.94rem;
@@ -2812,34 +2820,8 @@ dialog.lightbox[open]::backdrop {
 }
 
 /* Responsive Breakpoints */
-@media (max-width: 1380px) {
-  .workspace.ai-open:not(.left-collapsed) .shortcut-hint { display: none; }
-}
-
-@media (max-width: 1220px) {
-  .workspace:not(.left-collapsed):not(.right-collapsed) .shortcut-hint { display: none; }
-}
-
 @media (max-width: 1120px) {
-  .shortcut-hint, .key-hint { display: none; }
-  .nav-progress {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 0 6px;
-    min-height: 44px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--accent-ink);
-    font-size: 0.875rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .nav-progress:active { background: var(--accent-soft); }
-  .nav-progress svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .key-hint { display: none; }
   .workspace, .workspace.right-collapsed {
     grid-template-columns: var(--left-w) minmax(0, 1fr) 0;
   }
@@ -2974,6 +2956,13 @@ dialog.lightbox[open]::backdrop {
   .self-grade-btns { display: grid; grid-template-columns: 1fr; }
   .grade-btn { min-height: 42px; }
   .home-header h1 { font-size: 1.25rem; }
+  .home-cta-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .home-cta-row > :is(button, a) { min-height: 44px; padding-inline: 6px; }
+  .home-cta-row #homeContinueBtn { grid-column: 1 / -1; height: auto; white-space: normal; }
   .metric-box strong { font-size: 1.25rem; }
   .tool-btn, .chip { min-height: 34px; }
   .chip { padding: 0 8px; }
@@ -3169,8 +3158,10 @@ dialog.lightbox[open]::backdrop {
   cursor: not-allowed;
 }
 .export-trigger-btn {
+  width: 36px;
   height: 32px;
-  padding: 0 13px;
+  padding: 0;
+  justify-content: center;
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
@@ -3731,7 +3722,8 @@ dialog.lightbox[open]::backdrop {
   cursor: not-allowed;
 }
 .ai-send-btn.is-stop { background: var(--bad); color: var(--on-bad); }
-.mobile-ai-launcher, .ai-close-icon, .ai-expand-btn { display: none; }
+.mobile-ai-launcher, .ai-close-label, .ai-expand-btn { display: none; }
+.ai-close-icon { display: block; width: 18px; height: 18px; }
 @media (max-width: 1120px) {
   .workspace.ai-open,
   .workspace.right-collapsed.ai-open {
@@ -4220,30 +4212,9 @@ dialog.lightbox[open]::backdrop {
 
 /* Course Vent Reactions ("科目拉" 👎 / 💩) */
 .vent-section {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  margin-left: auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
-  flex-wrap: wrap;
-}
-.vent-label {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.vent-title {
-  font-size: 0.84rem;
-  font-weight: 680;
-  color: var(--ink-2);
-}
-.vent-hint {
-  font-size: 0.76rem;
-  color: var(--muted);
+  justify-content: flex-end;
 }
 .vent-actions {
   display: flex;
@@ -4385,20 +4356,8 @@ dialog.lightbox[open]::backdrop {
   border-color: var(--mid-border);
   color: var(--mid);
 }
-@media (max-width: 600px) {
-  .vent-section {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-  .vent-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .vent-btn {
-    justify-content: center;
-    min-height: 38px;
-  }
+@media (pointer: coarse) {
+  .vent-btn { min-height: 40px; }
 }
 @keyframes ventAckDown {
   0% { background-color: transparent; border-color: transparent; }
@@ -5355,8 +5314,8 @@ dialog.lightbox[open]::backdrop {
 .custom-tag-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
+  gap: 4px;
+  padding: 2px 3px 2px 10px;
   border-radius: 999px;
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
@@ -5376,8 +5335,10 @@ dialog.lightbox[open]::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  min-width: 24px;
+  min-height: 24px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: 999px;
@@ -5394,7 +5355,10 @@ dialog.lightbox[open]::backdrop {
 .custom-tag-add-btn {
   display: inline-flex;
   align-items: center;
-  padding: 2px 9px;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 3px 10px;
   border-radius: 999px;
   border: 1px dashed var(--border-control-strong);
   background: transparent;
@@ -5458,7 +5422,14 @@ dialog.lightbox[open]::backdrop {
   font-size: 0.84rem;
 }
 .tag-popover-input:focus {
+  border-color: var(--accent);
+}
+.tag-popover-input:focus:not(:focus-visible) {
   outline: none;
+}
+.tag-popover-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
   border-color: var(--accent);
 }
 .tag-popover-input-row #btnTagAddConfirm {
@@ -5486,7 +5457,9 @@ dialog.lightbox[open]::backdrop {
   font-size: 0.76rem;
   transition: all 120ms var(--ease);
 }
-.tag-suggestion-item:hover {
+.tag-suggestion-item:hover,
+.tag-suggestion-item.is-active,
+.tag-suggestion-item[aria-selected="true"] {
   border-color: var(--accent);
   color: var(--accent-ink);
   background: var(--accent-soft);
@@ -5497,6 +5470,7 @@ dialog.lightbox[open]::backdrop {
   color: var(--muted);
 }
 .tag-suggestions-empty {
+  margin-top: 10px;
   font-size: 0.76rem;
   color: var(--muted);
   padding: 2px 0;
@@ -6142,6 +6116,8 @@ dialog.lightbox[open]::backdrop {
   }
   .mobile-filter-toggle {
     display: inline-flex;
+    justify-content: center;
+    min-width: 40px;
     align-items: center;
     gap: 5px;
     flex-shrink: 0;
@@ -6206,16 +6182,6 @@ dialog.lightbox[open]::backdrop {
     line-height: 1;
     flex-shrink: 0;
   }
-  .mobile-filter-caret {
-    font-size: 0.72rem;
-    line-height: 1;
-    flex-shrink: 0;
-    transition: transform 140ms var(--ease);
-  }
-  .mobile-filter-toggle[aria-expanded="true"] .mobile-filter-caret {
-    transform: rotate(180deg);
-  }
-
   #quizView:not(.mobile-filters-open) #filterBar:not(.is-exam-review),
   #quizView:not(.mobile-filters-open) #chapterTagBar {
     display: none;
@@ -6903,6 +6869,754 @@ dialog.lightbox[open]::backdrop {
 }
 
 /* =====================================================================
+   Unified Print / PDF Studio Drawer Extensions & Exam Print Action
+   ===================================================================== */
+.study-export-drawer {
+  width: min(440px, 100vw);
+}
+.study-export-segmented.is-three-col {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.study-export-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.study-export-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+.study-export-preset-card:hover {
+  border-color: var(--accent-border);
+  background: var(--surface-2);
+}
+.study-export-preset-card.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.study-export-preset-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.study-export-preset-card.active .study-export-preset-title {
+  color: var(--accent-ink);
+}
+.study-export-preset-desc {
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.study-export-toggle-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow: hidden;
+}
+.study-export-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  font-size: 0.8rem;
+  color: var(--ink);
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background 120ms var(--ease);
+}
+.study-export-toggle-row:last-child {
+  border-bottom: 0;
+}
+.study-export-toggle-row:hover {
+  background: var(--surface-2);
+}
+.study-export-toggle-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.study-export-custom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+}
+.study-export-resample-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  background: var(--surface);
+  color: var(--accent-ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.study-export-resample-btn:hover {
+  background: var(--accent-soft);
+}
+
+/* Miniature White A4 Paper Preview Card inside Export Drawer */
+.study-export-preview-card.is-print-preview {
+  background: var(--surface-2);
+  padding: 10px;
+}
+.print-mini-paper {
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.74rem;
+  line-height: 1.55;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.print-mini-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #d1d5db;
+}
+.print-mini-title {
+  font-weight: 700;
+  color: #111827;
+  font-size: 0.76rem;
+}
+.print-mini-size {
+  font-size: 0.68rem;
+  font-weight: 650;
+  color: #4b5563;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+}
+.print-mini-grid-pill {
+  font-size: 0.68rem;
+  color: #374151;
+  background: #f3f4f6;
+  border: 1px dashed #cbd5e1;
+  border-radius: 4px;
+  padding: 3px 7px;
+  align-self: flex-start;
+}
+.print-mini-question {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.print-mini-stem {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: #111827;
+}
+.print-mini-num {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.print-mini-stem-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.print-mini-paper .ps-options {
+  margin: 2px 0 0 14px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.print-mini-paper .ps-option {
+  display: flex;
+  gap: 4px;
+  color: #1f2937;
+}
+.print-mini-paper .ps-option.is-correct {
+  font-weight: 700;
+  color: #0f3d91;
+}
+.print-mini-paper .ps-table-wrap {
+  overflow-x: auto;
+  margin: 4px 0;
+}
+.print-mini-paper .ps-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.68rem;
+}
+.print-mini-paper .ps-table th,
+.print-mini-paper .ps-table td {
+  border: 1px solid #cbd5e1;
+  padding: 3px 6px;
+  text-align: left;
+  color: #111827;
+}
+.print-mini-paper .ps-table th {
+  background: #f3f4f6;
+  font-weight: 650;
+}
+.print-mini-paper .ps-en,
+.print-mini-paper .ps-opt-en {
+  color: #4b5563;
+  font-size: 0.68rem;
+}
+.print-mini-ans,
+.print-mini-note {
+  font-size: 0.7rem;
+  color: #1f2937;
+  background: #f8fafc;
+  border-left: 2px solid #1e3a8a;
+  padding: 4px 7px;
+  border-radius: 0 4px 4px 0;
+}
+.print-mini-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
+  padding: 4px 0;
+}
+.print-mini-divider::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed #9ca3af;
+}
+.print-mini-divider span {
+  position: relative;
+  background: #ffffff;
+  padding: 0 8px;
+  font-size: 0.68rem;
+  color: #4b5563;
+}
+
+/* Secondary Print Button in Exam Preview Panel */
+.exam-print-btn {
+  width: 100%;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+/* Hidden on screen; mounted exclusively during window.print() */
+.print-sheet-root {
+  display: none;
+}
+
+/* =====================================================================
+   @media print — High-Contrast A4 Exam Paper & Study Handout Styles
+   ===================================================================== */
+@page {
+  size: A4;
+  margin: 14mm 14mm 16mm;
+}
+
+@media print {
+  html,
+  html[data-theme="dark"],
+  html[data-theme="light"],
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 10.5pt !important;
+    line-height: 1.55 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .app-shell,
+  .skip-link,
+  dialog,
+  .modal-dialog,
+  .lightbox,
+  .toast,
+  .study-export-backdrop,
+  .study-export-drawer,
+  #christmasSkaterCanvas,
+  canvas.christmas-skater-canvas {
+    display: none !important;
+  }
+
+  #printSheetRoot,
+  .print-sheet-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .ps-doc {
+    color: #111827;
+    background: #ffffff;
+    font-family: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .ps-header {
+    border-bottom: 1.5pt solid #111827;
+    padding-bottom: 8pt;
+    margin-bottom: 12pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ps-header-compact {
+    padding-bottom: 6pt;
+    margin-bottom: 10pt;
+  }
+  .ps-header-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10pt;
+  }
+  .ps-title {
+    margin: 0;
+    font-size: 15pt;
+    font-weight: 700;
+    color: #000000;
+    letter-spacing: -0.01em;
+  }
+  .ps-paper-tag {
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: #374151;
+    border: 0.75pt solid #9ca3af;
+    border-radius: 3pt;
+    padding: 1pt 5pt;
+    flex-shrink: 0;
+  }
+  .ps-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6pt 14pt;
+    margin-top: 4pt;
+    font-size: 9pt;
+    color: #374151;
+  }
+  .ps-student-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8pt 18pt;
+    margin-top: 8pt;
+    padding-top: 6pt;
+    border-top: 0.5pt dashed #9ca3af;
+    font-size: 9.5pt;
+    color: #111827;
+  }
+
+  /* Answer Sheet Grid */
+  .ps-answer-grid {
+    border: 0.75pt solid #4b5563;
+    border-radius: 4pt;
+    padding: 7pt 9pt;
+    margin-bottom: 12pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ps-section-label {
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: #111827;
+    margin-bottom: 5pt;
+  }
+  .ps-grid-cells {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 4pt;
+  }
+  .ps-grid-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    border: 0.5pt solid #9ca3af;
+    border-radius: 2pt;
+    padding: 2pt 1pt;
+  }
+  .ps-grid-num {
+    font-size: 7.5pt;
+    font-weight: 700;
+    color: #374151;
+    line-height: 1.2;
+  }
+  .ps-grid-box {
+    display: block;
+    width: 100%;
+    height: 12pt;
+    border-top: 0.5pt solid #d1d5db;
+    margin-top: 1pt;
+  }
+
+  /* Questions & Two-Column Mode */
+  .ps-questions.ps-two-col,
+  .ps-key-details.ps-two-col {
+    column-count: 2;
+    column-gap: 16pt;
+  }
+  .ps-question {
+    margin-bottom: 10pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ps-handout-item {
+    padding-bottom: 7pt;
+    border-bottom: 0.5pt solid #e5e7eb;
+  }
+  .ps-q-meta-line {
+    display: flex;
+    align-items: center;
+    gap: 6pt;
+    margin-bottom: 2pt;
+    font-size: 8pt;
+    color: #4b5563;
+  }
+  .ps-badge {
+    display: inline-block;
+    font-size: 7.5pt;
+    font-weight: 700;
+    color: #111827;
+    border: 0.6pt solid #6b7280;
+    border-radius: 2.5pt;
+    padding: 0 4pt;
+    margin-right: 4pt;
+    vertical-align: middle;
+  }
+  .ps-q-stem {
+    display: flex;
+    align-items: flex-start;
+    gap: 4pt;
+    font-size: 10pt;
+    color: #000000;
+    font-weight: 500;
+  }
+  .ps-q-num {
+    font-weight: 700;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .ps-q-stem-body {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ps-en {
+    margin-top: 2pt;
+    font-size: 9pt;
+    font-weight: 400;
+    color: #374151;
+  }
+  .ps-opt-en {
+    color: #4b5563;
+    font-size: 8.8pt;
+  }
+
+  /* Options */
+  .ps-options {
+    list-style: none;
+    margin: 4pt 0 0 14pt;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2pt;
+  }
+  .ps-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 4pt;
+    font-size: 9.5pt;
+    color: #111827;
+  }
+  .ps-opt-key {
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .ps-option.is-correct {
+    font-weight: 700;
+    color: #000000;
+    text-decoration: underline;
+    text-underline-offset: 2pt;
+  }
+
+  /* Subjective Answer Lines */
+  .ps-answer-lines {
+    margin: 6pt 0 2pt 14pt;
+    display: flex;
+    flex-direction: column;
+    gap: 14pt;
+  }
+  .ps-answer-line {
+    border-bottom: 0.5pt solid #9ca3af;
+    height: 10pt;
+  }
+
+  /* Atomic B1 Shared-Option Group */
+  .ps-b1-group {
+    border: 0.75pt solid #6b7280;
+    border-radius: 4pt;
+    padding: 7pt 9pt;
+    margin-bottom: 10pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ps-b1-header {
+    font-size: 9pt;
+    font-weight: 700;
+    color: #000000;
+    margin-bottom: 4pt;
+  }
+  .ps-b1-subitems {
+    margin-top: 6pt;
+    padding-top: 5pt;
+    border-top: 0.5pt dashed #9ca3af;
+    display: flex;
+    flex-direction: column;
+    gap: 6pt;
+  }
+
+  /* Tables, Fractions, Sub/Sup, Figures */
+  .ps-table-wrap {
+    margin: 5pt 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ps-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.8pt;
+    color: #111827;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ps-table th,
+  .ps-table td {
+    border: 0.6pt solid #4b5563;
+    padding: 3pt 5pt;
+    text-align: left;
+    vertical-align: top;
+    color: #111827;
+  }
+  .ps-table th {
+    background: #f3f4f6 !important;
+    font-weight: 700;
+  }
+  .ps-doc sub,
+  .ps-doc sup {
+    font-size: 74%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+  .ps-doc sup { top: -0.45em; }
+  .ps-doc sub { bottom: -0.22em; }
+  .ps-doc .math {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25em;
+    font-family: Georgia, "Times New Roman", serif;
+    vertical-align: middle;
+  }
+  .ps-doc .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.15;
+    padding: 0 0.2em;
+    vertical-align: middle;
+    font-size: 0.92em;
+  }
+  .ps-doc .frac .num {
+    border-bottom: 1pt solid #000000;
+    padding: 0 0.25em 0.1em;
+    white-space: nowrap;
+  }
+  .ps-doc .frac .den {
+    padding: 0.1em 0.25em 0;
+    white-space: nowrap;
+  }
+
+  .ps-figures {
+    margin: 6pt 0 4pt 14pt;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8pt;
+  }
+  .ps-figure {
+    margin: 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ps-figure img {
+    max-width: 100%;
+    max-height: 75mm;
+    height: auto;
+    border: 0.5pt solid #d1d5db;
+    display: block;
+  }
+  .ps-figure figcaption {
+    margin-top: 2pt;
+    font-size: 8pt;
+    color: #4b5563;
+  }
+
+  /* Inline Answer / Explanation / Personal Notes */
+  .ps-inline-box {
+    margin: 5pt 0 0 14pt;
+    padding: 5pt 8pt;
+    border-left: 2pt solid #374151;
+    background: #f9fafb !important;
+    font-size: 9pt;
+    color: #111827;
+    display: flex;
+    flex-direction: column;
+    gap: 3pt;
+  }
+  .ps-inline-tag {
+    display: inline-block;
+    font-size: 7.5pt;
+    font-weight: 700;
+    color: #111827;
+    background: #e5e7eb !important;
+    border-radius: 2pt;
+    padding: 0 4pt;
+    margin-right: 4pt;
+  }
+  .ps-inline-tag.is-note {
+    background: #dbeafe !important;
+  }
+
+  /* Page-Broken Answer Key */
+  .ps-page-break {
+    break-before: page;
+    page-break-before: always;
+  }
+  .ps-key-banner {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 1.5pt solid #111827;
+    padding-bottom: 5pt;
+    margin-bottom: 10pt;
+  }
+  .ps-key-banner h2 {
+    margin: 0;
+    font-size: 13pt;
+    font-weight: 700;
+    color: #000000;
+  }
+  .ps-key-banner span {
+    font-size: 9pt;
+    color: #4b5563;
+  }
+  .ps-key-quick-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4pt 10pt;
+    padding: 6pt 8pt;
+    margin-bottom: 10pt;
+    border: 0.6pt solid #9ca3af;
+    border-radius: 3pt;
+    font-size: 9pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ps-key-chip {
+    min-width: 44pt;
+    font-variant-numeric: tabular-nums;
+  }
+  .ps-key-item {
+    margin-bottom: 7pt;
+    padding-bottom: 5pt;
+    border-bottom: 0.4pt solid #e5e7eb;
+    font-size: 9pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ps-key-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5pt;
+    margin-bottom: 2pt;
+  }
+  .ps-key-num {
+    font-weight: 700;
+  }
+  .ps-key-type {
+    font-size: 8pt;
+    color: #4b5563;
+  }
+
+  /* Exam Result Scorecard */
+  .ps-score-card {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(80pt, 1fr));
+    gap: 6pt;
+    margin-bottom: 12pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ps-score-metric {
+    border: 0.75pt solid #6b7280;
+    border-radius: 4pt;
+    padding: 6pt 8pt;
+    text-align: center;
+  }
+  .ps-score-metric.is-primary {
+    border-width: 1.25pt;
+    border-color: #111827;
+    background: #f3f4f6 !important;
+  }
+  .ps-score-metric strong {
+    display: block;
+    font-size: 13pt;
+    font-weight: 700;
+    color: #000000;
+  }
+  .ps-score-metric span {
+    display: block;
+    font-size: 8pt;
+    color: #4b5563;
+    margin-top: 2pt;
+  }
+  .ps-result-section {
+    margin-bottom: 12pt;
+  }
+  .ps-section-heading {
+    margin: 0 0 6pt;
+    font-size: 11.5pt;
+    font-weight: 700;
+    color: #000000;
+    border-bottom: 0.75pt solid #9ca3af;
+    padding-bottom: 3pt;
+  }
+}
+
+/* =====================================================================
    Subtopic Mastery Analytics, Expandable Chapters & Multi-Chapter Exam
    ===================================================================== */
 .weak-panel-head {
@@ -7131,3 +7845,26 @@ dialog.lightbox[open]::backdrop {
 
 
 
+
+/* Keep floating seasonal controls outside open drawers and the AI composer. */
+body:has(.workspace:is(.ai-open, .left-open, .right-open)) #newYearEffectRoot .ny-controls {
+  visibility: hidden;
+}
+
+/* Keep icon controls aligned across the question toolbar. */
+.q-actions :is(#btnBookmark, #btnCopyLink, #btnTagPopover, #btnWrongResolve),
+.filter-bar .share-set-btn {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+.q-actions .tool-btn svg, .export-trigger-btn svg, .share-set-btn svg {
+  width: 16px;
+  height: 16px;
+}
+@media (pointer: coarse) {
+  .q-actions .tool-btn, .export-trigger-btn, .filter-bar .share-set-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
