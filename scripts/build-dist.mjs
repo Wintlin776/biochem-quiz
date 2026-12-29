@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {
+  writeFileSync,
   copyFileSync,
   existsSync,
   lstatSync,
@@ -9,6 +10,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,6 +22,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "index.html",
   "biochem.html",
   "admin.html",
+  "access-gate.js",
   "admin.js",
   "ai-tutor.js",
   "app.js",
@@ -27,14 +30,21 @@ export const ALLOWLISTED_ROOT_FILES = [
   "course-loader.js",
   "portal.css",
   "portal.js",
+  "notices.js",
   "materials.js",
+  "study-export.js",
+  "print-sheet.js",
   "shared.css",
   "live-announcer.js",
   "focus-manager.js",
   "styles.css",
+  "sync-merge.js",
   "theme.js",
   "utils.js",
+  "script-loader.js",
+  "holiday-gate.js",
   "christmas-skater.js",
+  "newyear-effect.js",
   "_headers",
   "_routes.json",
 ];
@@ -59,6 +69,7 @@ export const ALLOWLISTED_PUBLIC_DIRS = [
   "histology",
   "immunology",
   "mayuan",
+  "vocab",
 ];
 
 export const ALLOWLISTED_MICROSCOPY_ASSETS = [
@@ -66,6 +77,12 @@ export const ALLOWLISTED_MICROSCOPY_ASSETS = [
   "histology/microscopy/microscopy.js",
   "histology/microscopy/light.js",
   "histology/microscopy/electron.js",
+];
+
+export const ALLOWLISTED_VOCAB_ASSETS = [
+  "vocab/vocab.css",
+  "vocab/vocab.js",
+  "vocab/data/vocab.js",
 ];
 
 const CLOUDFLARE_CONFIG_FILES = new Set(["_headers", "_routes.json"]);
@@ -89,6 +106,8 @@ const BLOCKED_TOP_LEVEL_NAMES = new Set([
 
 const BLOCKED_ROOT_FILENAMES = new Set([
   "agents.md",
+  "agent.md",
+  "memory.md",
   "readme.md",
   "design.md",
   "product.md",
@@ -105,6 +124,10 @@ export const REQUIRED_COURSE_ENTRY_FILES = [
   "histology/microscopy/electron.html",
   "immunology/index.html",
   "mayuan/index.html",
+];
+
+export const REQUIRED_TOOL_ENTRY_FILES = [
+  "vocab/index.html",
 ];
 
 function htmlRouteAliases(relPath) {
@@ -128,6 +151,7 @@ export function getExpectedRoutesExclude({
   courseDirs = ALLOWLISTED_COURSE_DIRS,
   courseEntryFiles = REQUIRED_COURSE_ENTRY_FILES,
   microscopyAssets = ALLOWLISTED_MICROSCOPY_ASSETS,
+  vocabAssets = ALLOWLISTED_VOCAB_ASSETS,
 } = {}) {
   const patterns = [
     "/assets/*",
@@ -136,10 +160,11 @@ export function getExpectedRoutesExclude({
     ...courseDirs.map((course) => `/${course}/data/shards/*`),
   ];
 
-  const htmlEntries = [
-    ...rootFiles.filter((file) => file.endsWith(".html")),
-    ...courseEntryFiles,
-  ];
+  // Course HTML entry pages intentionally route through functions/_middleware.js
+  // so per-course maintenance mode is enforced server-side.
+  const htmlEntries = rootFiles.filter(
+    (file) => file.endsWith(".html") && file !== "biochem.html",
+  );
   for (const rel of htmlEntries) {
     patterns.push(...htmlRouteAliases(rel));
   }
@@ -159,6 +184,11 @@ export function getExpectedRoutesExclude({
   }
 
   for (const rel of microscopyAssets) {
+    patterns.push(`/${rel}`);
+  }
+
+  patterns.push(...htmlRouteAliases("vocab/index.html"));
+  for (const rel of vocabAssets) {
     patterns.push(`/${rel}`);
   }
 
@@ -253,13 +283,12 @@ export function validateRoutesConfig(routes, options = {}) {
   return violations;
 }
 
-function expectedHolidaySkaterSrc(relPath) {
+function expectedRootScriptSrc(relPath, scriptName) {
   const depth = relPath.split("/").length - 1;
-  return `${"../".repeat(depth)}christmas-skater.js`;
+  return `${"../".repeat(depth)}${scriptName}`;
 }
 
-function hasHolidaySkaterScript(html, relPath) {
-  const expectedSrc = expectedHolidaySkaterSrc(relPath);
+function hasScriptTag(html, expectedSrc) {
   const escaped = expectedSrc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = new RegExp(
     `<script\\b[^>]*\\bsrc=["']${escaped}(?:\\?[^"']*)?["'][^>]*>`,
@@ -267,6 +296,14 @@ function hasHolidaySkaterScript(html, relPath) {
   );
   return pattern.test(html);
 }
+
+const COURSE_HTML_FILES = new Set([
+  "biochem.html",
+  "anatomy/index.html",
+  "histology/index.html",
+  "immunology/index.html",
+  "mayuan/index.html",
+]);
 
 function isExcludedFileName(name) {
   const lower = name.toLowerCase();
@@ -328,6 +365,7 @@ export function verifyDist(outDir) {
     ...ALLOWLISTED_ROOT_FILES,
     ...ALLOWLISTED_DATA_FILES,
     ...REQUIRED_COURSE_ENTRY_FILES,
+    ...REQUIRED_TOOL_ENTRY_FILES,
   ]) {
     const full = path.join(resolvedOut, rel);
     if (!existsSync(full) || !lstatSync(full).isFile()) {
@@ -404,10 +442,30 @@ export function verifyDist(outDir) {
         }
         if (lowerName.endsWith(".html")) {
           const html = readFileSync(path.join(currentDir, entry.name), "utf8");
-          if (!hasHolidaySkaterScript(html, relPath)) {
+          const expectedGate = expectedRootScriptSrc(relPath, "holiday-gate.js");
+          if (!hasScriptTag(html, expectedGate)) {
             violations.push(
-              `HTML entry page missing christmas-skater.js (${expectedHolidaySkaterSrc(relPath)}): ${relPath}`,
+              `HTML entry page missing holiday-gate.js (${expectedGate}): ${relPath}`,
             );
+          }
+          const forbiddenSkater = expectedRootScriptSrc(relPath, "christmas-skater.js");
+          if (hasScriptTag(html, forbiddenSkater)) {
+            violations.push(
+              `HTML entry page must not eagerly load christmas-skater.js (${forbiddenSkater}): ${relPath}`,
+            );
+          }
+          if (COURSE_HTML_FILES.has(relPath)) {
+            for (const optScript of ["materials.js", "ai-tutor.js"]) {
+              const forbiddenOpt = expectedRootScriptSrc(relPath, optScript);
+              if (hasScriptTag(html, forbiddenOpt)) {
+                violations.push(
+                  `Course page must not eagerly load ${optScript} (${forbiddenOpt}): ${relPath}`,
+                );
+              }
+            }
+          }
+          if (relPath === "index.html" && hasScriptTag(html, "materials.js")) {
+            violations.push("Portal index.html must not eagerly load materials.js");
           }
         }
         fileCount += 1;
@@ -424,6 +482,34 @@ export function verifyDist(outDir) {
   }
 
   return { ok: true, fileCount, outDir: resolvedOut };
+}
+
+// Fingerprint the public output only. Identical rebuilds keep the same release.
+function stampRelease(outDir, files) {
+  if (!files.includes("assets/update.js")) throw new Error("Missing assets/update.js");
+  const release = createHash("sha256");
+  const hashes = new Map();
+  for (const rel of [...files].sort()) {
+    const digest = createHash("sha256").update(readFileSync(path.join(outDir, rel))).digest("hex");
+    hashes.set(rel, digest.slice(0, 16));
+    release.update(rel + "\0" + digest);
+  }
+  const version = release.digest("hex").slice(0, 16);
+  writeFileSync(path.join(outDir, "assets/version.json"), JSON.stringify({ version }));
+  files.push("assets/version.json");
+
+  for (const rel of files.filter(name => name.endsWith(".html"))) {
+    const file = path.join(outDir, rel);
+    const dir = path.posix.dirname(rel);
+    const src = path.posix.relative(dir, "assets/update.js");
+    const tag = `<script defer src="${src}" data-release="${version}"></script>`;
+    const html = readFileSync(file, "utf8").replace("</head>", `  ${tag}\n</head>`);
+    // Keep unchanged JS and CSS URLs stable across unrelated deployments.
+    writeFileSync(file, html.replace(/\b(src|href)="([^"?#]+\.(?:js|css))"/g, (match, attr, url) => {
+      const hash = hashes.get(path.posix.join(dir, url));
+      return hash ? `${attr}="${url}?v=${hash}"` : match;
+    }));
+  }
 }
 
 export function buildDist({
@@ -463,6 +549,7 @@ export function buildDist({
     );
   }
 
+  stampRelease(resolvedOut, copiedFiles);
   const verification = verify ? verifyDist(resolvedOut) : null;
   return { outDir: resolvedOut, copiedFiles, verification };
 }

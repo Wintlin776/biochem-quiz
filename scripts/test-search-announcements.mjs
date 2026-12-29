@@ -73,10 +73,24 @@ class FakeElement {
       make("p", "materials-course-desc");
       make("button", "materials-refresh-btn");
       make("nav", "materials-breadcrumbs");
+      make("div", "materials-chapter-pills hidden");
       make("span", "materials-count");
       make("input", "materials-search-input");
       make("button", "materials-search-clear hidden");
+      make("div", "materials-scope-toggle");
       make("div", "materials-body");
+    } else if (this._innerHTML.includes("materials-preview-close-btn")) {
+      const make = (tag, cls) => {
+        const el = this.ownerDocument.createElement(tag);
+        el.className = cls;
+        this.appendChild(el);
+        return el;
+      };
+      make("h3", "materials-preview-title");
+      make("a", "materials-preview-dl-btn");
+      make("a", "materials-preview-gh-btn");
+      make("button", "materials-preview-close-btn");
+      make("div", "materials-preview-body");
     } else if (this._innerHTML.includes("materials-clear-filter-btn")) {
       const btn = this.ownerDocument.createElement("button");
       btn.className = "materials-retry-btn materials-clear-filter-btn";

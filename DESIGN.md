@@ -1,5 +1,9 @@
 # Medical Quiz Design System
 
+## Update notice
+
+Show a compact, accessible notice when a newer release is available. Offer refresh and dismissal without taking focus or interrupting an exam. Keep the notice inside the mobile safe area and hide it in print. A failed version check must leave the current screen usable.
+
 ## Layout
 
 - The portal course entries are the site's cards. Use a consistent surface, corner radius, and primary action across subjects.

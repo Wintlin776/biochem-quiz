@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createMockD1, createMockDb, sha256 } from "./_lib/mock-d1.mjs";
+import { makeTrackedStream } from "./_lib/tracked-stream.mjs";
 import { onRequestOptions, onRequestPost } from "../functions/api/ai.js";
 
 // In-memory D1 + KV setup matching production schema
@@ -1051,44 +1052,6 @@ try {
   // 22. Streaming 4 MB body limit without Content-Length cancels stream early and preserves 413/400 messages
   sql.exec("DELETE FROM rate_limits");
   capturedUpstream = [];
-  function makeTrackedStream(chunkCount, prefix, suffix, chunkSize = 65536) {
-    const enc = new TextEncoder();
-    const prefixBytes = enc.encode(prefix);
-    const padChunk = new Uint8Array(chunkSize).fill(97);
-    const suffixBytes = enc.encode(suffix);
-    const stats = { bytesRead: 0, chunksRead: 0, cancelled: false };
-    let stage = -1;
-    const stream = new ReadableStream({
-      pull(controller) {
-        if (stage === -1) {
-          stage = 0;
-          stats.bytesRead += prefixBytes.byteLength;
-          stats.chunksRead += 1;
-          controller.enqueue(prefixBytes);
-          return;
-        }
-        if (stage < chunkCount) {
-          stage += 1;
-          stats.bytesRead += padChunk.byteLength;
-          stats.chunksRead += 1;
-          controller.enqueue(padChunk);
-          return;
-        }
-        if (stage === chunkCount) {
-          stage += 1;
-          stats.bytesRead += suffixBytes.byteLength;
-          stats.chunksRead += 1;
-          controller.enqueue(suffixBytes);
-          return;
-        }
-        controller.close();
-      },
-      cancel() {
-        stats.cancelled = true;
-      },
-    }, { highWaterMark: 0 });
-    return { stream, stats };
-  }
 
   const { stream: oversizedAiStream, stats: oversizedAiStats } = makeTrackedStream(
     72,

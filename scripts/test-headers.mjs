@@ -95,6 +95,8 @@ const GITHUB_API_CSP_ROUTES = new Set([
 
 for (const route of REQUIRED_HTML_ROUTES) {
   const resolved = resolveHeaders(rules, route);
+  assert.deepEqual(resolved.get("cloudflare-cdn-cache-control"), ["no-cache, must-revalidate"], route);
+  assert.deepEqual(resolved.get("cache-control"), ["no-cache"], `Cache-Control mismatch on ${route}`);
   assert.deepEqual(resolved.get("x-frame-options"), ["DENY"], `X-Frame-Options mismatch on ${route}`);
   assert.deepEqual(resolved.get("x-content-type-options"), ["nosniff"], `X-Content-Type-Options mismatch on ${route}`);
   assert.deepEqual(resolved.get("referrer-policy"), ["no-referrer"], `Referrer-Policy mismatch on ${route}`);
@@ -103,41 +105,71 @@ for (const route of REQUIRED_HTML_ROUTES) {
     csp = csp.replace("img-src 'self' data:;", "img-src 'self' data: https://raw.githubusercontent.com;");
   }
   if (GITHUB_API_CSP_ROUTES.has(route)) {
-    csp = csp.replace("connect-src 'self';", "connect-src 'self' https://api.github.com;");
+    csp = csp.replace(
+      "connect-src 'self';",
+      "connect-src 'self' https://api.github.com; frame-src 'self';",
+    );
   }
   assert.deepEqual(resolved.get("content-security-policy"), [csp], `CSP mismatch on ${route}`);
 }
 
-// Verify script-src forbids unsafe-inline and unsafe-eval
+// Verify script-src forbids unsafe-inline and unsafe-eval, and object-src stays 'none'
 const scriptSrc = EXPECTED_CSP.split(";").map(s => s.trim()).find(s => s.startsWith("script-src "));
 assert.equal(scriptSrc, "script-src 'self'");
+const objectSrc = EXPECTED_CSP.split(";").map(s => s.trim()).find(s => s.startsWith("object-src "));
+assert.equal(objectSrc, "object-src 'none'");
 
 // Verify static assets have a single Cache-Control header (no duplicate merging)
-const STATIC_ASSETS = [
+// App assets and question banks use no-cache (ETag 304 revalidation) so refreshes pick up updates immediately;
+const REVALIDATED_ASSETS = [
   "/vendor/katex/katex.min.js",
+  "/vendor/katex/katex.min.css",
+  "/print-sheet.js",
+  "/assets/version.json",
+  "/assets/update.js",
   "/assets/fig15_1.png",
   "/data/shards/ch01.json",
+  "/histology/data/shards/ch01.json",
+  "/immunology/data/shards/ch01.json",
+  "/mayuan/data/shards/ch01.json",
+  "/anatomy/data/shards/ch01.json",
   "/data/manifest.json",
   "/data/questions.js",
   "/shared.css",
   "/portal.css",
   "/portal.js",
   "/materials.js",
+  "/notices.js",
+  "/study-export.js",
+  "/sync-merge.js",
+  "/focus-manager.js",
+  "/live-announcer.js",
   "/styles.css",
   "/app.js",
+  "/access-gate.js",
   "/admin.js",
   "/ai-tutor.js",
   "/course-config.js",
   "/course-loader.js",
   "/theme.js",
   "/utils.js",
+  "/script-loader.js",
+  "/holiday-gate.js",
   "/christmas-skater.js",
+  "/histology/microscopy/microscopy.css",
+  "/histology/microscopy/microscopy.js",
+  "/histology/microscopy/light.js",
+  "/histology/microscopy/electron.js",
 ];
 
-for (const asset of STATIC_ASSETS) {
+for (const asset of REVALIDATED_ASSETS) {
   const resolved = resolveHeaders(rules, asset);
-  const cc = resolved.get("cache-control") || [];
-  assert.equal(cc.length, 1, `Expected exactly 1 Cache-Control header on ${asset}, got ${cc.length}`);
+  assert.deepEqual(resolved.get("cloudflare-cdn-cache-control"), ["no-cache, must-revalidate"], asset);
+  assert.deepEqual(
+    resolved.get("cache-control"),
+    ["no-cache"],
+    `Expected no-cache Cache-Control on ${asset}`,
+  );
   assert.deepEqual(resolved.get("x-content-type-options"), ["nosniff"], `X-Content-Type-Options mismatch on ${asset}`);
 }
 

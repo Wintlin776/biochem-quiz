@@ -1,5 +1,14 @@
+import {
+  getCourseSiteStatus,
+  getDefaultCourseSiteStatus,
+  renderMaintenanceResponse,
+  resolveCourseFromPagePath,
+} from "./_lib/site-status.js";
+
 const BLOCKED_EXACT = new Set([
   "/agents.md",
+  "/agent.md",
+  "/memory.md",
   "/readme.md",
   "/design.md",
   "/product.md",
@@ -84,5 +93,24 @@ export async function onRequest(context) {
     current = next;
   }
 
-  return context.next();
+  const course = resolveCourseFromPagePath(canonicalizePath(current).toLowerCase());
+  if (course) {
+    let status;
+    try {
+      status = await getCourseSiteStatus(context.env?.SYNC_DB || null, course);
+    } catch {
+      status = getDefaultCourseSiteStatus(course);
+    }
+    if (status && !status.isOpen) {
+      return renderMaintenanceResponse(status);
+    }
+  }
+
+  const response = await context.next();
+  if (!course || !response.ok) return response;
+  // Course HTML passes through Functions, where Pages _headers may not apply.
+  const page = new Response(response.body, response);
+  page.headers.set("Cache-Control", "no-cache");
+  page.headers.set("Cloudflare-CDN-Cache-Control", "no-cache, must-revalidate");
+  return page;
 }

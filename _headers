@@ -1,248 +1,417 @@
 # Cloudflare Pages caching & security headers for static assets.
 # Explicit paths are used instead of /*.js / /*.css so Cloudflare Pages does not merge duplicate Cache-Control headers.
+# App HTML, JS, CSS, and question bank files use `no-cache` (ETag 304 revalidation) so refreshes pick up deployments immediately.
+# Cloudflare must revalidate static responses before reuse.
 # Dynamic API Functions under /api/*, /histology/api/*, /immunology/api/*, /mayuan/api/*, /anatomy/api/* set their own headers.
 
 /vendor/katex/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /assets/*
-  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /data/shards/*
-  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /histology/data/shards/*
-  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /immunology/data/shards/*
-  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /mayuan/data/shards/*
-  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /anatomy/data/shards/*
-  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /data/manifest.json
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /histology/data/manifest.json
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /immunology/data/manifest.json
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /mayuan/data/manifest.json
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /anatomy/data/manifest.json
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /data/questions.js
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /histology/data/questions.js
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /immunology/data/questions.js
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /mayuan/data/questions.js
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /anatomy/data/questions.js
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /shared.css
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /portal.css
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /styles.css
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /app.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/access-gate.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /admin.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /ai-tutor.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /course-config.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /course-loader.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/focus-manager.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /live-announcer.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /portal.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /materials.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/notices.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/print-sheet.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/study-export.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/sync-merge.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /theme.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /utils.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /christmas-skater.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/newyear-effect.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/histology/microscopy/microscopy.css
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/histology/microscopy/microscopy.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/histology/microscopy/light.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/histology/microscopy/electron.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/script-loader.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/holiday-gate.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/vocab/vocab.css
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/vocab/vocab.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/vocab/data/vocab.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 # HTML entry points: explicit paths (no /* catch-all) so static asset Cache-Control rules are never merged.
 /
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /index.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /admin
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /admin.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /biochem
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /biochem.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /histology/
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /histology/index.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /histology/subject
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /histology/subject.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /histology/microscopy/
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://raw.githubusercontent.com; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /histology/microscopy/index.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://raw.githubusercontent.com; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /histology/microscopy/electron
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://raw.githubusercontent.com; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /histology/microscopy/electron.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://raw.githubusercontent.com; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /immunology/
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /immunology/index.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /mayuan/
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /mayuan/index.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /anatomy/
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /anatomy/index.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/vocab/
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/vocab/index.html
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

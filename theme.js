@@ -6,7 +6,21 @@
   "use strict";
 
   const STORAGE_KEY = "portal_theme";
+  const PREFS_STORAGE_KEY = "portal_quiz_prefs_v1";
   const SYSTEM_THEME_ID = "system";
+  const AUTO_NEXT_DELAY_MIN_MS = 200;
+  const AUTO_NEXT_DELAY_MAX_MS = 3000;
+  const AUTO_NEXT_DELAY_STEP_MS = 100;
+  const AUTO_NEXT_DELAY_DEFAULT_MS = 1000;
+  const VALID_FONT_SIZES = { md: true, lg: true, xl: true };
+  const SHARED_PREF_KEYS = [
+    "autoNext",
+    "autoNextDelayMs",
+    "shuffleQuestions",
+    "shuffleOptions",
+    "keyboardShortcuts",
+    "fontSize",
+  ];
   const COURSE_MEM_KEYS = [
     "biochem_quiz_memory_v1",
     "histology_quiz_memory_v1",
@@ -346,11 +360,126 @@
     return SYSTEM_THEME_ID;
   }
 
+  function normalizeAutoNextDelayMs(raw) {
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return AUTO_NEXT_DELAY_DEFAULT_MS;
+    const clamped = Math.min(AUTO_NEXT_DELAY_MAX_MS, Math.max(AUTO_NEXT_DELAY_MIN_MS, num));
+    return Math.round(clamped / AUTO_NEXT_DELAY_STEP_MS) * AUTO_NEXT_DELAY_STEP_MS;
+  }
+
+  function formatAutoNextDelaySec(ms) {
+    return `${(normalizeAutoNextDelayMs(ms) / 1000).toFixed(1)}s`;
+  }
+
+  function normalizeFontSize(raw) {
+    return typeof raw === "string" && VALID_FONT_SIZES[raw] ? raw : "md";
+  }
+
+  function defaultSharedPrefs() {
+    return {
+      autoNext: false,
+      autoNextDelayMs: AUTO_NEXT_DELAY_DEFAULT_MS,
+      shuffleQuestions: false,
+      shuffleOptions: false,
+      keyboardShortcuts: true,
+      fontSize: "md",
+    };
+  }
+
+  function normalizePrefs(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    return {
+      autoNext: Boolean(src.autoNext),
+      autoNextDelayMs: normalizeAutoNextDelayMs(src.autoNextDelayMs),
+      shuffleQuestions: Boolean(src.shuffleQuestions),
+      shuffleOptions: Boolean(src.shuffleOptions),
+      keyboardShortcuts: typeof src.keyboardShortcuts === "boolean" ? src.keyboardShortcuts : true,
+      fontSize: normalizeFontSize(src.fontSize),
+    };
+  }
+
+  function readLegacyCoursePrefsState() {
+    const course = document.documentElement.getAttribute("data-course");
+    const keys = course
+      ? [`${course}_quiz_memory_v1`].concat(COURSE_MEM_KEYS.filter(k => k !== `${course}_quiz_memory_v1`))
+      : COURSE_MEM_KEYS;
+    let best = null;
+    for (let i = 0; i < keys.length; i++) {
+      const raw = readStorage(keys[i]);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.prefs || typeof parsed.prefs !== "object") continue;
+        const ts = Number(parsed.prefsUpdatedAt) || Number(parsed.updatedAt) || 0;
+        const hasAny = SHARED_PREF_KEYS.some(k => parsed.prefs[k] !== undefined);
+        if (!hasAny) continue;
+        if (!best || (course && i === 0 && best.ts === 0) || ts > best.ts) {
+          best = { prefs: normalizePrefs(parsed.prefs), updatedAt: ts };
+        }
+      } catch {}
+    }
+    return best;
+  }
+
+  function detectInitialPrefsState() {
+    const raw = readStorage(PREFS_STORAGE_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          return {
+            prefs: normalizePrefs(parsed),
+            updatedAt: Number(parsed.updatedAt) || 0,
+          };
+        }
+      } catch {}
+    }
+
+    const legacy = readLegacyCoursePrefsState();
+    if (legacy) {
+      writeStorage(PREFS_STORAGE_KEY, JSON.stringify(Object.assign({}, legacy.prefs, { updatedAt: legacy.updatedAt })));
+      return legacy;
+    }
+
+    return { prefs: defaultSharedPrefs(), updatedAt: 0 };
+  }
+
+  function propagatePrefsToCourseMemories(nextPrefs, updatedAt) {
+    const ts = Number(updatedAt) || Date.now();
+    for (let i = 0; i < COURSE_MEM_KEYS.length; i++) {
+      const key = COURSE_MEM_KEYS[i];
+      const raw = readStorage(key);
+      if (!raw) continue;
+      try {
+        const mem = JSON.parse(raw);
+        if (!mem || typeof mem !== "object") continue;
+        if (!mem.prefs || typeof mem.prefs !== "object") mem.prefs = {};
+        let dirty = false;
+        for (let kIdx = 0; kIdx < SHARED_PREF_KEYS.length; kIdx++) {
+          const k = SHARED_PREF_KEYS[kIdx];
+          if (mem.prefs[k] !== nextPrefs[k]) {
+            mem.prefs[k] = nextPrefs[k];
+            dirty = true;
+          }
+        }
+        if (dirty) {
+          mem.prefsUpdatedAt = Math.max(Number(mem.prefsUpdatedAt) || 0, ts);
+          writeStorage(key, JSON.stringify(mem));
+        }
+      } catch {}
+    }
+  }
+
   let currentPreference = detectInitialPreference();
   let currentTheme = resolveTheme(currentPreference);
+  const initialPrefsState = detectInitialPrefsState();
+  let currentPrefs = initialPrefsState.prefs;
+  let currentPrefsUpdatedAt = initialPrefsState.updatedAt;
   const listeners = new Set();
+  const prefsListeners = new Set();
   const mountedPickers = [];
-  let activeMenuCloser = null;
+  let settingsModal = null;
+  let activeSettingsTrigger = null;
 
   function applyDomTheme(prefId) {
     const pref = normalizeThemePreference(prefId);
@@ -364,13 +493,172 @@
     return meta.id;
   }
 
-  // Apply synchronously before first paint to prevent theme flash.
+  function applyDomFontSize(fontSize) {
+    const normalized = normalizeFontSize(fontSize);
+    document.documentElement.setAttribute("data-font", normalized);
+    return normalized;
+  }
+
+  // Apply synchronously before first paint to prevent theme & font-size flash.
   applyDomTheme(currentPreference);
+  applyDomFontSize(currentPrefs.fontSize);
+
+  function announcePolite(msg) {
+    if (window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
+      window.LiveAnnouncer.announce(msg, "polite");
+    }
+  }
+
+  function syncPrefsUI() {
+    if (!settingsModal || !settingsModal.controls) return;
+    const c = settingsModal.controls;
+    const on = Boolean(currentPrefs.autoNext);
+    const delayMs = normalizeAutoNextDelayMs(currentPrefs.autoNextDelayMs);
+    const delaySec = (delayMs / 1000).toFixed(1);
+    const pct = ((delayMs - AUTO_NEXT_DELAY_MIN_MS) / (AUTO_NEXT_DELAY_MAX_MS - AUTO_NEXT_DELAY_MIN_MS)) * 100;
+
+    if (c.btnAutoNext) {
+      c.btnAutoNext.setAttribute("aria-checked", String(on));
+    }
+    if (c.autoNextDelayRow) {
+      c.autoNextDelayRow.classList.toggle("is-muted", !on);
+    }
+    if (c.autoNextDelayRange) {
+      c.autoNextDelayRange.value = delaySec;
+      c.autoNextDelayRange.setAttribute("aria-valuenow", delaySec);
+      c.autoNextDelayRange.setAttribute("aria-valuetext", `${delaySec} 秒`);
+      if (c.autoNextDelayRange.style && typeof c.autoNextDelayRange.style.setProperty === "function") {
+        c.autoNextDelayRange.style.setProperty("--slider-pct", `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`);
+      }
+    }
+    if (c.autoNextDelayValue) {
+      c.autoNextDelayValue.textContent = formatAutoNextDelaySec(delayMs);
+    }
+    if (c.btnShuffleQuestions) {
+      c.btnShuffleQuestions.setAttribute("aria-checked", String(Boolean(currentPrefs.shuffleQuestions)));
+    }
+    if (c.btnShuffleOptions) {
+      c.btnShuffleOptions.setAttribute("aria-checked", String(Boolean(currentPrefs.shuffleOptions)));
+    }
+    if (c.btnKeyboardShortcuts) {
+      c.btnKeyboardShortcuts.setAttribute("aria-checked", String(currentPrefs.keyboardShortcuts !== false));
+    }
+    if (c.fontButtons) {
+      c.fontButtons.forEach(btn => {
+        const active = btn.dataset.fontSize === currentPrefs.fontSize;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-checked", String(active));
+        btn.setAttribute("tabindex", active ? "0" : "-1");
+      });
+    }
+  }
+
+  function notifyPrefsListeners(changedKeys, options) {
+    const opts = options || {};
+    const detail = {
+      prefs: Object.assign({}, currentPrefs),
+      changedKeys: changedKeys.slice(),
+      updatedAt: currentPrefsUpdatedAt,
+      commit: opts.commit !== false,
+      source: opts.source || "api",
+    };
+    prefsListeners.forEach(fn => {
+      try { fn(detail.prefs, detail); } catch {}
+    });
+    try {
+      window.dispatchEvent(new CustomEvent("mq-prefs-change", { detail }));
+    } catch {}
+  }
+
+  function setPrefs(patch, options) {
+    const opts = options || {};
+    const src = patch && typeof patch === "object" ? patch : {};
+    const next = Object.assign({}, currentPrefs);
+    const changedKeys = [];
+
+    if (src.autoNext !== undefined) {
+      const v = Boolean(src.autoNext);
+      if (v !== next.autoNext) {
+        next.autoNext = v;
+        changedKeys.push("autoNext");
+      }
+    }
+    if (src.autoNextDelayMs !== undefined) {
+      const v = normalizeAutoNextDelayMs(src.autoNextDelayMs);
+      if (v !== next.autoNextDelayMs) {
+        next.autoNextDelayMs = v;
+        changedKeys.push("autoNextDelayMs");
+      }
+    }
+    if (src.shuffleQuestions !== undefined) {
+      const v = Boolean(src.shuffleQuestions);
+      if (v !== next.shuffleQuestions) {
+        next.shuffleQuestions = v;
+        changedKeys.push("shuffleQuestions");
+      }
+    }
+    if (src.shuffleOptions !== undefined) {
+      const v = Boolean(src.shuffleOptions);
+      if (v !== next.shuffleOptions) {
+        next.shuffleOptions = v;
+        changedKeys.push("shuffleOptions");
+      }
+    }
+    if (src.keyboardShortcuts !== undefined) {
+      const v = src.keyboardShortcuts !== false;
+      if (v !== next.keyboardShortcuts) {
+        next.keyboardShortcuts = v;
+        changedKeys.push("keyboardShortcuts");
+      }
+    }
+    if (src.fontSize !== undefined) {
+      const v = normalizeFontSize(src.fontSize);
+      if (v !== next.fontSize) {
+        next.fontSize = v;
+        changedKeys.push("fontSize");
+      }
+    }
+
+    currentPrefs = next;
+    applyDomFontSize(currentPrefs.fontSize);
+
+    const shouldPersist = opts.persist !== false && (changedKeys.length > 0 || opts.forcePersist === true);
+    if (shouldPersist) {
+      const nextTs = Number(opts.updatedAt) || Date.now();
+      currentPrefsUpdatedAt = Math.max(currentPrefsUpdatedAt, nextTs);
+      writeStorage(
+        PREFS_STORAGE_KEY,
+        JSON.stringify(Object.assign({}, currentPrefs, { updatedAt: currentPrefsUpdatedAt })),
+      );
+      if (opts.propagateCourses !== false && opts.source !== "storage") {
+        propagatePrefsToCourseMemories(currentPrefs, currentPrefsUpdatedAt);
+      }
+    } else if (opts.source === "storage" && Number(opts.updatedAt) > 0) {
+      currentPrefsUpdatedAt = Math.max(currentPrefsUpdatedAt, Number(opts.updatedAt));
+    }
+
+    syncPrefsUI();
+
+    if ((changedKeys.length > 0 || opts.forceNotify === true) && !opts.silent) {
+      notifyPrefsListeners(changedKeys, opts);
+    }
+    return Object.assign({}, currentPrefs);
+  }
+
+  function getCurrentThemeSummary() {
+    const meta = getThemeMeta(currentTheme);
+    if (currentPreference === SYSTEM_THEME_ID) {
+      return `跟随系统 · ${getResolvedSchemeLabel(resolveSystemTheme())}`;
+    }
+    return meta.name;
+  }
 
   function syncPickerStates() {
     const meta = getThemeMeta(currentTheme);
     const isSystem = currentPreference === SYSTEM_THEME_ID;
     const systemResolvedLabel = getResolvedSchemeLabel(resolveSystemTheme());
+    const summary = getCurrentThemeSummary();
+
     mountedPickers.forEach(p => {
       if (p.dot) {
         if (isSystem) {
@@ -381,26 +669,28 @@
         }
       }
       if (p.label) {
-        p.label.textContent = isSystem ? "跟随系统" : meta.name;
+        p.label.textContent = "设置";
       }
       if (p.trigger) {
-        if (isSystem) {
-          p.trigger.title = `切换外观主题（当前：跟随系统 · ${systemResolvedLabel}）`;
-          p.trigger.setAttribute("aria-label", `切换外观主题，当前：跟随系统，${systemResolvedLabel}`);
-        } else {
-          p.trigger.title = `切换外观主题（当前：${meta.name}）`;
-          p.trigger.setAttribute("aria-label", `切换外观主题，当前：${meta.name}`);
-        }
+        p.trigger.title = `设置（当前主题：${summary}）`;
+        p.trigger.setAttribute("aria-label", `设置，当前主题：${summary}`);
       }
-      if (p.systemDesc) {
-        p.systemDesc.textContent = `自动切换 · 当前${systemResolvedLabel}`;
+    });
+
+    if (settingsModal) {
+      if (settingsModal.currentBadge) {
+        settingsModal.currentBadge.textContent = summary;
       }
-      p.items.forEach(item => {
+      if (settingsModal.systemDesc) {
+        settingsModal.systemDesc.textContent = `自动切换 · 当前${systemResolvedLabel}`;
+      }
+      settingsModal.items.forEach(item => {
         const checked = item.dataset.themeId === currentPreference;
         item.setAttribute("aria-checked", checked ? "true" : "false");
+        item.setAttribute("tabindex", checked ? "0" : "-1");
         item.classList.toggle("is-active", checked);
       });
-    });
+    }
   }
 
   function notifyListeners(source) {
@@ -517,75 +807,361 @@
     return sw;
   }
 
-  function mountPicker(triggerEl) {
-    if (!triggerEl || triggerEl.dataset.themePickerMounted === "1") return null;
-    triggerEl.dataset.themePickerMounted = "1";
+  function buildSettingsIconSvg() {
+    return (
+      `<svg class="theme-trigger-icon settings-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+        `<circle cx="12" cy="12" r="3"/>` +
+        `<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>` +
+      `</svg>`
+    );
+  }
 
-    const variant = triggerEl.getAttribute("data-theme-picker") || "icon";
-    const overflowLabelText = triggerEl.getAttribute("data-overflow-label")
-      || (triggerEl.querySelector(".overflow-item-label") ? triggerEl.querySelector(".overflow-item-label").textContent.trim() : "");
-    const wrapper = document.createElement("div");
-    wrapper.className = "theme-picker";
-    triggerEl.parentNode.insertBefore(wrapper, triggerEl);
-    wrapper.appendChild(triggerEl);
+  function buildCheckEl() {
+    const check = document.createElement("span");
+    check.className = "theme-option-check";
+    check.setAttribute("aria-hidden", "true");
+    check.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+    return check;
+  }
 
-    triggerEl.classList.add("theme-trigger");
-    triggerEl.setAttribute("type", "button");
-    triggerEl.setAttribute("aria-haspopup", "menu");
-    triggerEl.setAttribute("aria-expanded", "false");
+  function resetTriggersExpanded() {
+    mountedPickers.forEach(p => {
+      if (p.trigger) p.trigger.setAttribute("aria-expanded", "false");
+    });
+  }
 
-    let dotEl = null;
-    let labelEl = null;
+  function buildSwitchSvgHtml() {
+    return (
+      `<svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">` +
+        `<rect width="38" height="22" rx="11" />` +
+        `<circle cx="11" cy="11" r="8" />` +
+      `</svg>`
+    );
+  }
 
-    if (variant === "pill") {
-      triggerEl.innerHTML =
-        `<span class="theme-swatch-dot" aria-hidden="true"></span>` +
-        `<span class="theme-trigger-label"></span>` +
-        `<svg class="theme-trigger-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
-      dotEl = triggerEl.querySelector(".theme-swatch-dot");
-      labelEl = triggerEl.querySelector(".theme-trigger-label");
-    } else {
-      triggerEl.innerHTML =
-        `<svg class="theme-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
-          `<circle cx="13.5" cy="6.5" r="0.8" fill="currentColor"/>` +
-          `<circle cx="17.5" cy="10.5" r="0.8" fill="currentColor"/>` +
-          `<circle cx="8.5" cy="7.5" r="0.8" fill="currentColor"/>` +
-          `<circle cx="6.5" cy="12.5" r="0.8" fill="currentColor"/>` +
-          `<path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/>` +
-        `</svg>` +
-        (overflowLabelText ? `<span class="overflow-item-label"></span>` : "") +
-        `<span class="theme-swatch-dot theme-swatch-badge" aria-hidden="true"></span>`;
-      dotEl = triggerEl.querySelector(".theme-swatch-dot");
-      if (overflowLabelText) {
-        const overflowSpan = triggerEl.querySelector(".overflow-item-label");
-        if (overflowSpan) overflowSpan.textContent = overflowLabelText;
-      }
+  function buildSettingsSwitchRow(opts) {
+    const row = document.createElement("div");
+    row.className = opts.stack ? "settings-item settings-item-stack" : "settings-item";
+
+    const top = opts.stack ? document.createElement("div") : row;
+    if (opts.stack) {
+      top.className = "settings-item-top";
+      row.appendChild(top);
     }
 
-    const menuId = triggerEl.id ? `${triggerEl.id}Menu` : `themeMenu_${mountedPickers.length + 1}`;
-    triggerEl.setAttribute("aria-controls", menuId);
+    const info = document.createElement("div");
+    info.className = "settings-item-info";
+    const titleEl = document.createElement("span");
+    titleEl.id = opts.labelId;
+    titleEl.className = "settings-item-title";
+    titleEl.textContent = opts.title;
+    const descEl = document.createElement("span");
+    descEl.id = opts.descId;
+    descEl.className = "settings-item-desc";
+    if (opts.descHtml) descEl.innerHTML = opts.descHtml;
+    else descEl.textContent = opts.desc;
+    info.appendChild(titleEl);
+    info.appendChild(descEl);
 
-    const menu = document.createElement("div");
-    menu.id = menuId;
-    menu.className = "theme-menu hidden";
+    const btn = document.createElement("button");
+    btn.id = opts.buttonId;
+    btn.className = "settings-switch-btn";
+    btn.type = "button";
+    btn.setAttribute("role", "switch");
+    btn.setAttribute("aria-checked", opts.defaultChecked ? "true" : "false");
+    btn.setAttribute("aria-labelledby", opts.labelId);
+    btn.setAttribute("aria-describedby", opts.descId);
+    btn.innerHTML = buildSwitchSvgHtml();
 
-    const head = document.createElement("div");
-    head.id = `${menuId}Head`;
-    head.className = "theme-menu-head";
-    head.textContent = `外观主题 · ${THEMES.length} 种风格`;
-    menu.appendChild(head);
+    top.appendChild(info);
+    top.appendChild(btn);
+    return { row, btn };
+  }
 
-    const menuList = document.createElement("div");
-    menuList.className = "theme-menu-list";
-    menuList.setAttribute("role", "menu");
-    if (head && head.id) {
-      menuList.setAttribute("aria-labelledby", head.id);
-    } else {
-      menuList.setAttribute("aria-label", "选择外观主题");
+  function ensureSettingsModal() {
+    if (settingsModal && settingsModal.dialog && settingsModal.dialog.isConnected) {
+      return settingsModal;
     }
-    menu.appendChild(menuList);
+    if (!document.body) return null;
 
-    function selectTheme(themeId, { restoreFocus = true } = {}) {
+    const dialog = document.createElement("dialog");
+    dialog.id = "settingsModal";
+    dialog.className = "modal-dialog settings-dialog";
+    dialog.setAttribute("aria-labelledby", "settingsModalTitle");
+
+    const card = document.createElement("div");
+    card.className = "modal-card settings-card";
+    dialog.appendChild(card);
+
+    const header = document.createElement("div");
+    header.className = "modal-header";
+    const title = document.createElement("h2");
+    title.id = "settingsModalTitle";
+    title.textContent = "设置";
+    header.appendChild(title);
+
+    const closeBtn = document.createElement("button");
+    closeBtn.id = "btnCloseSettingsModal";
+    closeBtn.className = "icon-btn";
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "关闭设置");
+    closeBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>`;
+    header.appendChild(closeBtn);
+    card.appendChild(header);
+
+    const body = document.createElement("div");
+    body.id = "settingsModalBody";
+    body.className = "modal-body settings-body";
+    card.appendChild(body);
+
+    const customSections = document.createElement("div");
+    customSections.id = "settingsCustomSections";
+    customSections.className = "settings-custom-sections hidden";
+    body.appendChild(customSections);
+
+    // Section 1: Study & Interaction (shared globally across all subjects)
+    const studySection = document.createElement("section");
+    studySection.className = "settings-section";
+    studySection.setAttribute("aria-labelledby", "settingsStudyHeading");
+    body.appendChild(studySection);
+
+    const studyHead = document.createElement("div");
+    studyHead.className = "settings-section-head";
+    const studyHeading = document.createElement("h3");
+    studyHeading.id = "settingsStudyHeading";
+    studyHeading.className = "settings-section-title";
+    studyHeading.textContent = "刷题与交互";
+    const studyScopeBadge = document.createElement("span");
+    studyScopeBadge.className = "settings-section-badge";
+    studyScopeBadge.textContent = "全学科生效";
+    studyHead.appendChild(studyHeading);
+    studyHead.appendChild(studyScopeBadge);
+    studySection.appendChild(studyHead);
+
+    const studyGroup = document.createElement("div");
+    studyGroup.className = "settings-group";
+    studySection.appendChild(studyGroup);
+
+    const autoNextRowBuilt = buildSettingsSwitchRow({
+      stack: true,
+      buttonId: "btnAutoNext",
+      labelId: "autoNextLabel",
+      descId: "autoNextDesc",
+      title: "答对自动下一题",
+      desc: "选择题答对或主观题标为「已掌握」后自动跳转下一题",
+      defaultChecked: false,
+    });
+    const btnAutoNext = autoNextRowBuilt.btn;
+
+    const autoNextDelayRow = document.createElement("div");
+    autoNextDelayRow.id = "autoNextDelayRow";
+    autoNextDelayRow.className = "settings-subrow is-muted";
+
+    const sliderHead = document.createElement("div");
+    sliderHead.className = "settings-slider-head";
+    const sliderLabel = document.createElement("label");
+    sliderLabel.setAttribute("for", "autoNextDelayRange");
+    sliderLabel.className = "settings-slider-label";
+    sliderLabel.textContent = "自动跳题时间";
+    const autoNextDelayValue = document.createElement("output");
+    autoNextDelayValue.id = "autoNextDelayValue";
+    autoNextDelayValue.setAttribute("for", "autoNextDelayRange");
+    autoNextDelayValue.className = "settings-slider-value";
+    autoNextDelayValue.textContent = "1.0s";
+    sliderHead.appendChild(sliderLabel);
+    sliderHead.appendChild(autoNextDelayValue);
+
+    const autoNextDelayRange = document.createElement("input");
+    autoNextDelayRange.id = "autoNextDelayRange";
+    autoNextDelayRange.className = "settings-range";
+    autoNextDelayRange.type = "range";
+    autoNextDelayRange.setAttribute("min", "0.2");
+    autoNextDelayRange.setAttribute("max", "3");
+    autoNextDelayRange.setAttribute("step", "0.1");
+    autoNextDelayRange.value = "1.0";
+    autoNextDelayRange.setAttribute("aria-valuemin", "0.2");
+    autoNextDelayRange.setAttribute("aria-valuemax", "3");
+    autoNextDelayRange.setAttribute("aria-valuenow", "1.0");
+    autoNextDelayRange.setAttribute("aria-valuetext", "1.0 秒");
+
+    const sliderTicks = document.createElement("div");
+    sliderTicks.className = "settings-slider-ticks";
+    sliderTicks.setAttribute("aria-hidden", "true");
+    ["0.2s", "1.5s", "3.0s"].forEach(text => {
+      const tick = document.createElement("span");
+      tick.textContent = text;
+      sliderTicks.appendChild(tick);
+    });
+
+    autoNextDelayRow.appendChild(sliderHead);
+    autoNextDelayRow.appendChild(autoNextDelayRange);
+    autoNextDelayRow.appendChild(sliderTicks);
+    autoNextRowBuilt.row.appendChild(autoNextDelayRow);
+    studyGroup.appendChild(autoNextRowBuilt.row);
+
+    const shuffleQuestionsBuilt = buildSettingsSwitchRow({
+      buttonId: "btnShuffleQuestions",
+      labelId: "shuffleQuestionsLabel",
+      descId: "shuffleQuestionsDesc",
+      title: "题目乱序",
+      desc: "随机打乱题目顺序（B1 共用题干组保持连续；背题模式保持教材顺序）",
+      defaultChecked: false,
+    });
+    const btnShuffleQuestions = shuffleQuestionsBuilt.btn;
+    studyGroup.appendChild(shuffleQuestionsBuilt.row);
+
+    const shuffleOptionsBuilt = buildSettingsSwitchRow({
+      buttonId: "btnShuffleOptions",
+      labelId: "shuffleOptionsLabel",
+      descId: "shuffleOptionsDesc",
+      title: "选项乱序",
+      desc: "随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）",
+      defaultChecked: false,
+    });
+    const btnShuffleOptions = shuffleOptionsBuilt.btn;
+    studyGroup.appendChild(shuffleOptionsBuilt.row);
+
+    const keyboardShortcutsBuilt = buildSettingsSwitchRow({
+      buttonId: "btnKeyboardShortcuts",
+      labelId: "keyboardShortcutsLabel",
+      descId: "keyboardShortcutsDesc",
+      title: "启用单字符快捷键",
+      descHtml: "关闭后停用 <code>/</code>、<code>F</code>、<code>A–H</code>、<code>1–8</code> 避免误触；方向键、<code>Space</code> 与 <code>Esc</code> 仍可用",
+      defaultChecked: true,
+    });
+    const btnKeyboardShortcuts = keyboardShortcutsBuilt.btn;
+    studyGroup.appendChild(keyboardShortcutsBuilt.row);
+
+    // Section 2: Reading Font Size (shared globally across all subjects)
+    const fontSection = document.createElement("section");
+    fontSection.className = "settings-section";
+    fontSection.setAttribute("aria-labelledby", "settingsReadingHeading");
+    body.appendChild(fontSection);
+
+    const fontHead = document.createElement("div");
+    fontHead.className = "settings-section-head";
+    const fontHeading = document.createElement("h3");
+    fontHeading.id = "settingsReadingHeading";
+    fontHeading.className = "settings-section-title";
+    fontHeading.textContent = "字体大小";
+    const fontScopeBadge = document.createElement("span");
+    fontScopeBadge.className = "settings-section-badge";
+    fontScopeBadge.textContent = "全学科生效";
+    fontHead.appendChild(fontHeading);
+    fontHead.appendChild(fontScopeBadge);
+    fontSection.appendChild(fontHead);
+
+    const fontSizeGroup = document.createElement("div");
+    fontSizeGroup.id = "fontSizeGroup";
+    fontSizeGroup.className = "settings-seg-group";
+    fontSizeGroup.setAttribute("role", "radiogroup");
+    fontSizeGroup.setAttribute("aria-labelledby", "settingsReadingHeading");
+    fontSection.appendChild(fontSizeGroup);
+
+    const fontSpecs = [
+      { id: "md", label: "标准" },
+      { id: "lg", label: "大号" },
+      { id: "xl", label: "特大" },
+    ];
+    const fontButtons = fontSpecs.map(spec => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "settings-seg-btn";
+      btn.setAttribute("role", "radio");
+      btn.setAttribute("data-font-size", spec.id);
+      btn.setAttribute("aria-checked", "false");
+      btn.setAttribute("tabindex", "-1");
+      btn.textContent = spec.label;
+      fontSizeGroup.appendChild(btn);
+      return btn;
+    });
+
+    btnAutoNext.addEventListener("click", () => {
+      const next = !currentPrefs.autoNext;
+      setPrefs({ autoNext: next }, { source: "picker" });
+      announcePolite(next ? `已开启答对自动下一题（${formatAutoNextDelaySec(currentPrefs.autoNextDelayMs)}）` : "已关闭答对自动下一题");
+    });
+
+    const readSliderMs = () => normalizeAutoNextDelayMs(Math.round(parseFloat(autoNextDelayRange.value) * 1000));
+    autoNextDelayRange.addEventListener("input", () => {
+      setPrefs({ autoNextDelayMs: readSliderMs() }, { persist: false, commit: false, source: "picker" });
+    });
+    autoNextDelayRange.addEventListener("change", () => {
+      const ms = readSliderMs();
+      setPrefs({ autoNextDelayMs: ms }, { persist: true, commit: true, forcePersist: true, forceNotify: true, source: "picker" });
+      announcePolite(`自动跳题时间已设为 ${formatAutoNextDelaySec(ms)}`);
+    });
+
+    btnShuffleQuestions.addEventListener("click", () => {
+      const next = !currentPrefs.shuffleQuestions;
+      setPrefs({ shuffleQuestions: next }, { source: "picker" });
+      announcePolite(next ? "已开启题目乱序（应用于全部学科）" : "已关闭题目乱序");
+    });
+
+    btnShuffleOptions.addEventListener("click", () => {
+      const next = !currentPrefs.shuffleOptions;
+      setPrefs({ shuffleOptions: next }, { source: "picker" });
+      announcePolite(next ? "已开启选项乱序（应用于全部学科）" : "已关闭选项乱序");
+    });
+
+    btnKeyboardShortcuts.addEventListener("click", () => {
+      const next = !(currentPrefs.keyboardShortcuts !== false);
+      setPrefs({ keyboardShortcuts: next }, { source: "picker" });
+      announcePolite(next ? "已开启单字符快捷键" : "已关闭单字符快捷键");
+    });
+
+    function selectFontSize(sizeId) {
+      const next = normalizeFontSize(sizeId);
+      setPrefs({ fontSize: next }, { source: "picker" });
+      const label = next === "md" ? "标准" : next === "lg" ? "大号" : "特大";
+      announcePolite(`字体大小已切换为${label}`);
+    }
+
+    fontButtons.forEach((btn, idx) => {
+      btn.addEventListener("click", () => selectFontSize(btn.dataset.fontSize));
+      btn.addEventListener("keydown", e => {
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+          e.preventDefault();
+          e.stopPropagation();
+          const target = fontButtons[(idx + 1) % fontButtons.length];
+          target.focus();
+          selectFontSize(target.dataset.fontSize);
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+          e.preventDefault();
+          e.stopPropagation();
+          const target = fontButtons[(idx - 1 + fontButtons.length) % fontButtons.length];
+          target.focus();
+          selectFontSize(target.dataset.fontSize);
+        }
+      });
+    });
+
+    // Section 3: Appearance Theme (shared globally across all pages & subjects)
+    const themeSection = document.createElement("section");
+    themeSection.className = "settings-section settings-theme-section";
+    themeSection.setAttribute("aria-labelledby", "settingsThemeHeading");
+    body.appendChild(themeSection);
+
+    const themeHead = document.createElement("div");
+    themeHead.className = "settings-section-head";
+    const themeHeading = document.createElement("h3");
+    themeHeading.id = "settingsThemeHeading";
+    themeHeading.className = "settings-section-title";
+    themeHeading.textContent = `外观主题 · ${THEMES.length} 种风格`;
+    const currentBadge = document.createElement("span");
+    currentBadge.id = "settingsThemeCurrent";
+    currentBadge.className = "settings-section-badge";
+    themeHead.appendChild(themeHeading);
+    themeHead.appendChild(currentBadge);
+    themeSection.appendChild(themeHead);
+
+    const themeGrid = document.createElement("div");
+    themeGrid.className = "theme-menu-list settings-theme-grid";
+    themeGrid.setAttribute("role", "radiogroup");
+    themeGrid.setAttribute("aria-labelledby", "settingsThemeHeading");
+    themeSection.appendChild(themeGrid);
+
+    function selectTheme(themeId) {
       const next = setTheme(themeId, { source: "picker" });
       const meta = getThemeMeta(next);
       if (window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
@@ -594,21 +1170,12 @@
           : `已切换至${meta.name}主题`;
         window.LiveAnnouncer.announce(msg, "polite");
       }
-      closeMenu(restoreFocus);
-    }
-
-    function buildCheckEl() {
-      const check = document.createElement("span");
-      check.className = "theme-option-check";
-      check.setAttribute("aria-hidden", "true");
-      check.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
-      return check;
     }
 
     const systemBtn = document.createElement("button");
     systemBtn.type = "button";
     systemBtn.className = "theme-option theme-option--system";
-    systemBtn.setAttribute("role", "menuitemradio");
+    systemBtn.setAttribute("role", "radio");
     systemBtn.setAttribute("aria-checked", "false");
     systemBtn.setAttribute("tabindex", "-1");
     systemBtn.dataset.themeId = SYSTEM_THEME_ID;
@@ -627,25 +1194,21 @@
     systemBtn.appendChild(systemTextWrap);
     systemBtn.appendChild(buildCheckEl());
 
-    systemBtn.addEventListener("click", e => {
-      const inOpenOverflow = Boolean(wrapper.closest(".header-overflow-menu.is-open"));
-      if (!inOpenOverflow) {
-        e.stopPropagation();
-      }
-      selectTheme(SYSTEM_THEME_ID, { restoreFocus: !inOpenOverflow });
+    systemBtn.addEventListener("click", () => {
+      selectTheme(SYSTEM_THEME_ID);
     });
-    menuList.appendChild(systemBtn);
+    themeGrid.appendChild(systemBtn);
 
     const divider = document.createElement("div");
     divider.className = "theme-menu-divider";
-    divider.setAttribute("role", "separator");
-    menuList.appendChild(divider);
+    divider.setAttribute("aria-hidden", "true");
+    themeGrid.appendChild(divider);
 
     const manualItems = THEMES.map(theme => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "theme-option";
-      btn.setAttribute("role", "menuitemradio");
+      btn.setAttribute("role", "radio");
       btn.setAttribute("aria-checked", "false");
       btn.setAttribute("tabindex", "-1");
       btn.dataset.themeId = theme.id;
@@ -665,152 +1228,19 @@
       btn.appendChild(textWrap);
       btn.appendChild(buildCheckEl());
 
-      btn.addEventListener("click", e => {
-        const inOpenOverflow = Boolean(wrapper.closest(".header-overflow-menu.is-open"));
-        if (!inOpenOverflow) {
-          e.stopPropagation();
-        }
-        selectTheme(theme.id, { restoreFocus: !inOpenOverflow });
+      btn.addEventListener("click", () => {
+        selectTheme(theme.id);
       });
 
-      menuList.appendChild(btn);
+      themeGrid.appendChild(btn);
       return btn;
     });
 
     const items = [systemBtn].concat(manualItems);
 
-    wrapper.appendChild(menu);
-
-    let isOpen = false;
-    let scrollCueRaf = 0;
-
-    function updateScrollCue() {
-      if (!isOpen) {
-        menu.classList.remove("has-scroll-bottom");
-        return;
-      }
-      const scrollHeight = Number(menuList.scrollHeight) || 0;
-      const clientHeight = Number(menuList.clientHeight) || 0;
-      const scrollTop = Number(menuList.scrollTop) || 0;
-      const maxScroll = scrollHeight - clientHeight;
-      const hasMoreBelow = maxScroll > 2 && scrollTop < maxScroll - 2;
-      menu.classList.toggle("has-scroll-bottom", hasMoreBelow);
-    }
-
-    function scheduleScrollCue() {
-      updateScrollCue();
-      if (typeof requestAnimationFrame === "function") {
-        if (scrollCueRaf && typeof cancelAnimationFrame === "function") {
-          cancelAnimationFrame(scrollCueRaf);
-        }
-        scrollCueRaf = requestAnimationFrame(() => {
-          scrollCueRaf = 0;
-          updateScrollCue();
-        });
-      }
-    }
-
-    menuList.addEventListener("scroll", updateScrollCue, { passive: true });
-
-    function clampMenuPosition() {
-      const setShiftX = val => {
-        if (typeof menu.style.setProperty === "function") {
-          menu.style.setProperty("--theme-menu-shift-x", val);
-        }
-      };
-      setShiftX("0px");
-      const pos = window.getComputedStyle(menu).position;
-      if (pos !== "absolute" && pos !== "fixed") return;
-      const rect = menu.getBoundingClientRect();
-      const width = menu.offsetWidth || rect.width;
-      const right = rect.right;
-      const left = right - width;
-      const pad = 8;
-      let shiftX = 0;
-      if (left < pad) {
-        shiftX = pad - left;
-      } else if (right > window.innerWidth - pad) {
-        shiftX = (window.innerWidth - pad) - right;
-      }
-      if (shiftX !== 0) {
-        setShiftX(`${Math.round(shiftX)}px`);
-      }
-    }
-
-    function openMenu(focusTarget) {
-      if (activeMenuCloser && activeMenuCloser !== closeMenu) {
-        activeMenuCloser(false);
-      }
-      isOpen = true;
-      menu.classList.remove("hidden");
-      triggerEl.setAttribute("aria-expanded", "true");
-      activeMenuCloser = closeMenu;
-      menuList.scrollTop = 0;
-      clampMenuPosition();
-
-      if (focusTarget === "first") {
-        items[0].focus();
-      } else if (focusTarget === "last") {
-        items[items.length - 1].focus();
-      } else if (focusTarget === "active") {
-        const active = items.find(i => i.dataset.themeId === currentPreference) || items[0];
-        active.focus();
-      }
-      scheduleScrollCue();
-    }
-
-    function closeMenu(restoreFocus) {
-      if (!isOpen) return;
-      isOpen = false;
-      if (scrollCueRaf && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(scrollCueRaf);
-        scrollCueRaf = 0;
-      }
-      menu.classList.remove("has-scroll-bottom");
-      menu.classList.add("hidden");
-      triggerEl.setAttribute("aria-expanded", "false");
-      if (activeMenuCloser === closeMenu) {
-        activeMenuCloser = null;
-      }
-      if (restoreFocus) {
-        triggerEl.focus();
-      }
-    }
-
-    triggerEl.addEventListener("click", e => {
-      e.stopPropagation();
-      if (isOpen) {
-        closeMenu(false);
-      } else {
-        openMenu(e.detail === 0 ? "active" : null);
-      }
-    });
-
-    triggerEl.addEventListener("keydown", e => {
-      if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!isOpen) {
-          openMenu(e.key === "ArrowDown" ? "first" : "active");
-        } else if (e.key === "ArrowDown") {
-          items[0].focus();
-        } else {
-          closeMenu(true);
-        }
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        e.stopPropagation();
-        openMenu("last");
-      } else if (e.key === "Escape" && isOpen) {
-        e.preventDefault();
-        e.stopPropagation();
-        closeMenu(true);
-      }
-    });
-
     function getColumnCount() {
       const style = typeof window.getComputedStyle === "function"
-        ? window.getComputedStyle(menuList)
+        ? window.getComputedStyle(themeGrid)
         : null;
       const raw = style && typeof style.gridTemplateColumns === "string"
         ? style.gridTemplateColumns.trim()
@@ -820,14 +1250,10 @@
       return tracks > 0 ? tracks : 1;
     }
 
-    menu.addEventListener("keydown", e => {
+    themeGrid.addEventListener("keydown", e => {
       const idx = items.indexOf(document.activeElement);
       const len = items.length;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        closeMenu(true);
-      } else if (e.key === "ArrowRight") {
+      if (e.key === "ArrowRight") {
         e.preventDefault();
         e.stopPropagation();
         const nextIdx = idx < 0 ? 0 : (idx + 1) % len;
@@ -875,14 +1301,198 @@
         if (idx >= 0) {
           e.preventDefault();
           e.stopPropagation();
-          selectTheme(items[idx].dataset.themeId, { restoreFocus: true });
+          selectTheme(items[idx].dataset.themeId);
         }
-      } else if (e.key === "Tab") {
-        closeMenu(false);
       }
     });
 
-    const record = { wrapper, trigger: triggerEl, dot: dotEl, label: labelEl, menu, menuList, items, systemDesc: systemDescEl, closeMenu };
+    closeBtn.addEventListener("click", () => closeSettings(true));
+
+    dialog.addEventListener("close", () => {
+      resetTriggersExpanded();
+      const usingFocusManager = Boolean(
+        window.FocusManager
+        && typeof window.FocusManager.openModalDialog === "function"
+        && typeof dialog.showModal === "function"
+      );
+      if (!usingFocusManager && activeSettingsTrigger && typeof activeSettingsTrigger.focus === "function") {
+        activeSettingsTrigger.focus();
+      }
+      activeSettingsTrigger = null;
+    });
+
+    dialog.addEventListener("click", e => {
+      if (e.target === dialog) {
+        const usingFocusManager = Boolean(
+          window.FocusManager
+          && typeof window.FocusManager.openModalDialog === "function"
+          && typeof dialog.showModal === "function"
+        );
+        if (!usingFocusManager) {
+          closeSettings(true);
+        }
+      }
+    });
+
+    dialog.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !e.defaultPrevented && dialog.open && typeof dialog.showModal !== "function") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSettings(true);
+      }
+    });
+
+    document.body.appendChild(dialog);
+
+    settingsModal = {
+      dialog,
+      card,
+      body,
+      closeBtn,
+      customSections,
+      themeGrid,
+      currentBadge,
+      systemDesc: systemDescEl,
+      items,
+      controls: {
+        btnAutoNext,
+        autoNextDelayRow,
+        autoNextDelayRange,
+        autoNextDelayValue,
+        btnShuffleQuestions,
+        btnShuffleOptions,
+        btnKeyboardShortcuts,
+        fontSizeGroup,
+        fontButtons,
+      },
+    };
+    syncPickerStates();
+    syncPrefsUI();
+    return settingsModal;
+  }
+
+  function openSettings(triggerEl) {
+    const modal = ensureSettingsModal();
+    if (!modal) return;
+    const { dialog, closeBtn } = modal;
+    activeSettingsTrigger = triggerEl || document.activeElement || null;
+    resetTriggersExpanded();
+    if (triggerEl && typeof triggerEl.setAttribute === "function") {
+      triggerEl.setAttribute("aria-expanded", "true");
+    }
+
+    if (
+      window.FocusManager
+      && typeof window.FocusManager.openModalDialog === "function"
+      && typeof dialog.showModal === "function"
+    ) {
+      window.FocusManager.openModalDialog(dialog, triggerEl, closeBtn);
+      return;
+    }
+
+    if (typeof dialog.showModal === "function") {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.open = true;
+      dialog.setAttribute("open", "");
+      dialog.classList.remove("hidden");
+    }
+    if (closeBtn && typeof closeBtn.focus === "function") {
+      closeBtn.focus();
+    }
+  }
+
+  function closeSettings(restoreFocus = true) {
+    if (!settingsModal || !settingsModal.dialog) return;
+    const { dialog } = settingsModal;
+    const triggerToRestore = activeSettingsTrigger;
+    resetTriggersExpanded();
+
+    if (
+      window.FocusManager
+      && typeof window.FocusManager.closeModalDialog === "function"
+      && typeof dialog.showModal === "function"
+    ) {
+      window.FocusManager.closeModalDialog(dialog);
+      return;
+    }
+
+    if (typeof dialog.close === "function" && dialog.open) {
+      if (!restoreFocus) activeSettingsTrigger = null;
+      dialog.close();
+      return;
+    }
+
+    if (dialog.open) {
+      dialog.open = false;
+      dialog.removeAttribute("open");
+      dialog.classList.add("hidden");
+      activeSettingsTrigger = null;
+      if (restoreFocus && triggerToRestore && typeof triggerToRestore.focus === "function") {
+        triggerToRestore.focus();
+      }
+    }
+  }
+
+  function getSettingsContainer() {
+    const modal = ensureSettingsModal();
+    return modal ? modal.customSections : null;
+  }
+
+  function mountPicker(triggerEl) {
+    if (!triggerEl || triggerEl.dataset.themePickerMounted === "1") return null;
+    triggerEl.dataset.themePickerMounted = "1";
+    ensureSettingsModal();
+
+    const variant = triggerEl.getAttribute("data-theme-picker") || "icon";
+    const overflowLabelText = triggerEl.getAttribute("data-overflow-label")
+      || (triggerEl.querySelector(".overflow-item-label") ? triggerEl.querySelector(".overflow-item-label").textContent.trim() : "");
+    const wrapper = document.createElement("div");
+    wrapper.className = "theme-picker";
+    triggerEl.parentNode.insertBefore(wrapper, triggerEl);
+    wrapper.appendChild(triggerEl);
+
+    triggerEl.classList.add("theme-trigger", "settings-trigger");
+    triggerEl.setAttribute("type", "button");
+    triggerEl.setAttribute("aria-haspopup", "dialog");
+    triggerEl.setAttribute("aria-expanded", "false");
+    triggerEl.setAttribute("aria-controls", "settingsModal");
+
+    let dotEl = null;
+    let labelEl = null;
+
+    if (variant === "pill") {
+      triggerEl.innerHTML =
+        buildSettingsIconSvg() +
+        `<span class="theme-trigger-label">设置</span>` +
+        `<span class="theme-swatch-dot" aria-hidden="true"></span>`;
+      dotEl = triggerEl.querySelector(".theme-swatch-dot");
+      labelEl = triggerEl.querySelector(".theme-trigger-label");
+    } else {
+      triggerEl.innerHTML =
+        buildSettingsIconSvg() +
+        (overflowLabelText ? `<span class="overflow-item-label"></span>` : "") +
+        `<span class="theme-swatch-dot theme-swatch-badge" aria-hidden="true"></span>`;
+      dotEl = triggerEl.querySelector(".theme-swatch-dot");
+      if (overflowLabelText) {
+        const overflowSpan = triggerEl.querySelector(".overflow-item-label");
+        if (overflowSpan) overflowSpan.textContent = overflowLabelText;
+      }
+    }
+
+    triggerEl.addEventListener("click", e => {
+      const inOpenOverflow = Boolean(wrapper.closest(".header-overflow-menu.is-open"));
+      if (!inOpenOverflow) {
+        e.stopPropagation();
+      }
+      if (settingsModal && settingsModal.dialog && settingsModal.dialog.open) {
+        closeSettings(true);
+      } else {
+        openSettings(triggerEl);
+      }
+    });
+
+    const record = { wrapper, trigger: triggerEl, dot: dotEl, label: labelEl };
     mountedPickers.push(record);
     syncPickerStates();
     return record;
@@ -894,37 +1504,46 @@
   }
 
   function closeMenus(scope, restoreFocus) {
-    const container = scope && typeof scope.contains === "function" ? scope : null;
-    mountedPickers.forEach(p => {
-      if (!container || container.contains(p.wrapper)) {
-        p.closeMenu(Boolean(restoreFocus));
+    if (scope && typeof scope.contains === "function") {
+      if (!settingsModal || !settingsModal.dialog || !scope.contains(settingsModal.dialog)) {
+        return;
       }
-    });
+    }
+    closeSettings(Boolean(restoreFocus));
   }
 
-  document.addEventListener("click", e => {
-    if (!activeMenuCloser) return;
-    const hit = mountedPickers.some(p => p.wrapper.contains(e.target));
-    if (!hit) activeMenuCloser(false);
-  });
-
   document.addEventListener("keydown", e => {
-    if (e.key !== "Escape" || e.defaultPrevented || !activeMenuCloser) return;
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (!settingsModal || !settingsModal.dialog || !settingsModal.dialog.open) return;
+    if (typeof settingsModal.dialog.showModal === "function") return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    activeMenuCloser(true);
-  });
-
-  window.addEventListener("resize", () => {
-    if (activeMenuCloser) activeMenuCloser(false);
+    closeSettings(true);
   });
 
   window.addEventListener("storage", e => {
-    if (e.key !== STORAGE_KEY || !e.newValue) return;
-    const latest = readStorage(STORAGE_KEY);
-    const next = isValidPreference(latest) ? latest : e.newValue;
-    if (isValidPreference(next) && next !== currentPreference) {
-      setTheme(next, { persist: false, propagateCourses: false, source: "storage" });
+    if (e.key === STORAGE_KEY && e.newValue) {
+      const latest = readStorage(STORAGE_KEY);
+      const next = isValidPreference(latest) ? latest : e.newValue;
+      if (isValidPreference(next) && next !== currentPreference) {
+        setTheme(next, { persist: false, propagateCourses: false, source: "storage" });
+      }
+      return;
+    }
+    if (e.key === PREFS_STORAGE_KEY && e.newValue) {
+      try {
+        const raw = readStorage(PREFS_STORAGE_KEY) || e.newValue;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          setPrefs(parsed, {
+            persist: false,
+            propagateCourses: false,
+            commit: true,
+            source: "storage",
+            updatedAt: Number(parsed.updatedAt) || Date.now(),
+          });
+        }
+      } catch {}
     }
   });
 
@@ -936,21 +1555,40 @@
 
   window.MedicalQuizTheme = {
     STORAGE_KEY,
+    PREFS_STORAGE_KEY,
     SYSTEM_THEME_ID,
+    AUTO_NEXT_DELAY_MIN_MS,
+    AUTO_NEXT_DELAY_MAX_MS,
+    AUTO_NEXT_DELAY_STEP_MS,
+    AUTO_NEXT_DELAY_DEFAULT_MS,
     THEMES: THEMES.slice(),
     normalizeTheme,
     normalizeThemePreference,
     resolveTheme,
     getThemeMeta,
     isDarkTheme,
+    normalizeAutoNextDelayMs,
+    formatAutoNextDelaySec,
+    normalizeFontSize,
+    normalizePrefs,
     getTheme: () => currentTheme,
     getThemePreference: () => currentPreference,
     setTheme,
+    getPrefs: () => Object.assign({}, currentPrefs),
+    getPrefsState: () => ({ prefs: Object.assign({}, currentPrefs), updatedAt: currentPrefsUpdatedAt }),
+    setPrefs,
     mountPickers,
+    openSettings,
+    closeSettings,
+    getSettingsContainer,
     closeMenus,
     onChange(fn) {
       if (typeof fn === "function") listeners.add(fn);
       return () => listeners.delete(fn);
+    },
+    onPrefsChange(fn) {
+      if (typeof fn === "function") prefsListeners.add(fn);
+      return () => prefsListeners.delete(fn);
     },
   };
 })();
