@@ -1699,12 +1699,6 @@
         btn.setAttribute("aria-pressed", String(on));
       }
     }
-    const hint = document.querySelector(".shortcut-hint");
-    if (hint) {
-      hint.innerHTML = on
-        ? "<kbd>A–E</kbd> / <kbd>1–5</kbd> 作答 · <kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · <kbd>F</kbd> 收藏"
-        : "<kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · 单字符快捷键已关闭";
-    }
   }
 
   // Apply theme & font size
@@ -3052,21 +3046,21 @@
         ${st.excluded > 0 ? `<p class="home-sub">已排除 ${st.excluded} 道超纲 / 💩 题</p>` : ""}
         ${course.bilingual ? '<div class="lang-switch" id="homeLanguage" role="group" aria-label="题目语言"></div>' : ""}
         <div class="home-cta-row">
-          <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续上次学习（${escapeHtml(resumeChapter)} · ${escapeHtml(resumeType)} 第${lastQ.num}题）` : "开始刷题"}</button>
-          <button id="homeReviewBtn" class="btn-secondary">今日待复习（${st.due}）</button>
-          <button id="homeWrongBtn" class="btn-secondary">进入错题本（${st.wrongBook}）</button>
-          <button id="homeNotesBtn" class="btn-secondary">我的笔记（${st.notes}）</button>
-          <button id="homeExamBtn" class="btn-secondary">模拟自测</button>
-          <button id="homeExcludedBtn" class="btn-secondary">超纲 / 💩（${st.excluded}）</button>
+          <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续 · ${escapeHtml(resumeChapter)} · ${escapeHtml(resumeType)} ${lastQ.num}` : "刷题"}</button>
+          <button id="homeReviewBtn" class="btn-secondary">复习 ${st.due}</button>
+          <button id="homeWrongBtn" class="btn-secondary">错题 ${st.wrongBook}</button>
+          <button id="homeNotesBtn" class="btn-secondary">笔记 ${st.notes}</button>
+          <button id="homeExamBtn" class="btn-secondary">自测</button>
+          <button id="homeExcludedBtn" class="btn-secondary">排除 ${st.excluded}</button>
           ${course.microscopyHref ? `<a id="homeMicroscopyBtn" class="btn-secondary" href="${escapeHtml(course.microscopyHref)}">标本识图</a>` : ""}
-          <button id="homeMaterialsBtn" class="btn-secondary">资料下载</button>
+          <button id="homeMaterialsBtn" class="btn-secondary">资料</button>
         </div>
       </div>
 
       <div class="home-metrics">
-        <div class="metric-box accent"><strong>${st.done} / ${st.total}</strong><span>已完成进度</span></div>
-        <div class="metric-box"><strong>${acc}</strong><span>累计正确率</span></div>
-        <div class="metric-box bad"><strong>${st.wrongBook}</strong><span>待巩固错题</span></div>
+        <div class="metric-box accent"><strong>${st.done} / ${st.total}</strong><span>进度</span></div>
+        <div class="metric-box"><strong>${acc}</strong><span>正确率</span></div>
+        <div class="metric-box bad"><strong>${st.wrongBook}</strong><span>错题</span></div>
         <div class="metric-box"><strong>${st.bookmarks} / ${st.notes}</strong><span>收藏 / 笔记</span></div>
       </div>
 
@@ -3074,10 +3068,10 @@
         <div class="analytics-panel">
           <div class="analytics-panel-head">
             <div class="analytics-panel-title-wrap">
-              <h2>未来 7 天复习预测</h2>
+              <h2>7 天复习预测</h2>
               ${(memory.prefs && memory.prefs.examDate && typeof formatExamCountdown === "function") ? `<span class="exam-countdown-pill">${escapeHtml(formatExamCountdown(memory.prefs.examDate))}</span>` : ""}
             </div>
-            <span class="analytics-panel-meta">总计 ${forecast.total} 题${(memory.prefs && memory.prefs.dailyReviewCap > 0) ? ` · 本轮上限 ${memory.prefs.dailyReviewCap}` : ""}</span>
+            <span class="analytics-panel-meta">${forecast.total} 题${(memory.prefs && memory.prefs.dailyReviewCap > 0) ? ` · 本轮上限 ${memory.prefs.dailyReviewCap}` : ""}</span>
           </div>
           <div class="home-srs-bar" role="group" aria-label="复习考期与节奏设置">
             <label class="home-srs-field">
@@ -3906,7 +3900,7 @@
             </dl>
             <p id="examPoolInfo" class="exam-pool-info">客观题 <b>${preview.objText}</b> · 主观自评 <b>${preview.subjText}</b>${preview.avail > preview.target ? "（随机抽取）" : ""}</p>
             <div id="examPreviewNote" class="exam-preview-note${preview.avail === 0 ? " is-warn" : ""}">${escapeHtml(preview.note)}</div>
-            <button id="btnStartExam" class="btn-primary exam-start-btn"${preview.avail === 0 ? " disabled" : ""}>开始模拟自测</button>
+            <button id="btnStartExam" class="btn-primary exam-start-btn"${preview.avail === 0 ? " disabled" : ""}>开始自测</button>
             <button id="btnPrintExamPaper" class="btn-secondary exam-print-btn" type="button"${preview.avail === 0 ? " disabled" : ""}>打印模拟试卷 / PDF</button>
           </aside>
         </div>
@@ -4639,14 +4633,14 @@
 
   // Stage Title Helper
   function getStageTitle() {
-    if (state.mode === "exam") return state.exam.submitted ? "模拟自测 · 试卷复盘" : "模拟自测进行中";
+    if (state.mode === "exam") return state.exam.submitted ? "试卷复盘" : "自测中";
     const modeLabel = {
       practice: "",
-      study: "背题模式 · ",
-      review: "记忆复习 · ",
-      wrong: "错题本 · ",
-      bookmark: "收藏夹 · ",
-      notes: "我的笔记 · ",
+      study: "背题 · ",
+      review: "复习 · ",
+      wrong: "错题 · ",
+      bookmark: "收藏 · ",
+      notes: "笔记 · ",
       excluded: "超纲 / 💩 · ",
     }[state.mode] || "";
     const tagSuffix = state.tagFilter ? ` · 标签「${state.tagFilter}」` : "";
@@ -4703,7 +4697,7 @@
     const curVal = state.tagFilter || "";
     const missingVal = curVal && !cachedUserTagSet.has(curVal) ? curVal : "";
     if (lastTagFilterSelectVersion !== userTagsVersion || lastTagFilterMissingValue !== missingVal) {
-      let html = '<option value="">全部标签</option>';
+      let html = '<option value="">标签</option>';
       for (let i = 0; i < allTags.length; i++) {
         const { tag, count } = allTags[i];
         html += `<option value="${escapeHtml(tag)}">${escapeHtml(tag)} (${count})</option>`;
@@ -5750,7 +5744,7 @@
       badgeEl.textContent = hasActive ? String(activeParts.length) : "0";
       badgeEl.classList.toggle("hidden", !hasActive);
     }
-    toggleBtn.title = hasActive ? `筛选条件：${activeParts.join("、")}` : "展开或收起筛选栏";
+    toggleBtn.title = hasActive ? `筛选条件：${activeParts.join("、")}` : "筛选";
   }
 
   function setMobileFiltersOpen(open) {
@@ -6278,7 +6272,7 @@
         $("emptyTitle").textContent = hasFilters ? "当前筛选下暂无匹配的笔记题目" : "暂无个人笔记";
         $("emptyDesc").textContent = hasFilters
           ? "试试切换筛选条件、清空搜索关键词或查看全书笔记。"
-          : "刷题时点击题目下方的「添加个人笔记」，或在 AI 助教回复中一键写入笔记，所有笔记题目都会集中收录在这里。";
+          : "在题目下方添加笔记。";
         if (!hasFilters) resetBtn.classList.add("hidden");
       } else if (state.chapter > 0 && hasActiveSubtopicFilter(getChapterSubtopicFilter(state.chapter))) {
         $("emptyTitle").textContent = "当前子主题筛选下暂无题目";
@@ -6590,11 +6584,11 @@
         }
       } else {
         header.classList.add("neutral");
-        header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></svg><span>参考答案与记忆要点</span>`;
+        header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></svg><span>参考答案</span>`;
         $("refAnswerBlock").classList.remove("hidden");
         const answer = bilingual(q.answer, q.answerEn);
         $("refAnswerContent").innerHTML = q.missingAnswer
-          ? `<span class="muted-small">${answer}</span><div class="missing-ans-hint">可打开「AI 助教」获取基于教材口径的参考解答与知识点梳理。</div>`
+          ? `<span class="muted-small">${answer}</span><div class="missing-ans-hint">可向 AI 提问。</div>`
           : answer;
         $("selfGradeBar").classList.remove("hidden");
         const activeGrade = examReview ? (state.exam.selfGrades[q.id] || "") : rec.status;
@@ -6658,9 +6652,6 @@
       state.noteOpen = hasNote;
     }
     const isNoteOpen = !!state.noteOpen;
-    $("noteToggleLabel").textContent = isNoteOpen
-      ? "收起个人笔记"
-      : (hasNote ? "展开个人笔记" : "添加个人笔记");
     $("noteInput").value = rec.note || "";
     renderNotePreview(rec.note || "");
     syncNoteToggleUI(isNoteOpen);
@@ -7878,14 +7869,6 @@
   function syncStudyExportTrigger() {
     const btn = $("btnOpenStudyExport");
     if (!btn) return;
-    const labelEl = $("btnOpenStudyExportLabel");
-    const activeScope = (state.mode === "notes" || state.mode === "wrong" || state.mode === "bookmark")
-      ? state.mode
-      : "current";
-    const { active } = getExportScopeSource(activeScope);
-    if (labelEl) {
-      labelEl.textContent = active.length > 0 ? `导出 / 打印 (${active.length})` : "导出 / 打印";
-    }
     btn.setAttribute("aria-expanded", state.exportDrawer.open ? "true" : "false");
   }
 
@@ -9184,9 +9167,6 @@
       state.noteOpen = !currentOpen;
       syncNoteToggleUI(state.noteOpen);
       $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
-      $("noteToggleLabel").textContent = state.noteOpen
-        ? "收起个人笔记"
-        : (hasNote ? "展开个人笔记" : "添加个人笔记");
       if (state.noteOpen) $("noteInput").focus();
     });
     const applyNoteChange = nextValue => {
@@ -9221,10 +9201,6 @@
           }
         }, 1200);
       }
-      const isNoteOpen = state.noteOpen === null ? hasNoteNow : !!state.noteOpen;
-      $("noteToggleLabel").textContent = isNoteOpen
-        ? "收起个人笔记"
-        : (hasNoteNow ? "展开个人笔记" : "添加个人笔记");
       const clearNoteBtn = $("btnClearNote");
       if (clearNoteBtn) clearNoteBtn.classList.toggle("hidden", !hasNoteNow);
       if (typeof syncStudyExportTrigger === "function") syncStudyExportTrigger();
@@ -9670,7 +9646,7 @@
     wrap.setAttribute("role", "alert");
     wrap.style.margin = "24px 16px";
     const msg = document.createElement("p");
-    msg.textContent = "AI 助教模块加载失败，请检查网络连接后重试。";
+    msg.textContent = "AI 加载失败";
     const actions = document.createElement("div");
     actions.className = "materials-state-actions";
     const retryBtn = document.createElement("button");
@@ -9694,7 +9670,7 @@
     wrap.appendChild(actions);
     section.appendChild(wrap);
     section.classList.remove("hidden");
-    showToast("AI 助教模块加载失败，请检查网络后重试");
+    showToast("AI 加载失败");
   }
 
   function mountAiTutorIfReady() {
@@ -9768,12 +9744,11 @@
         syncNoteToggleUI(true);
         $("noteEditorWrap")?.closest?.(".note-section")?.classList.remove("note-reading-mode");
         $("noteSavedTag").classList.remove("hidden");
-        $("noteToggleLabel").textContent = "收起个人笔记";
         const clearNoteBtn = $("btnClearNote");
         if (clearNoteBtn) clearNoteBtn.classList.remove("hidden");
         if (typeof syncStudyExportTrigger === "function") syncStudyExportTrigger();
         renderNotePreview(rec.note);
-        showToast("已写入本题个人笔记");
+        showToast("已存入笔记");
       },
     });
     if (aiTutor) aiTutor.syncContext();
@@ -9900,23 +9875,20 @@
     sec.className = "vent-section";
     sec.setAttribute("aria-label", "科目情绪发泄");
     sec.innerHTML =
-      '<div class="vent-label">' +
-        '<span class="vent-title">科目拉 · 发泄一下</span>' +
-        '<span class="vent-hint">每题点击均汇总至本学科入口</span>' +
-      '</div>' +
       '<div class="vent-actions">' +
-        '<button id="btnVentDown" class="vent-btn vent-down" type="button" title="给本学科点个倒赞（可反复点击）">' +
+        '<button id="btnVentDown" class="vent-btn vent-down" type="button" title="倒赞">' +
           '<span class="vent-emoji" aria-hidden="true">👎</span>' +
-          '<span class="vent-text">倒赞</span>' +
+          '<span class="sr-only">倒赞</span>' +
           '<span id="ventDownCount" class="vent-count">0</span>' +
         '</button>' +
-        '<button id="btnVentPoop" class="vent-btn vent-poop" type="button" title="给本学科扔个 💩（可反复点击）">' +
+        '<button id="btnVentPoop" class="vent-btn vent-poop" type="button" title="吐槽">' +
           '<span class="vent-emoji" aria-hidden="true">💩</span>' +
-          '<span class="vent-text">拉完了</span>' +
+          '<span class="sr-only">吐槽</span>' +
           '<span id="ventPoopCount" class="vent-count">0</span>' +
         '</button>' +
       '</div>';
-    card.appendChild(sec);
+    const noteHeader = card.querySelector(".note-header-row");
+    (noteHeader || card).appendChild(sec);
 
     $("btnVentDown")?.addEventListener("click", () => triggerVent("thumbsDown", $("btnVentDown")));
     $("btnVentPoop")?.addEventListener("click", () => triggerVent("poop", $("btnVentPoop")));
