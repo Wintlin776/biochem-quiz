@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {
+  writeFileSync,
   copyFileSync,
   existsSync,
   lstatSync,
@@ -9,6 +10,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -102,6 +104,8 @@ const BLOCKED_TOP_LEVEL_NAMES = new Set([
 
 const BLOCKED_ROOT_FILENAMES = new Set([
   "agents.md",
+  "agent.md",
+  "memory.md",
   "readme.md",
   "design.md",
   "product.md",
@@ -451,6 +455,34 @@ export function verifyDist(outDir) {
   return { ok: true, fileCount, outDir: resolvedOut };
 }
 
+// Fingerprint the public output only. Identical rebuilds keep the same release.
+function stampRelease(outDir, files) {
+  if (!files.includes("assets/update.js")) throw new Error("Missing assets/update.js");
+  const release = createHash("sha256");
+  const hashes = new Map();
+  for (const rel of [...files].sort()) {
+    const digest = createHash("sha256").update(readFileSync(path.join(outDir, rel))).digest("hex");
+    hashes.set(rel, digest.slice(0, 16));
+    release.update(rel + "\0" + digest);
+  }
+  const version = release.digest("hex").slice(0, 16);
+  writeFileSync(path.join(outDir, "assets/version.json"), JSON.stringify({ version }));
+  files.push("assets/version.json");
+
+  for (const rel of files.filter(name => name.endsWith(".html"))) {
+    const file = path.join(outDir, rel);
+    const dir = path.posix.dirname(rel);
+    const src = path.posix.relative(dir, "assets/update.js");
+    const tag = `<script defer src="${src}" data-release="${version}"></script>`;
+    const html = readFileSync(file, "utf8").replace("</head>", `  ${tag}\n</head>`);
+    // Keep unchanged JS and CSS URLs stable across unrelated deployments.
+    writeFileSync(file, html.replace(/\b(src|href)="([^"?#]+\.(?:js|css))"/g, (match, attr, url) => {
+      const hash = hashes.get(path.posix.join(dir, url));
+      return hash ? `${attr}="${url}?v=${hash}"` : match;
+    }));
+  }
+}
+
 export function buildDist({
   rootDir = DEFAULT_ROOT_DIR,
   outDir = path.join(rootDir, "dist"),
@@ -488,6 +520,7 @@ export function buildDist({
     );
   }
 
+  stampRelease(resolvedOut, copiedFiles);
   const verification = verify ? verifyDist(resolvedOut) : null;
   return { outDir: resolvedOut, copiedFiles, verification };
 }

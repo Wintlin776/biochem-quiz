@@ -130,7 +130,10 @@ function createPortalSandbox({ protocol = "https:", fetchImpl }) {
     URLSearchParams,
     HTMLElement: MockHTMLElement,
     crypto: globalThis.crypto,
-    fetch: fetchImpl,
+    // Site availability is checked independently on the same lifecycle events.
+    fetch: (url, opts) => url === "/api/site-status"
+      ? Promise.resolve({ ok: true, json: async () => ({ courses: {} }) })
+      : fetchImpl(url, opts),
     console,
   });
 
