@@ -73,8 +73,8 @@
       <h1 class="admin-dashboard-title">口令与 Gemini 权限管理</h1>
       <section class="portal-stats admin-stats" aria-label="授权统计">
         <div class="stat-card accent">
-          <strong id="admQuota">0 / 10</strong>
-          <span>已用成员名额</span>
+          <strong id="admQuota">0</strong>
+          <span>成员口令数</span>
         </div>
         <div class="stat-card warn">
           <strong id="admPending">0</strong>
@@ -134,7 +134,7 @@
       <section class="admin-panel">
         <div class="admin-panel-head">
           <h2>发放新成员口令</h2>
-          <span id="remainingSlotsText" class="admin-muted">当前剩余 10 个名额</span>
+          <span id="remainingSlotsText" class="admin-muted">成员口令数量不限，批量生成单次最多 50 个</span>
         </div>
         <div class="admin-create-grid">
           <div class="admin-create-card">
@@ -165,7 +165,7 @@
               </div>
               <div class="form-field admin-num-field">
                 <label for="batchCountInput" class="form-label">生成数量</label>
-                <input id="batchCountInput" type="number" min="1" max="10" value="10" class="sync-input admin-num-input" />
+                <input id="batchCountInput" type="number" min="1" max="50" value="10" class="sync-input admin-num-input" />
               </div>
             </div>
             <div class="admin-check-row">

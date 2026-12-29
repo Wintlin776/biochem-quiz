@@ -42,8 +42,20 @@ try {
   assert.equal(result.verification.ok, true);
   assert.ok(result.copiedFiles.length > 50, "Expected public files to be copied");
 
-  // Verify every allowlisted root and data file exists and matches source bytes
+  const { version } = JSON.parse(readFileSync(path.join(realOut, "assets/version.json")));
+  assert.match(version, /^[a-f0-9]{16}$/);
+  assert.ok(existsSync(path.join(realOut, "assets/update.js")));
+  for (const rel of result.copiedFiles.filter(name => name.endsWith(".html"))) {
+    const html = readFileSync(path.join(realOut, rel), "utf8");
+    const src = path.posix.relative(path.posix.dirname(rel), "assets/update.js");
+    assert.ok(html.includes(`src="${src}?v=`), rel);
+    assert.ok(html.includes(`data-release="${version}"`), rel);
+    assert.match(html, /shared\.css\?v=[a-f0-9]{16}/);
+  }
+
+  // Only HTML entry points are transformed.
   for (const rel of [...ALLOWLISTED_ROOT_FILES, ...ALLOWLISTED_DATA_FILES]) {
+    if (rel.endsWith(".html")) continue;
     const srcBuf = readFileSync(path.join(DEFAULT_ROOT_DIR, rel));
     const dstBuf = readFileSync(path.join(realOut, rel));
     assert.ok(srcBuf.equals(dstBuf), `Copied file mismatch: ${rel}`);
@@ -223,6 +235,7 @@ try {
   }
   for (const rel of [
     "assets/fig.png",
+    "assets/update.js",
     "vendor/katex/katex.min.js",
     "data/shards/ch01.json",
     "data/raw/inert-canary.txt",

@@ -8,7 +8,6 @@
   );
   let adminKey = "";
   let latestAccounts = [];
-  let latestMemberLimit = 10;
   let latestSiteStatuses = {};
   let latestNotices = [];
   let toastTimer = null;
@@ -359,14 +358,11 @@
     return Number(b.createdAt || 0) - Number(a.createdAt || 0);
   }
 
-  function computeSummary(accounts, memberLimit) {
-    const limit = Number(memberLimit) > 0 ? Number(memberLimit) : 10;
+  function computeSummary(accounts) {
     const members = accounts.filter(a => !a.isAdmin);
     const approvedCount = members.filter(a => a.status !== "pending").length;
     return {
       memberCount: approvedCount,
-      memberLimit: limit,
-      remainingSlots: Math.max(0, limit - approvedCount),
       activeCount: members.filter(a => a.status === "active").length,
       pendingCount: members.filter(a => a.status === "pending").length,
       disabledCount: members.filter(a => a.status === "disabled").length,
@@ -378,16 +374,11 @@
 
   function renderSummary(s) {
     const summary = s || {};
-    $("admQuota").textContent = `${summary.memberCount || 0} / ${summary.memberLimit || 10}`;
+    $("admQuota").textContent = String(summary.memberCount || 0);
     $("admPending").textContent = String(summary.pendingCount || 0);
     $("admAiEnabled").textContent = String(summary.aiEnabledCount || 0);
     $("admAiUsage").textContent = String(summary.totalAiRequests || 0);
     $("admAiTokens").textContent = `累计 AI 调用 · ${formatTokens(summary.totalAiTokens || 0)} tokens`;
-    $("remainingSlotsText").textContent = `当前剩余 ${summary.remainingSlots ?? 0} 个名额`;
-    const batchInput = $("batchCountInput");
-    if (summary.remainingSlots > 0 && Number(batchInput.value) > summary.remainingSlots) {
-      batchInput.value = String(summary.remainingSlots);
-    }
   }
 
   function mergePatchedAccount(prev, updated) {
@@ -614,7 +605,7 @@
     latestAccounts = nextAccounts;
 
     const targetIndex = latestAccounts.findIndex(a => a.keyHash === merged.keyHash);
-    renderSummary(computeSummary(latestAccounts, latestMemberLimit));
+    renderSummary(computeSummary(latestAccounts));
     updateAccountRowInPlace(merged, targetIndex);
     if ((prev && prev.status === "pending") || merged.status === "pending") {
       renderPending(latestAccounts);
@@ -742,7 +733,6 @@
       showDashboard();
 
       const s = data.summary || {};
-      latestMemberLimit = Number(s.memberLimit) > 0 ? Number(s.memberLimit) : 10;
       renderSummary(s);
 
       renderPending(data.accounts || []);
@@ -893,7 +883,7 @@
   async function deleteAccount(keyHash, label, control) {
     if (!keyHash || pendingKeyHashes.has(keyHash)) return false;
     const wasControlFocused = Boolean(control && document.activeElement === control);
-    if (!window.confirm(`确定删除成员「${label}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，对方将立即无法同步、提交发泄计数或使用 Gemini（名额会立即释放）。`)) return false;
+    if (!window.confirm(`确定删除成员「${label}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，对方将立即无法同步、提交发泄计数或使用 Gemini。`)) return false;
     const focusContainer = resolveAdminFocusContainer(control);
     const activeAfterConfirm = document.activeElement;
     const confirmDroppedFocus = wasControlFocused
@@ -908,7 +898,7 @@
     setControlBusy(control, true);
     try {
       await apiFetch("DELETE", "/api/admin", { keyHash });
-      showToast("已删除口令、清除云端进度并释放名额");
+      showToast("已删除口令并清除云端进度");
       await loadDashboard({ preserveFocus: false });
       restoreFocus?.();
       return true;

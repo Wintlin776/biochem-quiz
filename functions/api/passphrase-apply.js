@@ -1,9 +1,8 @@
 // Cloudflare Pages Function: /api/passphrase-apply
 // Public self-service passphrase application endpoint (creates status='pending' rows
-// for admin review). Enforces MAX_MEMBER_KEYS (default 10) and IP rate limiting.
+// for admin review). Enforces the pending-queue cap and IP rate limiting (no total member cap).
 
 import {
-  DEFAULT_MAX_MEMBER_KEYS,
   MAX_PASSPHRASE_LEN,
   MIN_PASSPHRASE_LEN,
   checkAllowedOrigin,
@@ -71,20 +70,12 @@ export async function onRequestPost(context) {
       return jsonWithSecurity({ error: `口令长度需在 ${MIN_PASSPHRASE_LEN}～${MAX_PASSPHRASE_LEN} 个字符之间` }, 400, request, METHODS);
     }
 
-    const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const pendingLimit = parsePositiveInt(env?.MAX_PENDING_APPLICATIONS, DEFAULT_MAX_PENDING);
     async function checkCapacity() {
       const countRow = await db.prepare(
-        `SELECT COUNT(*) AS cnt,
-                SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending
-         FROM passphrase_accounts WHERE is_admin = 0 AND status <> 'deleted'`
+        `SELECT COUNT(*) AS pending
+         FROM passphrase_accounts WHERE is_admin = 0 AND status = 'pending'`
       ).first();
-      if (Number(countRow?.cnt || 0) >= memberLimit) {
-        return jsonWithSecurity({
-          error: `成员口令名额已满（上限 ${memberLimit} 个），请联系管理员释放名额`,
-          code: "quota_full",
-        }, 403, request, METHODS);
-      }
       if (Number(countRow?.pending || 0) >= pendingLimit) {
         return jsonWithSecurity({
           error: "待审核申请已达上限，请等待管理员处理后再提交",
@@ -121,9 +112,8 @@ export async function onRequestPost(context) {
         last_seen_at, last_ai_at, last_sync_at, created_at, updated_at
       )
       SELECT ?, ?, ?, 'pending', 0, 0, 0, NULL, 0, 0, 0, 0, 0, 0, ?, ?
-      WHERE (SELECT COUNT(*) FROM passphrase_accounts WHERE is_admin = 0 AND status <> 'deleted') < ?
-        AND (SELECT COUNT(*) FROM passphrase_accounts WHERE is_admin = 0 AND status = 'pending') < ?`
-    ).bind(keyHash, label, keyHint, nowMs, nowMs, memberLimit, pendingLimit).run();
+      WHERE (SELECT COUNT(*) FROM passphrase_accounts WHERE is_admin = 0 AND status = 'pending') < ?`
+    ).bind(keyHash, label, keyHint, nowMs, nowMs, pendingLimit).run();
 
     if (!Number(inserted.meta?.changes)) return (await checkCapacity()) || accepted();
 

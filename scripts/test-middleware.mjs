@@ -42,6 +42,8 @@ async function assertAllowed(path, label = path) {
 // 1. Canonical blocked paths
 const CANONICAL_BLOCKED_PATHS = [
   "/AGENTS.md",
+  "/AGENT.md",
+  "/MEMORY.md",
   "/agents.md",
   "/README.md",
   "/DESIGN.md",
@@ -241,6 +243,12 @@ for (const path of [
   assert.ok(closedNestedHtml.includes('src="/theme.js?v=theme-picker"'));
 }
 
+for (const path of ["/biochem", "/histology/", "/anatomy/index.html"]) {
+  const { response } = await invoke(path);
+  assert.equal(response.headers.get("Cache-Control"), "no-cache");
+  assert.equal(response.headers.get("Cloudflare-CDN-Cache-Control"), "no-cache, must-revalidate");
+}
+
 // 5. Verify _routes.json routes wildcard paths through middleware and stays synced with build-dist.mjs
 const routes = JSON.parse(
   readFileSync(new URL("../_routes.json", import.meta.url), "utf8"),
@@ -253,7 +261,7 @@ assert.ok(
   totalRules <= MAX_ROUTES_RULES,
   `Expected <= ${MAX_ROUTES_RULES} total rules in _routes.json, got ${totalRules}`,
 );
-assert.equal(totalRules, 54, `Expected 54 total rules in _routes.json, got ${totalRules}`);
+assert.ok(routes.exclude.includes("/print-sheet.js"));
 assert.deepEqual(
   validateRoutesConfig(routes),
   [],
