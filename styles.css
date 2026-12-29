@@ -2523,7 +2523,6 @@ fieldset.form-row {
 /* Modals & Lightbox (base styles in shared.css) */
 .modal-card { box-shadow: var(--modal-shadow, var(--shadow-lg)); }
 .modal-header h2 { font-size: 1.05rem; }
-.modal-body { max-height: 78vh; overflow-y: auto; }
 .modal-subheading {
   margin: 0 0 6px;
   font-size: 0.94rem;
