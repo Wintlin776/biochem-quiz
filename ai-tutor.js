@@ -39,12 +39,12 @@
         if (!document.querySelector('link[data-katex-css="1"]')) {
           const link = document.createElement("link");
           link.rel = "stylesheet";
-          link.href = KATEX_BASE + "katex.min.css";
+          link.href = KATEX_BASE + "katex.min.css?v=2";
           link.setAttribute("data-katex-css", "1");
           document.head.appendChild(link);
         }
-        loadScriptOnce(KATEX_BASE + "katex.min.js")
-          .then(() => loadScriptOnce(KATEX_BASE + "contrib/mhchem.min.js").catch(() => {}))
+        loadScriptOnce(KATEX_BASE + "katex.min.js?v=2")
+          .then(() => loadScriptOnce(KATEX_BASE + "contrib/mhchem.min.js?v=2").catch(() => {}))
           .then(() => {
             if (typeof KATEX_CACHE !== "undefined") KATEX_CACHE.clear();
             katexReadyListeners.forEach(fn => {

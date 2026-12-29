@@ -177,7 +177,7 @@
       if (usedFallback || loadedChapters.has(chNum)) return Promise.resolve([]);
       if (pendingChapters.has(chNum)) return pendingChapters.get(chNum);
       let p;
-      p = fetch(versioned(shardUrlFor(chNum)))
+      p = fetch(versioned(shardUrlFor(chNum)), { cache: "no-cache" })
         .then(res => {
           if (!res.ok) throw new Error("HTTP " + res.status);
           return res.json();
@@ -257,7 +257,7 @@
       let cancelSpeculative = false;
       try {
         const predictedCh = predictInitialChapter();
-        const manifestPromise = fetch(versioned(manifestUrl));
+        const manifestPromise = fetch(versioned(manifestUrl), { cache: "no-cache" });
         const speculativePromise = fetchShard(predictedCh, () => cancelSpeculative)
           .then(qs => ({ ok: true, qs }))
           .catch(() => ({ ok: false, qs: null }));

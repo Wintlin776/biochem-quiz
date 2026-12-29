@@ -22,7 +22,7 @@ export const ALLOWED_COURSE_PREFIXES = Object.freeze([...COURSE_IDS]);
 const ALLOWED_PREFIX_SET = new Set(ALLOWED_COURSE_PREFIXES);
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
-export const EDGE_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600";
+export const EDGE_CACHE_CONTROL = "public, max-age=0, s-maxage=60, must-revalidate";
 
 export const PREVIEW_MIME_MAP = Object.freeze({
   pdf: "application/pdf",
@@ -346,6 +346,7 @@ function buildPublicCacheKey(origin, params) {
   sp.set("repo", `${MATERIALS_REPO.owner}/${MATERIALS_REPO.repo}`);
   sp.set("branch", MATERIALS_REPO.branch);
   sp.set("visibility", "public");
+  sp.set("policy", "2");
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== "") {
       sp.set(k, String(v));
