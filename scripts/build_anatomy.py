@@ -24,7 +24,7 @@ GLOBAL_KEY = "ANATOMY_DATA"
 
 # Canonical 21-chapter skeleton (names and parts unchanged from the old bank).
 CHAPTER_SPECS = [
-    (1, "绪论、解剖学术语与骨学", "Introduction, Anatomical Language and Bones", 1, "Unit 1 · 绪论与骨关节"),
+    (1, "绪论、解剖学术语与骨学", "Introduction, Anatomical Terminology and Bones", 1, "Unit 1 · 绪论与骨关节"),
     (2, "关节", "Joints", 1, "Unit 1 · 绪论与骨关节"),
     (3, "下肢浅层结构", "Superficial Structures of the Lower Limb", 2, "Unit 2 · 下肢"),
     (4, "股前内侧区", "Anterior and Medial Thigh", 2, "Unit 2 · 下肢"),
