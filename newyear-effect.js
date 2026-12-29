@@ -7,7 +7,9 @@
  *   并显示底部提示条与“播放配乐 / 关闭配乐”按钮；关闭特效时配乐一并停止。
  * - 贺卡上的半透明幕布会拦截点击；点击“开始答题”、幕布或按 Esc 后收起贺卡，
  *   特效继续以更淡、不拦截点击的方式播放，答题不受影响。
- * - “关闭特效”会关闭全部特效并写入 localStorage；之后只保留右下角“开启元旦特效”按钮。
+ * - “关闭特效”会关闭全部特效并写入 localStorage；之后只保留“开启元旦特效”按钮。
+ * - 右下角特效控制条支持鼠标 / 触摸自由拖动，位置写入 localStorage，避免遮挡“下一题”等按钮；
+ *   拖动与点击分别判定，短按仍能正常开关特效。
  * - 尊重 prefers-reduced-motion：不播放动画，只显示静态贺卡。
  */
 (function () {
@@ -17,6 +19,7 @@
 
   var STORAGE_KEY = "biochem_newyear_effect_2027_v1";
   var MUSIC_KEY = "biochem_newyear_music_2027_v1";
+  var POS_KEY = "biochem_newyear_pos_2027_v1";
   var GREETING_SESSION_KEY = "biochem_newyear_greeting_seen_2027";
   var ROOT_ID = "newYearEffectRoot";
   var COLORS = ["#ffd166", "#ff6b6b", "#f94144", "#ffe8a3", "#ff9f1c", "#ffffff", "#f72585", "#4cc9f0", "#b5f26b", "#c77dff"];
@@ -34,6 +37,24 @@
   function writePref(value) {
     try {
       window.localStorage.setItem(STORAGE_KEY, value);
+    } catch (e) {}
+  }
+
+  function readControlsPos() {
+    try {
+      var raw = window.localStorage.getItem(POS_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (parsed && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+        return { x: parsed.x, y: parsed.y };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function writeControlsPos(x, y) {
+    try {
+      window.localStorage.setItem(POS_KEY, JSON.stringify({ x: Math.round(x), y: Math.round(y) }));
     } catch (e) {}
   }
 
@@ -73,6 +94,7 @@
   var canvas = null;
   var ctx = null;
   var greeting = null;
+  var controls = null;
   var toggleBtn = null;
   var musicBtn = null;
   var liveRegion = null;
@@ -121,8 +143,11 @@
     "#" + ROOT_ID + " .ny-btn-ghost{background:transparent;color:#ffe9c7;}",
     "#" + ROOT_ID + " .ny-btn-ghost:hover{background:rgba(246,196,83,.16);}",
     "#" + ROOT_ID + " .ny-music-note{position:relative;margin:14px 0 0;font-size:12.5px;line-height:1.6;color:#ffd9a8;opacity:.9;}",
-    "#" + ROOT_ID + " .ny-controls{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 8px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;}",
-    "#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:600;color:#fff4dc;background:rgba(140,15,36,.92);border:1.5px solid #f6c453;box-shadow:0 6px 18px rgba(0,0,0,.35);}",
+    "#" + ROOT_ID + " .ny-controls{position:absolute;left:0;top:0;width:max-content;max-width:calc(100vw - 16px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;}",
+    "#" + ROOT_ID + " .ny-controls.dragging{cursor:grabbing;}",
+    "#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music{pointer-events:auto;cursor:grab;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-height:40px;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:600;color:#fff4dc;background:rgba(140,15,36,.92);border:1.5px solid #f6c453;box-shadow:0 6px 18px rgba(0,0,0,.35);}",
+    "#" + ROOT_ID + " .ny-toggle::before{content:'⠿';font-size:13px;line-height:1;opacity:.75;}",
+    "#" + ROOT_ID + " .ny-controls.dragging .ny-toggle,#" + ROOT_ID + " .ny-controls.dragging .ny-music{cursor:grabbing;}",
     "#" + ROOT_ID + " .ny-toggle:hover,#" + ROOT_ID + " .ny-music:hover{background:rgba(179,18,42,.96);}",
     "#" + ROOT_ID + " .ny-music[aria-pressed='true']{background:rgba(179,18,42,.96);box-shadow:0 0 0 3px rgba(246,196,83,.35),0 6px 18px rgba(0,0,0,.35);}",
     "#" + ROOT_ID + " .ny-toggle[hidden],#" + ROOT_ID + " .ny-music[hidden]{display:none;}",
@@ -452,8 +477,10 @@
     root.appendChild(greeting);
     greeting.querySelector("[data-ny-countdown]").textContent = countdownText();
 
-    var controls = document.createElement("div");
+    controls = document.createElement("div");
     controls.className = "ny-controls";
+    controls.setAttribute("role", "group");
+    controls.setAttribute("aria-label", "元旦特效控制，可拖动调整位置");
 
     musicBtn = document.createElement("button");
     musicBtn.type = "button";
@@ -467,6 +494,7 @@
     toggleBtn.setAttribute("data-ny-toggle", "1");
     controls.appendChild(toggleBtn);
     root.appendChild(controls);
+    setupControlsDrag();
 
     soundHint = document.createElement("div");
     soundHint.className = "ny-sound-hint";
@@ -522,6 +550,138 @@
 
     document.body.appendChild(root);
     resize();
+    window.requestAnimationFrame(applyControlsPosition);
+  }
+
+  function measureControls() {
+    // 先归零，避免已有 left 挤压 width:max-content 的测量
+    controls.style.left = "0px";
+    controls.style.top = "0px";
+    return {
+      w: controls.offsetWidth || 152,
+      h: controls.offsetHeight || 42
+    };
+  }
+
+  function clampControlsPos(x, y) {
+    var size = measureControls();
+    var pad = 8;
+    var maxX = Math.max(pad, window.innerWidth - size.w - pad);
+    // Keep the whole navigation row tappable, including restored drag positions.
+    var footer = document.getElementById("navFooter");
+    var bottom = footer && footer.offsetHeight
+      ? Math.min(window.innerHeight, footer.getBoundingClientRect().top)
+      : window.innerHeight;
+    var maxY = Math.max(pad, bottom - size.h - pad);
+    return {
+      x: Math.min(maxX, Math.max(pad, x)),
+      y: Math.min(maxY, Math.max(pad, y))
+    };
+  }
+
+  function applyControlsPosition() {
+    if (!controls || !root) return;
+    var size = measureControls();
+    var saved = readControlsPos();
+    var pos = saved
+      ? clampControlsPos(saved.x, saved.y)
+      : clampControlsPos(window.innerWidth - size.w - 14, window.innerHeight - size.h - 22);
+    controls.style.left = Math.round(pos.x) + "px";
+    controls.style.top = Math.round(pos.y) + "px";
+    controls.style.right = "auto";
+    controls.style.bottom = "auto";
+  }
+
+  function setupControlsDrag() {
+    if (!controls) return;
+    var drag = null;
+    var lastPointerDownAt = 0;
+
+    function beginDrag(source, id, clientX, clientY, target) {
+      if (drag) return false;
+      if (!target || !target.closest || !target.closest("button")) return false;
+      var rect = controls.getBoundingClientRect();
+      drag = {
+        source: source,
+        id: id,
+        startX: clientX,
+        startY: clientY,
+        originX: rect.left,
+        originY: rect.top,
+        moved: false,
+        x: rect.left,
+        y: rect.top
+      };
+      return true;
+    }
+
+    function moveDrag(source, id, clientX, clientY, pointerId) {
+      if (!drag || drag.source !== source || id !== drag.id) return;
+      var dx = clientX - drag.startX;
+      var dy = clientY - drag.startY;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        controls.classList.add("dragging");
+        if (source === "pointer" && pointerId !== undefined) {
+          try { controls.setPointerCapture(pointerId); } catch (err) {}
+        }
+      }
+      var pos = clampControlsPos(drag.originX + dx, drag.originY + dy);
+      drag.x = pos.x;
+      drag.y = pos.y;
+      controls.style.left = Math.round(pos.x) + "px";
+      controls.style.top = Math.round(pos.y) + "px";
+    }
+
+    function finishDrag(source, id, pointerId) {
+      if (!drag || drag.source !== source || id !== drag.id) return;
+      var moved = drag.moved;
+      var x = drag.x;
+      var y = drag.y;
+      drag = null;
+      if (!moved) return;
+      if (source === "pointer" && pointerId !== undefined) {
+        try { controls.releasePointerCapture(pointerId); } catch (err) {}
+      }
+      controls.classList.remove("dragging");
+      writeControlsPos(x, y);
+      var suppressClick = function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      controls.addEventListener("click", suppressClick, true);
+      window.setTimeout(function () {
+        controls.removeEventListener("click", suppressClick, true);
+      }, 0);
+    }
+
+    controls.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      lastPointerDownAt = Date.now();
+      beginDrag("pointer", e.pointerId, e.clientX, e.clientY, e.target);
+    });
+    controls.addEventListener("pointermove", function (e) {
+      moveDrag("pointer", e.pointerId, e.clientX, e.clientY, e.pointerId);
+    });
+    controls.addEventListener("pointerup", function (e) {
+      finishDrag("pointer", e.pointerId, e.pointerId);
+    });
+    controls.addEventListener("pointercancel", function (e) {
+      finishDrag("pointer", e.pointerId, e.pointerId);
+    });
+
+    // 兼容仅派发 mouse 事件的环境（与 pointer 事件去重）
+    controls.addEventListener("mousedown", function (e) {
+      if (e.button !== 0 || drag || Date.now() - lastPointerDownAt < 500) return;
+      beginDrag("mouse", 0, e.clientX, e.clientY, e.target);
+    });
+    window.addEventListener("mousemove", function (e) {
+      moveDrag("mouse", 0, e.clientX, e.clientY);
+    });
+    window.addEventListener("mouseup", function (e) {
+      finishDrag("mouse", 0);
+    });
   }
 
   function syncCardMusic() {
@@ -558,7 +718,7 @@
     greetingOpen = false;
     markGreetingSeenThisSession();
     syncUi();
-    announce("已收起元旦贺卡，特效继续播放，可随时点击右下角关闭特效或控制配乐");
+    announce("已收起元旦贺卡，特效继续播放，可随时点击特效开关关闭特效或控制配乐，开关可拖动到任意位置");
     try {
       toggleBtn.focus({ preventScroll: true });
     } catch (e) {}
@@ -590,6 +750,7 @@
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    applyControlsPosition();
     seedParticles();
   }
 
@@ -952,6 +1113,10 @@
 
   function init() {
     buildDom();
+    var footer = document.getElementById("navFooter");
+    if (footer && typeof ResizeObserver === "function") {
+      new ResizeObserver(applyControlsPosition).observe(footer);
+    }
     syncUi();
     if (enabled) startAnimation();
     // 口令验证页锁定时先不播放，解锁后再尝试自动播放。

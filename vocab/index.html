@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="vocab.css" />
   <script src="../theme.js"></script>
   <script src="../access-gate.js"></script>
-  <script defer src="../christmas-skater.js"></script>
+  <script defer src="../holiday-gate.js"></script>
   <script defer src="../newyear-effect.js"></script>
   <script defer src="../utils.js"></script>
   <script defer src="../live-announcer.js"></script>
@@ -53,7 +53,7 @@
       <div class="portal-side-divider"></div>
       <div class="vocab-side-foot">
         <div>词库总量：<b id="sideCount">—</b> 条</div>
-        <div id="sideMetaSource" class="vocab-side-meta">本地保存 · 支持离线使用</div>
+        <div id="sideMetaSource" class="vocab-side-meta">学习进度保存在本机</div>
         <div class="vocab-side-credit">
           词汇整理筛选：<b>Elystar</b><br />
           词库上游：<a href="https://github.com/Wintlin776/SomethingMayHelp" target="_blank" rel="noopener noreferrer">SomethingMayHelp</a>
@@ -137,7 +137,7 @@
             <div class="vocab-filter-row" id="browseSubjRow"></div>
             <div class="vocab-filter-row" id="browseTierRow"></div>
           </div>
-          <div class="vocab-filters">
+          <div class="vocab-filters hidden" id="browseTopicWrap">
             <div class="vocab-filter-row" id="browseTopicRow"></div>
           </div>
           <div class="vocab-filters vocab-filters-between vocab-filters-last">
