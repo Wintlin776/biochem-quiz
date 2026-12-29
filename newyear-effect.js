@@ -1,8 +1,12 @@
 /* 元旦 2027 全屏特效（仅生化页面 biochem.html / /biochem）
  * - 自包含：无依赖，样式由脚本注入（CSP 允许 'unsafe-inline' 样式，不允许内联脚本）。
- * - 烟花 + 飘落的金色光点 + 两侧灯笼 + “元旦快乐 2027” 贺卡。
+ * - 画面：多层烟花（上升拖尾、球形 / 环形 / 柳树 / 双色爆裂、闪烁余烬）、闪烁星光、
+ *   飘落的金色纸屑与花瓣、一串会摇摆的灯笼、边缘呼吸光晕，以及贺卡上的“距离 2027 元旦”倒计时。
+ * - 配乐：浏览器内用 Web Audio 实时合成的【原创】喜庆器乐，不是任何已有歌曲的录音或旋律。
+ *   浏览器禁止自动播放声音，因此只在用户点击“开始答题”或“播放原创喜庆配乐”后才开始；
+ *   提供“暂停配乐”按钮；关闭特效时配乐一并停止。
  * - 贺卡上的半透明幕布会拦截点击；点击“开始答题”、幕布或按 Esc 后收起贺卡，
- *   烟花继续以不拦截点击的方式播放，答题不受影响。
+ *   特效继续以更淡、不拦截点击的方式播放，答题不受影响。
  * - “关闭特效”会关闭全部特效并写入 localStorage；之后只保留右下角“开启元旦特效”按钮。
  * - 尊重 prefers-reduced-motion：不播放动画，只显示静态贺卡。
  */
@@ -12,8 +16,11 @@
   if (window.__biochemNewYear2027) return;
 
   var STORAGE_KEY = "biochem_newyear_effect_2027_v1";
+  var MUSIC_KEY = "biochem_newyear_music_2027_v1";
   var ROOT_ID = "newYearEffectRoot";
-  var COLORS = ["#ffd166", "#ff6b6b", "#f94144", "#ffe8a3", "#ff9f1c", "#ffffff", "#f72585", "#4cc9f0"];
+  var COLORS = ["#ffd166", "#ff6b6b", "#f94144", "#ffe8a3", "#ff9f1c", "#ffffff", "#f72585", "#4cc9f0", "#b5f26b", "#c77dff"];
+  var CONFETTI_COLORS = ["#ffd166", "#f6c453", "#fff1b8", "#ffb703", "#f94144", "#ff8fab"];
+  var PETAL_COLORS = ["#ff8fab", "#ffb3c6", "#ff5d8f", "#ffd6e0", "#fb6f92"];
 
   function readPref() {
     try {
@@ -35,68 +42,110 @@
   } catch (e) {}
 
   var enabled = readPref() !== "off";
+  // 配乐开关单独记忆：用户关掉配乐后，下次进入不再自动播放。
+  var musicWanted = (function () {
+    try {
+      return window.localStorage.getItem(MUSIC_KEY) !== "off";
+    } catch (e) {
+      return true;
+    }
+  })();
+  var soundHint = null;
+  var hintDismissed = false;
+  var gestureArmed = false;
   var greetingOpen = true;
   var root = null;
   var canvas = null;
   var ctx = null;
   var greeting = null;
   var toggleBtn = null;
+  var musicBtn = null;
   var liveRegion = null;
   var rafId = 0;
   var rockets = [];
   var sparks = [];
-  var snow = [];
+  var glitter = [];
+  var confetti = [];
+  var petals = [];
+  var twinkles = [];
+  var flashes = [];
   var lastLaunch = 0;
+  var lastFinale = 0;
   var width = 0;
   var height = 0;
   var dpr = 1;
+  var isSmall = false;
 
   var CSS = [
-    "#" + ROOT_ID + "{position:fixed;inset:0;z-index:9000;pointer-events:none;font-family:inherit;}",
+    "#" + ROOT_ID + "{position:fixed;inset:0;z-index:9000;pointer-events:none;font-family:inherit;overflow:hidden;}",
     "#" + ROOT_ID + " .ny-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}",
-    "#" + ROOT_ID + " .ny-lantern{position:absolute;top:-6px;width:64px;pointer-events:none;transform-origin:50% 0;animation:ny-swing 4.5s ease-in-out infinite;filter:drop-shadow(0 6px 14px rgba(255,80,40,.45));}",
-    "#" + ROOT_ID + " .ny-lantern-left{left:max(12px,3vw);}",
-    "#" + ROOT_ID + " .ny-lantern-right{right:max(12px,3vw);animation-delay:-2.2s;}",
+    "#" + ROOT_ID + " .ny-glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 110%,rgba(255,120,40,.28),transparent 55%),radial-gradient(ellipse at 0% 0%,rgba(255,60,60,.22),transparent 40%),radial-gradient(ellipse at 100% 0%,rgba(255,60,60,.22),transparent 40%);animation:ny-breathe 3.6s ease-in-out infinite;}",
+    "#" + ROOT_ID + ".ny-ambient .ny-glow{opacity:.45;}",
+    "#" + ROOT_ID + " .ny-lanterns{position:absolute;inset:0;pointer-events:none;transition:opacity .4s ease;}",
+    "#" + ROOT_ID + ".ny-ambient .ny-lanterns{opacity:.7;}",
+    "#" + ROOT_ID + " .ny-lantern{position:absolute;top:-4px;width:58px;pointer-events:none;transform-origin:50% 0;animation:ny-swing 3.8s ease-in-out infinite;filter:drop-shadow(0 6px 18px rgba(255,90,40,.75));}",
     "#" + ROOT_ID + " .ny-lantern svg{display:block;width:100%;height:auto;}",
-    "#" + ROOT_ID + " .ny-greeting{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto;background:radial-gradient(ellipse at center,rgba(20,8,30,.55),rgba(5,8,22,.78));transition:opacity .35s ease;}",
+    "#" + ROOT_ID + " .ny-lantern .ny-body{transform-origin:32px 52px;animation:ny-lantern-glow 2.4s ease-in-out infinite;}",
+    "#" + ROOT_ID + " .ny-greeting{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto;background:radial-gradient(ellipse at center,rgba(20,8,30,.38),rgba(5,8,22,.62));transition:opacity .35s ease;}",
     "#" + ROOT_ID + " .ny-greeting[hidden]{display:none;}",
-    "#" + ROOT_ID + " .ny-card{position:relative;width:min(440px,92vw);padding:34px 26px 26px;border-radius:22px;text-align:center;color:#fff7e6;background:linear-gradient(160deg,#b3122a 0%,#8c0f24 55%,#5e0a1a 100%);border:2px solid #f6c453;box-shadow:0 24px 60px rgba(0,0,0,.5),inset 0 0 0 6px rgba(246,196,83,.18);animation:ny-pop .55s cubic-bezier(.2,.9,.3,1.2) both;}",
+    "#" + ROOT_ID + " .ny-card{position:relative;width:min(460px,92vw);padding:30px 26px 24px;border-radius:22px;text-align:center;color:#fff7e6;background:linear-gradient(160deg,#b3122a 0%,#8c0f24 55%,#5e0a1a 100%);border:2px solid #f6c453;box-shadow:0 24px 60px rgba(0,0,0,.5),inset 0 0 0 6px rgba(246,196,83,.18),0 0 60px rgba(255,170,60,.35);animation:ny-pop .55s cubic-bezier(.2,.9,.3,1.2) both;overflow:hidden;}",
+    "#" + ROOT_ID + " .ny-card::before{content:'';position:absolute;top:-60%;left:-80%;width:60%;height:220%;background:linear-gradient(100deg,transparent,rgba(255,240,190,.28),transparent);transform:rotate(12deg);animation:ny-shine 3.8s ease-in-out infinite;pointer-events:none;}",
     "#" + ROOT_ID + " .ny-kicker{margin:0 0 6px;font-size:15px;letter-spacing:.35em;color:#ffd98a;}",
-    "#" + ROOT_ID + " .ny-title{margin:0;font-size:clamp(40px,9vw,64px);line-height:1.15;font-weight:800;letter-spacing:.12em;color:#ffe08a;text-shadow:0 3px 0 #7a0b1c,0 0 22px rgba(255,200,90,.55);}",
+    "#" + ROOT_ID + " .ny-title{margin:0;font-size:clamp(40px,9vw,64px);line-height:1.15;font-weight:800;letter-spacing:.12em;color:#ffe08a;text-shadow:0 3px 0 #7a0b1c,0 0 22px rgba(255,200,90,.55);animation:ny-title-glow 2.2s ease-in-out infinite;}",
     "#" + ROOT_ID + " .ny-year{margin:6px 0 0;font-size:clamp(34px,8vw,56px);font-weight:800;letter-spacing:.2em;color:#fff;text-shadow:0 0 18px rgba(255,214,102,.7);}",
-    "#" + ROOT_ID + " .ny-sub{margin:14px 0 22px;font-size:15px;line-height:1.7;color:#ffe9c7;}",
+    "#" + ROOT_ID + " .ny-countdown{display:inline-block;margin:12px 0 0;padding:5px 14px;border-radius:999px;font-size:14px;font-weight:600;color:#6b0a1a;background:linear-gradient(90deg,#ffe08a,#f6c453);box-shadow:0 0 16px rgba(255,214,102,.45);}",
+    "#" + ROOT_ID + " .ny-countdown:empty{display:none;}",
+    "#" + ROOT_ID + " .ny-sub{margin:12px 0 18px;font-size:15px;line-height:1.7;color:#ffe9c7;}",
     "#" + ROOT_ID + " .ny-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;}",
     "#" + ROOT_ID + " button{font:inherit;cursor:pointer;}",
-    "#" + ROOT_ID + " .ny-btn{min-height:44px;padding:10px 22px;border-radius:999px;font-size:16px;font-weight:600;border:2px solid #f6c453;transition:transform .15s ease,background .15s ease;}",
+    "#" + ROOT_ID + " .ny-btn{min-height:44px;padding:10px 20px;border-radius:999px;font-size:16px;font-weight:600;border:2px solid #f6c453;transition:transform .15s ease,background .15s ease;}",
     "#" + ROOT_ID + " .ny-btn:hover{transform:translateY(-1px);}",
-    "#" + ROOT_ID + " .ny-btn:focus-visible,#" + ROOT_ID + " .ny-toggle:focus-visible{outline:3px solid #fff;outline-offset:3px;}",
+    "#" + ROOT_ID + " .ny-btn:focus-visible,#" + ROOT_ID + " .ny-toggle:focus-visible,#" + ROOT_ID + " .ny-music:focus-visible{outline:3px solid #fff;outline-offset:3px;}",
     "#" + ROOT_ID + " .ny-btn-primary{background:#f6c453;color:#6b0a1a;}",
     "#" + ROOT_ID + " .ny-btn-primary:hover{background:#ffd978;}",
     "#" + ROOT_ID + " .ny-btn-ghost{background:transparent;color:#ffe9c7;}",
     "#" + ROOT_ID + " .ny-btn-ghost:hover{background:rgba(246,196,83,.16);}",
-    "#" + ROOT_ID + " .ny-toggle{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 8px);pointer-events:auto;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:600;color:#fff4dc;background:rgba(140,15,36,.92);border:1.5px solid #f6c453;box-shadow:0 6px 18px rgba(0,0,0,.35);}",
-    "#" + ROOT_ID + " .ny-toggle:hover{background:rgba(179,18,42,.96);}",
-    "#" + ROOT_ID + " .ny-toggle[hidden]{display:none;}",
+    "#" + ROOT_ID + " .ny-music-note{position:relative;margin:14px 0 0;font-size:12.5px;line-height:1.6;color:#ffd9a8;opacity:.9;}",
+    "#" + ROOT_ID + " .ny-controls{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 8px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;}",
+    "#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:600;color:#fff4dc;background:rgba(140,15,36,.92);border:1.5px solid #f6c453;box-shadow:0 6px 18px rgba(0,0,0,.35);}",
+    "#" + ROOT_ID + " .ny-toggle:hover,#" + ROOT_ID + " .ny-music:hover{background:rgba(179,18,42,.96);}",
+    "#" + ROOT_ID + " .ny-music[aria-pressed='true']{background:rgba(179,18,42,.96);box-shadow:0 0 0 3px rgba(246,196,83,.35),0 6px 18px rgba(0,0,0,.35);}",
+    "#" + ROOT_ID + " .ny-toggle[hidden],#" + ROOT_ID + " .ny-music[hidden]{display:none;}",
+    "#" + ROOT_ID + " .ny-sound-hint{position:absolute;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 10px);transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:min(560px,calc(100vw - 24px));padding:10px 12px 10px 16px;border-radius:16px;font-size:14px;line-height:1.5;color:#fff4dc;background:rgba(120,12,30,.95);border:1.5px solid #f6c453;box-shadow:0 10px 28px rgba(0,0,0,.4);animation:ny-hint-in .35s ease both;}",
+    "#" + ROOT_ID + " .ny-sound-hint[hidden]{display:none;}",
+    "#" + ROOT_ID + " .ny-sound-hint button{flex:none;min-height:36px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;border:1.5px solid #f6c453;}",
+    "#" + ROOT_ID + " .ny-hint-play{background:#f6c453;color:#6b0a1a;}",
+    "#" + ROOT_ID + " .ny-hint-x{background:transparent;color:#ffe9c7;}",
+    "#" + ROOT_ID + " .ny-sound-hint button:focus-visible{outline:3px solid #fff;outline-offset:2px;}",
+    "@keyframes ny-hint-in{from{opacity:0;transform:translate(-50%,10px);}to{opacity:1;transform:translate(-50%,0);}}",
+    "#" + ROOT_ID + " .ny-sound-hint [data-ny-hint-text]{flex:1 1 auto;min-width:0;}",
+    "@media (max-width:640px){#" + ROOT_ID + " .ny-sound-hint{left:12px;right:12px;transform:none;max-width:none;flex-wrap:wrap;font-size:13px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 6px);animation:none;}#" + ROOT_ID + " .ny-sound-hint [data-ny-hint-text]{flex:1 1 100%;}}",
+    "@media (prefers-reduced-motion:reduce){#" + ROOT_ID + " .ny-sound-hint{animation:none;}}",
     "#" + ROOT_ID + " .ny-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}",
-    "@keyframes ny-swing{0%,100%{transform:rotate(-4deg);}50%{transform:rotate(4deg);}}",
+    "@keyframes ny-swing{0%,100%{transform:rotate(-9deg);}50%{transform:rotate(9deg);}}",
+    "@keyframes ny-lantern-glow{0%,100%{opacity:.88;}50%{opacity:1;}}",
+    "@keyframes ny-breathe{0%,100%{opacity:.55;}50%{opacity:1;}}",
+    "@keyframes ny-shine{0%{left:-80%;}55%,100%{left:130%;}}",
+    "@keyframes ny-title-glow{0%,100%{text-shadow:0 3px 0 #7a0b1c,0 0 16px rgba(255,200,90,.45);}50%{text-shadow:0 3px 0 #7a0b1c,0 0 34px rgba(255,220,120,.95);}}",
     "@keyframes ny-pop{from{opacity:0;transform:scale(.8) translateY(16px);}to{opacity:1;transform:none;}}",
-    "@media (max-width:480px){#" + ROOT_ID + " .ny-lantern{width:44px;}#" + ROOT_ID + " .ny-card{padding:28px 18px 20px;}}",
-    "@media (prefers-reduced-motion:reduce){#" + ROOT_ID + " .ny-lantern,#" + ROOT_ID + " .ny-card{animation:none;}}"
+    "@media (max-width:480px){#" + ROOT_ID + " .ny-lantern{width:46px;}#" + ROOT_ID + " .ny-card{padding:24px 16px 18px;}#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music{font-size:13px;padding:7px 12px;}}",
+    "@media (prefers-reduced-motion:reduce){#" + ROOT_ID + " .ny-lantern,#" + ROOT_ID + " .ny-lantern .ny-body,#" + ROOT_ID + " .ny-glow,#" + ROOT_ID + " .ny-card,#" + ROOT_ID + " .ny-card::before,#" + ROOT_ID + " .ny-title{animation:none;}#" + ROOT_ID + " .ny-card::before{display:none;}}"
   ].join("\n");
 
   function lanternSvg(char) {
     return (
-      '<svg viewBox="0 0 64 120" aria-hidden="true" focusable="false">' +
-      '<line x1="32" y1="0" x2="32" y2="16" stroke="#f6c453" stroke-width="2"/>' +
-      '<rect x="22" y="15" width="20" height="6" rx="2" fill="#f6c453"/>' +
-      '<ellipse cx="32" cy="52" rx="27" ry="30" fill="#d81e2c"/>' +
-      '<ellipse cx="32" cy="52" rx="17" ry="30" fill="none" stroke="#f6c453" stroke-width="1.4" opacity=".8"/>' +
-      '<ellipse cx="32" cy="52" rx="7" ry="30" fill="none" stroke="#f6c453" stroke-width="1.2" opacity=".6"/>' +
-      '<rect x="22" y="81" width="20" height="6" rx="2" fill="#f6c453"/>' +
-      '<line x1="32" y1="87" x2="32" y2="104" stroke="#f6c453" stroke-width="2"/>' +
-      '<circle cx="32" cy="106" r="3" fill="#f6c453"/>' +
-      '<text x="32" y="60" text-anchor="middle" font-size="22" font-weight="700" fill="#ffe08a">' + char + "</text>" +
-      "</svg>"
+      '<svg viewBox="0 0 64 128" aria-hidden="true" focusable="false">' +
+      '<line x1="32" y1="0" x2="32" y2="18" stroke="#f6c453" stroke-width="2"/>' +
+      '<g class="ny-body">' +
+      '<rect x="22" y="17" width="20" height="6" rx="2" fill="#f6c453"/>' +
+      '<ellipse cx="32" cy="54" rx="27" ry="30" fill="#d81e2c"/>' +
+      '<ellipse cx="32" cy="54" rx="17" ry="30" fill="none" stroke="#f6c453" stroke-width="1.4" opacity=".8"/>' +
+      '<ellipse cx="32" cy="54" rx="7" ry="30" fill="none" stroke="#f6c453" stroke-width="1.2" opacity=".6"/>' +
+      '<rect x="22" y="83" width="20" height="6" rx="2" fill="#f6c453"/>' +
+      '<line x1="32" y1="89" x2="32" y2="106" stroke="#f6c453" stroke-width="2"/>' +
+      '<path d="M27 106h10l-2 16h-6z" fill="#e0a526"/>' +
+      '<text x="32" y="62" text-anchor="middle" font-size="22" font-weight="700" fill="#ffe08a">' + char + "</text>" +
+      "</g></svg>"
     );
   }
 
@@ -104,8 +153,300 @@
     if (liveRegion) liveRegion.textContent = text;
   }
 
+  // ---------- 倒计时（按北京时间） ----------
+  function countdownText() {
+    var target = Date.UTC(2026, 11, 31, 16, 0, 0); // 2027-01-01 00:00 UTC+8
+    var now = Date.now();
+    var day = 86400000;
+    if (now >= target + day) return "";
+    if (now >= target) return "🎊 2027 元旦快乐！";
+    var days = Math.ceil((target - now) / day);
+    if (days <= 1) return "⏳ 今天就是 2027 元旦前夜，一起倒数吧！";
+    return "⏳ 距离 2027 元旦还有 " + days + " 天";
+  }
+
+  // ---------- 原创喜庆配乐（Web Audio 实时合成） ----------
+  var music = {
+    ctx: null,
+    master: null,
+    timer: 0,
+    playing: false,
+    nextTime: 0,
+    step: 0,
+    noise: null
+  };
+  var BPM = 116;
+  var STEP = 60 / BPM / 2; // 八分音符
+  // 原创旋律：五声音阶上的自编乐句（MIDI 音高，0 表示休止），每小节 8 个八分音符
+  var MELODY = [
+    74, 0, 76, 79, 81, 79, 76, 74,
+    72, 74, 76, 0, 74, 72, 69, 0,
+    69, 72, 74, 76, 79, 0, 81, 79,
+    76, 74, 72, 74, 69, 0, 0, 0,
+    81, 81, 79, 81, 84, 0, 81, 79,
+    76, 79, 81, 84, 86, 84, 81, 79,
+    74, 76, 79, 76, 74, 72, 74, 76,
+    74, 0, 69, 0, 74, 0, 0, 0
+  ];
+  var BASS = [50, 50, 45, 45, 47, 47, 50, 45]; // 每小节根音
+
+  function midiHz(m) {
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
+
+  function ensureAudio() {
+    if (music.ctx) return true;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    try {
+      music.ctx = new AC();
+    } catch (e) {
+      return false;
+    }
+    var ctxA = music.ctx;
+    music.master = ctxA.createGain();
+    music.master.gain.value = 0.0001;
+    var comp = ctxA.createDynamicsCompressor ? ctxA.createDynamicsCompressor() : null;
+    if (comp) {
+      music.master.connect(comp);
+      comp.connect(ctxA.destination);
+    } else {
+      music.master.connect(ctxA.destination);
+    }
+    var len = Math.floor(ctxA.sampleRate * 1);
+    music.noise = ctxA.createBuffer(1, len, ctxA.sampleRate);
+    var data = music.noise.getChannelData(0);
+    for (var i = 0; i < len; i += 1) data[i] = Math.random() * 2 - 1;
+    return true;
+  }
+
+  function pluck(freq, t, dur, vol, type) {
+    var c = music.ctx;
+    var o = c.createOscillator();
+    var g = c.createGain();
+    o.type = type || "triangle";
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(music.master);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+    // 泛音，让音色更亮，接近弹拨乐器
+    var o2 = c.createOscillator();
+    var g2 = c.createGain();
+    o2.type = "sine";
+    o2.frequency.setValueAtTime(freq * 2, t);
+    g2.gain.setValueAtTime(0.0001, t);
+    g2.gain.exponentialRampToValueAtTime(vol * 0.35, t + 0.008);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.5);
+    o2.connect(g2);
+    g2.connect(music.master);
+    o2.start(t);
+    o2.stop(t + dur);
+  }
+
+  function drum(t, vol) {
+    var c = music.ctx;
+    var o = c.createOscillator();
+    var g = c.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(48, t + 0.18);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    o.connect(g);
+    g.connect(music.master);
+    o.start(t);
+    o.stop(t + 0.3);
+  }
+
+  function noiseHit(t, dur, vol, freq, type) {
+    var c = music.ctx;
+    var s = c.createBufferSource();
+    s.buffer = music.noise;
+    var f = c.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    var g = c.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f);
+    f.connect(g);
+    g.connect(music.master);
+    s.start(t);
+    s.stop(t + dur + 0.02);
+  }
+
+  function scheduleStep(step, t) {
+    var idx = step % MELODY.length;
+    var bar = Math.floor(idx / 8);
+    var inBar = idx % 8;
+    var m = MELODY[idx];
+    if (m) pluck(midiHz(m), t, STEP * 1.8, 0.22, "triangle");
+    if (inBar === 0 || inBar === 4) pluck(midiHz(BASS[bar]), t, STEP * 3.2, 0.26, "sine");
+    if (inBar === 3 || inBar === 6) pluck(midiHz(BASS[bar] + 7), t, STEP * 1.4, 0.12, "sine");
+    if (inBar % 2 === 0) drum(t, inBar === 0 ? 0.55 : 0.4);
+    if (inBar % 2 === 1) noiseHit(t, 0.06, 0.08, 7000, "highpass");
+    if (inBar === 2 || inBar === 6) noiseHit(t, 0.12, 0.16, 1800, "bandpass");
+    // 每轮结尾加一小段锣镲
+    if (idx === MELODY.length - 1) noiseHit(t, 0.9, 0.12, 4500, "highpass");
+  }
+
+  function scheduler() {
+    if (!music.playing || !music.ctx) return;
+    var c = music.ctx;
+    while (music.nextTime < c.currentTime + 0.25) {
+      scheduleStep(music.step, music.nextTime);
+      music.nextTime += STEP;
+      music.step += 1;
+    }
+  }
+
+  function writeMusicPref(on) {
+    musicWanted = !!on;
+    try {
+      window.localStorage.setItem(MUSIC_KEY, on ? "on" : "off");
+    } catch (e) {}
+  }
+
+  function isAudible() {
+    return !!(music.playing && music.ctx && music.ctx.state === "running");
+  }
+
+  function showSoundHint(kind) {
+    if (!soundHint || hintDismissed || !enabled) return;
+    var text = soundHint.querySelector("[data-ny-hint-text]");
+    var play = soundHint.querySelector("[data-ny-hint-play]");
+    if (kind === "off") {
+      text.textContent = "🔇 元旦配乐当前是关闭的。想听的话，请打开声音并点击播放。";
+      play.textContent = "♪ 打开配乐";
+    } else {
+      text.textContent = "🔇 浏览器暂时阻止了自动播放声音。请确认已打开声音，然后点击播放原创喜庆配乐。";
+      play.textContent = "♪ 点击播放";
+    }
+    soundHint.hidden = false;
+  }
+
+  function hideSoundHint() {
+    if (soundHint) soundHint.hidden = true;
+  }
+
+  // 自动播放被拦截时，等用户第一次点击或按键（浏览器视为允许播放的操作）再开始。
+  function armGestureStart() {
+    if (gestureArmed) return;
+    gestureArmed = true;
+    var handler = function (e) {
+      if (!gestureArmed) return;
+      if (e && e.target && e.target.closest && e.target.closest("[data-ny-music],[data-ny-music-card],[data-ny-close],[data-ny-toggle],[data-ny-hint-x]")) return;
+      gestureArmed = false;
+      document.removeEventListener("pointerdown", handler, true);
+      document.removeEventListener("keydown", handler, true);
+      if (enabled && musicWanted && !isAudible()) startMusic(false);
+    };
+    document.addEventListener("pointerdown", handler, true);
+    document.addEventListener("keydown", handler, true);
+  }
+
+  function tryAutoplayMusic() {
+    if (!enabled) return;
+    if (!musicWanted) {
+      showSoundHint("off");
+      syncUi();
+      return;
+    }
+    startMusic(false);
+    window.setTimeout(function () {
+      if (!enabled || !musicWanted) return;
+      if (isAudible()) {
+        hideSoundHint();
+      } else {
+        showSoundHint("blocked");
+        armGestureStart();
+      }
+      syncUi();
+    }, 700);
+  }
+
+  function startMusic(byUser) {
+    if (!enabled) return;
+    if (byUser) writeMusicPref(true);
+    if (!ensureAudio()) {
+      announce("当前浏览器不支持配乐播放");
+      return;
+    }
+    var c = music.ctx;
+    if (c.state !== "running" && c.resume) {
+      try {
+        var rp = c.resume();
+        if (rp && rp.then) rp.then(function () { if (isAudible()) hideSoundHint(); syncUi(); }, function () {});
+      } catch (e) {}
+    }
+    if (music.playing) {
+      syncUi();
+      return;
+    }
+    music.playing = true;
+    music.step = 0;
+    music.nextTime = c.currentTime + 0.08;
+    music.master.gain.cancelScheduledValues(c.currentTime);
+    music.master.gain.setValueAtTime(0.0001, c.currentTime);
+    music.master.gain.exponentialRampToValueAtTime(0.55, c.currentTime + 0.6);
+    scheduler();
+    music.timer = window.setInterval(scheduler, 60);
+    if (byUser) hideSoundHint();
+    syncUi();
+    announce("原创喜庆配乐开始播放");
+  }
+
+  function stopMusic(silent, byUser) {
+    if (byUser) writeMusicPref(false);
+    if (!music.playing) {
+      syncUi();
+      return;
+    }
+    music.playing = false;
+    if (music.timer) window.clearInterval(music.timer);
+    music.timer = 0;
+    var c = music.ctx;
+    if (c && music.master) {
+      try {
+        music.master.gain.cancelScheduledValues(c.currentTime);
+        music.master.gain.setTargetAtTime(0.0001, c.currentTime, 0.08);
+      } catch (e) {}
+    }
+    syncUi();
+    if (!silent) announce("配乐已暂停");
+  }
+
+  // ---------- DOM ----------
+  function buildLanterns() {
+    var wrap = document.createElement("div");
+    wrap.className = "ny-lanterns";
+    wrap.setAttribute("aria-hidden", "true");
+    // [side, offset, scale, char, duration, delay]
+    var spec = isSmall
+      ? [["left", "2%", 1, "元", 3.4, 0], ["right", "2%", 1, "旦", 3.9, -1.6]]
+      : [["left", "2.5%", 1.25, "元", 3.6, 0], ["left", "10%", 0.85, "快", 4.4, -1.2],
+         ["right", "2.5%", 1.25, "旦", 3.8, -1.8], ["right", "10%", 0.85, "乐", 4.2, -0.6]];
+    for (var i = 0; i < spec.length; i += 1) {
+      var sp = spec[i];
+      var l = document.createElement("div");
+      l.className = "ny-lantern";
+      l.style[sp[0]] = sp[1];
+      l.style.width = Math.round((isSmall ? 46 : 58) * sp[2]) + "px";
+      l.style.animationDuration = sp[4] + "s";
+      l.style.animationDelay = sp[5] + "s";
+      l.innerHTML = lanternSvg(sp[3]);
+      wrap.appendChild(l);
+    }
+    return wrap;
+  }
+
   function buildDom() {
     if (root) return;
+    isSmall = window.innerWidth <= 480;
     var style = document.createElement("style");
     style.setAttribute("data-newyear-effect", "1");
     style.textContent = CSS;
@@ -115,22 +456,17 @@
     root.id = ROOT_ID;
     root.setAttribute("data-newyear-effect", "2027");
 
+    var glow = document.createElement("div");
+    glow.className = "ny-glow";
+    glow.setAttribute("aria-hidden", "true");
+    root.appendChild(glow);
+
     canvas = document.createElement("canvas");
     canvas.className = "ny-canvas";
     canvas.setAttribute("aria-hidden", "true");
     root.appendChild(canvas);
 
-    var left = document.createElement("div");
-    left.className = "ny-lantern ny-lantern-left";
-    left.setAttribute("aria-hidden", "true");
-    left.innerHTML = lanternSvg("元");
-    root.appendChild(left);
-
-    var right = document.createElement("div");
-    right.className = "ny-lantern ny-lantern-right";
-    right.setAttribute("aria-hidden", "true");
-    right.innerHTML = lanternSvg("旦");
-    root.appendChild(right);
+    root.appendChild(buildLanterns());
 
     greeting = document.createElement("div");
     greeting.className = "ny-greeting";
@@ -142,18 +478,56 @@
       '<p class="ny-kicker">新年快乐 · HAPPY NEW YEAR</p>' +
       '<h2 class="ny-title" id="nyTitle">元旦快乐</h2>' +
       '<p class="ny-year">2027</p>' +
+      '<p class="ny-countdown" data-ny-countdown></p>' +
       '<p class="ny-sub">愿新的一年里，每一道题都记得牢、每一场考试都稳稳发挥。<br/>生化与分子生物学题库祝你元旦快乐！</p>' +
       '<div class="ny-actions">' +
       '<button type="button" class="ny-btn ny-btn-primary" data-ny-start>开始答题</button>' +
+      '<button type="button" class="ny-btn ny-btn-ghost" data-ny-music-card>♪ 播放原创喜庆配乐</button>' +
       '<button type="button" class="ny-btn ny-btn-ghost" data-ny-close>关闭特效</button>' +
-      "</div></div>";
+      "</div>" +
+      '<p class="ny-music-note">配乐是浏览器实时合成的原创喜庆器乐，不是《好运来》。<br/>进入页面时会尝试自动播放；如果浏览器拦截了声音，点击页面任意处即可开始。</p>' +
+      "</div>";
     root.appendChild(greeting);
+    greeting.querySelector("[data-ny-countdown]").textContent = countdownText();
+
+    var controls = document.createElement("div");
+    controls.className = "ny-controls";
+
+    musicBtn = document.createElement("button");
+    musicBtn.type = "button";
+    musicBtn.className = "ny-music";
+    musicBtn.setAttribute("data-ny-music", "1");
+    controls.appendChild(musicBtn);
 
     toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
     toggleBtn.className = "ny-toggle";
     toggleBtn.setAttribute("data-ny-toggle", "1");
-    root.appendChild(toggleBtn);
+    controls.appendChild(toggleBtn);
+    root.appendChild(controls);
+
+    soundHint = document.createElement("div");
+    soundHint.className = "ny-sound-hint";
+    soundHint.setAttribute("data-ny-sound-hint", "1");
+    soundHint.setAttribute("role", "status");
+    soundHint.hidden = true;
+    soundHint.innerHTML =
+      '<span data-ny-hint-text></span>' +
+      '<button type="button" class="ny-hint-play" data-ny-hint-play>♪ 点击播放</button>' +
+      '<button type="button" class="ny-hint-x" data-ny-hint-x aria-label="关闭提示">✕</button>';
+    root.appendChild(soundHint);
+    soundHint.querySelector("[data-ny-hint-play]").addEventListener("click", function () {
+      hintDismissed = false;
+      startMusic(true);
+      window.setTimeout(function () {
+        if (isAudible()) hideSoundHint();
+        syncUi();
+      }, 300);
+    });
+    soundHint.querySelector("[data-ny-hint-x]").addEventListener("click", function () {
+      hintDismissed = true;
+      hideSoundHint();
+    });
 
     liveRegion = document.createElement("div");
     liveRegion.className = "ny-live";
@@ -161,7 +535,13 @@
     root.appendChild(liveRegion);
 
     greeting.querySelector("[data-ny-start]").addEventListener("click", function () {
+      if (musicWanted && !isAudible()) startMusic(false);
       dismissGreeting();
+    });
+    greeting.querySelector("[data-ny-music-card]").addEventListener("click", function () {
+      if (isAudible()) stopMusic(false, true);
+      else startMusic(true);
+      syncCardMusic();
     });
     greeting.querySelector("[data-ny-close]").addEventListener("click", function () {
       setEnabled(false, true);
@@ -172,38 +552,49 @@
     toggleBtn.addEventListener("click", function () {
       setEnabled(!enabled, true);
     });
+    musicBtn.addEventListener("click", function () {
+      if (isAudible()) stopMusic(false, true);
+      else startMusic(true);
+    });
 
     document.body.appendChild(root);
     resize();
   }
 
+  function syncCardMusic() {
+    if (!greeting) return;
+    var b = greeting.querySelector("[data-ny-music-card]");
+    if (b) b.textContent = isAudible() ? "⏸ 关闭配乐" : "♪ 播放原创喜庆配乐";
+  }
+
   function syncUi() {
     if (!root) return;
-    var lanterns = root.querySelectorAll(".ny-lantern");
-    for (var i = 0; i < lanterns.length; i += 1) {
-      lanterns[i].style.display = enabled && greetingOpen ? "" : "none";
-    }
+    var garland = root.querySelector(".ny-lanterns");
+    var glow = root.querySelector(".ny-glow");
+    if (garland) garland.style.display = enabled ? "" : "none";
+    if (glow) glow.style.display = enabled ? "" : "none";
+    root.classList.toggle("ny-ambient", enabled && !greetingOpen);
     canvas.style.display = enabled && !reducedMotion ? "" : "none";
-    if (enabled && greetingOpen) {
-      greeting.hidden = false;
-    } else {
-      greeting.hidden = true;
-    }
-    if (enabled && greetingOpen) {
-      toggleBtn.hidden = true;
-    } else {
-      toggleBtn.hidden = false;
-    }
+    greeting.hidden = !(enabled && greetingOpen);
+    toggleBtn.hidden = enabled && greetingOpen;
     toggleBtn.textContent = enabled ? "🎆 关闭特效" : "🎆 开启元旦特效";
     toggleBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
     toggleBtn.title = enabled ? "关闭元旦特效" : "开启元旦特效";
+
+    musicBtn.hidden = !(enabled && !greetingOpen);
+    musicBtn.textContent = isAudible() ? "🔇 关闭配乐" : "♪ 播放原创喜庆配乐";
+    musicBtn.setAttribute("aria-pressed", isAudible() ? "true" : "false");
+    musicBtn.title = isAudible() ? "关闭原创喜庆配乐" : "播放原创喜庆配乐（浏览器合成，非《好运来》）";
+    if (isAudible()) hideSoundHint();
+    if (!enabled) hideSoundHint();
+    syncCardMusic();
   }
 
   function dismissGreeting() {
     if (!enabled || !greetingOpen) return;
     greetingOpen = false;
     syncUi();
-    announce("已收起元旦贺卡，烟花特效继续播放，可随时点击右下角关闭特效");
+    announce("已收起元旦贺卡，特效继续播放，可随时点击右下角关闭特效或控制配乐");
     try {
       toggleBtn.focus({ preventScroll: true });
     } catch (e) {}
@@ -216,13 +607,17 @@
       greetingOpen = true;
       startAnimation();
       announce("已开启元旦特效");
+      if (musicWanted) tryAutoplayMusic();
+      else showSoundHint("off");
     } else {
       stopAnimation();
+      stopMusic(true);
       announce("已关闭元旦特效");
     }
     syncUi();
   }
 
+  // ---------- 粒子 ----------
   function resize() {
     if (!canvas) return;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -231,116 +626,338 @@
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    seedSnow();
+    seedParticles();
   }
 
-  function seedSnow() {
-    var count = Math.round(Math.min(70, Math.max(24, width / 18)));
-    snow = [];
-    for (var i = 0; i < count; i += 1) {
-      snow.push({
+  function seedParticles() {
+    var i;
+    var scale = Math.max(0.55, Math.min(1.3, width / 1200));
+    glitter = [];
+    var gCount = Math.round(90 * scale);
+    for (i = 0; i < gCount; i += 1) {
+      glitter.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        r: 1 + Math.random() * 2.2,
-        vy: 0.3 + Math.random() * 0.8,
+        r: 0.8 + Math.random() * 1.8,
+        vy: 0.25 + Math.random() * 0.7,
         drift: Math.random() * Math.PI * 2,
-        alpha: 0.35 + Math.random() * 0.5
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+    confetti = [];
+    var cCount = Math.round(70 * scale);
+    for (i = 0; i < cCount; i += 1) confetti.push(makeConfetti(true));
+    petals = [];
+    var pCount = Math.round(34 * scale);
+    for (i = 0; i < pCount; i += 1) petals.push(makePetal(true));
+    twinkles = [];
+    var tCount = Math.round(60 * scale);
+    for (i = 0; i < tCount; i += 1) {
+      twinkles.push({
+        x: Math.random() * width,
+        y: Math.random() * height * 0.8,
+        s: 2 + Math.random() * 4,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.03 + Math.random() * 0.05
       });
     }
   }
 
-  function launchRocket() {
+  function makeConfetti(anywhere) {
+    return {
+      x: Math.random() * width,
+      y: anywhere ? Math.random() * height : -12 - Math.random() * 40,
+      w: 5 + Math.random() * 6,
+      h: 8 + Math.random() * 8,
+      vy: 1.1 + Math.random() * 1.8,
+      vx: -0.4 + Math.random() * 0.8,
+      rot: Math.random() * Math.PI * 2,
+      vr: -0.08 + Math.random() * 0.16,
+      flip: Math.random() * Math.PI * 2,
+      vf: 0.05 + Math.random() * 0.08,
+      sway: Math.random() * Math.PI * 2,
+      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)]
+    };
+  }
+
+  function makePetal(anywhere) {
+    return {
+      x: Math.random() * width,
+      y: anywhere ? Math.random() * height : -14 - Math.random() * 40,
+      r: 5 + Math.random() * 5,
+      vy: 0.7 + Math.random() * 1.1,
+      rot: Math.random() * Math.PI * 2,
+      vr: -0.03 + Math.random() * 0.06,
+      sway: Math.random() * Math.PI * 2,
+      color: PETAL_COLORS[Math.floor(Math.random() * PETAL_COLORS.length)]
+    };
+  }
+
+  function launchRocket(opts) {
+    opts = opts || {};
+    var tx = opts.tx != null ? opts.tx : width * (0.08 + Math.random() * 0.84);
     rockets.push({
-      x: width * (0.12 + Math.random() * 0.76),
-      y: height,
-      tx: width * (0.12 + Math.random() * 0.76),
-      ty: height * (0.1 + Math.random() * 0.38),
-      vy: -(7 + Math.random() * 3) * Math.max(0.7, height / 900),
-      color: COLORS[Math.floor(Math.random() * COLORS.length)]
+      x: opts.x != null ? opts.x : tx + (Math.random() - 0.5) * width * 0.12,
+      y: height + 4,
+      px: 0,
+      py: 0,
+      tx: tx,
+      ty: opts.ty != null ? opts.ty : height * (0.08 + Math.random() * 0.4),
+      vy: -(8 + Math.random() * 3.5) * Math.max(0.7, height / 900),
+      color: COLORS[Math.floor(Math.random() * COLORS.length)],
+      trail: []
     });
   }
 
+  function pick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
   function explode(x, y, color) {
-    var n = 46 + Math.floor(Math.random() * 30);
-    var ring = Math.random() < 0.35;
-    for (var i = 0; i < n; i += 1) {
-      var angle = (Math.PI * 2 * i) / n + Math.random() * 0.1;
-      var speed = ring ? 3.2 + Math.random() * 0.4 : 1 + Math.random() * 3.6;
-      sparks.push({
-        x: x,
-        y: y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        life: 1,
-        decay: 0.008 + Math.random() * 0.012,
-        color: Math.random() < 0.25 ? "#fff4cc" : color,
-        size: 1.4 + Math.random() * 1.6
-      });
+    var kinds = ["peony", "peony", "ring", "willow", "double", "crackle"];
+    var kind = pick(kinds);
+    var n = (isSmall ? 48 : 76) + Math.floor(Math.random() * 40);
+    var color2 = pick(COLORS);
+    var i, angle, speed;
+    flashes.push({ x: x, y: y, life: 1, color: color });
+    if (kind === "ring") {
+      for (i = 0; i < n; i += 1) {
+        angle = (Math.PI * 2 * i) / n;
+        speed = 4.4 + Math.random() * 0.4;
+        sparks.push(makeSpark(x, y, angle, speed, color, 0.012, false));
+      }
+      for (i = 0; i < n / 2; i += 1) {
+        angle = (Math.PI * 2 * i) / (n / 2) + 0.1;
+        sparks.push(makeSpark(x, y, angle, 2.2, color2, 0.014, false));
+      }
+    } else if (kind === "willow") {
+      for (i = 0; i < n; i += 1) {
+        angle = (Math.PI * 2 * i) / n + Math.random() * 0.1;
+        speed = 1.6 + Math.random() * 3.2;
+        var sp = makeSpark(x, y, angle, speed, Math.random() < 0.5 ? "#ffd166" : "#ffb703", 0.005, true);
+        sp.gravity = 0.045;
+        sparks.push(sp);
+      }
+    } else {
+      for (i = 0; i < n; i += 1) {
+        angle = (Math.PI * 2 * i) / n + Math.random() * 0.12;
+        speed = 1.2 + Math.random() * 5.2;
+        var c = kind === "double" && speed < 2.4 ? color2 : color;
+        if (Math.random() < 0.2) c = "#fff4cc";
+        sparks.push(makeSpark(x, y, angle, speed, c, 0.009 + Math.random() * 0.01, kind === "crackle"));
+      }
     }
+  }
+
+  function makeSpark(x, y, angle, speed, color, decay, crackle) {
+    return {
+      x: x,
+      y: y,
+      px: x,
+      py: y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1,
+      decay: decay,
+      color: color,
+      size: 2.2 + Math.random() * 2.2,
+      gravity: 0.032,
+      crackle: !!crackle,
+      trail: Math.random() < 0.7
+    };
+  }
+
+  function drawStar(x, y, s, alpha) {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "#fff3c4";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x - s, y);
+    ctx.lineTo(x + s, y);
+    ctx.moveTo(x, y - s);
+    ctx.lineTo(x, y + s);
+    ctx.stroke();
   }
 
   function frame(now) {
     rafId = 0;
     if (!enabled || reducedMotion || !ctx || document.hidden) return;
     ctx.clearRect(0, 0, width, height);
+    // 贺卡收起后，特效变淡，避免干扰阅读
+    var dim = greetingOpen ? 1 : 0.72;
+    var i;
 
-    // 金色光点缓缓飘落
-    for (var s = 0; s < snow.length; s += 1) {
-      var f = snow[s];
+    // 闪烁星光
+    for (i = 0; i < twinkles.length; i += 1) {
+      var tw = twinkles[i];
+      tw.phase += tw.speed;
+      var a = (Math.sin(tw.phase) + 1) / 2;
+      if (a > 0.25) drawStar(tw.x, tw.y, tw.s * a, a * 0.8 * dim);
+    }
+
+    // 金色光点
+    for (i = 0; i < glitter.length; i += 1) {
+      var f = glitter[i];
       f.y += f.vy;
-      f.drift += 0.01;
-      f.x += Math.sin(f.drift) * 0.4;
+      f.drift += 0.012;
+      f.phase += 0.06;
+      f.x += Math.sin(f.drift) * 0.5;
       if (f.y > height + 4) {
         f.y = -4;
         f.x = Math.random() * width;
       }
-      ctx.globalAlpha = f.alpha;
+      ctx.globalAlpha = (0.35 + 0.5 * ((Math.sin(f.phase) + 1) / 2)) * dim;
       ctx.fillStyle = "#ffd98a";
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    var interval = greetingOpen ? 650 : 1800;
+    // 金色纸屑
+    for (i = 0; i < confetti.length; i += 1) {
+      var c = confetti[i];
+      c.y += c.vy;
+      c.sway += 0.03;
+      c.x += c.vx + Math.sin(c.sway) * 0.9;
+      c.rot += c.vr;
+      c.flip += c.vf;
+      if (c.y > height + 16) confetti[i] = c = makeConfetti(false);
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.scale(1, Math.cos(c.flip));
+      ctx.globalAlpha = 0.9 * dim;
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    }
+
+    // 花瓣
+    for (i = 0; i < petals.length; i += 1) {
+      var pt = petals[i];
+      pt.y += pt.vy;
+      pt.sway += 0.025;
+      pt.x += Math.sin(pt.sway) * 1.3;
+      pt.rot += pt.vr;
+      if (pt.y > height + 16) petals[i] = pt = makePetal(false);
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.rot);
+      ctx.globalAlpha = 0.85 * dim;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.moveTo(0, -pt.r);
+      ctx.bezierCurveTo(pt.r * 0.9, -pt.r * 0.6, pt.r * 0.7, pt.r * 0.7, 0, pt.r);
+      ctx.bezierCurveTo(-pt.r * 0.7, pt.r * 0.7, -pt.r * 0.9, -pt.r * 0.6, 0, -pt.r);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 发射烟花
+    var interval = greetingOpen ? 340 : 900;
     if (now - lastLaunch > interval) {
       lastLaunch = now;
       launchRocket();
-      if (greetingOpen && Math.random() < 0.5) launchRocket();
+      if (greetingOpen && Math.random() < 0.75) launchRocket();
+      if (greetingOpen && Math.random() < 0.35) launchRocket();
+    }
+    // 周期性齐射
+    if (greetingOpen && now - lastFinale > 5200) {
+      lastFinale = now;
+      for (i = 0; i < (isSmall ? 3 : 5); i += 1) {
+        launchRocket({ tx: width * (0.1 + 0.8 * (i + 0.5) / (isSmall ? 3 : 5)), ty: height * (0.12 + Math.random() * 0.2) });
+      }
     }
 
+    // 上升的烟花与拖尾
     for (var r = rockets.length - 1; r >= 0; r -= 1) {
       var rk = rockets[r];
+      rk.trail.push([rk.x, rk.y]);
+      if (rk.trail.length > 9) rk.trail.shift();
       rk.y += rk.vy;
-      rk.x += (rk.tx - rk.x) * 0.02;
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = rk.color;
+      rk.vy += 0.035;
+      rk.x += (rk.tx - rk.x) * 0.03;
+      ctx.strokeStyle = rk.color;
+      ctx.lineWidth = 2;
+      for (var t = 1; t < rk.trail.length; t += 1) {
+        ctx.globalAlpha = (t / rk.trail.length) * 0.8 * dim;
+        ctx.beginPath();
+        ctx.moveTo(rk.trail[t - 1][0], rk.trail[t - 1][1]);
+        ctx.lineTo(rk.trail[t][0], rk.trail[t][1]);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 0.95 * dim;
+      ctx.fillStyle = "#fff6d5";
       ctx.beginPath();
-      ctx.arc(rk.x, rk.y, 2.2, 0, Math.PI * 2);
+      ctx.arc(rk.x, rk.y, 2.4, 0, Math.PI * 2);
       ctx.fill();
-      if (rk.y <= rk.ty || rk.vy >= 0) {
+      if (Math.random() < 0.6) {
+        sparks.push({ x: rk.x + (Math.random() - 0.5) * 3, y: rk.y + 4, px: rk.x, py: rk.y, vx: (Math.random() - 0.5) * 0.6, vy: 1 + Math.random(), life: 0.5, decay: 0.05, color: "#ffcf6b", size: 1, gravity: 0.01, crackle: false, trail: false });
+      }
+      if (rk.y <= rk.ty || rk.vy >= -0.5) {
         explode(rk.x, rk.y, rk.color);
         rockets.splice(r, 1);
       }
     }
 
-    // 贺卡收起后，烟花变淡，避免干扰阅读
-    var dim = greetingOpen ? 1 : 0.55;
+    // 爆炸闪光
+    for (i = flashes.length - 1; i >= 0; i -= 1) {
+      var fl = flashes[i];
+      fl.life -= 0.08;
+      if (fl.life <= 0) {
+        flashes.splice(i, 1);
+        continue;
+      }
+      var rad = 30 + (1 - fl.life) * 70;
+      var g = ctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, rad);
+      g.addColorStop(0, fl.color);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.globalAlpha = fl.life * 0.45 * dim;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(fl.x, fl.y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 火花与拖尾
     for (var p = sparks.length - 1; p >= 0; p -= 1) {
       var sp = sparks[p];
-      sp.vx *= 0.985;
-      sp.vy = sp.vy * 0.985 + 0.035;
+      sp.px = sp.x;
+      sp.py = sp.y;
+      sp.vx *= 0.982;
+      sp.vy = sp.vy * 0.982 + sp.gravity;
       sp.x += sp.vx;
       sp.y += sp.vy;
       sp.life -= sp.decay;
       if (sp.life <= 0) {
+        if (sp.crackle && Math.random() < 0.5 && sparks.length < 1400) {
+          for (var k = 0; k < 3; k += 1) {
+            sparks.push({ x: sp.x, y: sp.y, px: sp.x, py: sp.y, vx: (Math.random() - 0.5) * 2.4, vy: (Math.random() - 0.5) * 2.4, life: 0.6, decay: 0.05, color: "#ffffff", size: 1, gravity: 0.02, crackle: false, trail: false });
+          }
+        }
         sparks.splice(p, 1);
         continue;
       }
-      ctx.globalAlpha = Math.max(0, sp.life) * dim;
+      var flick = sp.life < 0.45 && Math.random() < 0.35 ? 0.35 : 1;
+      ctx.globalAlpha = Math.max(0, sp.life) * dim * flick;
+      if (sp.trail) {
+        ctx.strokeStyle = sp.color;
+        ctx.lineWidth = sp.size;
+        ctx.beginPath();
+        ctx.moveTo(sp.px - sp.vx * 1.5, sp.py - sp.vy * 1.5);
+        ctx.lineTo(sp.x, sp.y);
+        ctx.stroke();
+      }
       ctx.fillStyle = sp.color;
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
       ctx.fill();
+      if (sp.size > 1.6) {
+        ctx.globalAlpha = Math.max(0, sp.life) * dim * flick * 0.22;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.size * 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
     rafId = window.requestAnimationFrame(frame);
@@ -359,6 +976,7 @@
     rafId = 0;
     rockets = [];
     sparks = [];
+    flashes = [];
     if (ctx) ctx.clearRect(0, 0, width, height);
   }
 
@@ -372,17 +990,34 @@
     buildDom();
     syncUi();
     if (enabled) startAnimation();
+    // 口令验证页锁定时先不播放，解锁后再尝试自动播放。
+    if (document.documentElement.getAttribute("data-access-locked") === "true") {
+      window.addEventListener("mq-access-unlocked", function () {
+        if (enabled) tryAutoplayMusic();
+      }, { once: true });
+    } else if (enabled) {
+      tryAutoplayMusic();
+    }
     window.addEventListener("resize", resize);
     document.addEventListener("keydown", onKeydown);
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) {
         if (rafId) window.cancelAnimationFrame(rafId);
         rafId = 0;
+        if (music.playing && music.ctx && music.ctx.suspend) music.ctx.suspend();
       } else {
         startAnimation();
+        if (music.playing && music.ctx && music.ctx.resume) music.ctx.resume();
       }
     });
     window.addEventListener("storage", function (e) {
+      if (e.key === MUSIC_KEY) {
+        var want = e.newValue !== "off";
+        musicWanted = want;
+        if (!want) stopMusic(true);
+        syncUi();
+        return;
+      }
       if (e.key !== STORAGE_KEY) return;
       var next = e.newValue !== "off";
       if (next !== enabled) setEnabled(next, false);
@@ -392,7 +1027,12 @@
   window.__biochemNewYear2027 = {
     STORAGE_KEY: STORAGE_KEY,
     isEnabled: function () { return enabled; },
-    setEnabled: function (v) { setEnabled(v, true); }
+    setEnabled: function (v) { setEnabled(v, true); },
+    isMusicPlaying: function () { return music.playing; },
+    audioState: function () { return music.ctx ? music.ctx.state : "none"; },
+    isAudible: isAudible,
+    MUSIC_KEY: MUSIC_KEY,
+    musicWanted: function () { return musicWanted; }
   };
 
   if (document.readyState === "loading") {
