@@ -289,6 +289,9 @@ for (const page of ["biochem.html", "histology/index.html", "immunology/index.ht
     const end = html.indexOf("</button>", start);
     const body = html.slice(html.indexOf(">", start) + 1, end);
     assert.ok(html.slice(start, html.indexOf(">", start)).includes('aria-label="' + label + '"'), page + " " + id);
-    assert.equal(body.replace(/<[^>]*>/g, "").trim(), id.endsWith("Ai") ? "AI" : "", page + " " + id);
+    assert.ok(body.trimStart().startsWith("<svg "), page + " missing icon " + id);
+    const iconEnd = body.indexOf("</svg>");
+    assert.notEqual(iconEnd, -1);
+    assert.equal(body.slice(iconEnd + 6).trim(), id.endsWith("Ai") ? "<span>AI</span>" : "", page + " " + id);
   }
 }
