@@ -214,6 +214,16 @@
   Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
+/script-loader.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/holiday-gate.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
 /vocab/vocab.css
   Cache-Control: no-cache
   Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
