@@ -40,6 +40,7 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
     "tagInput",
     "btnTagAddConfirm",
     "tagSuggestions",
+    "tagSuggestionsEmpty",
     "deepLinkLoadingView",
     "deepLinkLoadingStatus",
     "btnDeepLinkHome",
@@ -56,6 +57,17 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
     for (const id of requiredIds) {
       assert(html.includes(`id="${id}"`), `${page} must include id="${id}"`);
     }
+    assert(
+      /id="tagInput"[^>]*role="combobox"/.test(html) &&
+      /id="tagInput"[^>]*aria-autocomplete="list"/.test(html) &&
+      /id="tagInput"[^>]*aria-controls="tagSuggestions"/.test(html) &&
+      /id="tagInput"[^>]*aria-expanded="false"/.test(html),
+      `${page} #tagInput must declare combobox ARIA attributes`
+    );
+    assert(
+      /id="tagSuggestionsEmpty"[^>]*role="status"[^>]*aria-live="polite"/.test(html),
+      `${page} #tagSuggestionsEmpty must declare polite status live region`
+    );
   }
 }
 
@@ -577,8 +589,25 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
     getBoundingClientRect: () => rects.row,
   };
   const btnEl = {};
-  const inputEl = { value: "", focused: false, selected: false, focus() { this.focused = true; }, select() { this.selected = true; } };
-  const suggestionsEl = { innerHTML: "" };
+  const inputEl = {
+    value: "",
+    focused: false,
+    selected: false,
+    attrs: new Map(),
+    focus() { this.focused = true; },
+    select() { this.selected = true; },
+    setAttribute(k, v) { this.attrs.set(k, String(v)); },
+    removeAttribute(k) { this.attrs.delete(k); },
+  };
+  const suggestionsEl = {
+    innerHTML: "",
+    classList: createClassList([]),
+    querySelectorAll() { return []; },
+  };
+  const suggestionsEmptyEl = {
+    textContent: "",
+    classList: createClassList(["tag-suggestions-empty", "hidden"]),
+  };
   const navFooterEl = { classList: createClassList([]), getBoundingClientRect: () => rects.navFooter };
   const topbarEl = { getBoundingClientRect: () => rects.topbar };
   const mainStageEl = {
@@ -593,6 +622,7 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
     btnTagPopover: btnEl,
     tagInput: inputEl,
     tagSuggestions: suggestionsEl,
+    tagSuggestionsEmpty: suggestionsEmptyEl,
     navFooter: navFooterEl,
   };
 
@@ -643,6 +673,8 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
       extractFunctionSource(appSrc, "handleTagPopoverViewportChange"),
       extractFunctionSource(appSrc, "syncTagPopoverListeners"),
       extractFunctionSource(appSrc, "positionTagPopover"),
+      extractFunctionSource(appSrc, "syncTagTriggerExpandedState"),
+      extractFunctionSource(appSrc, "setActiveTagSuggestion"),
       extractFunctionSource(appSrc, "setTagPopoverOpen"),
       extractFunctionSource(appSrc, "renderTagSuggestions"),
     ].join("\n"),
@@ -761,6 +793,7 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
     tagFilter: "",
     excludedFilter: "all",
     tagPopoverOpen: false,
+    tagSuggestionIndex: -1,
     mobileFiltersOpen: false,
     exam: { active: false },
     list: [{ id: "q1" }],
@@ -778,6 +811,7 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
     escapeHtml: s => String(s || ""),
     getRec: id => recs[id] || { tags: [] },
     renderTagSuggestions() {},
+    preserveContainerFocus(_el, fn) { if (typeof fn === "function") fn(); },
     positionTagPopover() {},
     syncTagPopoverListeners() {},
     resetTagPopoverPlacement() {},
@@ -789,6 +823,8 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
   vm.runInContext(
     [
       extractFunctionSource(appSrc, "setExpandedState"),
+      extractFunctionSource(appSrc, "syncTagTriggerExpandedState"),
+      extractFunctionSource(appSrc, "setActiveTagSuggestion"),
       extractFunctionSource(appSrc, "setTagPopoverOpen"),
       extractFunctionSource(appSrc, "renderQuestionTags"),
       extractFunctionSource(appSrc, "getActiveMobileFilterParts"),
@@ -885,14 +921,26 @@ const loaderSrc = readFileSync(path.join(repoRoot, "course-loader.js"), "utf8");
       currentValue = String(v);
     },
   };
-  const mockSuggestions = { innerHTML: "" };
-  const mockTagInput = { value: "" };
+  const mockSuggestions = {
+    innerHTML: "",
+    classList: { add() {}, remove() {} },
+  };
+  const mockSuggestionsEmpty = {
+    textContent: "",
+    classList: { add() {}, remove() {} },
+  };
+  const mockTagInput = {
+    value: "",
+    setAttribute() {},
+    removeAttribute() {},
+  };
   const mockBackupSummary = { textContent: "" };
   const mockDataModal = { open: false };
 
   const elements = {
     tagFilterSelect: mockSelect,
     tagSuggestions: mockSuggestions,
+    tagSuggestionsEmpty: mockSuggestionsEmpty,
     tagInput: mockTagInput,
     backupSummary: mockBackupSummary,
     dataModal: mockDataModal,

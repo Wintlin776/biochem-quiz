@@ -647,29 +647,6 @@
     }
   });
 
-  // Intent prefetch: warm tiny manifest.json (~1.5 KB br) when hovering/touching a course entry
-  if (CLOUD_SUPPORTED) {
-    const prefetched = new Set();
-    const prefetchManifest = href => {
-      const base = href.endsWith("/") ? href : href.replace(/[^/]*$/, "");
-      const url = (base || "./") + "data/manifest.json";
-      if (prefetched.has(url)) return;
-      prefetched.add(url);
-      const link = document.createElement("link");
-      link.rel = "prefetch";
-      link.as = "fetch";
-      link.href = url;
-      document.head.appendChild(link);
-    };
-    [...COURSES.map(c => `${c.pfx}EnterLink`), "resumePrimaryBtn"].forEach(id => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const go = () => prefetchManifest(el.getAttribute("href") || "");
-      el.addEventListener("pointerenter", go, { once: true, passive: true });
-      el.addEventListener("touchstart", go, { once: true, passive: true });
-    });
-  }
-
   // Portal Sidebar & Download Center
   const portalShell = document.getElementById("portalShell");
   const portalSidebar = document.getElementById("portalSidebar");
@@ -804,6 +781,55 @@
     } catch {}
   }
 
+  let materialsLoadInFlight = false;
+
+  function loadMaterialsScript() {
+    if (window.QuizMaterials && typeof window.QuizMaterials.createBrowser === "function") {
+      return Promise.resolve();
+    }
+    if (window.QuizScriptLoader && typeof window.QuizScriptLoader.load === "function") {
+      return window.QuizScriptLoader.load("materials.js", {
+        checkReady: () => Boolean(window.QuizMaterials && typeof window.QuizMaterials.createBrowser === "function"),
+      });
+    }
+    return Promise.reject(new Error("脚本加载器不可用"));
+  }
+
+  function renderMaterialsLoadState(mode) {
+    if (!portalDownloadsView || materialsBrowser) return;
+    portalDownloadsView.innerHTML = "";
+    const box = document.createElement("div");
+    if (mode === "error") {
+      box.className = "materials-state materials-error";
+      box.setAttribute("role", "alert");
+      const msg = document.createElement("p");
+      msg.textContent = "下载中心模块加载失败，请检查网络连接后重试。";
+      const actions = document.createElement("div");
+      actions.className = "materials-state-actions";
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn-primary";
+      retryBtn.textContent = "重新加载";
+      retryBtn.addEventListener("click", () => {
+        setPortalView("downloads", activeMaterialsCourse, {
+          subPath: activeMaterialsPath,
+          pushHistory: false,
+        });
+      });
+      actions.appendChild(retryBtn);
+      box.appendChild(msg);
+      box.appendChild(actions);
+    } else {
+      box.className = "materials-state materials-loading";
+      box.setAttribute("role", "status");
+      box.setAttribute("aria-live", "polite");
+      const msg = document.createElement("p");
+      msg.textContent = "正在加载下载中心…";
+      box.appendChild(msg);
+    }
+    portalDownloadsView.appendChild(box);
+  }
+
   function ensureMaterialsBrowser(courseId) {
     if (!portalDownloadsView || !window.QuizMaterials || typeof window.QuizMaterials.createBrowser !== "function") {
       return null;
@@ -867,6 +893,27 @@
           browser.getSubPath() === nextPath;
         if (!shouldSkipReload) {
           browser.load(validCourse, nextPath, { resetQuery: false, notify: false });
+        }
+      } else {
+        renderMaterialsLoadState("loading");
+        if (!materialsLoadInFlight) {
+          materialsLoadInFlight = true;
+          loadMaterialsScript()
+            .then(() => {
+              materialsLoadInFlight = false;
+              if (activePortalView !== "downloads") return;
+              activeMaterialsPath = normalizePortalSubPath(activeMaterialsPath);
+              const lazyBrowser = ensureMaterialsBrowser(activeMaterialsCourse);
+              if (lazyBrowser) {
+                lazyBrowser.load(activeMaterialsCourse, activeMaterialsPath, { resetQuery: true, notify: false });
+              }
+            })
+            .catch(() => {
+              materialsLoadInFlight = false;
+              if (activePortalView === "downloads" && !materialsBrowser) {
+                renderMaterialsLoadState("error");
+              }
+            });
         }
       }
       if (portalMain && (!sameCourse || subPath !== undefined)) {

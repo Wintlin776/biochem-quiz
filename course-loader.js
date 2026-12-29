@@ -177,7 +177,7 @@
       if (usedFallback || loadedChapters.has(chNum)) return Promise.resolve([]);
       if (pendingChapters.has(chNum)) return pendingChapters.get(chNum);
       let p;
-      p = fetch(versioned(shardUrlFor(chNum)))
+      p = fetch(versioned(shardUrlFor(chNum)), { cache: "no-cache" })
         .then(res => {
           if (!res.ok) throw new Error("HTTP " + res.status);
           return res.json();
@@ -186,9 +186,10 @@
           if (pendingChapters.get(chNum) === p) pendingChapters.delete(chNum);
           const isOnDemand = demandChapters.delete(chNum);
           if (isCancelled && isCancelled()) return [];
+          if (!Array.isArray(qs)) throw new Error("Invalid chapter data");
           loadedChapters.add(chNum);
-          if (Array.isArray(qs)) notifyChunk(chNum, qs, { source: isOnDemand ? "demand" : "prefetch" });
-          return Array.isArray(qs) ? qs : [];
+          notifyChunk(chNum, qs, { source: isOnDemand ? "demand" : "prefetch" });
+          return qs;
         })
         .catch(err => {
           if (pendingChapters.get(chNum) === p) pendingChapters.delete(chNum);
@@ -240,6 +241,9 @@
         } else {
           setTimeout(kickoff, 40);
         }
+      }).finally(() => {
+        // A later demand must retry missing chapters after a failed prefetch.
+        allPromise = null;
       });
       return allPromise;
     }
@@ -257,7 +261,7 @@
       let cancelSpeculative = false;
       try {
         const predictedCh = predictInitialChapter();
-        const manifestPromise = fetch(versioned(manifestUrl));
+        const manifestPromise = fetch(versioned(manifestUrl), { cache: "no-cache" });
         const speculativePromise = fetchShard(predictedCh, () => cancelSpeculative)
           .then(qs => ({ ok: true, qs }))
           .catch(() => ({ ok: false, qs: null }));
@@ -314,7 +318,9 @@
       },
       ensureAll() {
         if (usedFallback || allDone) return Promise.resolve();
-        return startBackgroundPrefetch();
+        return startBackgroundPrefetch().then(() => {
+          if (!allDone) throw new Error("Incomplete question bank");
+        });
       },
       isChapterLoaded(chNum) {
         return usedFallback || allDone || loadedChapters.has(chNum);
