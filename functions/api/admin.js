@@ -6,7 +6,7 @@
 import {
   COURSE_ID_SET,
   COURSE_SYNC_NAMESPACES,
-  DEFAULT_MAX_MEMBER_KEYS,
+  MAX_BATCH_CREATE,
   LEGACY_KV_NAMESPACE,
   MAX_PASSPHRASE_LEN,
   MIN_PASSPHRASE_LEN,
@@ -113,7 +113,7 @@ async function authorizeAdmin(context) {
   return { db, keyHash, account, nowMs };
 }
 
-// Pending applications and deleted tombstones do not occupy member slots; quota is enforced on approval/creation.
+// Member passphrases have no total cap; pending applications are still bounded by passphrase-apply.js.
 async function getMemberCount(db) {
   const row = await db.prepare(
     "SELECT COUNT(*) AS cnt FROM passphrase_accounts WHERE is_admin = 0 AND status NOT IN ('pending', 'deleted')"
@@ -257,7 +257,6 @@ export async function onRequestGet(context) {
       return jsonWithSecurity({ ok: true, activities }, 200, request, METHODS);
     }
 
-    const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const todayKey = getUtcDateKey(nowMs);
 
     const acctStmt = db.prepare(
@@ -430,8 +429,8 @@ export async function onRequestGet(context) {
     const approvedCount = members.filter(a => a.status !== "pending").length;
     const summary = {
       memberCount: approvedCount,
-      memberLimit,
-      remainingSlots: Math.max(0, memberLimit - approvedCount),
+      memberLimit: null,
+      remainingSlots: null,
       activeCount: members.filter(a => a.status === "active").length,
       pendingCount: members.filter(a => a.status === "pending").length,
       disabledCount: members.filter(a => a.status === "disabled").length,
@@ -482,9 +481,7 @@ export async function onRequestPost(context) {
       }
     }
 
-    const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const currentCount = await getMemberCount(db);
-    const remaining = Math.max(0, memberLimit - currentCount);
 
     const action = body?.action === "batch_create" ? "batch_create" : "create";
     const syncEnabled = body?.syncEnabled !== false;
@@ -493,14 +490,8 @@ export async function onRequestPost(context) {
 
     if (action === "batch_create") {
       const count = Math.floor(Number(body?.count || 0));
-      if (!Number.isFinite(count) || count < 1 || count > memberLimit) {
-        return jsonWithSecurity({ error: `批量数量需在 1～${memberLimit} 之间` }, 400, request, METHODS);
-      }
-      if (count > remaining) {
-        return jsonWithSecurity({
-          error: `当前仅剩 ${remaining} 个可用名额（上限 ${memberLimit} 个）`,
-          code: "quota_full",
-        }, 403, request, METHODS);
+      if (!Number.isFinite(count) || count < 1 || count > MAX_BATCH_CREATE) {
+        return jsonWithSecurity({ error: `单次批量数量需在 1～${MAX_BATCH_CREATE} 之间` }, 400, request, METHODS);
       }
       const prefix = (typeof body?.prefix === "string" && body.prefix.trim() ? body.prefix.trim() : "成员").slice(0, 20);
       const seenPassphrases = new Set();
@@ -567,15 +558,8 @@ export async function onRequestPost(context) {
       return jsonWithSecurity({
         ok: true,
         created,
-        remainingSlots: Math.max(0, remaining - created.length),
+        remainingSlots: null,
       }, 201, request, METHODS);
-    }
-
-    if (remaining <= 0) {
-      return jsonWithSecurity({
-        error: `成员口令名额已满（上限 ${memberLimit} 个），请先删除旧口令`,
-        code: "quota_full",
-      }, 403, request, METHODS);
     }
 
     const label = typeof body?.label === "string" && body.label.trim()
@@ -597,7 +581,7 @@ export async function onRequestPost(context) {
     return jsonWithSecurity({
       ok: true,
       created: [item],
-      remainingSlots: Math.max(0, remaining - 1),
+      remainingSlots: null,
     }, 201, request, METHODS);
   } catch (err) {
     const status = err?.status === 409 ? 409 : err?.status === 503 ? 503 : 500;
@@ -688,15 +672,6 @@ export async function onRequestPatch(context) {
       }
       if (isTargetAdmin && nextStatus !== "active") {
         return jsonWithSecurity({ error: "不能停用管理员主口令" }, 400, request, METHODS);
-      }
-      if (!isTargetAdmin && target.status === "pending" && nextStatus !== "pending") {
-        const memberLimit = parsePositiveInt(context.env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
-        if (await getMemberCount(db) >= memberLimit) {
-          return jsonWithSecurity({
-            error: `成员口令名额已满（上限 ${memberLimit} 个），请先删除旧口令再批准`,
-            code: "quota_full",
-          }, 403, request, METHODS);
-        }
       }
       updates.push("status = ?");
       binds.push(nextStatus);

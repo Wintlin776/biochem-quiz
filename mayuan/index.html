@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../styles.css" />
   <script src="../theme.js"></script>
   <script src="../access-gate.js"></script>
-  <script defer src="../christmas-skater.js"></script>
+  <script defer src="../newyear-effect.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳转到主要内容</a>
@@ -386,10 +386,11 @@
               <div id="qCustomTagsList" class="q-custom-tags-list" aria-label="本题自定义标签"></div>
               <div id="tagPopover" class="tag-popover hidden" role="dialog" aria-label="编辑自定义标签">
                 <div class="tag-popover-input-row">
-                  <input id="tagInput" class="tag-popover-input" type="text" maxlength="24" placeholder="输入新标签或选择已有标签…" autocomplete="off" aria-label="自定义标签名称" />
+                  <input id="tagInput" class="tag-popover-input" type="text" maxlength="24" placeholder="输入新标签或选择已有标签…" autocomplete="off" aria-label="自定义标签名称" role="combobox" aria-autocomplete="list" aria-controls="tagSuggestions" aria-expanded="false" />
                   <button id="btnTagAddConfirm" class="btn-primary btn-sm" type="button">添加</button>
                 </div>
                 <div id="tagSuggestions" class="tag-suggestions" role="listbox" aria-label="已有标签建议"></div>
+                <div id="tagSuggestionsEmpty" class="tag-suggestions-empty hidden" role="status" aria-live="polite"></div>
                 <div id="tagPopoverHint" class="tag-popover-hint">单题最多 10 个标签，每个不超过 24 字</div>
               </div>
             </div>
@@ -584,7 +585,7 @@
         <div class="modal-divider"></div>
 
         <h3 class="modal-subheading">本地备份与管理</h3>
-        <p class="modal-desc">进度也会实时保存在当前浏览器本地，无网络时仍可正常刷题，也可随时导出 JSON 备份。</p>
+        <p class="modal-desc">进度也会实时保存在当前浏览器本地，可随时导出 JSON 备份。</p>
         <div id="backupSummary" class="backup-summary"></div>
         <div class="modal-action-list">
           <button id="btnExportJson" class="btn-primary">导出进度备份（JSON）</button>
@@ -640,17 +641,21 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
+  <!-- Print / PDF Sheet Mount Root -->
+  <div id="printSheetRoot" class="print-sheet-root" aria-hidden="true"></div>
+
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
   <script defer src="../utils.js"></script>
   <script defer src="../live-announcer.js"></script>
   <script defer src="../course-loader.js"></script>
   <script defer src="../focus-manager.js"></script>
-  <script defer src="../ai-tutor.js"></script>
   <script defer src="../course-config.js"></script>
-  <script defer src="../materials.js"></script>
+  <script defer src="../script-loader.js"></script>
   <script defer src="../sync-merge.js"></script>
   <script defer src="../study-export.js"></script>
+  <script defer src="../print-sheet.js"></script>
   <script defer src="../notices.js"></script>
   <script defer src="../app.js"></script>
+  <script defer src="../holiday-gate.js"></script>
 </body>
 </html>

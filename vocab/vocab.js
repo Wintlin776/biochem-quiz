@@ -749,16 +749,34 @@
         )
         .join("");
 
-    const topics = topicsOf(b.subj);
+    const topicWrap = $("browseTopicWrap");
+    const topicRow = $("browseTopicRow");
+    const topics = b.subj ? topicsOf(b.subj) : [];
     if (b.topic && !topics.includes(b.topic)) b.topic = "";
-    $("browseTopicRow").innerHTML =
-      `<span class="vocab-filter-label">主题</span>` +
-      [["", "全部主题"], ...topics.map((t) => [t, t])]
-        .map(
-          ([v, l]) =>
-            `<button class="vocab-chip ${b.topic === v ? "on" : ""}" type="button" data-action="browse-topic" data-val="${esc(v)}">${esc(l)}</button>`,
-        )
-        .join("");
+    if (!b.subj || !topics.length) {
+      b.topic = "";
+      if (topicRow) topicRow.innerHTML = "";
+      if (topicWrap) topicWrap.classList.add("hidden");
+    } else {
+      if (topicWrap) topicWrap.classList.remove("hidden");
+      if (topicRow) {
+        const existingSelect = $("browseTopic");
+        if (existingSelect && existingSelect.dataset && existingSelect.dataset.subj === b.subj) {
+          existingSelect.value = b.topic;
+        } else {
+          topicRow.innerHTML =
+            `<label class="vocab-filter-label" for="browseTopic">主题</label>` +
+            `<select id="browseTopic" class="vocab-select" data-subj="${esc(b.subj)}">` +
+            `<option value="">全部主题</option>` +
+            topics
+              .map((t) => `<option value="${esc(t)}"${b.topic === t ? " selected" : ""}>${esc(t)}</option>`)
+              .join("") +
+            `</select>`;
+          const topicSelect = $("browseTopic");
+          if (topicSelect) topicSelect.value = b.topic;
+        }
+      }
+    }
 
     document.querySelectorAll('[data-action="browse-sort"]').forEach((btn) => {
       btn.classList.toggle("on", btn.dataset.val === b.sort);
@@ -1856,15 +1874,15 @@
       state.browse.subj = target.dataset.val || "";
       state.browse.topic = "";
       state.browse.limit = 80;
+      const limitSel = $("browseLimit");
+      if (limitSel) limitSel.value = "80";
       renderBrowse();
     } else if (action === "browse-tier") {
       state.browse.tier = target.dataset.val || "all";
       state.browse.topic = "";
       state.browse.limit = 80;
-      renderBrowse();
-    } else if (action === "browse-topic") {
-      state.browse.topic = target.dataset.val || "";
-      state.browse.limit = 80;
+      const limitSel = $("browseLimit");
+      if (limitSel) limitSel.value = "80";
       renderBrowse();
     } else if (action === "browse-sort") {
       state.browse.sort = target.dataset.val || "topic";
@@ -2104,6 +2122,18 @@
     browseLimit.addEventListener("change", () => {
       state.browse.limit = Number(browseLimit.value) || 80;
       renderBrowse();
+    });
+  }
+
+  const browseTopicRow = $("browseTopicRow");
+  if (browseTopicRow) {
+    browseTopicRow.addEventListener("change", (ev) => {
+      if (ev.target && ev.target.id === "browseTopic") {
+        state.browse.topic = ev.target.value || "";
+        state.browse.limit = 80;
+        if (browseLimit) browseLimit.value = "80";
+        renderBrowse();
+      }
     });
   }
 
