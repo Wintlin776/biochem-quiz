@@ -41,6 +41,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "script-loader.js",
   "holiday-gate.js",
   "christmas-skater.js",
+  "newyear-effect.js",
   "_headers",
   "_routes.json",
 ];
