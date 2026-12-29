@@ -6,7 +6,8 @@ const LOCAL_DEV_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
 const SAFE_HEX_RE = /^[0-9a-f]{64}$/;
 const UNMISTAKABLE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
-export const DEFAULT_MAX_MEMBER_KEYS = 10;
+// Member passphrases have no total cap; only a single batch-create request is bounded.
+export const MAX_BATCH_CREATE = 50;
 export const MIN_PASSPHRASE_LEN = 6;
 export const MAX_PASSPHRASE_LEN = 128;
 export const LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;

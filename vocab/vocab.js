@@ -679,7 +679,7 @@
 
     const q = state.search.q.trim();
     if (!q) {
-      $("searchInfo").textContent = "输入关键词开始检索，支持英文、中文、拉丁学名、词根、别名、易混词与分类。";
+      $("searchInfo").textContent = "支持中英文、拉丁学名、词根及别名";
       $("searchResults").innerHTML = `<div class="vocab-card vocab-empty"><div class="vocab-empty-icon">⌕</div>试试搜索 <b>epithelial</b>、<b>上皮</b>、<b>hemi-</b> 或 <b>股骨头</b></div>`;
       $("searchMore").innerHTML = "";
       return;
@@ -749,16 +749,34 @@
         )
         .join("");
 
-    const topics = topicsOf(b.subj);
+    const topicWrap = $("browseTopicWrap");
+    const topicRow = $("browseTopicRow");
+    const topics = b.subj ? topicsOf(b.subj) : [];
     if (b.topic && !topics.includes(b.topic)) b.topic = "";
-    $("browseTopicRow").innerHTML =
-      `<span class="vocab-filter-label">主题</span>` +
-      [["", "全部主题"], ...topics.map((t) => [t, t])]
-        .map(
-          ([v, l]) =>
-            `<button class="vocab-chip ${b.topic === v ? "on" : ""}" type="button" data-action="browse-topic" data-val="${esc(v)}">${esc(l)}</button>`,
-        )
-        .join("");
+    if (!b.subj || !topics.length) {
+      b.topic = "";
+      if (topicRow) topicRow.innerHTML = "";
+      if (topicWrap) topicWrap.classList.add("hidden");
+    } else {
+      if (topicWrap) topicWrap.classList.remove("hidden");
+      if (topicRow) {
+        const existingSelect = $("browseTopic");
+        if (existingSelect && existingSelect.dataset && existingSelect.dataset.subj === b.subj) {
+          existingSelect.value = b.topic;
+        } else {
+          topicRow.innerHTML =
+            `<label class="vocab-filter-label" for="browseTopic">主题</label>` +
+            `<select id="browseTopic" class="vocab-select" data-subj="${esc(b.subj)}">` +
+            `<option value="">全部主题</option>` +
+            topics
+              .map((t) => `<option value="${esc(t)}"${b.topic === t ? " selected" : ""}>${esc(t)}</option>`)
+              .join("") +
+            `</select>`;
+          const topicSelect = $("browseTopic");
+          if (topicSelect) topicSelect.value = b.topic;
+        }
+      }
+    }
 
     document.querySelectorAll('[data-action="browse-sort"]').forEach((btn) => {
       btn.classList.toggle("on", btn.dataset.val === b.sort);
@@ -1010,7 +1028,7 @@
     }
     if (e.conf && e.conf.length) {
       h +=
-        `<div class="detail-sec"><h4>易混词 <small class="vocab-muted">点击直接检索</small></h4><div>` +
+        `<div class="detail-sec"><h4>易混词</h4><div>` +
         e.conf.map((c) => `<button class="chip-link" type="button" data-action="jump-search" data-val="${esc(c)}">${esc(c)}</button>`).join("") +
         `</div></div>`;
     }
@@ -1589,7 +1607,7 @@
     }
 
     if (useSpellSlots) {
-      h += `<div class="q-hint">${esc(q.maskLabel || "拼写提示")}（点击横线或直接打字，支持 Backspace 回退）：</div>`;
+      h += `<div class="q-hint">${esc(q.maskLabel || "拼写提示")}：</div>`;
       h += renderSpellSlotsHtml(q, a);
       h += `<div class="q-hint">直接敲空白字母或完整输入均可，自动跳过首字母与空格，按回车提交</div>`;
     } else if (QTYPES[q.type].input) {
@@ -1641,15 +1659,15 @@
     h +=
       `</div><div class="q-foot">` +
       `<div class="q-foot-group">` +
-      `<button class="btn-secondary vocab-btn-sm" type="button" data-action="quiz-prev" ${s.idx === 0 ? "disabled" : ""}>← 上一题</button>` +
-      `<button class="btn-secondary vocab-btn-sm" type="button" data-action="open-detail" data-id="${esc(e.id)}">${isFav ? "★ 已收藏 · 详情" : "词条详情"}</button>` +
+      `<button class="btn-secondary vocab-btn-sm" type="button" data-action="quiz-prev" aria-label="上一题" title="上一题" ${s.idx === 0 ? "disabled" : ""}>←</button>` +
+      `<button class="btn-secondary vocab-btn-sm" type="button" data-action="open-detail" data-id="${esc(e.id)}">${isFav ? "★ 详情" : "词条详情"}</button>` +
       `</div><div class="q-foot-group">` +
       `${
         !a.checked
-          ? `<button class="btn-primary" type="button" data-action="submit-answer">检查答案</button>`
+          ? `<button class="btn-primary" type="button" data-action="submit-answer">检查</button>`
           : s.idx < s.questions.length - 1
-            ? `<button class="btn-primary" type="button" data-action="quiz-next">下一题 →</button>`
-            : `<button class="btn-primary" type="button" data-action="quiz-finish">查看成绩</button>`
+            ? `<button class="btn-primary" type="button" data-action="quiz-next" aria-label="下一题" title="下一题">→</button>`
+            : `<button class="btn-primary" type="button" data-action="quiz-finish">成绩</button>`
       }` +
       `</div></div></div></div>`;
 
@@ -1856,15 +1874,15 @@
       state.browse.subj = target.dataset.val || "";
       state.browse.topic = "";
       state.browse.limit = 80;
+      const limitSel = $("browseLimit");
+      if (limitSel) limitSel.value = "80";
       renderBrowse();
     } else if (action === "browse-tier") {
       state.browse.tier = target.dataset.val || "all";
       state.browse.topic = "";
       state.browse.limit = 80;
-      renderBrowse();
-    } else if (action === "browse-topic") {
-      state.browse.topic = target.dataset.val || "";
-      state.browse.limit = 80;
+      const limitSel = $("browseLimit");
+      if (limitSel) limitSel.value = "80";
       renderBrowse();
     } else if (action === "browse-sort") {
       state.browse.sort = target.dataset.val || "topic";
@@ -2104,6 +2122,18 @@
     browseLimit.addEventListener("change", () => {
       state.browse.limit = Number(browseLimit.value) || 80;
       renderBrowse();
+    });
+  }
+
+  const browseTopicRow = $("browseTopicRow");
+  if (browseTopicRow) {
+    browseTopicRow.addEventListener("change", (ev) => {
+      if (ev.target && ev.target.id === "browseTopic") {
+        state.browse.topic = ev.target.value || "";
+        state.browse.limit = 80;
+        if (browseLimit) browseLimit.value = "80";
+        renderBrowse();
+      }
     });
   }
 
