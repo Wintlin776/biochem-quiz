@@ -7,6 +7,8 @@ import {
 
 const BLOCKED_EXACT = new Set([
   "/agents.md",
+  "/agent.md",
+  "/memory.md",
   "/readme.md",
   "/design.md",
   "/product.md",
@@ -104,5 +106,11 @@ export async function onRequest(context) {
     }
   }
 
-  return context.next();
+  const response = await context.next();
+  if (!course || !response.ok) return response;
+  // Course HTML passes through Functions, where Pages _headers may not apply.
+  const page = new Response(response.body, response);
+  page.headers.set("Cache-Control", "no-cache");
+  page.headers.set("Cloudflare-CDN-Cache-Control", "no-cache, must-revalidate");
+  return page;
 }

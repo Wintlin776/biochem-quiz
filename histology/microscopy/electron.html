@@ -15,7 +15,7 @@
   <script src="../../focus-manager.js" defer></script>
   <script src="microscopy.js" defer></script>
   <script src="../../live-announcer.js" defer></script>
-  <script src="../../christmas-skater.js" defer></script>
+  <script src="../../holiday-gate.js" defer></script>
   <script defer src="../../newyear-effect.js"></script>
 </head>
 <body>
@@ -64,8 +64,8 @@
           <div class="microscopy-toolbar">
             <span id="progress" aria-live="polite"></span>
             <div>
-              <button type="button" id="prev">上一题</button>
-              <button type="button" id="next">下一题</button>
+              <button type="button" id="prev" title="上一题" aria-label="上一题">←</button>
+              <button type="button" id="next" title="下一题" aria-label="下一题">→</button>
             </div>
           </div>
           <div class="microscopy-question">
@@ -95,13 +95,12 @@
               </section>
             </div>
           </div>
-          <p class="microscopy-shortcuts"><kbd>←</kbd> <kbd>→</kbd> 切题 · <kbd>空格</kbd> 显示或收起答案</p>
         </div>
       </section>
     </div>
   </main>
   <dialog id="zoom" aria-label="放大照片">
-    <div class="microscopy-dialog-toolbar"><button type="button" id="close">关闭 ×</button></div>
+    <div class="microscopy-dialog-toolbar"><button type="button" id="close" aria-label="关闭" title="关闭">×</button></div>
     <div id="zoom-photo" class="frame"></div>
   </dialog>
 </body>
