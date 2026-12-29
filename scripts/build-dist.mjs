@@ -39,6 +39,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "theme.js",
   "utils.js",
   "christmas-skater.js",
+  "newyear-effect.js",
   "_headers",
   "_routes.json",
 ];
