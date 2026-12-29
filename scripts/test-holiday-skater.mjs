@@ -729,9 +729,12 @@ function createSandbox({
   const toggleBtn = env.doc.querySelector("[data-holiday-toggle]");
   assert.ok(toggleBtn, "Toggle button must still mount under reduced-motion");
   assert.equal(toggleBtn.getAttribute("aria-pressed"), "false");
+  assert.equal(env.createdImages.length, 0, "Disabled reduced-motion overlay must not fetch any sprites");
   toggleBtn.click();
   assert.equal(api.isEnabled(), true, "User can opt in via toggle under reduced-motion");
   assert.equal(api.getState().running, true);
+  assert.equal(env.createdImages.length, 1, "Opting in via toggle should load default sprite sheet on demand");
+  assert.ok(env.createdImages[0].src.endsWith("assets/christmas-skater-sheet.png"));
   api.destroy();
 }
 
@@ -774,6 +777,7 @@ function createSandbox({
   assert.equal(expiredApi.getState().expired, true);
   assert.equal(expiredEnv.doc.body.children.find(el => el.tagName === "CANVAS"), undefined, "No canvas should mount after sunset");
   assert.equal(expiredEnv.doc.querySelector("[data-holiday-toggle]"), null, "No toggle button should mount after sunset");
+  assert.equal(expiredEnv.createdImages.length, 0, "Expired overlay must not fetch any sprite sheets");
   assert.equal(expiredApi.toggle(), false, "toggle() must stay false after sunset");
   assert.equal(expiredApi.setEnabled(true), false, "setEnabled(true) must stay false after sunset");
   expiredApi.destroy();
@@ -839,10 +843,16 @@ function createSandbox({
   const api = env.win.MedicalQuizHoliday;
 
   // Auto-loads default 4-frame sprite sheet resolved relative to christmas-skater.js
+  // and does NOT eagerly preload the secondary elf sprite unless "elf" preset is active
   assert.equal(api.spriteUrl, "https://quiz.example.com/assets/christmas-skater-sheet.png");
   assert.equal(api.getSprite().frames, 4);
   assert.equal(api.getState().spriteFrames, 4);
   assert.equal(api.getState().spriteLoaded, false);
+  assert.equal(
+    env.createdImages.some(img => img.src.includes("christmas-skater-elf.png")),
+    false,
+    "Elf sprite must not be eagerly preloaded before elf preset is selected",
+  );
   // Before onload fires, gracefully renders Canvas fallback
   env.stepFrame(20);
 
@@ -953,16 +963,27 @@ function createSandbox({
 
   for (const relFile of discoveredHtmlFiles) {
     const depth = relFile.split("/").length - 1;
-    const expectedSrc = `${"../".repeat(depth)}christmas-skater.js`;
+    const expectedGateSrc = `${"../".repeat(depth)}holiday-gate.js`;
+    const forbiddenSkaterSrc = `${"../".repeat(depth)}christmas-skater.js`;
     const html = readFileSync(path.join(ROOT_PATH, relFile), "utf8");
-    const escaped = expectedSrc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const scriptRe = new RegExp(
-      `<script\\b[^>]*\\bsrc=["']${escaped}(?:\\?[^"']*)?["'][^>]*>`,
+    const escapedGate = expectedGateSrc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const escapedSkater = forbiddenSkaterSrc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const gateRe = new RegExp(
+      `<script\\b[^>]*\\bsrc=["']${escapedGate}(?:\\?[^"']*)?["'][^>]*>`,
+      "i",
+    );
+    const skaterRe = new RegExp(
+      `<script\\b[^>]*\\bsrc=["']${escapedSkater}(?:\\?[^"']*)?["'][^>]*>`,
       "i",
     );
     assert.ok(
-      scriptRe.test(html),
-      `${relFile} must include <script> with src="${expectedSrc}"`,
+      gateRe.test(html),
+      `${relFile} must include <script> with src="${expectedGateSrc}"`,
+    );
+    assert.equal(
+      skaterRe.test(html),
+      false,
+      `${relFile} must not statically load "${forbiddenSkaterSrc}"`,
     );
     assert.ok(
       /<html\b[^>]*\bdata-theme=["']dark["']/i.test(html),
@@ -973,6 +994,14 @@ function createSandbox({
   assert.ok(
     ALLOWLISTED_ROOT_FILES.includes("christmas-skater.js"),
     "build-dist.mjs ALLOWLISTED_ROOT_FILES must include christmas-skater.js",
+  );
+  assert.ok(
+    ALLOWLISTED_ROOT_FILES.includes("holiday-gate.js"),
+    "build-dist.mjs ALLOWLISTED_ROOT_FILES must include holiday-gate.js",
+  );
+  assert.ok(
+    ALLOWLISTED_ROOT_FILES.includes("script-loader.js"),
+    "build-dist.mjs ALLOWLISTED_ROOT_FILES must include script-loader.js",
   );
 }
 
