@@ -1373,6 +1373,15 @@
       scientificMode: "html",
       showRawPreview: false,
       loading: false,
+      printPreset: "exam-paper",
+      includeAnswerGrid: true,
+      includeAnswerKey: true,
+      includeExplanations: true,
+      includeNotes: true,
+      includeBilingual: false,
+      twoColumn: false,
+      customQuestions: null,
+      customScopeLabel: "",
     },
     tagManager: {
       open: false,
@@ -3633,6 +3642,8 @@
     }
     const startBtn = $("btnStartExam");
     if (startBtn) startBtn.disabled = p.avail === 0;
+    const printBtn = $("btnPrintExamPaper");
+    if (printBtn) printBtn.disabled = p.avail === 0;
   }
 
   function syncExamPreview() {
@@ -3930,6 +3941,7 @@
             <p id="examPoolInfo" class="exam-pool-info">客观题 <b>${preview.objText}</b> · 主观自评 <b>${preview.subjText}</b>${preview.avail > preview.target ? "（随机抽取）" : ""}</p>
             <div id="examPreviewNote" class="exam-preview-note${preview.avail === 0 ? " is-warn" : ""}">${escapeHtml(preview.note)}</div>
             <button id="btnStartExam" class="btn-primary exam-start-btn"${preview.avail === 0 ? " disabled" : ""}>开始模拟自测</button>
+            <button id="btnPrintExamPaper" class="btn-secondary exam-print-btn" type="button"${preview.avail === 0 ? " disabled" : ""}>打印模拟试卷 / PDF</button>
           </aside>
         </div>
       </div>
@@ -4055,6 +4067,7 @@
         showToast(next ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已关闭选项乱序");
       });
       $("btnStartExam").addEventListener("click", startExam);
+      $("btnPrintExamPaper")?.addEventListener("click", e => openExamPaperPrintStudio(e.currentTarget));
     });
 
     if (stage) stage.scrollTop = prevStageScroll;
@@ -4591,6 +4604,7 @@
       ? `
           <button id="btnBackToHomeFromReplay" class="btn-primary">返回首页</button>
           ${hasRetakeMissed ? `<button id="btnRetakeMissed" class="btn-secondary">重做本卷错题（${missedIds.length}）</button>` : ""}
+          <button id="btnPrintExamResult" class="btn-secondary" type="button">打印成绩单 / 错题复盘</button>
           <button id="btnRetakeExam" class="btn-secondary">重新组卷</button>
           <button id="btnGotoWrongFromExam" class="btn-secondary">打开错题本</button>
         `
@@ -4599,6 +4613,7 @@
           ${canReviewLivePaper && wrongCount > 0 ? `<button id="btnReviewWrong" class="btn-secondary">只看错题（${wrongCount}）</button>` : ""}
           ${canReviewLivePaper && pendingCount > 0 ? `<button id="btnReviewPending" class="btn-secondary">继续自评（${pendingCount}）</button>` : ""}
           ${hasRetakeMissed ? `<button id="btnRetakeMissed" class="btn-secondary">重做本卷错题（${missedIds.length}）</button>` : ""}
+          <button id="btnPrintExamResult" class="btn-secondary" type="button">打印成绩单 / 错题复盘</button>
           <button id="btnRetakeExam" class="btn-secondary">重新组卷</button>
           <button id="btnGotoWrongFromExam" class="btn-secondary">打开错题本</button>
         `;
@@ -4651,6 +4666,7 @@
     $("btnReviewWrong")?.addEventListener("click", () => applyExamReviewFilter("wrong"));
     $("btnReviewPending")?.addEventListener("click", () => applyExamReviewFilter("pending"));
     $("btnRetakeMissed")?.addEventListener("click", () => startMissedRetake(missedIds));
+    $("btnPrintExamResult")?.addEventListener("click", e => printExamResultSheet(e.currentTarget));
     $("btnRetakeExam").addEventListener("click", openExamSetup);
     $("btnGotoWrongFromExam").addEventListener("click", () => switchMode("wrong", 0));
   }
@@ -6644,11 +6660,7 @@
 
     const notesExportBar = $("notesExportBar");
     if (notesExportBar) {
-      const showNotesExport = state.mode === "notes"
-        || state.mode === "wrong"
-        || state.mode === "bookmark"
-        || Boolean(state.tagFilter)
-        || Boolean(state.sharedSet && state.sharedSet.active);
+      const showNotesExport = !(state.mode === "exam" && !state.exam.submitted);
       notesExportBar.classList.toggle("hidden", !showNotesExport);
       if (showNotesExport && typeof syncStudyExportTrigger === "function") {
         syncStudyExportTrigger();
@@ -8024,7 +8036,10 @@
   }
 
   function isValidExportScope(scope) {
-    if (scope === "notes" || scope === "wrong" || scope === "bookmark") return true;
+    if (scope === "notes" || scope === "wrong" || scope === "bookmark" || scope === "current") return true;
+    if (scope === "custom") {
+      return Boolean(state.exportDrawer && Array.isArray(state.exportDrawer.customQuestions) && state.exportDrawer.customQuestions.length);
+    }
     if (scope === "sharedSet") return Boolean(state.sharedSet && Array.isArray(state.sharedSet.ids) && state.sharedSet.ids.length);
     if (typeof scope === "string" && scope.startsWith("tag:")) {
       return Boolean(normalizeTagName(scope.slice(4)));
@@ -8059,7 +8074,31 @@
   }
 
   function getExportScopeSource(scope) {
+    const ds = state.exportDrawer;
+    if (ds && Array.isArray(ds.customQuestions) && ds.customQuestions.length && scope === "custom") {
+      return {
+        scope: "custom",
+        scopeLabel: ds.customScopeLabel || "模拟试卷组卷",
+        fileTag: "exam-paper",
+        active: ds.customQuestions.slice(),
+        skippedCount: 0,
+        usesCurrentView: true,
+      };
+    }
     const normalized = isValidExportScope(scope) ? scope : "notes";
+    if (normalized === "current") {
+      const rawList = state.view === "quiz" && Array.isArray(state.list) ? state.list.slice() : [];
+      const active = state.mode === "excluded" ? rawList : rawList.filter(q => q && !isExcluded(q));
+      const skippedCount = rawList.length - active.length;
+      return {
+        scope: "current",
+        scopeLabel: state.view === "quiz" ? getStageTitle() : "当前列表",
+        fileTag: "current",
+        active,
+        skippedCount,
+        usesCurrentView: true,
+      };
+    }
     const isTagScope = normalized.startsWith("tag:");
     const tagName = isTagScope ? normalizeTagName(normalized.slice(4)) : "";
     const isSharedScope = normalized === "sharedSet";
@@ -8125,8 +8164,155 @@
       if (state.mode === "notes" || state.mode === "wrong" || state.mode === "bookmark") {
         return state.mode;
       }
+      if (Array.isArray(state.list) && state.list.length > 0) return "current";
     }
     return "notes";
+  }
+
+  function getPrintSheetOptions(scopeLabel) {
+    const ds = state.exportDrawer;
+    return {
+      courseId,
+      courseTitle: DATA?.meta?.title || course.name || "医学题库",
+      scopeLabel,
+      chapterMap: CHAPTER_MAP,
+      imageCaptions: course.imageCaptions || {},
+      getQuestionTypeLabel,
+      sanitizeHtml: sanitizeRichHtml,
+      getRec,
+      preset: ds.printPreset || "exam-paper",
+      includeAnswerGrid: ds.includeAnswerGrid !== false,
+      includeAnswerKey: ds.includeAnswerKey !== false,
+      includeInlineAnswers: ds.includeExplanations !== false,
+      includeExplanations: ds.includeExplanations !== false,
+      includeNotes: ds.includeNotes !== false,
+      includeBilingual: Boolean(course.bilingual && ds.includeBilingual),
+      twoColumn: Boolean(ds.twoColumn),
+      stamp: new Date().toISOString().slice(0, 10),
+    };
+  }
+
+  let activePrintCleanup = null;
+
+  function cleanupPrintSheet(triggerEl) {
+    if (typeof activePrintCleanup === "function") {
+      const fn = activePrintCleanup;
+      activePrintCleanup = null;
+      fn();
+    }
+    const rootEl = $("printSheetRoot");
+    if (rootEl) {
+      rootEl.innerHTML = "";
+      rootEl.setAttribute("aria-hidden", "true");
+    }
+    document.body?.classList?.remove("is-printing");
+    if (triggerEl && typeof triggerEl.focus === "function" && triggerEl.isConnected !== false) {
+      try { triggerEl.focus(); } catch {}
+    }
+  }
+
+  function printHtmlDocument(html, triggerEl) {
+    const rootEl = $("printSheetRoot");
+    if (!rootEl) {
+      showToast("当前页面缺少打印容器，无法启动打印。");
+      return false;
+    }
+    cleanupPrintSheet(null);
+    rootEl.innerHTML = html;
+    rootEl.setAttribute("aria-hidden", "false");
+    document.body?.classList?.add("is-printing");
+
+    let cleaned = false;
+    const onDone = () => {
+      if (cleaned) return;
+      cleaned = true;
+      cleanupPrintSheet(triggerEl);
+    };
+
+    const mql = typeof window.matchMedia === "function" ? window.matchMedia("print") : null;
+    const onMediaChange = e => {
+      if (e && !e.matches) onDone();
+    };
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("afterprint", onDone, { once: true });
+    }
+    if (mql && typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", onMediaChange);
+    }
+    activePrintCleanup = () => {
+      if (typeof window.removeEventListener === "function") {
+        window.removeEventListener("afterprint", onDone);
+      }
+      if (mql && typeof mql.removeEventListener === "function") {
+        mql.removeEventListener("change", onMediaChange);
+      }
+    };
+
+    if (typeof window.print === "function") {
+      try {
+        window.print();
+      } catch {
+        onDone();
+        showToast("无法调起浏览器打印对话框，请检查浏览器权限。");
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function sampleCurrentExamPaper() {
+    const pool = buildExamPool();
+    if (!pool.length) return [];
+    const seed = rotateShuffleSeed();
+    return sampleAtomicExamQuestions(pool, examTargetSize(pool.length), createSeededRng(seed));
+  }
+
+  function openExamPaperPrintStudio(triggerEl) {
+    const picked = sampleCurrentExamPaper();
+    if (!picked.length) {
+      showToast(state.exam.sourceMode === "chapters" && state.exam.chapters.size === 0
+        ? "请先勾选至少 1 个章节"
+        : "当前范围与题型组合暂无可用题目");
+      return;
+    }
+    state.exportDrawer.customQuestions = picked;
+    state.exportDrawer.customScopeLabel = getExamSourceSummary();
+    state.exportDrawer.printPreset = "exam-paper";
+    openStudyExportDrawer({
+      scope: "custom",
+      format: "pdf",
+      trigger: triggerEl || $("btnPrintExamPaper"),
+    });
+  }
+
+  function printExamResultSheet(triggerEl) {
+    const s = state.lastExamSummary;
+    if (!s || !window.PrintSheet) {
+      showToast("当前暂无可打印的成绩单。");
+      return;
+    }
+    const isReplay = !!state.examReplayMode;
+    const missedIds = Array.isArray(s.missedIds) ? s.missedIds : [];
+    if (missedIds.length && loader && !loader.isAllLoaded()) {
+      showToast("正在载入错题详情以准备打印…");
+      loader.ensureAll().then(() => printExamResultSheet(triggerEl));
+      return;
+    }
+    const seen = new Set();
+    const missedQuestions = [];
+    for (let i = 0; i < missedIds.length; i++) {
+      const id = missedIds[i];
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const q = QUESTION_MAP.get(id);
+      if (q) missedQuestions.push(q);
+    }
+    const html = window.PrintSheet.buildExamResultHtml(s, missedQuestions, {
+      ...getPrintSheetOptions(s.scopeLabel || "模拟试卷"),
+      isReplay,
+      examAnswers: !isReplay ? state.exam.answers : {},
+    });
+    printHtmlDocument(html, triggerEl || $("btnPrintExamResult"));
   }
 
   function syncStudyExportTrigger() {
@@ -8137,7 +8323,7 @@
     if (activeScope) {
       const { active } = getExportScopeSource(activeScope);
       if (labelEl) {
-        labelEl.textContent = active.length > 0 ? `导出学习资料 (${active.length})` : "导出学习资料";
+        labelEl.textContent = active.length > 0 ? `导出 / 打印 (${active.length})` : "导出 / 打印";
       }
     }
     btn.setAttribute("aria-expanded", state.exportDrawer.open ? "true" : "false");
@@ -8155,11 +8341,16 @@
     const firstRec = firstQ ? getRec(firstQ.id) : null;
     const opts = getStudyExportOptions(source.scopeLabel, source.fileTag);
     const isAnki = ds.format === "anki";
+    const isPdf = ds.format === "pdf";
+    const isMd = !isAnki && !isPdf;
     const isUnicode = ds.scientificMode === "unicode";
     const isTagScope = source.scope.startsWith("tag:");
     const activeTagName = isTagScope ? source.scope.slice(4) : "";
     const hasSharedSet = Boolean(state.sharedSet && Array.isArray(state.sharedSet.ids) && state.sharedSet.ids.length);
     const allTags = collectAllUserTags();
+    const isExamPreset = (ds.printPreset || "exam-paper") === "exam-paper";
+    const isCustomExam = ds.scope === "custom" && Array.isArray(ds.customQuestions);
+    const showCurrentPill = state.view === "quiz" && Array.isArray(state.list) && state.list.length > 0;
 
     const skippedLabel = source.scope === "notes"
       ? `已自动跳过 ${skippedCount} 题空白笔记`
@@ -8167,7 +8358,11 @@
         ? `已自动跳过 ${skippedCount} 题已移出错题`
         : source.scope === "bookmark"
           ? `已自动跳过 ${skippedCount} 题已取消收藏`
-          : `已自动跳过 ${skippedCount} 题已排除或无效题`;
+          : source.scope === "custom"
+            ? "已按 B1 共用选项题组原子抽题"
+            : source.scope === "current"
+              ? (skippedCount > 0 ? `已自动跳过 ${skippedCount} 道排除题` : "按当前列表顺序导出")
+              : `已自动跳过 ${skippedCount} 题已排除或无效题`;
 
     const tagSelectHtml = (allTags.length > 0 || isTagScope)
       ? `<div class="study-export-tag-row">
@@ -8184,6 +8379,16 @@
     let rawPreviewText = "";
     if (ds.loading) {
       previewBodyHtml = `<div class="export-preview-empty">正在载入完整题库以生成实时预览…</div>`;
+    } else if (isPdf) {
+      if (!window.PrintSheet) {
+        previewBodyHtml = `<div class="export-preview-empty">打印模块未加载，请刷新页面重试。</div>`;
+      } else {
+        previewBodyHtml = window.PrintSheet.buildMiniPreviewHtml(
+          source.active,
+          getRec,
+          getPrintSheetOptions(source.scopeLabel),
+        );
+      }
     } else if (!firstQ || !window.StudyExport) {
       previewBodyHtml = `<div class="export-preview-empty">当前范围内暂无可导出题目。${skippedCount > 0 ? "清空或移出的题目已自动过滤。" : "可切换上方导出范围或先记录笔记。"}</div>`;
     } else if (isAnki) {
@@ -8222,13 +8427,76 @@
          </details>`
       : "";
 
-    const downloadLabel = isAnki
-      ? `下载 Anki TSV（${activeCount} 题）`
-      : `下载 Markdown 讲义（${activeCount} 题）`;
+    const downloadLabel = isPdf
+      ? `打印 / 保存为 PDF（${activeCount} 题）`
+      : isAnki
+        ? `下载 Anki TSV（${activeCount} 题）`
+        : `下载 Markdown 讲义（${activeCount} 题）`;
 
     const helperHint = isAnki
       ? "自动写入 #separator:tab 与 #html:true 头信息，并转义 < > &"
       : "HTML 表格自动转为标准 Markdown 管道表，保留上下标与 < > 符号";
+
+    const printControlsHtml = isPdf ? `
+        <div class="study-export-group">
+          <div class="study-export-label">排版预设</div>
+          <div class="study-export-preset-grid" role="group" aria-label="选择打印排版预设">
+            <button type="button" class="study-export-preset-card${isExamPreset ? " active" : ""}" data-print-preset="exam-paper" aria-pressed="${isExamPreset ? "true" : "false"}">
+              <span class="study-export-preset-title">模拟试卷</span>
+              <span class="study-export-preset-desc">A4 编号试题 + 分页答案解析</span>
+            </button>
+            <button type="button" class="study-export-preset-card${!isExamPreset ? " active" : ""}" data-print-preset="study-sheet" aria-pressed="${!isExamPreset ? "true" : "false"}">
+              <span class="study-export-preset-title">精简讲义</span>
+              <span class="study-export-preset-desc">行内解析与个人笔记，适合平板批注</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="study-export-group">
+          <div class="study-export-label">打印选项</div>
+          <div class="study-export-toggle-list">
+            ${isExamPreset ? `
+              <label class="study-export-toggle-row">
+                <span>附带答题卡网格</span>
+                <input type="checkbox" data-print-toggle="includeAnswerGrid"${ds.includeAnswerGrid ? " checked" : ""} />
+              </label>
+              <label class="study-export-toggle-row">
+                <span>独立分页答案与解析</span>
+                <input type="checkbox" data-print-toggle="includeAnswerKey"${ds.includeAnswerKey ? " checked" : ""} />
+              </label>
+            ` : `
+              <label class="study-export-toggle-row">
+                <span>显示行内答案与解析</span>
+                <input type="checkbox" data-print-toggle="includeExplanations"${ds.includeExplanations ? " checked" : ""} />
+              </label>
+              <label class="study-export-toggle-row">
+                <span>包含个人笔记</span>
+                <input type="checkbox" data-print-toggle="includeNotes"${ds.includeNotes ? " checked" : ""} />
+              </label>
+            `}
+            ${course.bilingual ? `
+              <label class="study-export-toggle-row">
+                <span>保留中英双语</span>
+                <input type="checkbox" data-print-toggle="includeBilingual"${ds.includeBilingual ? " checked" : ""} />
+              </label>
+            ` : ""}
+            <label class="study-export-toggle-row">
+              <span>双栏紧凑排版</span>
+              <input type="checkbox" data-print-toggle="twoColumn"${ds.twoColumn ? " checked" : ""} />
+            </label>
+          </div>
+          <p class="study-export-hint">打印时自动隐藏侧栏并切换白底深字 A4 排版，支持离线 file:// 直接保存 PDF</p>
+        </div>
+    ` : `
+        <div class="study-export-group">
+          <div class="study-export-label">科学格式（上下标、表格与 &lt; &gt; 符号）</div>
+          <div class="study-export-segmented" role="group" aria-label="选择科学上下标格式">
+            <button type="button" class="study-export-seg-btn${!isUnicode ? " active" : ""}" data-scientific-mode="html" aria-pressed="${!isUnicode ? "true" : "false"}">保留 HTML &lt;sub&gt;/&lt;sup&gt;</button>
+            <button type="button" class="study-export-seg-btn${isUnicode ? " active" : ""}" data-scientific-mode="unicode" aria-pressed="${isUnicode ? "true" : "false"}">转为 Unicode（H₂O）</button>
+          </div>
+          <p class="study-export-hint">${escapeHtml(helperHint)}</p>
+        </div>
+    `;
 
     const html = `
       <div class="study-export-header">
@@ -8242,6 +8510,7 @@
           <div class="study-export-scope-head">
             <div class="study-export-scope-title">导出范围：${escapeHtml(source.scopeLabel)}</div>
             <div class="study-export-scope-pills" role="group" aria-label="切换导出范围">
+              ${showCurrentPill ? `<button type="button" class="study-export-pill${source.scope === "current" ? " active" : ""}" data-export-scope="current" aria-pressed="${source.scope === "current" ? "true" : "false"}">当前列表</button>` : ""}
               <button type="button" class="study-export-pill${source.scope === "notes" ? " active" : ""}" data-export-scope="notes" aria-pressed="${source.scope === "notes" ? "true" : "false"}">我的笔记</button>
               <button type="button" class="study-export-pill${source.scope === "wrong" ? " active" : ""}" data-export-scope="wrong" aria-pressed="${source.scope === "wrong" ? "true" : "false"}">错题本</button>
               <button type="button" class="study-export-pill${source.scope === "bookmark" ? " active" : ""}" data-export-scope="bookmark" aria-pressed="${source.scope === "bookmark" ? "true" : "false"}">收藏夹</button>
@@ -8249,29 +8518,26 @@
             </div>
             ${tagSelectHtml}
           </div>
-          <div id="studyExportCounts" class="study-export-counts">共 <strong>${activeCount}</strong> 题可导出 · ${escapeHtml(skippedLabel)}</div>
+          <div class="study-export-custom-bar">
+            <div id="studyExportCounts" class="study-export-counts">共 <strong>${activeCount}</strong> 题可导出 · ${escapeHtml(skippedLabel)}</div>
+            ${isCustomExam ? `<button id="btnResamplePrintExam" class="study-export-resample-btn" type="button">重新抽题</button>` : ""}
+          </div>
         </div>
 
         <div class="study-export-group">
           <div class="study-export-label">导出格式</div>
-          <div class="study-export-segmented" role="group" aria-label="选择导出格式">
-            <button type="button" class="study-export-seg-btn${!isAnki ? " active" : ""}" data-export-format="md" aria-pressed="${!isAnki ? "true" : "false"}">Markdown 讲义</button>
+          <div class="study-export-segmented is-three-col" role="group" aria-label="选择导出格式">
+            <button type="button" class="study-export-seg-btn${isMd ? " active" : ""}" data-export-format="md" aria-pressed="${isMd ? "true" : "false"}">Markdown 讲义</button>
             <button type="button" class="study-export-seg-btn${isAnki ? " active" : ""}" data-export-format="anki" aria-pressed="${isAnki ? "true" : "false"}">Anki TSV 卡片</button>
+            <button type="button" class="study-export-seg-btn${isPdf ? " active" : ""}" data-export-format="pdf" aria-pressed="${isPdf ? "true" : "false"}">打印 / 导出 PDF</button>
           </div>
         </div>
 
-        <div class="study-export-group">
-          <div class="study-export-label">科学格式（上下标、表格与 &lt; &gt; 符号）</div>
-          <div class="study-export-segmented" role="group" aria-label="选择科学上下标格式">
-            <button type="button" class="study-export-seg-btn${!isUnicode ? " active" : ""}" data-scientific-mode="html" aria-pressed="${!isUnicode ? "true" : "false"}">保留 HTML &lt;sub&gt;/&lt;sup&gt;</button>
-            <button type="button" class="study-export-seg-btn${isUnicode ? " active" : ""}" data-scientific-mode="unicode" aria-pressed="${isUnicode ? "true" : "false"}">转为 Unicode（H₂O）</button>
-          </div>
-          <p class="study-export-hint">${escapeHtml(helperHint)}</p>
-        </div>
+        ${printControlsHtml}
 
         <div class="study-export-group">
-          <div class="study-export-label">卡片预览${activeCount > 1 ? `（第 1 / ${activeCount} 题）` : ""}</div>
-          <div id="studyExportPreview" class="study-export-preview-card">
+          <div class="study-export-label">${isPdf ? "A4 排版预览" : "卡片预览"}${activeCount > 1 ? `（第 1 / ${activeCount} 题）` : ""}</div>
+          <div id="studyExportPreview" class="study-export-preview-card${isPdf ? " is-print-preview" : ""}">
             ${previewBodyHtml}
           </div>
           ${rawInspectorHtml}
@@ -8292,13 +8558,25 @@
   }
 
   function executeStudyExportDownload() {
-    if (!window.StudyExport) return;
     const ds = state.exportDrawer;
     const source = getExportScopeSource(ds.scope);
     if (!source.active.length) {
       showToast("当前范围暂无可导出的题目。");
       return;
     }
+    if (ds.format === "pdf") {
+      if (!window.PrintSheet) {
+        showToast("打印模块未加载，请刷新页面重试。");
+        return;
+      }
+      const printOpts = getPrintSheetOptions(source.scopeLabel);
+      const html = (ds.printPreset || "exam-paper") === "study-sheet"
+        ? window.PrintSheet.buildStudyHandoutHtml(source.active, getRec, printOpts)
+        : window.PrintSheet.buildExamPaperHtml(source.active, printOpts);
+      printHtmlDocument(html, $("btnDownloadStudyExport"));
+      return;
+    }
+    if (!window.StudyExport) return;
     const stamp = new Date().toISOString().slice(0, 10);
     const opts = { ...getStudyExportOptions(source.scopeLabel, source.fileTag), stamp };
     if (ds.format === "anki") {
@@ -8317,6 +8595,8 @@
     const backdrop = $("studyExportBackdrop");
     if (!drawer || !state.exportDrawer.open) return;
     state.exportDrawer.open = false;
+    state.exportDrawer.customQuestions = null;
+    state.exportDrawer.customScopeLabel = "";
     drawer.classList.add("hidden");
     if (backdrop) backdrop.classList.add("hidden");
     syncStudyExportTrigger();
@@ -8334,17 +8614,23 @@
     const nextScope = isValidExportScope(options.scope)
       ? options.scope
       : defaultScope;
+    if (nextScope !== "custom") {
+      state.exportDrawer.customQuestions = null;
+      state.exportDrawer.customScopeLabel = "";
+    }
     state.exportDrawer.scope = nextScope;
-    if (options.format === "md" || options.format === "anki") {
+    if (options.format === "md" || options.format === "anki" || options.format === "pdf") {
       state.exportDrawer.format = options.format;
     }
     state.exportDrawer.open = true;
 
-    const usesCurrent = state.view === "quiz" && (
-      (nextScope === "sharedSet" && Boolean(state.sharedSet && state.sharedSet.active))
-      || (nextScope.startsWith("tag:") && state.tagFilter === nextScope.slice(4))
-      || (state.mode === nextScope)
-    );
+    const usesCurrent = nextScope === "current"
+      || nextScope === "custom"
+      || (state.view === "quiz" && (
+        (nextScope === "sharedSet" && Boolean(state.sharedSet && state.sharedSet.active))
+        || (nextScope.startsWith("tag:") && state.tagFilter === nextScope.slice(4))
+        || (state.mode === nextScope)
+      ));
     const needsFullLoad = loader && !loader.isAllLoaded() && !usesCurrent;
     state.exportDrawer.loading = Boolean(needsFullLoad);
 
@@ -9496,8 +9782,15 @@
       if (scopeBtn) {
         const nextScope = scopeBtn.dataset.exportScope;
         if (nextScope && nextScope !== state.exportDrawer.scope) {
+          state.exportDrawer.customQuestions = null;
+          state.exportDrawer.customScopeLabel = "";
           state.exportDrawer.scope = nextScope;
-          const needsFullLoad = loader && !loader.isAllLoaded() && !(state.view === "quiz" && state.mode === nextScope);
+          const usesCurrent = nextScope === "current"
+            || (state.view === "quiz" && (
+              (nextScope === "sharedSet" && Boolean(state.sharedSet && state.sharedSet.active))
+              || state.mode === nextScope
+            ));
+          const needsFullLoad = loader && !loader.isAllLoaded() && !usesCurrent;
           state.exportDrawer.loading = Boolean(needsFullLoad);
           renderStudyExportDrawer();
           if (needsFullLoad) {
@@ -9509,11 +9802,30 @@
         }
         return;
       }
+      const resampleBtn = e.target.closest("#btnResamplePrintExam");
+      if (resampleBtn) {
+        const picked = sampleCurrentExamPaper();
+        if (picked.length) {
+          state.exportDrawer.customQuestions = picked;
+          renderStudyExportDrawer();
+          showToast(`已重新随机抽取 ${picked.length} 题`);
+        }
+        return;
+      }
       const fmtBtn = e.target.closest("[data-export-format]");
       if (fmtBtn) {
         const nextFmt = fmtBtn.dataset.exportFormat;
         if (nextFmt && nextFmt !== state.exportDrawer.format) {
           state.exportDrawer.format = nextFmt;
+          renderStudyExportDrawer();
+        }
+        return;
+      }
+      const presetBtn = e.target.closest("[data-print-preset]");
+      if (presetBtn) {
+        const nextPreset = presetBtn.dataset.printPreset;
+        if (nextPreset && nextPreset !== state.exportDrawer.printPreset) {
+          state.exportDrawer.printPreset = nextPreset;
           renderStudyExportDrawer();
         }
         return;
@@ -9535,20 +9847,32 @@
 
     $("studyExportDrawer")?.addEventListener("change", e => {
       const sel = e.target.closest?.("#studyExportTagSelect");
-      if (!sel || !sel.value) return;
-      const nextScope = sel.value;
-      if (nextScope !== state.exportDrawer.scope) {
-        state.exportDrawer.scope = nextScope;
-        const usesCurrent = state.view === "quiz" && nextScope.startsWith("tag:") && state.tagFilter === nextScope.slice(4);
-        const needsFullLoad = loader && !loader.isAllLoaded() && !usesCurrent;
-        state.exportDrawer.loading = Boolean(needsFullLoad);
-        renderStudyExportDrawer();
-        if (needsFullLoad) {
-          loader.ensureAll().then(() => {
-            state.exportDrawer.loading = false;
-            if (state.exportDrawer.open) renderStudyExportDrawer();
-          });
+      if (sel) {
+        if (!sel.value) return;
+        const nextScope = sel.value;
+        if (nextScope !== state.exportDrawer.scope) {
+          state.exportDrawer.customQuestions = null;
+          state.exportDrawer.customScopeLabel = "";
+          state.exportDrawer.scope = nextScope;
+          const usesCurrent = state.view === "quiz" && nextScope.startsWith("tag:") && state.tagFilter === nextScope.slice(4);
+          const needsFullLoad = loader && !loader.isAllLoaded() && !usesCurrent;
+          state.exportDrawer.loading = Boolean(needsFullLoad);
+          renderStudyExportDrawer();
+          if (needsFullLoad) {
+            loader.ensureAll().then(() => {
+              state.exportDrawer.loading = false;
+              if (state.exportDrawer.open) renderStudyExportDrawer();
+            });
+          }
         }
+        return;
+      }
+      const toggle = e.target.closest?.("input[data-print-toggle]");
+      if (!toggle) return;
+      const key = toggle.dataset.printToggle;
+      if (key && Object.prototype.hasOwnProperty.call(state.exportDrawer, key)) {
+        state.exportDrawer[key] = Boolean(toggle.checked);
+        renderStudyExportDrawer();
       }
     });
 

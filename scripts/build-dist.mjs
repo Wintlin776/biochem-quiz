@@ -31,6 +31,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "notices.js",
   "materials.js",
   "study-export.js",
+  "print-sheet.js",
   "shared.css",
   "live-announcer.js",
   "focus-manager.js",
@@ -39,6 +40,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "theme.js",
   "utils.js",
   "christmas-skater.js",
+  "newyear-effect.js",
   "_headers",
   "_routes.json",
 ];
