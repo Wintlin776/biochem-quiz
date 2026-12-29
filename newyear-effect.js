@@ -17,6 +17,7 @@
 
   var STORAGE_KEY = "biochem_newyear_effect_2027_v1";
   var MUSIC_KEY = "biochem_newyear_music_2027_v1";
+  var GREETING_SESSION_KEY = "biochem_newyear_greeting_seen_2027";
   var ROOT_ID = "newYearEffectRoot";
   var COLORS = ["#ffd166", "#ff6b6b", "#f94144", "#ffe8a3", "#ff9f1c", "#ffffff", "#f72585", "#4cc9f0", "#b5f26b", "#c77dff"];
   var CONFETTI_COLORS = ["#ffd166", "#f6c453", "#fff1b8", "#ffb703", "#f94144", "#ff8fab"];
@@ -53,7 +54,21 @@
   var soundHint = null;
   var hintDismissed = false;
   var gestureArmed = false;
-  var greetingOpen = true;
+  function greetingSeenThisSession() {
+    try {
+      return window.sessionStorage.getItem(GREETING_SESSION_KEY) === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function markGreetingSeenThisSession() {
+    try {
+      window.sessionStorage.setItem(GREETING_SESSION_KEY, "1");
+    } catch (e) {}
+  }
+
+  var greetingOpen = !greetingSeenThisSession();
   var root = null;
   var canvas = null;
   var ctx = null;
@@ -491,6 +506,7 @@
       syncCardMusic();
     });
     greeting.querySelector("[data-ny-close]").addEventListener("click", function () {
+      markGreetingSeenThisSession();
       setEnabled(false, true);
     });
     greeting.addEventListener("click", function (e) {
@@ -540,6 +556,7 @@
   function dismissGreeting() {
     if (!enabled || !greetingOpen) return;
     greetingOpen = false;
+    markGreetingSeenThisSession();
     syncUi();
     announce("已收起元旦贺卡，特效继续播放，可随时点击右下角关闭特效或控制配乐");
     try {
@@ -551,7 +568,7 @@
     enabled = !!next;
     if (persist) writePref(enabled ? "on" : "off");
     if (enabled) {
-      greetingOpen = true;
+      greetingOpen = !greetingSeenThisSession();
       startAnimation();
       announce("已开启元旦特效");
       if (musicWanted) tryAutoplayMusic();
