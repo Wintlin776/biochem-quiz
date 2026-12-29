@@ -56,7 +56,7 @@ const env = {
   SYNC_KV: syncKv,
   GEMINI_API_KEY: "mock-gemini-key",
   DISABLE_NEW_SYNC_KEYS: "1",
-  MAX_MEMBER_KEYS: "10",
+  MAX_MEMBER_KEYS: "10", // legacy env var: must be ignored now that member passphrases are uncapped
   APPLY_IP_HOUR_LIMIT: "20",
 };
 
@@ -210,7 +210,7 @@ try {
   assert.equal(pendingFull.status, 403);
   assert.equal((await pendingFull.json()).code, "pending_full");
 
-  // 6b. Batch create 9 more members (total 10) even with 3 pending, 11th rejected (quota_full)
+  // 6b. Batch create 9 more members (total 10) even with 3 pending; no total cap, only a per-request batch bound
   const batchRes = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
     key: adminKey,
     body: { action: "batch_create", prefix: "同学", count: 9, syncEnabled: true, aiEnabled: false },
@@ -218,29 +218,21 @@ try {
   assert.equal(batchRes.status, 201);
   const batchData = await batchRes.json();
   assert.equal(batchData.created.length, 9);
-  assert.equal(batchData.remainingSlots, 0);
+  assert.equal(batchData.remainingSlots, null);
 
-  const overAdmin = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
+  const oversizedBatch = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
     key: adminKey,
-    body: { action: "create", label: "第11人" },
+    body: { action: "batch_create", prefix: "超量", count: 51 },
   }));
-  assert.equal(overAdmin.status, 403);
-  assert.equal((await overAdmin.json()).code, "quota_full");
+  assert.equal(oversizedBatch.status, 400);
 
-  // Approving a pending application is blocked while the quota is full
-  const approveOver = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
-    key: adminKey,
-    body: { keyHash: sha256(pendingKeys[0]), status: "active" },
-  }));
-  assert.equal(approveOver.status, 403);
-  assert.equal((await approveOver.json()).code, "quota_full");
-
+  // Self-service applications are still bounded by the pending queue, never by a member total
   const overApply = await applyFn.onRequestPost(ctxFor("/api/passphrase-apply", "POST", {
     body: { label: "第11人", passphrase: "eleventh-person-key" },
     ip: "198.51.100.9",
   }));
   assert.equal(overApply.status, 403);
-  assert.equal((await overApply.json()).code, "quota_full");
+  assert.equal((await overApply.json()).code, "pending_full");
 
   // 7. Admin cannot delete self; deleting 1 member frees a slot
   assert.equal((await adminFn.onRequestDelete(ctxFor("/api/admin", "DELETE", {
@@ -265,7 +257,7 @@ try {
   assert.equal(dashRes.status, 200);
   const dash = await dashRes.json();
   assert.equal(dash.summary.memberCount, 10);
-  assert.equal(dash.summary.memberLimit, 10);
+  assert.equal(dash.summary.memberLimit, null);
   const xm = dash.accounts.find(a => a.keyHash === memberHash);
   assert.equal(xm.biochemDone, 1);
   assert.equal(xm.immunologyDone, 0);
@@ -347,7 +339,7 @@ try {
     body: { action: "create", label: "Revoked Member", passphrase: revokedKey, syncEnabled: true, aiEnabled: true },
   }));
   assert.equal(createRevokedRes.status, 201);
-  assert.equal((await createRevokedRes.json()).remainingSlots, 0);
+  assert.equal((await createRevokedRes.json()).remainingSlots, null);
 
   // Seed legacy KV entry as well as D1 sync_users/sync_records across all 5 courses and user_reactions
   await syncKv.put(`sync:v1:${revokedHash}`, JSON.stringify({ records: { q0: { status: "correct", updatedAt: 1 } } }));
@@ -415,7 +407,7 @@ try {
   // Dashboard hides deleted tombstone and reflects freed quota slot (9/10)
   const postDelDash = await (await adminFn.onRequestGet(ctxFor("/api/admin", "GET", { key: adminKey }))).json();
   assert.equal(postDelDash.summary.memberCount, 9);
-  assert.equal(postDelDash.summary.remainingSlots, 1);
+  assert.equal(postDelDash.summary.remainingSlots, null);
   assert.equal(postDelDash.accounts.some(a => a.keyHash === revokedHash), false);
 
   // Deleting again without deleteSyncData/deleteActivityLogs returns 404; PATCH on deleted returns 404
@@ -552,7 +544,20 @@ try {
     body: { action: "create", label: "Restored Member", passphrase: revokedKey, syncEnabled: true, aiEnabled: false },
   }));
   assert.equal(restoreRes.status, 201);
-  assert.equal((await restoreRes.json()).remainingSlots, 0);
+  assert.equal((await restoreRes.json()).remainingSlots, null);
+
+  // No total member cap: with 10 members already active, admin can still create an 11th and approve a pending application
+  const eleventhRes = await adminFn.onRequestPost(ctxFor("/api/admin", "POST", {
+    key: adminKey,
+    body: { action: "create", label: "第11人" },
+  }));
+  assert.equal(eleventhRes.status, 201);
+  const approveBeyond = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+    key: adminKey,
+    body: { keyHash: sha256("brand-new-member-2026"), status: "active" },
+  }));
+  assert.equal(approveBeyond.status, 200);
+  assert.equal((await approveBeyond.json()).account.status, "active");
   const restoredSync = await syncFn.onRequestGet(ctxFor("/api/sync", "GET", {
     key: revokedKey,
     ip: "198.51.100.25",
@@ -857,7 +862,6 @@ try {
 
       const perfEnv = {
         SYNC_DB: trackedDb,
-        MAX_MEMBER_KEYS: "60",
         DISABLE_NEW_SYNC_KEYS: "1",
       };
       const perfCtx = (path, method, { key, body, ip = "198.51.100.90", envOverrides = null } = {}) => {
@@ -909,7 +913,7 @@ try {
       const batch10 = await batch10Res.json();
       assert.equal(batch10.ok, true);
       assert.equal(batch10.created.length, 10);
-      assert.equal(batch10.remainingSlots, 50);
+      assert.equal(batch10.remainingSlots, null);
       assert.equal(new Set(batch10.created.map(c => c.keyHash)).size, 10);
       assert.equal(batch10.created[0].aiDailyLimit, 25);
       assert.equal(roundTrips.length, 4, `batch_create N=10 should take 4 D1 round trips, got ${roundTrips.length}`);
@@ -924,7 +928,7 @@ try {
       const batch50 = await batch50Res.json();
       assert.equal(batch50.ok, true);
       assert.equal(batch50.created.length, 50);
-      assert.equal(batch50.remainingSlots, 0);
+      assert.equal(batch50.remainingSlots, null);
       assert.equal(new Set(batch50.created.map(c => c.keyHash)).size, 50);
       assert.equal(roundTrips.length, 4, `batch_create N=50 should take 4 D1 round trips, got ${roundTrips.length}`);
 
@@ -948,7 +952,7 @@ try {
       assert.equal(bigDash.ok, true);
       assert.equal(bigDash.accounts.length, 61);
       assert.equal(bigDash.summary.memberCount, 60);
-      assert.equal(bigDash.summary.remainingSlots, 0);
+      assert.equal(bigDash.summary.remainingSlots, null);
       assert.equal(bigDash.accounts.find(a => a.keyHash === firstMemberHash)?.biochemDone, 12);
       assert.equal(bigDash.accounts.find(a => a.keyHash === firstMemberHash)?.todayAiCount, 7);
       assert.equal(bigDash.accounts.find(a => a.keyHash === lastMemberHash)?.anatomyDone, 34);
@@ -1024,7 +1028,7 @@ try {
       assert.equal(roundTrips.length, 3, `PATCH /api/admin should take 3 D1 round trips, got ${roundTrips.length}`);
       assert(batchQueryLog.some(q => /\bUPDATE\s+passphrase_accounts\b[\s\S]*\bRETURNING\b/i.test(q)), "PATCH must use UPDATE ... RETURNING");
 
-      // PATCH approving a pending account: 4 D1 round trips (includes getMemberCount)
+      // PATCH approving a pending account: 3 D1 round trips (no member-count check)
       const pendingHash = sha256("perf-pending-key-1");
       perfMock.sql.prepare(
         `INSERT INTO passphrase_accounts (
@@ -1037,41 +1041,40 @@ try {
       const approvePendingRes = await adminFn.onRequestPatch(perfCtx("/api/admin", "PATCH", {
         key: perfAdminKey,
         body: { keyHash: pendingHash, status: "active" },
-        envOverrides: { MAX_MEMBER_KEYS: "70" },
       }));
       assert.equal(approvePendingRes.status, 200);
       assert.equal((await approvePendingRes.json()).account.status, "active");
-      assert.equal(roundTrips.length, 4, `PATCH approving pending should take 4 D1 round trips, got ${roundTrips.length}`);
+      assert.equal(roundTrips.length, 3, `PATCH approving pending should take 3 D1 round trips, got ${roundTrips.length}`);
 
       // Fallback when db.batch is absent (authorizeAdmin + batch_create)
       const noBatchDb = { prepare: (...args) => perfMock.db.prepare(...args) };
       const noBatchRes = await adminFn.onRequestPost(perfCtx("/api/admin", "POST", {
         key: perfAdminKey,
         body: { action: "batch_create", prefix: "回退", count: 2 },
-        envOverrides: { SYNC_DB: noBatchDb, MAX_MEMBER_KEYS: "70" },
+        envOverrides: { SYNC_DB: noBatchDb },
       }));
       assert.equal(noBatchRes.status, 201);
       assert.equal((await noBatchRes.json()).created.length, 2);
 
-      // Site status management: default anatomy closed, admin can toggle & customize message, public /api/site-status reflects it
+      // Site status management: all courses open by default, admin can toggle & customize message, public /api/site-status reflects it
       {
         const pubBefore = await siteStatusFn.onRequestGet(ctxFor("/api/site-status", "GET", {
           envOverrides: { SYNC_DB: perfMock.db },
         }));
         assert.equal(pubBefore.status, 200);
         const pubBeforeData = await pubBefore.json();
-        assert.equal(pubBeforeData.courses.anatomy.isOpen, false);
+        assert.equal(pubBeforeData.courses.anatomy.isOpen, true);
         assert.equal(pubBeforeData.courses.biochem.isOpen, true);
 
-        const openAna = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
+        const closeAna = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
           key: perfAdminKey,
-          body: { action: "site_status", course: "anatomy", isOpen: true, maintenanceMessage: "临时维护通知" },
+          body: { action: "site_status", course: "anatomy", isOpen: false, maintenanceMessage: "临时维护通知" },
           envOverrides: { SYNC_DB: perfMock.db },
         }));
-        assert.equal(openAna.status, 200);
-        const openAnaData = await openAna.json();
-        assert.equal(openAnaData.siteStatus.isOpen, true);
-        assert.equal(openAnaData.siteStatuses.anatomy.isOpen, true);
+        assert.equal(closeAna.status, 200);
+        const closeAnaData = await closeAna.json();
+        assert.equal(closeAnaData.siteStatus.isOpen, false);
+        assert.equal(closeAnaData.siteStatuses.anatomy.isOpen, false);
 
         const closeBio = await adminFn.onRequestPatch(ctxFor("/api/admin", "PATCH", {
           key: perfAdminKey,
@@ -1082,7 +1085,8 @@ try {
         const pubAfter = await (await siteStatusFn.onRequestGet(ctxFor("/api/site-status", "GET", {
           envOverrides: { SYNC_DB: perfMock.db },
         }))).json();
-        assert.equal(pubAfter.courses.anatomy.isOpen, true);
+        assert.equal(pubAfter.courses.anatomy.isOpen, false);
+        assert.equal(pubAfter.courses.anatomy.maintenanceMessage, "临时维护通知");
         assert.equal(pubAfter.courses.biochem.isOpen, false);
         assert.equal(pubAfter.courses.biochem.maintenanceMessage, "生化维护中");
 
@@ -1198,7 +1202,6 @@ try {
 
       const uEnv = {
         SYNC_DB: upsertMock.db,
-        MAX_MEMBER_KEYS: "30",
         DISABLE_NEW_SYNC_KEYS: "1",
       };
       const uCtx = (method, body, ip = "198.51.100.120") => ({
@@ -1351,7 +1354,7 @@ try {
     }
   }
 
-  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, 10-member quota cap, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");
+  console.log("OK: admin auth, self-apply pending queue, sync/AI toggles, instant revoke, uncapped member passphrases, delete/refill, progress & activity dashboard, tombstone revocation & default sync/KV/reactions purge on delete");
 } finally {
   globalThis.fetch = origFetch;
   sql.close();

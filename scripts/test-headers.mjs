@@ -95,6 +95,7 @@ const GITHUB_API_CSP_ROUTES = new Set([
 
 for (const route of REQUIRED_HTML_ROUTES) {
   const resolved = resolveHeaders(rules, route);
+  assert.deepEqual(resolved.get("cache-control"), ["no-cache"], `Cache-Control mismatch on ${route}`);
   assert.deepEqual(resolved.get("x-frame-options"), ["DENY"], `X-Frame-Options mismatch on ${route}`);
   assert.deepEqual(resolved.get("x-content-type-options"), ["nosniff"], `X-Content-Type-Options mismatch on ${route}`);
   assert.deepEqual(resolved.get("referrer-policy"), ["no-referrer"], `Referrer-Policy mismatch on ${route}`);
@@ -118,19 +119,44 @@ const objectSrc = EXPECTED_CSP.split(";").map(s => s.trim()).find(s => s.startsW
 assert.equal(objectSrc, "object-src 'none'");
 
 // Verify static assets have a single Cache-Control header (no duplicate merging)
-const STATIC_ASSETS = [
+// App assets and question banks use no-cache (ETag 304 revalidation) so refreshes pick up updates immediately;
+// only immutable vendored KaTeX assets retain long-term immutable caching.
+const IMMUTABLE_ASSETS = [
   "/vendor/katex/katex.min.js",
+  "/vendor/katex/katex.min.css",
+];
+
+for (const asset of IMMUTABLE_ASSETS) {
+  const resolved = resolveHeaders(rules, asset);
+  assert.deepEqual(
+    resolved.get("cache-control"),
+    ["public, max-age=31536000, immutable"],
+    `Expected immutable Cache-Control on ${asset}`,
+  );
+  assert.deepEqual(resolved.get("x-content-type-options"), ["nosniff"], `X-Content-Type-Options mismatch on ${asset}`);
+}
+
+const REVALIDATED_ASSETS = [
   "/assets/fig15_1.png",
   "/data/shards/ch01.json",
+  "/histology/data/shards/ch01.json",
+  "/immunology/data/shards/ch01.json",
+  "/mayuan/data/shards/ch01.json",
+  "/anatomy/data/shards/ch01.json",
   "/data/manifest.json",
   "/data/questions.js",
   "/shared.css",
   "/portal.css",
   "/portal.js",
   "/materials.js",
+  "/notices.js",
+  "/study-export.js",
   "/sync-merge.js",
+  "/focus-manager.js",
+  "/live-announcer.js",
   "/styles.css",
   "/app.js",
+  "/access-gate.js",
   "/admin.js",
   "/ai-tutor.js",
   "/course-config.js",
@@ -138,12 +164,19 @@ const STATIC_ASSETS = [
   "/theme.js",
   "/utils.js",
   "/christmas-skater.js",
+  "/histology/microscopy/microscopy.css",
+  "/histology/microscopy/microscopy.js",
+  "/histology/microscopy/light.js",
+  "/histology/microscopy/electron.js",
 ];
 
-for (const asset of STATIC_ASSETS) {
+for (const asset of REVALIDATED_ASSETS) {
   const resolved = resolveHeaders(rules, asset);
-  const cc = resolved.get("cache-control") || [];
-  assert.equal(cc.length, 1, `Expected exactly 1 Cache-Control header on ${asset}, got ${cc.length}`);
+  assert.deepEqual(
+    resolved.get("cache-control"),
+    ["no-cache"],
+    `Expected no-cache Cache-Control on ${asset}`,
+  );
   assert.deepEqual(resolved.get("x-content-type-options"), ["nosniff"], `X-Content-Type-Options mismatch on ${asset}`);
 }
 

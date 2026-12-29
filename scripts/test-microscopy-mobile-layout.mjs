@@ -274,6 +274,10 @@ async function runBrowserChecks() {
     await client.connect();
     await client.send("Page.enable");
     await client.send("Runtime.enable");
+    // Simulate a returning/unlocked user so the layout test verifies the microscopy UI past the passcode gate
+    await client.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: 'try { localStorage.setItem("medical_quiz_access_granted_v1", "test"); } catch {}',
+    });
 
     const viewports = [
       { width: 320, height: 568, expectSingleColumnFilters: true },

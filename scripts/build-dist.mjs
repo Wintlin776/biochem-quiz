@@ -20,6 +20,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "index.html",
   "biochem.html",
   "admin.html",
+  "access-gate.js",
   "admin.js",
   "ai-tutor.js",
   "app.js",
@@ -30,6 +31,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "notices.js",
   "materials.js",
   "study-export.js",
+  "print-sheet.js",
   "shared.css",
   "live-announcer.js",
   "focus-manager.js",
@@ -38,6 +40,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "theme.js",
   "utils.js",
   "christmas-skater.js",
+  "newyear-effect.js",
   "_headers",
   "_routes.json",
 ];
@@ -62,6 +65,7 @@ export const ALLOWLISTED_PUBLIC_DIRS = [
   "histology",
   "immunology",
   "mayuan",
+  "vocab",
 ];
 
 export const ALLOWLISTED_MICROSCOPY_ASSETS = [
@@ -69,6 +73,12 @@ export const ALLOWLISTED_MICROSCOPY_ASSETS = [
   "histology/microscopy/microscopy.js",
   "histology/microscopy/light.js",
   "histology/microscopy/electron.js",
+];
+
+export const ALLOWLISTED_VOCAB_ASSETS = [
+  "vocab/vocab.css",
+  "vocab/vocab.js",
+  "vocab/data/vocab.js",
 ];
 
 const CLOUDFLARE_CONFIG_FILES = new Set(["_headers", "_routes.json"]);
@@ -110,6 +120,10 @@ export const REQUIRED_COURSE_ENTRY_FILES = [
   "mayuan/index.html",
 ];
 
+export const REQUIRED_TOOL_ENTRY_FILES = [
+  "vocab/index.html",
+];
+
 function htmlRouteAliases(relPath) {
   if (relPath === "index.html") {
     return ["/", "/index.html"];
@@ -131,6 +145,7 @@ export function getExpectedRoutesExclude({
   courseDirs = ALLOWLISTED_COURSE_DIRS,
   courseEntryFiles = REQUIRED_COURSE_ENTRY_FILES,
   microscopyAssets = ALLOWLISTED_MICROSCOPY_ASSETS,
+  vocabAssets = ALLOWLISTED_VOCAB_ASSETS,
 } = {}) {
   const patterns = [
     "/assets/*",
@@ -163,6 +178,11 @@ export function getExpectedRoutesExclude({
   }
 
   for (const rel of microscopyAssets) {
+    patterns.push(`/${rel}`);
+  }
+
+  patterns.push(...htmlRouteAliases("vocab/index.html"));
+  for (const rel of vocabAssets) {
     patterns.push(`/${rel}`);
   }
 
@@ -332,6 +352,7 @@ export function verifyDist(outDir) {
     ...ALLOWLISTED_ROOT_FILES,
     ...ALLOWLISTED_DATA_FILES,
     ...REQUIRED_COURSE_ENTRY_FILES,
+    ...REQUIRED_TOOL_ENTRY_FILES,
   ]) {
     const full = path.join(resolvedOut, rel);
     if (!existsSync(full) || !lstatSync(full).isFile()) {

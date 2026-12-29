@@ -15,6 +15,7 @@
     "/index.html",
     "/admin",
     "/admin.html",
+    "/access-gate.js",
     "/admin.js",
     "/ai-tutor.js",
     "/app.js",
@@ -25,6 +26,7 @@
     "/notices.js",
     "/materials.js",
     "/study-export.js",
+    "/print-sheet.js",
     "/shared.css",
     "/live-announcer.js",
     "/focus-manager.js",
@@ -33,6 +35,7 @@
     "/theme.js",
     "/utils.js",
     "/christmas-skater.js",
+    "/newyear-effect.js",
     "/data/manifest.json",
     "/data/questions.js",
     "/histology/data/manifest.json",
@@ -46,6 +49,11 @@
     "/histology/microscopy/microscopy.css",
     "/histology/microscopy/microscopy.js",
     "/histology/microscopy/light.js",
-    "/histology/microscopy/electron.js"
+    "/histology/microscopy/electron.js",
+    "/vocab/",
+    "/vocab/index.html",
+    "/vocab/vocab.css",
+    "/vocab/vocab.js",
+    "/vocab/data/vocab.js"
   ]
 }

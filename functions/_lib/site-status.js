@@ -14,13 +14,12 @@ export const COURSE_SITE_LABELS = Object.freeze({
 });
 
 // Default site availability when no override row exists in D1.
-// Anatomy is closed for maintenance by default until opened from the admin console.
 export const DEFAULT_COURSE_SITE_STATUS = Object.freeze({
   biochem: Object.freeze({ isOpen: true, maintenanceMessage: "" }),
   histology: Object.freeze({ isOpen: true, maintenanceMessage: "" }),
   immunology: Object.freeze({ isOpen: true, maintenanceMessage: "" }),
   mayuan: Object.freeze({ isOpen: true, maintenanceMessage: "" }),
-  anatomy: Object.freeze({ isOpen: false, maintenanceMessage: "人体解剖学题库正在维护中，请稍后再来访问。" }),
+  anatomy: Object.freeze({ isOpen: true, maintenanceMessage: "" }),
 });
 
 export const CREATE_SITE_STATUS_TABLE_SQL = `
@@ -175,46 +174,27 @@ export function renderMaintenanceResponse({ course, maintenanceMessage }) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>${escapeHtml(label)} · 正在维护中</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/shared.css?v=theme-picker" />
+  <script src="/theme.js?v=theme-picker"></script>
   <script>
     (function () {
+      if (window.MedicalQuizTheme) return;
       try {
-        var saved = localStorage.getItem("medical_quiz_theme_v1") || localStorage.getItem("theme");
-        if (saved === "light" || saved === "paper" || saved === "sage") {
+        var saved = localStorage.getItem("portal_theme");
+        var isLight = saved === "light" || saved === "paper" || saved === "mint" || saved === "brutalist" || saved === "editorial" || saved === "swiss";
+        if (isLight || ((!saved || saved === "system") && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches)) {
           document.documentElement.setAttribute("data-theme", "light");
-        } else if (!saved && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
-          document.documentElement.setAttribute("data-theme", "light");
+          document.documentElement.style.colorScheme = "light";
         }
       } catch (e) {}
     })();
   </script>
   <style>
-    :root {
-      --bg: #0b1120;
-      --surface: #111827;
-      --border: rgba(148, 163, 184, 0.22);
-      --ink: #f8fafc;
-      --ink-2: #cbd5e1;
-      --muted: #94a3b8;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --warn-bg: rgba(245, 158, 11, 0.16);
-      --warn-border: rgba(245, 158, 11, 0.42);
-      --warn-ink: #fbbf24;
-    }
-    html[data-theme="light"] {
-      --bg: #f8fafc;
-      --surface: #ffffff;
-      --border: #e2e8f0;
-      --ink: #0f172a;
-      --ink-2: #334155;
-      --muted: #64748b;
-      --accent: #1e3a8a;
-      --accent-hover: #172554;
-      --warn-bg: #fef3c7;
-      --warn-border: #fcd34d;
-      --warn-ink: #92400e;
-    }
     * { box-sizing: border-box; }
+    :focus-visible {
+      outline: 2px solid var(--accent, #93b4f8);
+      outline-offset: 2px;
+    }
     body {
       margin: 0;
       min-height: 100vh;
@@ -222,16 +202,19 @@ export function renderMaintenanceResponse({ course, maintenanceMessage }) {
       display: grid;
       place-items: center;
       padding: 24px 16px calc(24px + env(safe-area-inset-bottom, 0px));
-      background: var(--bg);
-      color: var(--ink);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      line-height: 1.6;
+      background-color: var(--bg, #0c1018);
+      color: var(--ink, #f3f4f6);
+      font-family: var(--font-body, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif);
+      line-height: var(--line-height, 1.62);
     }
     .card {
       width: min(460px, 100%);
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
+      background: var(--surface, #141a26);
+      border: var(--border-width, 1px) solid var(--border-strong, #37455e);
+      border-radius: var(--card-radius, 16px);
+      box-shadow: var(--card-shadow, 0 2px 10px rgba(0, 0, 0, 0.25));
+      backdrop-filter: var(--modal-backdrop-filter, none);
+      -webkit-backdrop-filter: var(--modal-backdrop-filter, none);
       padding: 32px 28px;
       text-align: center;
     }
@@ -239,35 +222,37 @@ export function renderMaintenanceResponse({ course, maintenanceMessage }) {
       width: 52px;
       height: 52px;
       margin: 0 auto 16px;
-      border-radius: 14px;
+      border-radius: var(--control-radius, 10px);
       display: grid;
       place-items: center;
-      background: var(--warn-bg);
-      border: 1px solid var(--warn-border);
-      color: var(--warn-ink);
+      background: var(--warn-badge-bg, rgba(251, 191, 36, 0.16));
+      border: var(--border-width, 1px) solid var(--mid-border, #d99b16);
+      color: var(--warn-badge-ink, #fde68a);
     }
     .icon-wrap svg { width: 26px; height: 26px; }
     .badge {
       display: inline-block;
       padding: 3px 10px;
-      border-radius: 99px;
+      border-radius: var(--control-radius, 99px);
       font-size: 0.78rem;
       font-weight: 700;
-      background: var(--warn-bg);
-      border: 1px solid var(--warn-border);
-      color: var(--warn-ink);
+      background: var(--warn-badge-bg, rgba(251, 191, 36, 0.16));
+      border: var(--border-width, 1px) solid var(--mid-border, #d99b16);
+      color: var(--warn-badge-ink, #fde68a);
       margin-bottom: 12px;
     }
     h1 {
       margin: 0 0 10px;
+      font-family: var(--font-display, var(--font-body, sans-serif));
       font-size: 1.38rem;
-      font-weight: 740;
+      font-weight: var(--heading-weight, 760);
       letter-spacing: -0.015em;
+      color: var(--ink, #f3f4f6);
     }
     p {
       margin: 0 0 24px;
       font-size: 0.94rem;
-      color: var(--ink-2);
+      color: var(--ink-2, #d1d5db);
       overflow-wrap: anywhere;
     }
     .actions {
@@ -283,24 +268,29 @@ export function renderMaintenanceResponse({ course, maintenanceMessage }) {
       gap: 6px;
       height: 42px;
       padding: 0 20px;
-      border-radius: 10px;
+      border-radius: var(--control-radius, 10px);
+      font-family: var(--font-body, inherit);
       font-size: 0.9rem;
       font-weight: 650;
       text-decoration: none;
       cursor: pointer;
-      border: 1px solid transparent;
+      border: var(--border-width, 1px) solid transparent;
     }
     .btn-primary {
-      background: var(--accent);
-      color: #ffffff;
+      background: var(--accent, #93b4f8);
+      color: var(--on-accent, #0b152b);
     }
-    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:hover { background: var(--accent-hover, #b4ccfb); }
     .btn-secondary {
-      background: transparent;
-      border-color: var(--border);
-      color: var(--ink-2);
+      background: var(--surface, transparent);
+      border-color: var(--border-control-strong, var(--border-strong, #37455e));
+      color: var(--ink, #f3f4f6);
     }
-    .btn-secondary:hover { color: var(--ink); border-color: var(--muted); }
+    .btn-secondary:hover {
+      background: var(--surface-2, rgba(148, 163, 184, 0.14));
+      color: var(--ink, #f3f4f6);
+      border-color: var(--accent-border, var(--muted, #9ca3af));
+    }
   </style>
 </head>
 <body>

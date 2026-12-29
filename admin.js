@@ -14,8 +14,8 @@
   ]);
   let adminKey = "";
   let latestAccounts = [];
-  let latestMemberLimit = 10;
-  let latestRemainingSlots = 10;
+  let latestMemberLimit = null;
+  let latestRemainingSlots = null;
   let latestSiteStatuses = {};
   let latestNotices = [];
   let toastTimer = null;
@@ -245,16 +245,20 @@
   }
 
   function applyQuotaControls(remainingSlots, memberCount, memberLimit) {
-    const slots = Math.max(0, Number(remainingSlots ?? 0));
-    const limit = Math.max(1, Number(memberLimit || latestMemberLimit || 10));
-    const used = Math.max(0, Number(memberCount ?? (limit - slots)));
-    const isFull = slots <= 0;
+    const resolvedLimit = memberLimit !== undefined ? memberLimit : latestMemberLimit;
+    const hasCap = resolvedLimit !== null && resolvedLimit !== undefined && Number(resolvedLimit) > 0;
+    const limit = hasCap ? Math.max(1, Number(resolvedLimit)) : null;
+    const slots = hasCap ? Math.max(0, Number(remainingSlots ?? 0)) : null;
+    const used = hasCap ? Math.max(0, Number(memberCount ?? (limit - slots))) : Math.max(0, Number(memberCount || 0));
+    const isFull = hasCap && slots <= 0;
     latestMemberLimit = limit;
     latestRemainingSlots = slots;
 
     const slotsText = $("remainingSlotsText");
     if (slotsText) {
-      slotsText.textContent = `当前剩余 ${slots} 个名额`;
+      slotsText.textContent = hasCap
+        ? `当前剩余 ${slots} 个名额`
+        : "成员口令数量不限，批量生成单次最多 50 个";
       if (isFull) slotsText.classList.add("is-full");
       else slotsText.classList.remove("is-full");
     }
@@ -278,9 +282,10 @@
     if (batchInput) {
       batchInput.disabled = isFull;
       if (!isFull) {
-        batchInput.max = String(slots);
-        if (Number(batchInput.value) > slots) {
-          batchInput.value = String(slots);
+        const maxBatch = hasCap ? slots : 50;
+        batchInput.max = String(maxBatch);
+        if (Number(batchInput.value) > maxBatch) {
+          batchInput.value = String(maxBatch);
         } else if (!batchInput.value || Number(batchInput.value) < 1) {
           batchInput.value = "1";
         }
@@ -303,12 +308,15 @@
   function applySummary(summary) {
     const s = summary || {};
     const memberCount = Number(s.memberCount || 0);
-    const memberLimit = Number(s.memberLimit || latestMemberLimit || 10);
-    const remainingSlots = s.remainingSlots !== undefined
-      ? Number(s.remainingSlots)
-      : Math.max(0, memberLimit - memberCount);
+    const hasCap = s.memberLimit !== null && s.memberLimit !== undefined && Number(s.memberLimit) > 0;
+    const memberLimit = hasCap ? Number(s.memberLimit) : null;
+    const remainingSlots = hasCap
+      ? (s.remainingSlots !== null && s.remainingSlots !== undefined
+          ? Number(s.remainingSlots)
+          : Math.max(0, memberLimit - memberCount))
+      : null;
 
-    $("admQuota").textContent = `${memberCount} / ${memberLimit}`;
+    $("admQuota").textContent = hasCap ? `${memberCount} / ${memberLimit}` : String(memberCount);
     $("admPending").textContent = String(s.pendingCount || 0);
     $("admAiEnabled").textContent = String(s.aiEnabledCount || 0);
     $("admAiUsage").textContent = String(s.totalAiRequests || 0);
@@ -352,7 +360,9 @@
     const errEl = $("deleteError");
     if (titleEl) titleEl.textContent = "确认删除成员口令";
     if (descEl) {
-      descEl.textContent = `确定删除成员「${displayLabel}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，并立即释放 1 个成员名额。`;
+      descEl.textContent = latestMemberLimit !== null
+        ? `确定删除成员「${displayLabel}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，并立即释放 1 个成员名额。`
+        : `确定删除成员「${displayLabel}」的口令吗？删除后将同时清除该成员在各科的云端同步进度，对方将立即无法同步、提交发泄计数或使用 Gemini。`;
     }
     if (errEl) {
       errEl.textContent = "";
@@ -498,7 +508,7 @@
       list.innerHTML = "";
       return;
     }
-    const isFull = latestRemainingSlots <= 0;
+    const isFull = latestMemberLimit !== null && latestRemainingSlots !== null && latestRemainingSlots <= 0;
     const disabledAttr = isFull ? ` disabled title="名额已满，请先删除旧口令释放名额"` : "";
     section.classList.remove("hidden");
     list.innerHTML = pending.map(a => {
@@ -541,14 +551,15 @@
     return Number(b.createdAt || 0) - Number(a.createdAt || 0);
   }
 
-  function computeSummary(accounts, memberLimit) {
-    const limit = Number(memberLimit) > 0 ? Number(memberLimit) : 10;
+  function computeSummary(accounts, memberLimit = latestMemberLimit) {
     const members = accounts.filter(a => !a.isAdmin);
     const approvedCount = members.filter(a => a.status !== "pending").length;
+    const hasCap = memberLimit !== null && memberLimit !== undefined && Number(memberLimit) > 0;
+    const limit = hasCap ? Number(memberLimit) : null;
     return {
       memberCount: approvedCount,
       memberLimit: limit,
-      remainingSlots: Math.max(0, limit - approvedCount),
+      remainingSlots: hasCap ? Math.max(0, limit - approvedCount) : null,
       activeCount: members.filter(a => a.status === "active").length,
       pendingCount: members.filter(a => a.status === "pending").length,
       disabledCount: members.filter(a => a.status === "disabled").length,
@@ -811,7 +822,7 @@
     latestAccounts = nextAccounts;
 
     const targetIndex = latestAccounts.findIndex(a => a.keyHash === merged.keyHash);
-    renderSummary(computeSummary(latestAccounts, latestMemberLimit));
+    renderSummary(computeSummary(latestAccounts));
     updateAccountRowInPlace(merged, targetIndex);
     if ((prev && prev.status === "pending") || merged.status === "pending") {
       renderPending(latestAccounts);
@@ -940,8 +951,10 @@
       showDashboard();
 
       const s = data.summary || {};
-      latestMemberLimit = Number(s.memberLimit) > 0 ? Number(s.memberLimit) : 10;
-      applySummary(s);
+      latestMemberLimit = s.memberLimit !== null && s.memberLimit !== undefined && Number(s.memberLimit) > 0
+        ? Number(s.memberLimit)
+        : null;
+      renderSummary(s);
 
       renderPending(data.accounts || []);
       renderSiteStatuses(data.siteStatuses || {});
@@ -1546,7 +1559,7 @@
           ok = true;
           latestAccounts = latestAccounts.filter(a => a.keyHash !== target.keyHash);
           applySummary(computeSummary(latestAccounts, latestMemberLimit));
-          showToast("已删除口令、清除云端进度并释放名额");
+          showToast(latestMemberLimit !== null ? "已删除口令、清除云端进度并释放名额" : "已删除口令并清除云端进度");
           await loadDashboard({ preserveFocus: false });
         }
       } catch (err) {
