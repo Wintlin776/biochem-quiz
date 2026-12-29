@@ -7764,3 +7764,38 @@ body:has(.workspace:is(.ai-open, .left-open, .right-open)) #newYearEffectRoot .n
     min-height: 40px;
   }
 }
+
+/* Community corrections */
+.correction-trigger, .correction-dialog button {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.correction-trigger { margin: 0 0 10px; align-self: flex-start; }
+.correction-dialog {
+  width: min(560px, 92vw);
+  max-height: 80dvh;
+  margin: auto;
+  padding: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.correction-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+.correction-dialog header { display: flex; align-items: center; justify-content: space-between; }
+.correction-dialog h2 { margin: 0; font-size: 19px; }
+.correction-dialog p { margin: 10px 0; line-height: 1.6; }
+.correction-dialog article { border-top: 1px solid var(--border); padding: 16px 0; }
+.correction-dialog button { min-height: 40px; }
+.correction-dialog small, #correctionRule { color: var(--muted); font-size: 14px; }
+.correction-dialog a, #correctionStatus { color: var(--accent); }
+#correctionStatus { margin-bottom: 12px; }
+#correctionList { border: 0; min-width: 0; padding: 0; margin: 0; }
