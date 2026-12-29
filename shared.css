@@ -3376,3 +3376,31 @@ html[data-access-locked="true"] body > :not(#accessGateRoot) {
   }
 }
 
+
+.release-notice {
+  position: fixed;
+  z-index: 10000;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 10px 14px;
+  border: 1px solid #8196ad;
+  border-radius: 12px;
+  background: #172f50;
+  color: white;
+  font-size: 14px;
+}
+.release-notice button {
+  padding: 6px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media print { .release-notice { display: none; } }

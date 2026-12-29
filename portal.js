@@ -950,29 +950,6 @@
     }
   });
 
-  // Intent prefetch: warm tiny manifest.json (~1.5 KB br) when hovering/touching a course entry
-  if (CLOUD_SUPPORTED) {
-    const prefetched = new Set();
-    const prefetchManifest = href => {
-      const base = href.endsWith("/") ? href : href.replace(/[^/]*$/, "");
-      const url = (base || "./") + "data/manifest.json";
-      if (prefetched.has(url)) return;
-      prefetched.add(url);
-      const link = document.createElement("link");
-      link.rel = "prefetch";
-      link.as = "fetch";
-      link.href = url;
-      document.head.appendChild(link);
-    };
-    [...COURSES.map(c => `${c.pfx}EnterLink`), "resumePrimaryBtn"].forEach(id => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const go = () => prefetchManifest(el.getAttribute("href") || "");
-      el.addEventListener("pointerenter", go, { once: true, passive: true });
-      el.addEventListener("touchstart", go, { once: true, passive: true });
-    });
-  }
-
   // Portal Sidebar & Download Center
   const portalShell = document.getElementById("portalShell");
   const portalSidebar = document.getElementById("portalSidebar");

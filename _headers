@@ -1,192 +1,243 @@
 # Cloudflare Pages caching & security headers for static assets.
 # Explicit paths are used instead of /*.js / /*.css so Cloudflare Pages does not merge duplicate Cache-Control headers.
 # App HTML, JS, CSS, and question bank files use `no-cache` (ETag 304 revalidation) so refreshes pick up deployments immediately.
-# Only vendored immutable KaTeX assets keep long-term immutable caching.
+# Cloudflare must revalidate static responses before reuse.
 # Dynamic API Functions under /api/*, /histology/api/*, /immunology/api/*, /mayuan/api/*, /anatomy/api/* set their own headers.
 
 /vendor/katex/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /assets/*
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /data/shards/*
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /histology/data/shards/*
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /immunology/data/shards/*
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /mayuan/data/shards/*
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /anatomy/data/shards/*
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /data/manifest.json
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /histology/data/manifest.json
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /immunology/data/manifest.json
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /mayuan/data/manifest.json
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /anatomy/data/manifest.json
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /data/questions.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /histology/data/questions.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /immunology/data/questions.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /mayuan/data/questions.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /anatomy/data/questions.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /shared.css
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /portal.css
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /styles.css
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /app.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /access-gate.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /admin.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /ai-tutor.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /course-config.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /course-loader.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /focus-manager.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /live-announcer.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /portal.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /progress-backup.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /materials.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /notices.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/print-sheet.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /study-export.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /sync-merge.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /theme.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /utils.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /christmas-skater.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /newyear-effect.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /histology/microscopy/microscopy.css
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /histology/microscopy/microscopy.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /histology/microscopy/light.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /histology/microscopy/electron.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /vocab/vocab.css
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /vocab/vocab.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 /vocab/data/vocab.js
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
 # HTML entry points: explicit paths (no /* catch-all) so static asset Cache-Control rules are never merged.
 /
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -194,6 +245,7 @@
 
 /index.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -201,6 +253,7 @@
 
 /admin
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -208,6 +261,7 @@
 
 /admin.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -215,6 +269,7 @@
 
 /biochem
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -222,6 +277,7 @@
 
 /biochem.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -229,6 +285,7 @@
 
 /histology/
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -236,6 +293,7 @@
 
 /histology/index.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -243,6 +301,7 @@
 
 /histology/subject
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -250,6 +309,7 @@
 
 /histology/subject.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -257,6 +317,7 @@
 
 /histology/microscopy/
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -264,6 +325,7 @@
 
 /histology/microscopy/index.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -271,6 +333,7 @@
 
 /histology/microscopy/electron
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -278,6 +341,7 @@
 
 /histology/microscopy/electron.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -285,6 +349,7 @@
 
 /immunology/
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -292,6 +357,7 @@
 
 /immunology/index.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -299,6 +365,7 @@
 
 /mayuan/
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -306,6 +373,7 @@
 
 /mayuan/index.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -313,6 +381,7 @@
 
 /anatomy/
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -320,6 +389,7 @@
 
 /anatomy/index.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -327,6 +397,7 @@
 
 /vocab/
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
@@ -334,6 +405,7 @@
 
 /vocab/index.html
   Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

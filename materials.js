@@ -7,7 +7,7 @@
 
   const CACHE_PREFIX = "med_quiz_materials_v1:";
   const TREE_CACHE_KEY = "med_quiz_materials_tree_v1";
-  const CACHE_TTL_MS = 5 * 60 * 1000;
+  const CACHE_TTL_MS = 30 * 1000;
   const BLOB_STREAM_MAX_BYTES = 25 * 1024 * 1024;
   const INLINE_PREVIEW_EXTS = new Set([
     "pdf",
@@ -628,7 +628,7 @@
     const promise = (async () => {
       try {
         const res = await fetch(`${endpoint}?action=tree`, {
-          cache: force ? "no-store" : "default",
+          cache: force ? "no-store" : "no-cache",
         });
         if (res.status === 429) {
           return {
@@ -729,7 +729,7 @@
 
     try {
       const res = await fetch(source.apiUrl, {
-        cache: force ? "no-store" : "default",
+        cache: force ? "no-store" : "no-cache",
       });
 
       if (res.status === 404) {
