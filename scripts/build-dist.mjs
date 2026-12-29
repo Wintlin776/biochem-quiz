@@ -41,6 +41,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "sync-merge.js",
   "theme.js",
   "utils.js",
+  "forum.js",
   "script-loader.js",
   "holiday-gate.js",
   "christmas-skater.js",

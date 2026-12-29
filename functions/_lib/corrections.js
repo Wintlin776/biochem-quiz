@@ -11,6 +11,13 @@ const schema = [
     resolved INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(course, question, key_hash)
   ) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS correction_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    course TEXT NOT NULL, question TEXT NOT NULL, key_hash TEXT NOT NULL,
+    content TEXT NOT NULL, created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS correction_thread
+    ON correction_comments(course, question, id)`,
 ];
 
 async function withTables(db, run) {
@@ -63,4 +70,27 @@ export function corrections(db, course, keyHash, vote) {
     const results = await db.batch(statements);
     return { threshold: results.at(-2).results[0]?.threshold ?? null, items: results.at(-1).results };
   });
+}
+
+export function readComments(db, course, question, keyHash, admin, before) {
+  return withTables(db, async () => {
+    const { results } = await db.prepare(`SELECT id, content, created_at AS createdAt,
+      key_hash = ? AS mine, (key_hash = ? OR ?) AS canDelete
+      FROM correction_comments WHERE course = ? AND question = ? AND id < ?
+      ORDER BY id DESC LIMIT 31`).bind(keyHash, keyHash, Number(admin), course, question, before).all();
+    return { comments: results.slice(0, 30), more: results.length > 30 };
+  });
+}
+
+export function writeComment(db, course, question, keyHash, content) {
+  return withTables(db, () => db.prepare(`INSERT INTO correction_comments
+    (course, question, key_hash, content, created_at) SELECT ?, ?, ?, ?, ?
+    WHERE EXISTS (SELECT 1 FROM correction_votes WHERE course = ? AND question = ?)`)
+    .bind(course, question, keyHash, content, Date.now(), course, question).run());
+}
+
+export function deleteComment(db, course, question, keyHash, admin, id) {
+  return withTables(db, () => db.prepare(`DELETE FROM correction_comments
+    WHERE course = ? AND question = ? AND id = ? AND (key_hash = ? OR ?)`)
+    .bind(course, question, id, keyHash, Number(admin)).run());
 }

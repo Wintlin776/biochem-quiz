@@ -98,3 +98,10 @@ CREATE TABLE IF NOT EXISTS correction_votes (
     resolved INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(course, question, key_hash)
   ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS correction_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    course TEXT NOT NULL, question TEXT NOT NULL, key_hash TEXT NOT NULL,
+    content TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+CREATE INDEX IF NOT EXISTS correction_thread
+    ON correction_comments(course, question, id);

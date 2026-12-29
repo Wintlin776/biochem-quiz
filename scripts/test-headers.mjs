@@ -153,6 +153,7 @@ const REVALIDATED_ASSETS = [
   "/course-loader.js",
   "/theme.js",
   "/utils.js",
+  "/forum.js",
   "/script-loader.js",
   "/holiday-gate.js",
   "/christmas-skater.js",

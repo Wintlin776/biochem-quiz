@@ -1047,6 +1047,8 @@
     const rows = reportTarget ? [reportTarget.id] : [...reports.keys()];
     $("correctionRule").textContent = (threshold ? `满 ${threshold} 票全站标为超纲` : "管理员尚未设置票数，暂只收集投票")
       + "。反馈计一票，每题每人限一票。";
+    const threads = new Map([...$("correctionList").querySelectorAll(".forum-thread")]
+      .map(node => [node.closest("article").dataset.question, node]));
     $("correctionList").innerHTML = rows.map(id => {
       const q = QUESTION_MAP.get(id);
       const item = reports.get(id);
@@ -1058,8 +1060,14 @@
       return `<article data-question="${escapeHtml(id)}">
         <small>第 ${q?.chapter ?? item.chapter} 章 · ${item ? correctionProgress(item) : "选择反馈原因"}</small>
         <p>${q && !reportTarget ? `<a href="${escapeHtml(buildQuestionPermalink(q))}">${title}</a>` : title}</p>
-        <div>${action}</div></article>`;
+        <div>${action} ${item ? '<button type="button" data-comments aria-expanded="false">评论</button>' : ""}</div></article>`;
     }).join("") || "本科目暂无反馈";
+    $("correctionList").querySelectorAll("article").forEach(row => {
+      const thread = threads.get(row.dataset.question);
+      if (!thread) return;
+      row.appendChild(thread);
+      row.querySelector("[data-comments]")?.setAttribute("aria-expanded", String(!thread.hidden));
+    });
   }
 
   async function refreshCorrections(vote) {
@@ -1069,7 +1077,8 @@
       return;
     }
     correctionBusy = true;
-    $("correctionList").disabled = true;
+    // Background refreshes must not interrupt typing in a comment.
+    $("correctionList").querySelectorAll("[data-vote]").forEach(button => button.disabled = true);
     const status = $("correctionStatus");
     status.textContent = vote ? "正在提交…" : "正在更新…";
     try {
@@ -1124,7 +1133,7 @@
       status.textContent = "暂时无法更新，请检查网络后重试";
     } finally {
       correctionBusy = false;
-      $("correctionList").disabled = false;
+      $("correctionList").querySelectorAll("[data-vote]").forEach(button => button.disabled = false);
     }
   }
 
@@ -1137,10 +1146,12 @@
     correctionDialog.setAttribute("aria-labelledby", "correctionTitle");
     correctionDialog.innerHTML = `<header><h2 id="correctionTitle"></h2>
       <form method="dialog"><button aria-label="关闭">关闭</button></form></header>
+      <a href="${courseRoot}index.html?view=corrections">← 返回主论坛</a>
       <p id="correctionRule"></p><div role="status" id="correctionStatus"></div>
       <fieldset id="correctionList" aria-label="题目投票"></fieldset>`;
     document.body.appendChild(correctionDialog);
     function open(q) {
+      if (reportTarget?.id !== q?.id) $("correctionList").replaceChildren();
       reportTarget = q;
       $("correctionTitle").textContent = q ? "反馈题目" : "纠错中心";
       renderCorrections();
@@ -1151,17 +1162,27 @@
     $("openCorrections").addEventListener("click", () => open(null));
     $("reportQuestion").addEventListener("click", () => open(getActiveQuestion()));
     correctionDialog.addEventListener("click", event => {
+      if (event.target.closest("[data-comments]")) {
+        const row = event.target.closest("article");
+        window.QuizForum.toggleComments(row, courseId, row.dataset.question, syncCfg.key, courseRoot + "index.html?sync=1");
+        return;
+      }
       const button = event.target.closest("[data-vote]");
       if (!button || correctionBusy) return;
       const question = button.closest("article").dataset.question;
       const chapter = QUESTION_MAP.get(question)?.chapter ?? reports.get(question)?.chapter;
       refreshCorrections({ question, chapter, reason: button.dataset.vote });
     });
+    const fromPortal = location.search && new URLSearchParams(location.search).get("view") === "corrections";
+    if (fromPortal) {
+      clearQueryParams(["view"]);
+      open(null);
+    }
     if (!CLOUD_SUPPORTED) return;
     function poll() {
-      if (!document.hidden) refreshCorrections();
+      if (!document.hidden && !correctionDialog.querySelector("textarea:focus")) refreshCorrections();
     }
-    poll();
+    if (!fromPortal) poll();
     window.addEventListener("online", poll);
     document.addEventListener("visibilitychange", poll);
     setInterval(poll, 60000);

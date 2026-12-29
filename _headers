@@ -184,6 +184,11 @@
   Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
+/forum.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
 /christmas-skater.js
   Cache-Control: no-cache
   Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
