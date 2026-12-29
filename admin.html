@@ -108,6 +108,20 @@
         <div id="siteStatusList" class="admin-site-list"></div>
       </section>
 
+      <section class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>纠错中心</h2>
+          <span class="admin-muted">五科共用门槛，每题独立计票。保存后立即处理达标题目，调高票数不会撤销已生效的标记。</span>
+        </div>
+        <form id="correctionSettings" class="admin-notice-compose">
+          <label for="correctionThreshold" class="form-label">全站自动标记超纲所需票数</label>
+          <input class="sync-input" id="correctionThreshold" type="number" min="1" step="1" required placeholder="未设置，仅收集投票" />
+          <div class="admin-notice-actions">
+            <button class="sync-pill-btn admin-action-btn" type="submit">保存票数</button>
+          </div>
+        </form>
+      </section>
+
       <!-- Admin Notices for Passphrase Holders -->
       <section id="noticeSection" class="admin-panel">
         <div class="admin-panel-head">

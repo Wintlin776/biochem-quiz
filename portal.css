@@ -168,9 +168,6 @@ button, a { font: inherit; }
   height: 15px;
   transition: transform 180ms var(--ease);
 }
-.portal-stats-details .hint-open { display: none; }
-.portal-stats-details[open] .hint-closed { display: none; }
-.portal-stats-details[open] .hint-open { display: inline; }
 .portal-stats-details[open] .portal-stats-summary-hint svg { transform: rotate(180deg); }
 .portal-stats-details .portal-stats {
   border-block: 0;

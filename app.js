@@ -1016,7 +1016,159 @@
     const t = getChapterTag(chNum);
     return t.outOfScope || t.poop;
   }
+  // Community exclusions are a separate layer from personal records and backups.
+  const correctionCacheKey = courseId + "_community_excluded_v1";
+  let communityExcluded = new Set();
+  try {
+    communityExcluded = new Set(JSON.parse(localStorage.getItem(correctionCacheKey) || "[]"));
+  } catch {}
+  let reports = new Map();
+  let threshold = null;
+  let correctionDialog;
+  let reportTarget;
+  let correctionBusy = false;
+
+  function correctionProgress(item) {
+    if (item.resolved) return "全站超纲 · " + item.votes + " 票";
+    return [item.quality && "质量低", item.scope && "超纲"].filter(Boolean).join(" / ")
+      + " · " + item.votes + (threshold ? "/" + threshold : "") + " 票";
+  }
+
+  function updateReportButton(q) {
+    const button = $("reportQuestion");
+    if (!button || !q) return;
+    button.hidden = state.mode === "exam";
+    const item = reports.get(q.id);
+    button.textContent = item ? correctionProgress(item) + " · 纠错中心"
+      : communityExcluded.has(q.id) ? "全站超纲" : "反馈题目";
+  }
+
+  function renderCorrections() {
+    const rows = reportTarget ? [reportTarget.id] : [...reports.keys()];
+    $("correctionRule").textContent = (threshold ? `满 ${threshold} 票全站标为超纲` : "管理员尚未设置票数，暂只收集投票")
+      + "。反馈计一票，每题每人限一票。";
+    $("correctionList").innerHTML = rows.map(id => {
+      const q = QUESTION_MAP.get(id);
+      const item = reports.get(id);
+      const title = q ? escapeHtml(q.stem) : escapeHtml(id);
+      const action = item?.resolved || communityExcluded.has(id) ? "已处理" : item?.voted ? "已投票" : !syncCfg.key
+        ? `<a href="${courseRoot}index.html?sync=1">登录后投票</a>`
+        : `<button data-vote="quality" type="button">质量低</button>
+           <button data-vote="scope" type="button">超纲</button>`;
+      return `<article data-question="${escapeHtml(id)}">
+        <small>第 ${q?.chapter ?? item.chapter} 章 · ${item ? correctionProgress(item) : "选择反馈原因"}</small>
+        <p>${q && !reportTarget ? `<a href="${escapeHtml(buildQuestionPermalink(q))}">${title}</a>` : title}</p>
+        <div>${action}</div></article>`;
+    }).join("") || "本科目暂无反馈";
+  }
+
+  async function refreshCorrections(vote) {
+    if (correctionBusy) return;
+    if (!CLOUD_SUPPORTED) {
+      $("correctionStatus").textContent = "请联网打开网站参与投票";
+      return;
+    }
+    correctionBusy = true;
+    $("correctionList").disabled = true;
+    const status = $("correctionStatus");
+    status.textContent = vote ? "正在提交…" : "正在更新…";
+    try {
+      const response = await fetch("/api/corrections?course=" + encodeURIComponent(courseId), {
+        method: vote ? "POST" : "GET",
+        headers: { ...(syncCfg.key ? { "X-Sync-Key": syncCfg.key } : {}),
+          ...(vote ? { "Content-Type": "application/json" } : {}) },
+        body: vote ? JSON.stringify(vote) : undefined,
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        status.textContent = data.error || "更新失败，请重试";
+        return;
+      }
+      const previous = reports;
+      const oldThreshold = threshold;
+      threshold = data.threshold;
+      reports = new Map(data.items.map(item => [item.question, item]));
+      const excluded = new Set(data.items.filter(item => item.resolved).map(item => item.question));
+      $("correctionCount").textContent = reports.size - excluded.size;
+      const changed = excluded.size !== communityExcluded.size || [...excluded].some(id => !communityExcluded.has(id));
+      if (changed) {
+        communityExcluded = excluded;
+        try { localStorage.setItem(correctionCacheKey, JSON.stringify([...excluded])); } catch {}
+        invalidateStatsCache();
+        // Keep running exams intact and preserve the current question when possible.
+        if (state.view === "quiz" && state.mode !== "exam") {
+          const current = state.list[state.index];
+          const list = buildFilteredList();
+          if (current && !list.includes(current)) rebuildListAndRender(false);
+          else {
+            state.list = list;
+            state.index = current ? list.indexOf(current) : 0;
+            render(false);
+          }
+        } else if (state.view !== "loading") applyChunkRefresh();
+      }
+      updateReportButton(getActiveQuestion());
+      status.textContent = vote ? "投票已记录" : "";
+      if (correctionDialog.open) {
+        if (vote || oldThreshold !== threshold || JSON.stringify([...previous.values()]) !== JSON.stringify(data.items)) {
+          renderCorrections();
+        }
+        if (!reportTarget && loader && data.items.some(item => !QUESTION_MAP.has(item.question))) {
+          await loader.ensureAll();
+          if (correctionDialog.open) renderCorrections();
+        }
+      }
+    } catch {
+      status.textContent = "暂时无法更新，请检查网络后重试";
+    } finally {
+      correctionBusy = false;
+      $("correctionList").disabled = false;
+    }
+  }
+
+  function initCorrections() {
+    if (!$("openCorrections") || !$("reportQuestion") || !document.createElement) return;
+    correctionDialog = document.createElement("dialog");
+    if (!correctionDialog.showModal) return;
+    correctionDialog.id = "correctionDialog";
+    correctionDialog.className = "correction-dialog";
+    correctionDialog.setAttribute("aria-labelledby", "correctionTitle");
+    correctionDialog.innerHTML = `<header><h2 id="correctionTitle"></h2>
+      <form method="dialog"><button aria-label="关闭">关闭</button></form></header>
+      <p id="correctionRule"></p><div role="status" id="correctionStatus"></div>
+      <fieldset id="correctionList" aria-label="题目投票"></fieldset>`;
+    document.body.appendChild(correctionDialog);
+    function open(q) {
+      reportTarget = q;
+      $("correctionTitle").textContent = q ? "反馈题目" : "纠错中心";
+      renderCorrections();
+      correctionDialog.showModal();
+      correctionDialog.scrollTop = 0;
+      refreshCorrections();
+    }
+    $("openCorrections").addEventListener("click", () => open(null));
+    $("reportQuestion").addEventListener("click", () => open(getActiveQuestion()));
+    correctionDialog.addEventListener("click", event => {
+      const button = event.target.closest("[data-vote]");
+      if (!button || correctionBusy) return;
+      const question = button.closest("article").dataset.question;
+      const chapter = QUESTION_MAP.get(question)?.chapter ?? reports.get(question)?.chapter;
+      refreshCorrections({ question, chapter, reason: button.dataset.vote });
+    });
+    if (!CLOUD_SUPPORTED) return;
+    function poll() {
+      if (!document.hidden) refreshCorrections();
+    }
+    poll();
+    window.addEventListener("online", poll);
+    document.addEventListener("visibilitychange", poll);
+    setInterval(poll, 60000);
+  }
+
   function hasEffectiveTag(q, tag) {
+    if (tag === "outOfScope" && communityExcluded.has(q.id)) return true;
     const rec = memory.records[q.id];
     if (rec && rec[tag]) return true;
     const map = memory.prefs && memory.prefs.chapterTags;
@@ -1024,6 +1176,7 @@
     return !!(t && t[tag]);
   }
   function isExcluded(q) {
+    if (communityExcluded.has(q.id)) return true;
     const rec = memory.records[q.id];
     if (rec && (rec.outOfScope || rec.poop)) return true;
     const map = memory.prefs && memory.prefs.chapterTags;
@@ -1707,12 +1860,6 @@
         btn.setAttribute("aria-pressed", String(on));
       }
     }
-    const hint = document.querySelector(".shortcut-hint");
-    if (hint) {
-      hint.innerHTML = on
-        ? "<kbd>A–E</kbd> / <kbd>1–5</kbd> 作答 · <kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · <kbd>F</kbd> 收藏"
-        : "<kbd>Space</kbd> 解析 · <kbd>←</kbd><kbd>→</kbd> 切题 · 单字符快捷键已关闭";
-    }
   }
 
   // Apply theme & font size
@@ -2003,7 +2150,7 @@
       }
 
       const r = records[q.id];
-      const oos = !!(r && r.outOfScope) || chTag.outOfScope;
+      const oos = communityExcluded.has(q.id) || !!(r && r.outOfScope) || chTag.outOfScope;
       const pp = !!(r && r.poop) || chTag.poop;
       if (oos) outOfScope++;
       if (pp) poop++;
@@ -3060,21 +3207,21 @@
         ${st.excluded > 0 ? `<p class="home-sub">已排除 ${st.excluded} 道超纲 / 💩 题</p>` : ""}
         ${course.bilingual ? '<div class="lang-switch" id="homeLanguage" role="group" aria-label="题目语言"></div>' : ""}
         <div class="home-cta-row">
-          <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续上次学习（${escapeHtml(resumeChapter)} · ${escapeHtml(resumeType)} 第${lastQ.num}题）` : "开始刷题"}</button>
-          <button id="homeReviewBtn" class="btn-secondary">今日待复习（${st.due}）</button>
-          <button id="homeWrongBtn" class="btn-secondary">进入错题本（${st.wrongBook}）</button>
-          <button id="homeNotesBtn" class="btn-secondary">我的笔记（${st.notes}）</button>
-          <button id="homeExamBtn" class="btn-secondary">模拟自测</button>
-          <button id="homeExcludedBtn" class="btn-secondary">超纲 / 💩（${st.excluded}）</button>
+          <button id="homeContinueBtn" class="btn-primary">${lastQ && (st.done || memory.sessionUpdatedAt) ? `继续 · ${escapeHtml(resumeChapter)} · ${escapeHtml(resumeType)} ${lastQ.num}` : "刷题"}</button>
+          <button id="homeReviewBtn" class="btn-secondary">复习 ${st.due}</button>
+          <button id="homeWrongBtn" class="btn-secondary">错题 ${st.wrongBook}</button>
+          <button id="homeNotesBtn" class="btn-secondary">笔记 ${st.notes}</button>
+          <button id="homeExamBtn" class="btn-secondary">自测</button>
+          <button id="homeExcludedBtn" class="btn-secondary">排除 ${st.excluded}</button>
           ${course.microscopyHref ? `<a id="homeMicroscopyBtn" class="btn-secondary" href="${escapeHtml(course.microscopyHref)}">标本识图</a>` : ""}
-          <button id="homeMaterialsBtn" class="btn-secondary">资料下载</button>
+          <button id="homeMaterialsBtn" class="btn-secondary">资料</button>
         </div>
       </div>
 
       <div class="home-metrics">
-        <div class="metric-box accent"><strong>${st.done} / ${st.total}</strong><span>已完成进度</span></div>
-        <div class="metric-box"><strong>${acc}</strong><span>累计正确率</span></div>
-        <div class="metric-box bad"><strong>${st.wrongBook}</strong><span>待巩固错题</span></div>
+        <div class="metric-box accent"><strong>${st.done} / ${st.total}</strong><span>进度</span></div>
+        <div class="metric-box"><strong>${acc}</strong><span>正确率</span></div>
+        <div class="metric-box bad"><strong>${st.wrongBook}</strong><span>错题</span></div>
         <div class="metric-box"><strong>${st.bookmarks} / ${st.notes}</strong><span>收藏 / 笔记</span></div>
       </div>
 
@@ -3082,10 +3229,10 @@
         <div class="analytics-panel">
           <div class="analytics-panel-head">
             <div class="analytics-panel-title-wrap">
-              <h2>未来 7 天复习预测</h2>
+              <h2>7 天复习预测</h2>
               ${(memory.prefs && memory.prefs.examDate && typeof formatExamCountdown === "function") ? `<span class="exam-countdown-pill">${escapeHtml(formatExamCountdown(memory.prefs.examDate))}</span>` : ""}
             </div>
-            <span class="analytics-panel-meta">总计 ${forecast.total} 题${(memory.prefs && memory.prefs.dailyReviewCap > 0) ? ` · 本轮上限 ${memory.prefs.dailyReviewCap}` : ""}</span>
+            <span class="analytics-panel-meta">${forecast.total} 题${(memory.prefs && memory.prefs.dailyReviewCap > 0) ? ` · 本轮上限 ${memory.prefs.dailyReviewCap}` : ""}</span>
           </div>
           <div class="home-srs-bar" role="group" aria-label="复习考期与节奏设置">
             <label class="home-srs-field">
@@ -3914,7 +4061,7 @@
             </dl>
             <p id="examPoolInfo" class="exam-pool-info">客观题 <b>${preview.objText}</b> · 主观自评 <b>${preview.subjText}</b>${preview.avail > preview.target ? "（随机抽取）" : ""}</p>
             <div id="examPreviewNote" class="exam-preview-note${preview.avail === 0 ? " is-warn" : ""}">${escapeHtml(preview.note)}</div>
-            <button id="btnStartExam" class="btn-primary exam-start-btn"${preview.avail === 0 ? " disabled" : ""}>开始模拟自测</button>
+            <button id="btnStartExam" class="btn-primary exam-start-btn"${preview.avail === 0 ? " disabled" : ""}>开始自测</button>
             <button id="btnPrintExamPaper" class="btn-secondary exam-print-btn" type="button"${preview.avail === 0 ? " disabled" : ""}>打印模拟试卷 / PDF</button>
           </aside>
         </div>
@@ -4647,14 +4794,14 @@
 
   // Stage Title Helper
   function getStageTitle() {
-    if (state.mode === "exam") return state.exam.submitted ? "模拟自测 · 试卷复盘" : "模拟自测进行中";
+    if (state.mode === "exam") return state.exam.submitted ? "试卷复盘" : "自测中";
     const modeLabel = {
       practice: "",
-      study: "背题模式 · ",
-      review: "记忆复习 · ",
-      wrong: "错题本 · ",
-      bookmark: "收藏夹 · ",
-      notes: "我的笔记 · ",
+      study: "背题 · ",
+      review: "复习 · ",
+      wrong: "错题 · ",
+      bookmark: "收藏 · ",
+      notes: "笔记 · ",
       excluded: "超纲 / 💩 · ",
     }[state.mode] || "";
     const tagSuffix = state.tagFilter ? ` · 标签「${state.tagFilter}」` : "";
@@ -4711,7 +4858,7 @@
     const curVal = state.tagFilter || "";
     const missingVal = curVal && !cachedUserTagSet.has(curVal) ? curVal : "";
     if (lastTagFilterSelectVersion !== userTagsVersion || lastTagFilterMissingValue !== missingVal) {
-      let html = '<option value="">全部标签</option>';
+      let html = '<option value="">标签</option>';
       for (let i = 0; i < allTags.length; i++) {
         const { tag, count } = allTags[i];
         html += `<option value="${escapeHtml(tag)}">${escapeHtml(tag)} (${count})</option>`;
@@ -5758,7 +5905,7 @@
       badgeEl.textContent = hasActive ? String(activeParts.length) : "0";
       badgeEl.classList.toggle("hidden", !hasActive);
     }
-    toggleBtn.title = hasActive ? `筛选条件：${activeParts.join("、")}` : "展开或收起筛选栏";
+    toggleBtn.title = hasActive ? `筛选条件：${activeParts.join("、")}` : "筛选";
   }
 
   function setMobileFiltersOpen(open) {
@@ -6335,7 +6482,7 @@
         $("emptyTitle").textContent = hasFilters ? "当前筛选下暂无匹配的笔记题目" : "暂无个人笔记";
         $("emptyDesc").textContent = hasFilters
           ? "试试切换筛选条件、清空搜索关键词或查看全书笔记。"
-          : "刷题时点击题目下方的「添加个人笔记」，或在 AI 助教回复中一键写入笔记，所有笔记题目都会集中收录在这里。";
+          : "在题目下方添加笔记。";
         if (!hasFilters) resetBtn.classList.add("hidden");
       } else if (state.chapter > 0 && hasActiveSubtopicFilter(getChapterSubtopicFilter(state.chapter))) {
         $("emptyTitle").textContent = "当前子主题筛选下暂无题目";
@@ -6419,10 +6566,12 @@
       chTagBadge.classList.toggle("hidden", !chLbl);
       if (chLbl) chTagBadge.textContent = `整章${chLbl}`;
     }
+    updateReportButton(q);
     const oosBtn = $("btnTagOutOfScope");
     if (oosBtn) {
-      oosBtn.classList.toggle("active", !!rec.outOfScope);
-      oosBtn.setAttribute("aria-pressed", rec.outOfScope ? "true" : "false");
+      oosBtn.disabled = communityExcluded.has(q.id);
+      oosBtn.classList.toggle("active", oosBtn.disabled || !!rec.outOfScope);
+      oosBtn.setAttribute("aria-pressed", oosBtn.disabled || rec.outOfScope ? "true" : "false");
     }
     const poopBtn = $("btnTagPoop");
     if (poopBtn) {
@@ -6647,11 +6796,11 @@
         }
       } else {
         header.classList.add("neutral");
-        header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></svg><span>参考答案与记忆要点</span>`;
+        header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></svg><span>参考答案</span>`;
         $("refAnswerBlock").classList.remove("hidden");
         const answer = bilingual(q.answer, q.answerEn);
         $("refAnswerContent").innerHTML = q.missingAnswer
-          ? `<span class="muted-small">${answer}</span><div class="missing-ans-hint">可打开「AI 助教」获取基于教材口径的参考解答与知识点梳理。</div>`
+          ? `<span class="muted-small">${answer}</span><div class="missing-ans-hint">可向 AI 提问。</div>`
           : answer;
         $("selfGradeBar").classList.remove("hidden");
         const activeGrade = examReview ? (state.exam.selfGrades[q.id] || "") : rec.status;
@@ -7924,14 +8073,6 @@
   function syncStudyExportTrigger() {
     const btn = $("btnOpenStudyExport");
     if (!btn) return;
-    const labelEl = $("btnOpenStudyExportLabel");
-    const activeScope = (state.mode === "notes" || state.mode === "wrong" || state.mode === "bookmark")
-      ? state.mode
-      : "current";
-    const { active } = getExportScopeSource(activeScope);
-    if (labelEl) {
-      labelEl.textContent = active.length > 0 ? `导出 / 打印 (${active.length})` : "导出 / 打印";
-    }
     btn.setAttribute("aria-expanded", state.exportDrawer.open ? "true" : "false");
   }
 
@@ -9608,6 +9749,7 @@
 
     // Keyboard shortcuts
     document.addEventListener("keydown", e => {
+      if ($("correctionDialog")?.open) return;
       const tag = (e.target.tagName || "").toUpperCase();
       if (e.key === "Escape") {
         if (e.defaultPrevented) return;
@@ -9733,7 +9875,7 @@
     wrap.setAttribute("role", "alert");
     wrap.style.margin = "24px 16px";
     const msg = document.createElement("p");
-    msg.textContent = "AI 助教模块加载失败，请检查网络连接后重试。";
+    msg.textContent = "AI 加载失败";
     const actions = document.createElement("div");
     actions.className = "materials-state-actions";
     const retryBtn = document.createElement("button");
@@ -9757,7 +9899,7 @@
     wrap.appendChild(actions);
     section.appendChild(wrap);
     section.classList.remove("hidden");
-    showToast("AI 助教模块加载失败，请检查网络后重试");
+    showToast("AI 加载失败");
   }
 
   function mountAiTutorIfReady() {
@@ -9840,7 +9982,7 @@
           renderStudyExportDrawer();
         }
         renderNotePreview(rec.note);
-        showToast("已写入本题个人笔记");
+        showToast("已存入笔记");
       },
     });
     if (aiTutor) aiTutor.syncContext();
@@ -9967,23 +10109,20 @@
     sec.className = "vent-section";
     sec.setAttribute("aria-label", "科目情绪发泄");
     sec.innerHTML =
-      '<div class="vent-label">' +
-        '<span class="vent-title">科目拉 · 发泄一下</span>' +
-        '<span class="vent-hint">每题点击均汇总至本学科入口</span>' +
-      '</div>' +
       '<div class="vent-actions">' +
-        '<button id="btnVentDown" class="vent-btn vent-down" type="button" title="给本学科点个倒赞（可反复点击）">' +
+        '<button id="btnVentDown" class="vent-btn vent-down" type="button" title="倒赞">' +
           '<span class="vent-emoji" aria-hidden="true">👎</span>' +
-          '<span class="vent-text">倒赞</span>' +
+          '<span class="sr-only">倒赞</span>' +
           '<span id="ventDownCount" class="vent-count">0</span>' +
         '</button>' +
-        '<button id="btnVentPoop" class="vent-btn vent-poop" type="button" title="给本学科扔个 💩（可反复点击）">' +
+        '<button id="btnVentPoop" class="vent-btn vent-poop" type="button" title="吐槽">' +
           '<span class="vent-emoji" aria-hidden="true">💩</span>' +
-          '<span class="vent-text">拉完了</span>' +
+          '<span class="sr-only">吐槽</span>' +
           '<span id="ventPoopCount" class="vent-count">0</span>' +
         '</button>' +
       '</div>';
-    card.appendChild(sec);
+    const noteHeader = card.querySelector(".note-header-row");
+    (noteHeader || card).appendChild(sec);
 
     $("btnVentDown")?.addEventListener("click", () => triggerVent("thumbsDown", $("btnVentDown")));
     $("btnVentPoop")?.addEventListener("click", () => triggerVent("poop", $("btnVentPoop")));
@@ -10765,6 +10904,7 @@
   registerKatexNoteListener();
 
   init();
+  initCorrections();
   if (loader && typeof loader.startBackgroundPrefetch === "function") {
     const alreadyLoaded = typeof loader.isAllLoaded === "function" && loader.isAllLoaded();
     if (!alreadyLoaded) {
