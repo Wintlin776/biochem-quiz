@@ -2,9 +2,9 @@
  * - 自包含：无依赖，样式由脚本注入（CSP 允许 'unsafe-inline' 样式，不允许内联脚本）。
  * - 画面：多层烟花（上升拖尾、球形 / 环形 / 柳树 / 双色爆裂、闪烁余烬）、闪烁星光、
  *   飘落的金色纸屑与花瓣、一串会摇摆的灯笼、边缘呼吸光晕，以及贺卡上的“距离 2027 元旦”倒计时。
- * - 配乐：浏览器内用 Web Audio 实时合成的【原创】喜庆器乐，不是任何已有歌曲的录音或旋律。
- *   浏览器禁止自动播放声音，因此只在用户点击“开始答题”或“播放原创喜庆配乐”后才开始；
- *   提供“暂停配乐”按钮；关闭特效时配乐一并停止。
+ * - 配乐：自动循环播放 assets/newyear-2027-bgm.mp3（《好运来》）。
+ *   进入页面时会尝试自动播放；若浏览器拦截有声自动播放，则在首次交互时自动开始，
+ *   并显示底部提示条与“播放配乐 / 关闭配乐”按钮；关闭特效时配乐一并停止。
  * - 贺卡上的半透明幕布会拦截点击；点击“开始答题”、幕布或按 Esc 后收起贺卡，
  *   特效继续以更淡、不拦截点击的方式播放，答题不受影响。
  * - “关闭特效”会关闭全部特效并写入 localStorage；之后只保留右下角“开启元旦特效”按钮。
@@ -165,143 +165,77 @@
     return "⏳ 距离 2027 元旦还有 " + days + " 天";
   }
 
-  // ---------- 原创喜庆配乐（Web Audio 实时合成） ----------
-  var music = {
-    ctx: null,
-    master: null,
-    timer: 0,
-    playing: false,
-    nextTime: 0,
-    step: 0,
-    noise: null
-  };
-  var BPM = 116;
-  var STEP = 60 / BPM / 2; // 八分音符
-  // 原创旋律：五声音阶上的自编乐句（MIDI 音高，0 表示休止），每小节 8 个八分音符
-  var MELODY = [
-    74, 0, 76, 79, 81, 79, 76, 74,
-    72, 74, 76, 0, 74, 72, 69, 0,
-    69, 72, 74, 76, 79, 0, 81, 79,
-    76, 74, 72, 74, 69, 0, 0, 0,
-    81, 81, 79, 81, 84, 0, 81, 79,
-    76, 79, 81, 84, 86, 84, 81, 79,
-    74, 76, 79, 76, 74, 72, 74, 76,
-    74, 0, 69, 0, 74, 0, 0, 0
-  ];
-  var BASS = [50, 50, 45, 45, 47, 47, 50, 45]; // 每小节根音
+  var AUDIO_REL_PATH = "assets/newyear-2027-bgm.mp3";
+  var AUDIO_VOLUME = 0.75;
+  var SCRIPT_SRC = (function () {
+    if (document.currentScript && document.currentScript.src) {
+      return document.currentScript.src;
+    }
+    if (typeof document.querySelectorAll === "function") {
+      var scripts = document.querySelectorAll('script[src*="newyear-effect.js"]');
+      if (scripts && scripts.length > 0) {
+        var last = scripts[scripts.length - 1];
+        return last.src || (last.getAttribute && last.getAttribute("src")) || "";
+      }
+    }
+    return "";
+  })();
 
-  function midiHz(m) {
-    return 440 * Math.pow(2, (m - 69) / 12);
+  function resolveAssetUrl(relPath) {
+    if (SCRIPT_SRC) {
+      try {
+        if (typeof URL === "function") return new URL(relPath, SCRIPT_SRC).href;
+      } catch (e) {}
+      return SCRIPT_SRC.replace(/[^/]*$/, "") + relPath;
+    }
+    return relPath;
   }
 
+  var AUDIO_URL = resolveAssetUrl(AUDIO_REL_PATH);
+
+  // ---------- 元旦配乐（HTML5 Audio 循环播放） ----------
+  var music = {
+    audio: null,
+    playing: false,
+    pausedByHidden: false,
+    playAttemptId: 0
+  };
+
   function ensureAudio() {
-    if (music.ctx) return true;
-    var AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return false;
+    if (music.audio) return true;
+    if (typeof Audio !== "function") return false;
+    var a;
     try {
-      music.ctx = new AC();
+      a = new Audio();
     } catch (e) {
       return false;
     }
-    var ctxA = music.ctx;
-    music.master = ctxA.createGain();
-    music.master.gain.value = 0.0001;
-    var comp = ctxA.createDynamicsCompressor ? ctxA.createDynamicsCompressor() : null;
-    if (comp) {
-      music.master.connect(comp);
-      comp.connect(ctxA.destination);
-    } else {
-      music.master.connect(ctxA.destination);
+    a.src = AUDIO_URL;
+    a.loop = true;
+    a.preload = "auto";
+    a.volume = AUDIO_VOLUME;
+    if (a.setAttribute) {
+      a.setAttribute("playsinline", "");
+      a.setAttribute("webkit-playsinline", "");
     }
-    var len = Math.floor(ctxA.sampleRate * 1);
-    music.noise = ctxA.createBuffer(1, len, ctxA.sampleRate);
-    var data = music.noise.getChannelData(0);
-    for (var i = 0; i < len; i += 1) data[i] = Math.random() * 2 - 1;
+    if (a.addEventListener) {
+      a.addEventListener("playing", function () {
+        music.playing = true;
+        hideSoundHint();
+        syncUi();
+      });
+      a.addEventListener("pause", function () {
+        if (!music.pausedByHidden) music.playing = false;
+        syncUi();
+      });
+      a.addEventListener("error", function () {
+        music.playing = false;
+        syncUi();
+        announce("配乐文件加载失败");
+      });
+    }
+    music.audio = a;
     return true;
-  }
-
-  function pluck(freq, t, dur, vol, type) {
-    var c = music.ctx;
-    var o = c.createOscillator();
-    var g = c.createGain();
-    o.type = type || "triangle";
-    o.frequency.setValueAtTime(freq, t);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g);
-    g.connect(music.master);
-    o.start(t);
-    o.stop(t + dur + 0.05);
-    // 泛音，让音色更亮，接近弹拨乐器
-    var o2 = c.createOscillator();
-    var g2 = c.createGain();
-    o2.type = "sine";
-    o2.frequency.setValueAtTime(freq * 2, t);
-    g2.gain.setValueAtTime(0.0001, t);
-    g2.gain.exponentialRampToValueAtTime(vol * 0.35, t + 0.008);
-    g2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.5);
-    o2.connect(g2);
-    g2.connect(music.master);
-    o2.start(t);
-    o2.stop(t + dur);
-  }
-
-  function drum(t, vol) {
-    var c = music.ctx;
-    var o = c.createOscillator();
-    var g = c.createGain();
-    o.type = "sine";
-    o.frequency.setValueAtTime(150, t);
-    o.frequency.exponentialRampToValueAtTime(48, t + 0.18);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-    o.connect(g);
-    g.connect(music.master);
-    o.start(t);
-    o.stop(t + 0.3);
-  }
-
-  function noiseHit(t, dur, vol, freq, type) {
-    var c = music.ctx;
-    var s = c.createBufferSource();
-    s.buffer = music.noise;
-    var f = c.createBiquadFilter();
-    f.type = type;
-    f.frequency.value = freq;
-    var g = c.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f);
-    f.connect(g);
-    g.connect(music.master);
-    s.start(t);
-    s.stop(t + dur + 0.02);
-  }
-
-  function scheduleStep(step, t) {
-    var idx = step % MELODY.length;
-    var bar = Math.floor(idx / 8);
-    var inBar = idx % 8;
-    var m = MELODY[idx];
-    if (m) pluck(midiHz(m), t, STEP * 1.8, 0.22, "triangle");
-    if (inBar === 0 || inBar === 4) pluck(midiHz(BASS[bar]), t, STEP * 3.2, 0.26, "sine");
-    if (inBar === 3 || inBar === 6) pluck(midiHz(BASS[bar] + 7), t, STEP * 1.4, 0.12, "sine");
-    if (inBar % 2 === 0) drum(t, inBar === 0 ? 0.55 : 0.4);
-    if (inBar % 2 === 1) noiseHit(t, 0.06, 0.08, 7000, "highpass");
-    if (inBar === 2 || inBar === 6) noiseHit(t, 0.12, 0.16, 1800, "bandpass");
-    // 每轮结尾加一小段锣镲
-    if (idx === MELODY.length - 1) noiseHit(t, 0.9, 0.12, 4500, "highpass");
-  }
-
-  function scheduler() {
-    if (!music.playing || !music.ctx) return;
-    var c = music.ctx;
-    while (music.nextTime < c.currentTime + 0.25) {
-      scheduleStep(music.step, music.nextTime);
-      music.nextTime += STEP;
-      music.step += 1;
-    }
   }
 
   function writeMusicPref(on) {
@@ -312,7 +246,7 @@
   }
 
   function isAudible() {
-    return !!(music.playing && music.ctx && music.ctx.state === "running");
+    return !!(music.audio && !music.audio.paused && !music.audio.ended);
   }
 
   function showSoundHint(kind) {
@@ -323,7 +257,7 @@
       text.textContent = "🔇 元旦配乐当前是关闭的。想听的话，请打开声音并点击播放。";
       play.textContent = "♪ 打开配乐";
     } else {
-      text.textContent = "🔇 浏览器暂时阻止了自动播放声音。请确认已打开声音，然后点击播放原创喜庆配乐。";
+      text.textContent = "🔇 浏览器暂时阻止了自动播放声音。请确认已打开声音，然后点击播放配乐。";
       play.textContent = "♪ 点击播放";
     }
     soundHint.hidden = false;
@@ -376,48 +310,62 @@
       announce("当前浏览器不支持配乐播放");
       return;
     }
-    var c = music.ctx;
-    if (c.state !== "running" && c.resume) {
-      try {
-        var rp = c.resume();
-        if (rp && rp.then) rp.then(function () { if (isAudible()) hideSoundHint(); syncUi(); }, function () {});
-      } catch (e) {}
-    }
-    if (music.playing) {
+    var a = music.audio;
+    music.pausedByHidden = false;
+    if (!a.paused && !a.ended) {
+      music.playing = true;
+      if (byUser) hideSoundHint();
       syncUi();
       return;
     }
-    music.playing = true;
-    music.step = 0;
-    music.nextTime = c.currentTime + 0.08;
-    music.master.gain.cancelScheduledValues(c.currentTime);
-    music.master.gain.setValueAtTime(0.0001, c.currentTime);
-    music.master.gain.exponentialRampToValueAtTime(0.55, c.currentTime + 0.6);
-    scheduler();
-    music.timer = window.setInterval(scheduler, 60);
-    if (byUser) hideSoundHint();
-    syncUi();
-    announce("原创喜庆配乐开始播放");
+    var attemptId = ++music.playAttemptId;
+    var p;
+    try {
+      p = a.play();
+    } catch (e) {
+      p = null;
+    }
+    if (p && typeof p.then === "function") {
+      p.then(function () {
+        if (attemptId !== music.playAttemptId) return;
+        if (!enabled || !musicWanted) {
+          stopMusic(true);
+          return;
+        }
+        music.playing = true;
+        hideSoundHint();
+        syncUi();
+        announce("元旦配乐开始播放");
+      }, function () {
+        if (attemptId !== music.playAttemptId) return;
+        music.playing = false;
+        if (enabled && musicWanted) {
+          showSoundHint("blocked");
+          armGestureStart();
+        }
+        syncUi();
+      });
+    } else {
+      music.playing = !a.paused;
+      if (byUser && music.playing) hideSoundHint();
+      syncUi();
+    }
   }
 
   function stopMusic(silent, byUser) {
+    music.playAttemptId += 1;
+    music.pausedByHidden = false;
     if (byUser) writeMusicPref(false);
-    if (!music.playing) {
-      syncUi();
-      return;
-    }
+    var a = music.audio;
+    var wasPlaying = music.playing || !!(a && !a.paused);
     music.playing = false;
-    if (music.timer) window.clearInterval(music.timer);
-    music.timer = 0;
-    var c = music.ctx;
-    if (c && music.master) {
+    if (a && a.pause) {
       try {
-        music.master.gain.cancelScheduledValues(c.currentTime);
-        music.master.gain.setTargetAtTime(0.0001, c.currentTime, 0.08);
+        a.pause();
       } catch (e) {}
     }
     syncUi();
-    if (!silent) announce("配乐已暂停");
+    if (!silent && wasPlaying) announce("配乐已暂停");
   }
 
   // ---------- DOM ----------
@@ -482,10 +430,10 @@
       '<p class="ny-sub">愿新的一年里，每一道题都记得牢、每一场考试都稳稳发挥。<br/>生化与分子生物学题库祝你元旦快乐！</p>' +
       '<div class="ny-actions">' +
       '<button type="button" class="ny-btn ny-btn-primary" data-ny-start>开始答题</button>' +
-      '<button type="button" class="ny-btn ny-btn-ghost" data-ny-music-card>♪ 播放原创喜庆配乐</button>' +
+      '<button type="button" class="ny-btn ny-btn-ghost" data-ny-music-card>♪ 播放配乐</button>' +
       '<button type="button" class="ny-btn ny-btn-ghost" data-ny-close>关闭特效</button>' +
       "</div>" +
-      '<p class="ny-music-note">配乐是浏览器实时合成的原创喜庆器乐，不是《好运来》。<br/>进入页面时会尝试自动播放；如果浏览器拦截了声音，点击页面任意处即可开始。</p>' +
+      '<p class="ny-music-note">进入页面时会尝试自动播放《好运来》配乐；如果浏览器拦截了声音，点击页面任意处即可开始。</p>' +
       "</div>";
     root.appendChild(greeting);
     greeting.querySelector("[data-ny-countdown]").textContent = countdownText();
@@ -564,7 +512,7 @@
   function syncCardMusic() {
     if (!greeting) return;
     var b = greeting.querySelector("[data-ny-music-card]");
-    if (b) b.textContent = isAudible() ? "⏸ 关闭配乐" : "♪ 播放原创喜庆配乐";
+    if (b) b.textContent = isAudible() ? "⏸ 关闭配乐" : "♪ 播放配乐";
   }
 
   function syncUi() {
@@ -582,9 +530,9 @@
     toggleBtn.title = enabled ? "关闭元旦特效" : "开启元旦特效";
 
     musicBtn.hidden = !(enabled && !greetingOpen);
-    musicBtn.textContent = isAudible() ? "🔇 关闭配乐" : "♪ 播放原创喜庆配乐";
+    musicBtn.textContent = isAudible() ? "🔇 关闭配乐" : "♪ 播放配乐";
     musicBtn.setAttribute("aria-pressed", isAudible() ? "true" : "false");
-    musicBtn.title = isAudible() ? "关闭原创喜庆配乐" : "播放原创喜庆配乐（浏览器合成，非《好运来》）";
+    musicBtn.title = isAudible() ? "关闭配乐" : "播放《好运来》配乐";
     if (isAudible()) hideSoundHint();
     if (!enabled) hideSoundHint();
     syncCardMusic();
@@ -1004,10 +952,18 @@
       if (document.hidden) {
         if (rafId) window.cancelAnimationFrame(rafId);
         rafId = 0;
-        if (music.playing && music.ctx && music.ctx.suspend) music.ctx.suspend();
+        if (music.audio && !music.audio.paused) {
+          music.pausedByHidden = true;
+          try {
+            music.audio.pause();
+          } catch (e) {}
+        }
       } else {
         startAnimation();
-        if (music.playing && music.ctx && music.ctx.resume) music.ctx.resume();
+        if (music.pausedByHidden && enabled && musicWanted) {
+          music.pausedByHidden = false;
+          startMusic(false);
+        }
       }
     });
     window.addEventListener("storage", function (e) {
@@ -1029,8 +985,12 @@
     isEnabled: function () { return enabled; },
     setEnabled: function (v) { setEnabled(v, true); },
     isMusicPlaying: function () { return music.playing; },
-    audioState: function () { return music.ctx ? music.ctx.state : "none"; },
+    audioState: function () {
+      if (!music.audio) return "none";
+      return isAudible() ? "running" : "paused";
+    },
     isAudible: isAudible,
+    audioUrl: AUDIO_URL,
     MUSIC_KEY: MUSIC_KEY,
     musicWanted: function () { return musicWanted; }
   };
