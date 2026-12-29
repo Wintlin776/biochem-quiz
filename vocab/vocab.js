@@ -679,7 +679,7 @@
 
     const q = state.search.q.trim();
     if (!q) {
-      $("searchInfo").textContent = "输入关键词开始检索，支持英文、中文、拉丁学名、词根、别名、易混词与分类。";
+      $("searchInfo").textContent = "支持中英文、拉丁学名、词根及别名";
       $("searchResults").innerHTML = `<div class="vocab-card vocab-empty"><div class="vocab-empty-icon">⌕</div>试试搜索 <b>epithelial</b>、<b>上皮</b>、<b>hemi-</b> 或 <b>股骨头</b></div>`;
       $("searchMore").innerHTML = "";
       return;
@@ -1028,7 +1028,7 @@
     }
     if (e.conf && e.conf.length) {
       h +=
-        `<div class="detail-sec"><h4>易混词 <small class="vocab-muted">点击直接检索</small></h4><div>` +
+        `<div class="detail-sec"><h4>易混词</h4><div>` +
         e.conf.map((c) => `<button class="chip-link" type="button" data-action="jump-search" data-val="${esc(c)}">${esc(c)}</button>`).join("") +
         `</div></div>`;
     }
@@ -1607,7 +1607,7 @@
     }
 
     if (useSpellSlots) {
-      h += `<div class="q-hint">${esc(q.maskLabel || "拼写提示")}（点击横线或直接打字，支持 Backspace 回退）：</div>`;
+      h += `<div class="q-hint">${esc(q.maskLabel || "拼写提示")}：</div>`;
       h += renderSpellSlotsHtml(q, a);
       h += `<div class="q-hint">直接敲空白字母或完整输入均可，自动跳过首字母与空格，按回车提交</div>`;
     } else if (QTYPES[q.type].input) {
@@ -1659,15 +1659,15 @@
     h +=
       `</div><div class="q-foot">` +
       `<div class="q-foot-group">` +
-      `<button class="btn-secondary vocab-btn-sm" type="button" data-action="quiz-prev" ${s.idx === 0 ? "disabled" : ""}>← 上一题</button>` +
-      `<button class="btn-secondary vocab-btn-sm" type="button" data-action="open-detail" data-id="${esc(e.id)}">${isFav ? "★ 已收藏 · 详情" : "词条详情"}</button>` +
+      `<button class="btn-secondary vocab-btn-sm" type="button" data-action="quiz-prev" aria-label="上一题" title="上一题" ${s.idx === 0 ? "disabled" : ""}>←</button>` +
+      `<button class="btn-secondary vocab-btn-sm" type="button" data-action="open-detail" data-id="${esc(e.id)}">${isFav ? "★ 详情" : "词条详情"}</button>` +
       `</div><div class="q-foot-group">` +
       `${
         !a.checked
-          ? `<button class="btn-primary" type="button" data-action="submit-answer">检查答案</button>`
+          ? `<button class="btn-primary" type="button" data-action="submit-answer">检查</button>`
           : s.idx < s.questions.length - 1
-            ? `<button class="btn-primary" type="button" data-action="quiz-next">下一题 →</button>`
-            : `<button class="btn-primary" type="button" data-action="quiz-finish">查看成绩</button>`
+            ? `<button class="btn-primary" type="button" data-action="quiz-next" aria-label="下一题" title="下一题">→</button>`
+            : `<button class="btn-primary" type="button" data-action="quiz-finish">成绩</button>`
       }` +
       `</div></div></div></div>`;
 
