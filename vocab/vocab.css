@@ -652,6 +652,21 @@
   font-size: 0.82rem;
 }
 
+#browseTopicRow {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
+}
+
+#browseTopicRow .vocab-filter-label {
+  flex-shrink: 0;
+}
+
+#browseTopic {
+  max-width: 100%;
+  min-width: 0;
+}
+
 .vocab-count-info {
   font-size: 0.8rem;
   color: var(--muted);
