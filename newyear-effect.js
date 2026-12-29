@@ -433,7 +433,6 @@
       '<button type="button" class="ny-btn ny-btn-ghost" data-ny-music-card>♪ 播放配乐</button>' +
       '<button type="button" class="ny-btn ny-btn-ghost" data-ny-close>关闭特效</button>' +
       "</div>" +
-      '<p class="ny-music-note">进入页面时会尝试自动播放《好运来》配乐；如果浏览器拦截了声音，点击页面任意处即可开始。</p>' +
       "</div>";
     root.appendChild(greeting);
     greeting.querySelector("[data-ny-countdown]").textContent = countdownText();
