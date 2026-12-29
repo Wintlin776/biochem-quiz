@@ -1885,3 +1885,9 @@
     padding-left: 28px;
   }
 }
+
+[data-action="quiz-prev"], [data-action="quiz-next"] {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.25rem;
+}
