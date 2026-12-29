@@ -148,6 +148,10 @@
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff
 
+/newyear-effect.js
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+
 /histology/microscopy/microscopy.css
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff
