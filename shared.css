@@ -3443,6 +3443,7 @@ html[data-access-locked="true"] body > :not(#accessGateRoot) {
   margin-top: 12px;
   padding: 12px;
   background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: 14px;
   overflow-wrap: anywhere;
@@ -3460,7 +3461,86 @@ html[data-access-locked="true"] body > :not(#accessGateRoot) {
   font-size: 16px;
   margin-bottom: 8px;
 }
-.forum-thread [role="status"]:not(:empty) { margin-top: 10px; }
-.forum-posts > div { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; }
-.forum-posts p { white-space: pre-wrap; line-height: 1.55; margin: 6px 0; }
-.forum-posts button { margin-left: 10px; }
+.forum-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.forum-thread [role="status"]:not(:empty) {
+  color: var(--muted);
+  font-size: 13px;
+}
+.forum-posts > div {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.forum-post-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.forum-post-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.forum-posts p {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  margin: 6px 0 0;
+}
+.forum-posts .forum-delete-btn,
+.forum-posts .forum-confirm-delete,
+.forum-posts .forum-cancel-delete,
+.forum-thread .forum-older,
+.forum-login-link {
+  background: transparent;
+  border: 0;
+  padding: 4px 6px;
+  min-height: 32px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.forum-posts .forum-delete-btn,
+.forum-posts .forum-cancel-delete {
+  color: var(--muted);
+}
+.forum-posts .forum-delete-btn:hover,
+.forum-posts .forum-cancel-delete:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.forum-posts .forum-confirm-delete {
+  color: var(--bad, #b91c1c);
+  font-weight: 600;
+}
+.forum-posts .forum-confirm-delete:hover {
+  text-decoration: underline;
+}
+.forum-thread-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+.forum-thread-footer:has(.forum-thread-status:empty):has(.forum-older[hidden]) {
+  display: none;
+}
+.forum-thread .forum-older,
+.forum-login-link {
+  color: var(--accent);
+}
+.forum-thread .forum-older:hover,
+.forum-login-link:hover {
+  text-decoration: underline;
+}
+.forum-thread button[hidden] {
+  display: none;
+}

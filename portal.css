@@ -2713,22 +2713,66 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
 
 
 #btnPortalCorrections { margin-left: auto; }
-#forumStatus { font-size: 14px; color: var(--muted); margin: 10px 0; }
+.forum-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+#forumFilter {
+  width: auto;
+  min-width: 140px;
+}
+.forum-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+#forumStatus {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+#forumRetry {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+#forumRetry[hidden] { display: none; }
+.forum-empty-maintenance {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 14px;
+}
 #forumList article { border-top: 1px solid var(--border); padding: 14px 0; overflow-wrap: anywhere; }
-#forumList small { color: var(--muted); }
+#forumList small { color: var(--muted); font-variant-numeric: tabular-nums; }
 #forumList article > a { display: block; margin: 8px 0; color: var(--ink); line-height: 1.55; }
 #forumList a { color: var(--accent); }
 .forum-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .forum-actions > a { margin-left: auto; }
-#forumList button {
+#forumList :where(button:not(.forum-delete-btn):not(.forum-confirm-delete):not(.forum-cancel-delete):not(.forum-older):not(.forum-login-link)) {
   color: var(--accent);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   border-radius: var(--radius-sm);
   font: inherit;
+  font-variant-numeric: tabular-nums;
   min-height: 38px;
   padding: 6px 10px;
   cursor: pointer;
+}
+#forumList button[data-comments][aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--on-accent, #ffffff);
+  border-color: var(--accent);
 }
 #forumMore[hidden], .forum-thread button[hidden] { display: none; }
 @media (max-width: 360px) {

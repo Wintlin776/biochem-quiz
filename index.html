@@ -361,8 +361,13 @@
         <form method="dialog"><button class="sync-pill-btn">关闭</button></form>
       </div>
       <div class="modal-body">
-        <select id="forumFilter" class="sync-input" aria-label="筛选学科"><option value="">全部学科</option></select>
-        <p id="forumStatus" role="status"></p>
+        <div class="forum-toolbar">
+          <select id="forumFilter" class="sync-input" aria-label="筛选学科"><option value="">全部学科</option></select>
+          <div class="forum-status-bar">
+            <p id="forumStatus" role="status"></p>
+            <button type="button" id="forumRetry" class="sync-pill-btn" hidden>重试</button>
+          </div>
+        </div>
         <div id="forumList"></div>
         <button type="button" id="forumMore" class="sync-pill-btn" hidden>加载更多</button>
       </div>
