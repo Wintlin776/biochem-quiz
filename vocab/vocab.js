@@ -92,6 +92,10 @@
     return lettersOnly.slice(0, model.blanks.length).split("");
   }
 
+  function isImeComposingEvent(ev, isComposingFlag) {
+    return Boolean(isComposingFlag || (ev && (ev.isComposing || ev.keyCode === 229)));
+  }
+
   function applySpellInput(model, prevChars, prevHintConsumed, rawInputValue) {
     const prev = Array.isArray(prevChars) ? prevChars.slice(0, model.blanks.length) : [];
     const prevStr = prev.join("");
@@ -102,15 +106,19 @@
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
 
-    // Deletion (Backspace or selection delete)
-    if (val.length < prevStr.length && prevStr.startsWith(val)) {
-      const next = val.replace(/[^A-Za-z]/g, "").slice(0, model.blanks.length).split("");
-      const activeBlank = model.blanks[next.length];
+    const resetHintsFromIndex = (slotIndex) => {
+      const activeBlank = model.blanks[slotIndex];
       const activeWordIdx = activeBlank ? activeBlank.wordIdx : model.words.length;
       Object.keys(hintConsumed).forEach((k) => {
         if (Number(k) >= activeWordIdx) delete hintConsumed[k];
       });
-      return { chars: next, hintConsumed, pulsedWordIdx: -1, changedIndex: -1 };
+    };
+
+    // Deletion from end (Backspace or tail selection delete)
+    if (val.length < prevStr.length && prevStr.startsWith(val)) {
+      const next = val.replace(/[^A-Za-z]/g, "").slice(0, model.blanks.length).split("");
+      resetHintsFromIndex(next.length);
+      return { chars: next, hintConsumed, pulsedWordIdx: -1, changedIndex: -1, caretIndex: next.length };
     }
 
     // Single-character or short incremental append at end
@@ -119,11 +127,11 @@
       if (added.length === 1) {
         const ch = added;
         if (!/[A-Za-z]/.test(ch)) {
-          return { chars: prev, hintConsumed, pulsedWordIdx: -1, changedIndex: -1 };
+          return { chars: prev, hintConsumed, pulsedWordIdx: -1, changedIndex: -1, caretIndex: prev.length };
         }
         const nextBlank = model.blanks[prev.length];
         if (!nextBlank) {
-          return { chars: prev, hintConsumed, pulsedWordIdx: -1, changedIndex: -1 };
+          return { chars: prev, hintConsumed, pulsedWordIdx: -1, changedIndex: -1, caretIndex: prev.length };
         }
         const lower = ch.toLowerCase();
         if (
@@ -133,21 +141,23 @@
           !hintConsumed[nextBlank.wordIdx]
         ) {
           hintConsumed[nextBlank.wordIdx] = true;
-          return { chars: prev, hintConsumed, pulsedWordIdx: nextBlank.wordIdx, changedIndex: -1 };
+          return { chars: prev, hintConsumed, pulsedWordIdx: nextBlank.wordIdx, changedIndex: -1, caretIndex: prev.length };
         }
         const next = prev.concat(ch);
-        return { chars: next, hintConsumed, pulsedWordIdx: -1, changedIndex: next.length - 1 };
+        return { chars: next, hintConsumed, pulsedWordIdx: -1, changedIndex: next.length - 1, caretIndex: next.length };
       }
 
       if (added.length > 1) {
         // Multi-character paste or swipe input
         const fullExtract = prev.length === 0 ? extractPastedBlanks(model, added) : null;
         if (fullExtract && fullExtract.length > 0) {
+          const capped = fullExtract.slice(0, model.blanks.length);
           return {
-            chars: fullExtract.slice(0, model.blanks.length),
+            chars: capped,
             hintConsumed,
             pulsedWordIdx: -1,
-            changedIndex: fullExtract.length - 1,
+            changedIndex: capped.length - 1,
+            caretIndex: capped.length,
           };
         }
         const next = prev.slice();
@@ -172,18 +182,72 @@
           hintConsumed,
           pulsedWordIdx: -1,
           changedIndex: next.length > prev.length ? next.length - 1 : -1,
+          caretIndex: next.length,
         };
       }
-      return { chars: prev, hintConsumed, pulsedWordIdx: -1, changedIndex: -1 };
+      return { chars: prev, hintConsumed, pulsedWordIdx: -1, changedIndex: -1, caretIndex: prev.length };
+    }
+
+    // Mid-string insertion, deletion, or single-slot replacement via common prefix/suffix diff
+    if (prevStr.length > 0) {
+      let prefix = 0;
+      const minLen = Math.min(prevStr.length, val.length);
+      while (prefix < minLen && prevStr[prefix] === val[prefix]) {
+        prefix += 1;
+      }
+
+      let suffix = 0;
+      while (
+        suffix < prevStr.length - prefix &&
+        suffix < val.length - prefix &&
+        prevStr[prevStr.length - 1 - suffix] === val[val.length - 1 - suffix]
+      ) {
+        suffix += 1;
+      }
+
+      const removedLen = prevStr.length - prefix - suffix;
+      const inserted = val.slice(prefix, val.length - suffix);
+      const hasCommonAnchor = prefix > 0 || suffix > 0;
+      const isSingleCharReplace = prevStr.length === 1 && val.length === 1;
+
+      if (hasCommonAnchor || isSingleCharReplace) {
+        // Mid-string deletion
+        if (removedLen > 0 && inserted.length === 0) {
+          const next = prev.slice(0, prefix).concat(prev.slice(prev.length - suffix));
+          resetHintsFromIndex(prefix);
+          return { chars: next, hintConsumed, pulsedWordIdx: -1, changedIndex: -1, caretIndex: prefix };
+        }
+
+        // Mid-string insertion or single-slot / short replacement
+        const cleanInserted = inserted.replace(/[^A-Za-z]/g, "");
+        const wouldOverflowAsMultiChar =
+          cleanInserted.length > 1 && prev.length - removedLen + cleanInserted.length > model.blanks.length;
+
+        if (!wouldOverflowAsMultiChar) {
+          if (!cleanInserted) {
+            return { chars: prev, hintConsumed, pulsedWordIdx: -1, changedIndex: -1, caretIndex: prefix };
+          }
+          const insertArr = cleanInserted.split("");
+          const next = prev
+            .slice(0, prefix)
+            .concat(insertArr, prev.slice(prev.length - suffix))
+            .slice(0, model.blanks.length);
+          const caretIndex = Math.min(prefix + insertArr.length, next.length);
+          const changedIndex = Math.min(prefix + insertArr.length - 1, next.length - 1);
+          resetHintsFromIndex(prefix);
+          return { chars: next, hintConsumed, pulsedWordIdx: -1, changedIndex, caretIndex };
+        }
+      }
     }
 
     // Replaced value (e.g., select-all + paste or mobile autocorrect)
-    const extracted = extractPastedBlanks(model, val);
+    const extracted = extractPastedBlanks(model, val).slice(0, model.blanks.length);
     return {
-      chars: extracted.slice(0, model.blanks.length),
+      chars: extracted,
       hintConsumed: {},
       pulsedWordIdx: -1,
       changedIndex: extracted.length ? extracted.length - 1 : -1,
+      caretIndex: extracted.length,
     };
   }
 
@@ -192,6 +256,7 @@
       buildSpellModel,
       composeSpellAnswer,
       applySpellInput,
+      isImeComposingEvent,
     };
   }
 
@@ -1524,24 +1589,42 @@
 
     const filledCount = chars.length;
     const totalBlanks = model.blanks.length;
+    const wordCount = model.words.length;
+    const maskText = q.mask || "";
+    const hintDesc =
+      `${q.maskLabel || "拼写提示"}：${maskText}` +
+      (wordCount > 1 ? `（共 ${wordCount} 个词，空格分隔，需填 ${totalBlanks} 个字母）` : `（共需填 ${totalBlanks} 个字母）`);
 
     return (
       `<div class="spell-stage ${a.checked ? "is-checked" : ""}" id="spellStage" data-action="focus-spell">` +
+      `<span id="spellHintDesc" class="sr-only">${esc(hintDesc)}</span>` +
       `<input class="spell-hidden-input" id="answerInput" type="text" inputmode="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" ` +
-      `aria-label="补全拼写输入（共需填入 ${totalBlanks} 个字母）" value="${esc(chars.join(""))}" ${a.checked ? "disabled" : ""} />` +
+      `aria-label="补全拼写输入（共需填入 ${totalBlanks} 个字母）" aria-describedby="spellHintDesc" value="${esc(chars.join(""))}" ${a.checked ? "disabled" : ""} />` +
       `<div class="spell-words" aria-hidden="true">${wordsHtml}</div>` +
       `<div class="spell-meta">` +
-      `<span id="spellProgress" class="spell-progress">${filledCount} / ${totalBlanks} 字母</span>` +
+      `<span class="spell-meta-left">` +
+      `<span id="spellProgress" class="spell-progress" aria-live="polite" aria-atomic="true">${filledCount} / ${totalBlanks} 字母</span>` +
+      `<span id="spellImeHint" class="spell-ime-hint" aria-live="polite">输入法拼写中…</span>` +
+      `</span>` +
       `${!a.checked ? `<button class="spell-mode-link" type="button" data-action="toggle-spell-mode">${isDual(q.e) ? "改填英文名 / 文本框输入" : "改用文本框输入"}</button>` : ""}` +
       `</div></div>`
     );
+  }
+
+  function getActiveSpellSlotIndex(q, a, fallbackIndex) {
+    if (a.checked) return -1;
+    const inp = $("answerInput");
+    if (inp && typeof inp.selectionStart === "number") {
+      return Math.max(0, Math.min(inp.selectionStart, q.spellModel.blanks.length));
+    }
+    return fallbackIndex;
   }
 
   function updateSpellSlotsDom(q, a, { pulsedWordIdx = -1, changedIndex = -1 } = {}) {
     const stage = $("spellStage");
     if (!stage || !q.spellModel) return;
     const chars = Array.isArray(a.spellChars) ? a.spellChars : [];
-    const activeIdx = a.checked ? -1 : chars.length;
+    const activeIdx = getActiveSpellSlotIndex(q, a, chars.length);
 
     stage.querySelectorAll("[data-slot-idx]").forEach((el) => {
       const idx = Number(el.dataset.slotIdx);
@@ -1671,6 +1754,7 @@
       }` +
       `</div></div></div></div>`;
 
+    imeComposing.answerInput = false;
     $("quizRun").innerHTML = h;
     if (QTYPES[q.type].input && !a.checked) {
       const inp = $("answerInput");
@@ -1934,11 +2018,22 @@
     } else if (action === "focus-spell") {
       const inp = $("answerInput");
       if (inp && !inp.disabled) {
+        const slotEl = ev.target instanceof Element ? ev.target.closest("[data-slot-idx]") : null;
+        const clickedIdx = slotEl ? Number(slotEl.dataset.slotIdx) : NaN;
+        const pos = Number.isFinite(clickedIdx)
+          ? Math.max(0, Math.min(clickedIdx, inp.value.length))
+          : inp.value.length;
         inp.focus();
-        const end = inp.value.length;
         try {
-          inp.setSelectionRange(end, end);
+          inp.setSelectionRange(pos, pos);
         } catch {}
+        if (state.quiz && state.quiz.mode === "run") {
+          const q = state.quiz.questions[state.quiz.idx];
+          const a = state.quiz.answers[state.quiz.idx];
+          if (q && a && q.type === "spell" && q.spellModel && !a.freeText && !a.checked) {
+            updateSpellSlotsDom(q, a);
+          }
+        }
       }
     } else if (action === "toggle-spell-mode") {
       ev.stopPropagation();
@@ -1999,6 +2094,49 @@
     }
   });
 
+  const imeComposing = {
+    answerInput: false,
+    searchInput: false,
+    globalSearch: false,
+  };
+
+  function syncAnswerInput(inp) {
+    if (!inp || !state.quiz || state.quiz.mode !== "run") return;
+    const q = state.quiz.questions[state.quiz.idx];
+    const a = state.quiz.answers[state.quiz.idx];
+    if (!q || !a || a.checked) return;
+    if (q.type === "spell" && q.spellModel && q.spellModel.blanks.length > 0 && !a.freeText) {
+      const res = applySpellInput(q.spellModel, a.spellChars, a.spellHintConsumed, inp.value);
+      a.spellChars = res.chars;
+      a.spellHintConsumed = res.hintConsumed;
+      a.user = composeSpellAnswer(q.spellModel, a.spellChars);
+      const synced = a.spellChars.join("");
+      const targetCaret =
+        typeof res.caretIndex === "number"
+          ? Math.max(0, Math.min(res.caretIndex, synced.length))
+          : synced.length;
+      if (inp.value !== synced) {
+        inp.value = synced;
+        try {
+          inp.setSelectionRange(targetCaret, targetCaret);
+        } catch {}
+      }
+      updateSpellSlotsDom(q, a, res);
+    } else {
+      a.user = inp.value;
+    }
+  }
+
+  function syncSpellCaretDom() {
+    if (!state.quiz || state.quiz.mode !== "run") return;
+    const q = state.quiz.questions[state.quiz.idx];
+    const a = state.quiz.answers[state.quiz.idx];
+    if (!q || !a || a.checked || a.freeText) return;
+    if (q.type === "spell" && q.spellModel && q.spellModel.blanks.length > 0) {
+      updateSpellSlotsDom(q, a);
+    }
+  }
+
   // Keyboard activation for div[role="button"] rows & options
   document.addEventListener("keydown", (ev) => {
     const active = document.activeElement;
@@ -2020,6 +2158,7 @@
     }
 
     if (ev.key === "Enter" && active && active.id === "answerInput") {
+      if (isImeComposingEvent(ev, imeComposing.answerInput)) return;
       ev.preventDefault();
       if (state.quiz && state.quiz.mode === "run") {
         const s = state.quiz;
@@ -2041,6 +2180,7 @@
       state.quiz.mode === "run" &&
       !$("detailModal")?.open &&
       !["INPUT", "TEXTAREA", "SELECT"].includes(active?.tagName || "") &&
+      !isImeComposingEvent(ev, false) &&
       !ev.metaKey &&
       !ev.ctrlKey &&
       !ev.altKey
@@ -2079,27 +2219,48 @@
     }
   });
 
+  document.addEventListener("compositionstart", (ev) => {
+    const id = ev.target && ev.target.id;
+    if (id && Object.hasOwn(imeComposing, id)) {
+      imeComposing[id] = true;
+      if (id === "answerInput") {
+        const stage = $("spellStage");
+        if (stage) stage.classList.add("is-composing");
+      }
+    }
+  });
+
+  document.addEventListener("compositionend", (ev) => {
+    const id = ev.target && ev.target.id;
+    if (id && Object.hasOwn(imeComposing, id)) {
+      imeComposing[id] = false;
+      if (id === "answerInput") {
+        const stage = $("spellStage");
+        if (stage) stage.classList.remove("is-composing");
+        syncAnswerInput(ev.target);
+      } else if (id === "searchInput") {
+        syncSearchInput();
+      }
+    }
+  });
+
   document.addEventListener("input", (ev) => {
     if (ev.target && ev.target.id === "answerInput" && state.quiz && state.quiz.mode === "run") {
-      const q = state.quiz.questions[state.quiz.idx];
-      const a = state.quiz.answers[state.quiz.idx];
-      if (!q || !a || a.checked) return;
-      if (q.type === "spell" && q.spellModel && q.spellModel.blanks.length > 0 && !a.freeText) {
-        const res = applySpellInput(q.spellModel, a.spellChars, a.spellHintConsumed, ev.target.value);
-        a.spellChars = res.chars;
-        a.spellHintConsumed = res.hintConsumed;
-        a.user = composeSpellAnswer(q.spellModel, a.spellChars);
-        const synced = a.spellChars.join("");
-        if (ev.target.value !== synced) {
-          ev.target.value = synced;
-          try {
-            ev.target.setSelectionRange(synced.length, synced.length);
-          } catch {}
-        }
-        updateSpellSlotsDom(q, a, res);
-      } else {
-        a.user = ev.target.value;
-      }
+      if (isImeComposingEvent(ev, imeComposing.answerInput)) return;
+      syncAnswerInput(ev.target);
+    }
+  });
+
+  document.addEventListener("keyup", (ev) => {
+    if (ev.target && ev.target.id === "answerInput") {
+      if (isImeComposingEvent(ev, imeComposing.answerInput)) return;
+      syncSpellCaretDom();
+    }
+  });
+
+  document.addEventListener("select", (ev) => {
+    if (ev.target && ev.target.id === "answerInput") {
+      syncSpellCaretDom();
     }
   });
 
@@ -2107,13 +2268,18 @@
     if (ev.target && ev.target.id === "answerInput") {
       const stage = $("spellStage");
       if (stage) stage.classList.add("is-focused");
+      syncSpellCaretDom();
     }
   });
 
   document.addEventListener("focusout", (ev) => {
     if (ev.target && ev.target.id === "answerInput") {
+      imeComposing.answerInput = false;
       const stage = $("spellStage");
-      if (stage) stage.classList.remove("is-focused");
+      if (stage) {
+        stage.classList.remove("is-focused");
+        stage.classList.remove("is-composing");
+      }
     }
   });
 
@@ -2139,15 +2305,21 @@
 
   let searchTimer = null;
   const searchInput = $("searchInput");
+  function syncSearchInput() {
+    if (!searchInput) return;
+    state.search.q = searchInput.value;
+    state.search.limit = 60;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderSearch, 120);
+  }
   if (searchInput) {
-    searchInput.addEventListener("input", () => {
-      state.search.q = searchInput.value;
-      state.search.limit = 60;
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(renderSearch, 120);
+    searchInput.addEventListener("input", (ev) => {
+      if (isImeComposingEvent(ev, imeComposing.searchInput)) return;
+      syncSearchInput();
     });
     searchInput.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") {
+        if (isImeComposingEvent(ev, imeComposing.searchInput)) return;
         saveHistory(searchInput.value);
         renderSearch();
       }
@@ -2158,6 +2330,7 @@
   if (globalSearch) {
     globalSearch.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") {
+        if (isImeComposingEvent(ev, imeComposing.globalSearch)) return;
         doSearch(globalSearch.value);
         globalSearch.blur();
       }
