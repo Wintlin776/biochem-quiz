@@ -338,9 +338,6 @@
     syncPortalKeyVis(keyInput.type === "password");
   });
 
-  let onPortalAuthChange = null;
-  let onPortalSiteStatusesChange = null;
-
   document.getElementById("btnPortalSyncSave").addEventListener("click", async () => {
     const saveBtn = document.getElementById("btnPortalSyncSave");
     const key = (keyInput.value || "").trim();
@@ -355,7 +352,6 @@
       applySharedKeyToCourseCfgs(key);
       refreshSyncIndicators(key);
       setSyncStatus("已保存统一口令（本地预览模式不请求云端，线上部署后自动生效）。", "good");
-      if (typeof onPortalAuthChange === "function") onPortalAuthChange();
       return;
     }
 
@@ -386,7 +382,6 @@
       setSyncStatus("校验通过，已开启全部科目同步（" + checks.join(" · ") + "）。进入题库后自动合并。", "good");
       checkAdminBadge(key);
       window.QuizNotices?.check();
-      if (typeof onPortalAuthChange === "function") onPortalAuthChange();
     } catch (err) {
       setSyncStatus("未保存口令：" + (err && err.message ? err.message : "网络异常，请稍后重试"), "bad");
     } finally {
@@ -403,7 +398,6 @@
     refreshSyncIndicators("");
     document.getElementById("btnPortalAdmin").classList.add("hidden");
     setSyncStatus("已断开全部科目云同步（本地与云端记录均已保留）。", "");
-    if (typeof onPortalAuthChange === "function") onPortalAuthChange();
   });
 
   async function checkAdminBadge(key) {
@@ -486,7 +480,6 @@
     if (e.key !== SHARED_SYNC_KEY) return;
     activeSharedKey = (e.newValue || "").trim();
     refreshSyncIndicators(activeSharedKey);
-    if (typeof onPortalAuthChange === "function") onPortalAuthChange();
   });
 
   const grandTotal = COURSES.reduce((s, c) => s + c.total, 0);
@@ -576,7 +569,6 @@
       }
     });
     updateResumePrimaryBtn(siteStatusMap);
-    if (typeof onPortalSiteStatusesChange === "function") onPortalSiteStatusesChange();
   }
 
   function loadSiteStatuses() {
@@ -616,268 +608,15 @@
     loadSiteStatuses();
   }
 
-  const forum = document.getElementById("portalCorrections");
-  const forumButton = document.getElementById("btnPortalCorrections");
-  if (forum && forumButton && window.QuizForum) {
-    const { request, toggleComments, formatCommentLabel } = window.QuizForum;
-    const formatCount = typeof formatCommentLabel === "function"
-      ? formatCommentLabel
-      : (n => (Number(n) > 0 ? `评论 (${Number(n)})` : "评论"));
-    const filter = document.getElementById("forumFilter");
-    const list = document.getElementById("forumList");
-    const status = document.getElementById("forumStatus");
-    const retryBtn = document.getElementById("forumRetry");
-    const more = document.getElementById("forumMore");
-    const chapters = new Map();
-    const threads = new Map();
-    let rows = [];
-    let visible = [];
-    let failedCourses = [];
-    let shown = 0;
-    let version = 0;
-    COURSES.forEach(c => filter.add(new Option(c.shortLabel, c.key)));
-
-    function updateForumFilterLabels() {
-      for (const c of COURSES) {
-        const opt = [...filter.options].find(o => o.value === c.key);
-        if (!opt) continue;
-        const isClosed = Boolean(siteStatusMap[c.key] && siteStatusMap[c.key].isOpen === false);
-        opt.textContent = isClosed ? `${c.shortLabel}（维护中）` : c.shortLabel;
-      }
-    }
-    updateForumFilterLabels();
-
-    async function fillTitle(link, course, item) {
-      const path = (course.key === "biochem" ? "" : course.key + "/")
-        + "data/shards/ch" + String(item.chapter).padStart(2, "0") + ".json";
-      try {
-        if (!chapters.has(path)) {
-          chapters.set(path, fetch(path).then(res => res.json()).then(qs => new Map(qs.map(q => [q.id, q.stem]))));
-        }
-        const title = (await chapters.get(path)).get(item.question);
-        if (title) link.textContent = title;
-      } catch {
-        chapters.delete(path);
-      }
-    }
-
-    function addRow(course, item, threshold) {
-      const row = document.createElement("article");
-      const key = course.key + "/" + item.question;
-      row.dataset.forumKey = key;
-      const meta = document.createElement("small");
-      const title = document.createElement("a");
-      title.href = course.href + "?" + new URLSearchParams({ q: item.question, ch: item.chapter });
-      title.textContent = item.question;
-      fillTitle(title, course, item);
-      const actions = document.createElement("div");
-      actions.className = "forum-actions";
-      const votes = document.createElement("span");
-      const discuss = document.createElement("button");
-      discuss.type = "button";
-      discuss.dataset.comments = "";
-      discuss.setAttribute("aria-expanded", "false");
-      function update() {
-        const reason = [item.quality && "质量低", item.scope && "超纲"].filter(Boolean).join(" / ");
-        const progress = item.votes + (threshold && !item.resolved ? "/" + threshold : "") + " 票";
-        meta.textContent = `${course.shortLabel} · 第 ${item.chapter} 章 · ${reason} · ${progress}`;
-        discuss.textContent = formatCount(item.commentCount);
-        if (item.resolved || item.voted) {
-          votes.textContent = item.resolved ? "全站超纲" : "已投票";
-        } else if (!activeSharedKey) {
-          votes.innerHTML = '<button type="button" class="forum-login-link" data-login="1">登录后投票</button>';
-        } else {
-          votes.innerHTML = '<button type="button" data-vote="quality">质量低</button> <button type="button" data-vote="scope">超纲</button>';
-        }
-      }
-      update();
-      const message = document.createElement("div");
-      message.setAttribute("role", "status");
-      votes.addEventListener("click", async event => {
-        const loginBtn = event.target.closest("[data-login]");
-        if (loginBtn) {
-          openSyncModal(loginBtn);
-          return;
-        }
-        const voteBtn = event.target.closest("[data-vote]");
-        const reason = voteBtn?.dataset.vote;
-        if (!reason) return;
-        votes.querySelectorAll("button").forEach(btn => btn.disabled = true);
-        message.textContent = "正在投票…";
-        try {
-          const data = await request(course.key, activeSharedKey, { question: item.question, chapter: item.chapter, reason });
-          Object.assign(item, data.items.find(r => r.question === item.question));
-          threshold = data.threshold;
-          message.textContent = "";
-        } catch (err) {
-          message.textContent = err.message || "投票失败";
-        } finally {
-          update();
-        }
-      });
-      discuss.addEventListener("click", () => {
-        toggleComments(row, course.key, item.question, activeSharedKey, "index.html?sync=1", {
-          onLogin: trigger => openSyncModal(trigger),
-          onCountChange(delta) {
-            item.commentCount = Math.max(0, (Number(item.commentCount) || 0) + delta);
-            const liveBtn = threads.get(key)?.closest("article")?.querySelector("[data-comments]") || discuss;
-            if (liveBtn) liveBtn.textContent = formatCount(item.commentCount);
-          },
-          onCountSync(total) {
-            item.commentCount = Math.max(0, Number(total) || 0);
-            const liveBtn = threads.get(key)?.closest("article")?.querySelector("[data-comments]") || discuss;
-            if (liveBtn) liveBtn.textContent = formatCount(item.commentCount);
-          },
-        });
-        threads.set(key, row.querySelector(".forum-thread"));
-      });
-      const enter = document.createElement("a");
-      enter.href = course.href + "?view=corrections";
-      enter.textContent = "进入学科 →";
-      actions.append(votes, discuss, enter);
-      row.append(meta, title, actions, message);
-      if (threads.has(key)) {
-        const thread = threads.get(key);
-        row.appendChild(thread);
-        discuss.setAttribute("aria-expanded", String(!thread.hidden));
-      }
-      list.appendChild(row);
-    }
-
-    function showMore() {
-      const batch = visible.slice(shown, shown + 15);
-      batch.forEach(({ course, item, threshold }) => addRow(course, item, threshold));
-      shown += batch.length;
-      more.hidden = shown >= visible.length;
-    }
-
-    function showRows() {
-      visible = rows.filter(r => !filter.value || filter.value === r.course.key);
-      shown = 0;
-      list.replaceChildren();
-      if (!visible.length) {
-        const course = COURSES.find(c => c.key === filter.value);
-        const entry = course ? siteStatusMap[course.key] : null;
-        if (course && entry?.isOpen === false) {
-          const msg = (typeof entry.maintenanceMessage === "string" && entry.maintenanceMessage.trim())
-            ? entry.maintenanceMessage.trim()
-            : `${course.shortLabel}正在维护中，暂不显示纠错反馈。`;
-          const p = document.createElement("p");
-          p.className = "forum-empty-maintenance";
-          p.textContent = msg;
-          list.appendChild(p);
-        } else {
-          list.textContent = "暂无反馈";
-          if (course && siteStatusMap[course.key]?.isOpen !== false) {
-            const link = document.createElement("a");
-            link.href = course.href + "?view=corrections";
-            link.textContent = "进入学科纠错中心 →";
-            list.append(" · ", link);
-          }
-        }
-      }
-      showMore();
-    }
-
-    async function fetchForumCourses(coursesToFetch, { reset = false, preserveFilter = "", reopenKeys = [] } = {}) {
-      const token = ++version;
-      if (reset) {
-        rows = [];
-        threads.clear();
-        failedCourses = [];
-        list.replaceChildren();
-        more.hidden = true;
-        filter.value = preserveFilter;
-        filter.disabled = true;
-        if (retryBtn) retryBtn.hidden = true;
-        status.textContent = "正在读取各科反馈…";
-      } else {
-        if (retryBtn) retryBtn.disabled = true;
-        status.textContent = "正在重试读取失败学科…";
-      }
-      const results = await Promise.allSettled(coursesToFetch.map(async course => {
-        const data = await request(course.key, activeSharedKey);
-        return data.items.map(item => ({ course, item, threshold: data.threshold }));
-      }));
-      if (token !== version || !forum.open) return;
-      const succeededKeys = new Set();
-      const fetchedRows = [];
-      const stillFailed = [];
-      coursesToFetch.forEach((course, i) => {
-        if (results[i].status === "fulfilled") {
-          succeededKeys.add(course.key);
-          fetchedRows.push(...results[i].value);
-        } else {
-          stillFailed.push(course);
-        }
-      });
-      rows = (reset ? fetchedRows : rows.filter(r => !succeededKeys.has(r.course.key)).concat(fetchedRows))
-        .sort((a, b) => a.item.resolved - b.item.resolved);
-      failedCourses = stillFailed;
-      if (failedCourses.length) {
-        status.textContent = failedCourses.map(c => c.shortLabel).join("、")
-          + (rows.length ? "读取失败，其余学科已加载" : "读取失败");
-        if (retryBtn) {
-          retryBtn.hidden = false;
-          retryBtn.disabled = false;
-        }
-      } else {
-        status.textContent = "反馈和投票每人每题共计一票，评论不计票。";
-        if (retryBtn) retryBtn.hidden = true;
-      }
-      filter.disabled = false;
-      showRows();
-      if (reopenKeys.length) {
-        const reopenSet = new Set(reopenKeys);
-        list.querySelectorAll("article[data-forum-key]").forEach(article => {
-          if (reopenSet.has(article.dataset.forumKey)) {
-            article.querySelector("[data-comments]")?.click();
-          }
-        });
-      }
-    }
-
-    async function openForum() {
-      if (forum.open) return;
-      forum.showModal();
-      if (inFlightSiteStatusPromise) {
-        try { await inFlightSiteStatusPromise; } catch {}
-        if (!forum.open) return;
-      }
-      updateForumFilterLabels();
-      const available = COURSES.filter(c => siteStatusMap[c.key]?.isOpen !== false);
-      await fetchForumCourses(available, { reset: true });
-    }
-
-    onPortalAuthChange = () => {
-      if (!forum.open) return;
-      const preserveFilter = filter.value;
-      const reopenKeys = [...threads.entries()]
-        .filter(([, el]) => el && !el.hidden)
-        .map(([k]) => k);
-      const available = COURSES.filter(c => siteStatusMap[c.key]?.isOpen !== false);
-      fetchForumCourses(available, { reset: true, preserveFilter, reopenKeys });
-    };
-    onPortalSiteStatusesChange = () => {
-      updateForumFilterLabels();
-      if (forum.open) showRows();
-    };
-
-    if (retryBtn) {
-      retryBtn.addEventListener("click", () => {
-        if (failedCourses.length) fetchForumCourses(failedCourses, { reset: false });
-      });
-    }
-    more.addEventListener("click", showMore);
-    filter.addEventListener("change", showRows);
-    forumButton.addEventListener("click", openForum);
-    if (new URLSearchParams(location.search).get("view") === "corrections") {
-      const url = new URL(location.href);
-      url.searchParams.delete("view");
-      history.replaceState(history.state, "", url);
-      if (gateLocked) window.QuizAccessGate.whenUnlocked().then(openForum);
-      else openForum();
-    }
+  if (new URLSearchParams(location.search).get("view") === "corrections") {
+    const incoming = new URLSearchParams(location.search);
+    const targetParams = new URLSearchParams();
+    const board = incoming.get("board") || incoming.get("course");
+    if (board) targetParams.set("board", board);
+    const thread = incoming.get("thread");
+    if (thread) targetParams.set("thread", thread);
+    const qs = targetParams.toString();
+    location.replace("forum.html" + (qs ? "?" + qs : ""));
   }
 
   let inFlightReactionsPromise = null;

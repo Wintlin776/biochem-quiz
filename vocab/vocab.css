@@ -1302,6 +1302,11 @@
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.spell-stage.is-composing {
+  border-color: var(--mid-border);
+  box-shadow: 0 0 0 3px var(--warn-badge-bg);
+}
+
 .spell-stage.is-checked {
   cursor: default;
 }
@@ -1388,6 +1393,10 @@
   border-bottom-color: var(--accent);
 }
 
+.spell-stage.is-focused .spell-slot.is-active.is-filled {
+  color: var(--accent-ink);
+}
+
 .spell-stage.is-focused .spell-slot.is-active::after {
   content: "";
   position: absolute;
@@ -1399,6 +1408,12 @@
   border-radius: 1px;
   background: var(--accent);
   animation: spellCaret 1.05s steps(1) infinite;
+}
+
+.spell-stage.is-focused .spell-slot.is-active.is-filled::after {
+  left: auto;
+  right: 2px;
+  transform: none;
 }
 
 .spell-slot.is-right {
@@ -1439,8 +1454,31 @@
   color: var(--muted);
 }
 
+.spell-meta-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .spell-progress {
   font-variant-numeric: tabular-nums;
+}
+
+.spell-ime-hint {
+  display: none;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--warn-badge-bg);
+  color: var(--warn-badge-ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.spell-stage.is-composing .spell-ime-hint {
+  display: inline-flex;
 }
 
 .spell-mode-link {
