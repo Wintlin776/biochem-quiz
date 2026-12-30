@@ -90,6 +90,29 @@ try {
   const older = await call("GET", "", undefined, 200, thread + "&before=" + page.comments.at(-1).id);
   assert.equal(older.comments.length, 2);
   assert.equal(older.more, false);
+  // Standalone forum feed: general board (all courses) + individual subject board
+  const forumAll = await call("GET", a, undefined, 200, "all&view=forum");
+  assert.equal(forumAll.threshold, 1);
+  assert.equal(forumAll.boards.length, 2);
+  const bioBoard = forumAll.boards.find(entry => entry.course === "biochem");
+  const immBoard = forumAll.boards.find(entry => entry.course === "immunology");
+  assert.equal(bioBoard.threads, 1);
+  assert.equal(bioBoard.resolvedThreads, 1);
+  assert.equal(bioBoard.comments, 32);
+  assert.equal(immBoard.threads, 1);
+  assert.equal(immBoard.comments, 0);
+  assert.equal(forumAll.items.length, 2);
+  const bioThread = forumAll.items.find(entry => entry.course === "biochem");
+  assert.equal(bioThread.commentCount, 32);
+  assert.equal(bioThread.voted, 1);
+  assert.ok(bioThread.lastActivityAt >= bioThread.createdAt);
+  assert.ok(!JSON.stringify(forumAll).includes(sha256(a)));
+  const forumBio = await call("GET", "", undefined, 200, "biochem&view=forum");
+  assert.equal(forumBio.items.length, 1);
+  assert.equal(forumBio.items[0].course, "biochem");
+  assert.equal(forumBio.items[0].voted, 0);
+  assert.equal(forumBio.boards.length, 2);
+  await call("GET", "", undefined, 400, "invalid&view=forum");
   console.log("Corrections tests passed");
 } finally {
   sql.close();

@@ -1146,7 +1146,7 @@
     correctionDialog.setAttribute("aria-labelledby", "correctionTitle");
     correctionDialog.innerHTML = `<header><h2 id="correctionTitle"></h2>
       <form method="dialog"><button aria-label="关闭">关闭</button></form></header>
-      <a href="${courseRoot}index.html?view=corrections">← 返回主论坛</a>
+      <div class="correction-forum-links"><a href="${courseRoot}forum.html?board=${encodeURIComponent(courseId)}">前往${escapeHtml(courseCfg.shortName || "")}讨论区 →</a> · <a href="${courseRoot}forum.html">总讨论区</a></div>
       <p id="correctionRule"></p><div role="status" id="correctionStatus"></div>
       <fieldset id="correctionList" aria-label="题目投票"></fieldset>`;
     document.body.appendChild(correctionDialog);
