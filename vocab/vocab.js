@@ -195,14 +195,9 @@
     };
   }
 
-  const DATA = window.VOCAB_DATA;
   const $ = (id) => document.getElementById(id);
 
-  if (!DATA || !Array.isArray(DATA.entries) || !DATA.entries.length) {
-    const errEl = $("vocabLoadError");
-    if (errEl) errEl.classList.remove("hidden");
-    const home = $("view-home");
-    if (home) home.classList.add("hidden");
+  if (typeof document === "undefined" || typeof document.addEventListener !== "function") {
     return;
   }
 
@@ -213,20 +208,234 @@
           ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]),
         );
 
-  const ENTRIES = DATA.entries;
-  const BY_ID = Object.fromEntries(ENTRIES.map((e) => [e.id, e]));
-  const SUBJ = DATA.subjects || {};
-  const LANGS = DATA.langs || {};
-  const SUBJ_ORDER = [
-    "medical_english",
-    "histology",
-    "embryology",
-    "human_anatomy",
-    "immunology",
-    "biochemistry",
-  ].filter((k) => Object.hasOwn(SUBJ, k));
-  for (const k of Object.keys(SUBJ)) {
-    if (!SUBJ_ORDER.includes(k)) SUBJ_ORDER.push(k);
+  const ENTRIES = [];
+  const BY_ID = Object.create(null);
+  let SUBJ = {};
+  let LANGS = {};
+  let SUBJ_ORDER = [];
+  let TOTAL_ENTRY_COUNT = 0;
+  let CORE_COUNT = 0;
+  let RECOG_COUNT = 0;
+  let EXT_COUNT = 0;
+  let SUBJ_COUNT = {};
+  let TOPICS_BY_SUBJ = {};
+  let SHARD_PATTERN = "data/shards/{subject}.json";
+
+  const LOADED_SUBJECTS = new Set();
+  const PENDING_SUBJECTS = new Map();
+  let allLoaded = false;
+  let allPending = null;
+  let fallbackPending = null;
+  let usedFallback = false;
+  let renderToken = 0;
+
+  function buildSubjOrder(subjObj) {
+    const order = [
+      "medical_english",
+      "histology",
+      "embryology",
+      "human_anatomy",
+      "immunology",
+      "biochemistry",
+    ].filter((k) => Object.hasOwn(subjObj, k));
+    for (const k of Object.keys(subjObj)) {
+      if (!order.includes(k)) order.push(k);
+    }
+    return order;
+  }
+
+  function indexEntries(list) {
+    if (!Array.isArray(list)) return;
+    for (let i = 0; i < list.length; i += 1) {
+      const e = list[i];
+      if (!e || !e.id) continue;
+      if (!Object.hasOwn(BY_ID, e.id)) {
+        BY_ID[e.id] = e;
+        ENTRIES.push(e);
+      }
+    }
+  }
+
+  function pruneStoredFavsIfAllLoaded() {
+    if (!allLoaded) return;
+    state.fav = state.fav.filter((id) => Object.hasOwn(BY_ID, id));
+  }
+
+  function initFromManifest(manifest) {
+    SUBJ = manifest.subjects || {};
+    LANGS = manifest.langs || {};
+    SUBJ_ORDER = buildSubjOrder(SUBJ);
+    TOTAL_ENTRY_COUNT = Number(manifest.entryCount) || 0;
+    CORE_COUNT = Number(manifest.countsByTier && manifest.countsByTier.core) || 0;
+    RECOG_COUNT = Number(manifest.countsByTier && manifest.countsByTier.recog) || 0;
+    EXT_COUNT = Number(manifest.countsByTier && manifest.countsByTier.ext) || 0;
+    SUBJ_COUNT = Object.assign({}, manifest.countsBySubject || {});
+    TOPICS_BY_SUBJ = Object.assign({}, manifest.topicsBySubject || {});
+    if (typeof manifest.shardPattern === "string" && manifest.shardPattern) {
+      SHARD_PATTERN = manifest.shardPattern;
+    }
+    if (SUBJ_ORDER.length === 0) {
+      allLoaded = true;
+    }
+  }
+
+  function initFromFullDataset(data) {
+    SUBJ = data.subjects || {};
+    LANGS = data.langs || {};
+    SUBJ_ORDER = buildSubjOrder(SUBJ);
+    indexEntries(data.entries);
+    TOTAL_ENTRY_COUNT = ENTRIES.length;
+    let core = 0;
+    let recog = 0;
+    let ext = 0;
+    const subjCounts = Object.fromEntries(SUBJ_ORDER.map((s) => [s, 0]));
+    const topicSets = Object.fromEntries(SUBJ_ORDER.map((s) => [s, new Set()]));
+    for (let i = 0; i < ENTRIES.length; i += 1) {
+      const e = ENTRIES[i];
+      const tier = e.tier || "core";
+      if (tier === "core") core += 1;
+      else if (tier === "recog") recog += 1;
+      else if (tier === "ext") ext += 1;
+      const seenSubj = new Set();
+      if (e.subj && Object.hasOwn(subjCounts, e.subj)) {
+        subjCounts[e.subj] += 1;
+        seenSubj.add(e.subj);
+      }
+      const cats = e.cats || [];
+      for (let j = 0; j < cats.length; j += 1) {
+        const c = cats[j];
+        if (!c) continue;
+        const s = c[0];
+        if (s && Object.hasOwn(subjCounts, s)) {
+          if (!seenSubj.has(s)) {
+            subjCounts[s] += 1;
+            seenSubj.add(s);
+          }
+          if (c[1]) topicSets[s].add(c[1]);
+        }
+      }
+    }
+    CORE_COUNT = core;
+    RECOG_COUNT = recog;
+    EXT_COUNT = ext;
+    SUBJ_COUNT = subjCounts;
+    TOPICS_BY_SUBJ = Object.fromEntries(SUBJ_ORDER.map((s) => [s, [...topicSets[s]]]));
+    usedFallback = true;
+    allLoaded = true;
+    for (let i = 0; i < SUBJ_ORDER.length; i += 1) {
+      LOADED_SUBJECTS.add(SUBJ_ORDER[i]);
+    }
+    pruneStoredFavsIfAllLoaded();
+  }
+
+  function loadFallbackBundle() {
+    if (window.VOCAB_DATA && Array.isArray(window.VOCAB_DATA.entries) && window.VOCAB_DATA.entries.length) {
+      if (!allLoaded) initFromFullDataset(window.VOCAB_DATA);
+      return Promise.resolve(window.VOCAB_DATA);
+    }
+    if (fallbackPending) return fallbackPending;
+    fallbackPending = new Promise((resolve, reject) => {
+      if (typeof document.createElement !== "function") {
+        reject(new Error("无法加载回退词库脚本"));
+        return;
+      }
+      const s = document.createElement("script");
+      s.src = "data/vocab.js";
+      s.async = true;
+      s.onload = () => {
+        const d = window.VOCAB_DATA;
+        if (d && Array.isArray(d.entries) && d.entries.length) {
+          initFromFullDataset(d);
+          resolve(d);
+        } else {
+          reject(new Error("词库数据格式无效"));
+        }
+      };
+      s.onerror = () => reject(new Error("加载词库失败：data/vocab.js"));
+      const parent = document.head || document.documentElement || document.body;
+      if (!parent || typeof parent.appendChild !== "function") {
+        reject(new Error("无法挂载回退词库脚本"));
+        return;
+      }
+      parent.appendChild(s);
+    }).finally(() => {
+      fallbackPending = null;
+    });
+    return fallbackPending;
+  }
+
+  function shardUrlFor(subj) {
+    return SHARD_PATTERN.replace("{subject}", encodeURIComponent(subj));
+  }
+
+  function ensureSubject(subj) {
+    if (!subj || !Object.hasOwn(SUBJ, subj)) return ensureAllSubjects();
+    if (allLoaded || usedFallback || LOADED_SUBJECTS.has(subj)) {
+      return Promise.resolve();
+    }
+    if (PENDING_SUBJECTS.has(subj)) {
+      return PENDING_SUBJECTS.get(subj);
+    }
+    const p = fetch(shardUrlFor(subj), { cache: "no-cache" })
+      .then((res) => {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then((list) => {
+        if (!Array.isArray(list)) throw new Error("Invalid shard data");
+        indexEntries(list);
+        LOADED_SUBJECTS.add(subj);
+        if (SUBJ_ORDER.length > 0 && LOADED_SUBJECTS.size >= SUBJ_ORDER.length) {
+          allLoaded = true;
+          pruneStoredFavsIfAllLoaded();
+        }
+      })
+      .catch(() => loadFallbackBundle().then(() => {}))
+      .finally(() => {
+        if (PENDING_SUBJECTS.get(subj) === p) {
+          PENDING_SUBJECTS.delete(subj);
+        }
+      });
+    PENDING_SUBJECTS.set(subj, p);
+    return p;
+  }
+
+  function ensureAllSubjects() {
+    if (allLoaded || usedFallback) return Promise.resolve();
+    if (allPending) return allPending;
+    const missing = SUBJ_ORDER.filter((s) => !LOADED_SUBJECTS.has(s));
+    if (!missing.length) {
+      allLoaded = true;
+      pruneStoredFavsIfAllLoaded();
+      return Promise.resolve();
+    }
+    allPending = Promise.all(missing.map((s) => ensureSubject(s)))
+      .then(() => {
+        allLoaded = true;
+        pruneStoredFavsIfAllLoaded();
+      })
+      .finally(() => {
+        allPending = null;
+      });
+    return allPending;
+  }
+
+  function isScopeLoaded(scope) {
+    if (allLoaded || usedFallback) return true;
+    if (scope && Object.hasOwn(SUBJ, scope)) return LOADED_SUBJECTS.has(scope);
+    return false;
+  }
+
+  function ensureScope(scope) {
+    if (scope && Object.hasOwn(SUBJ, scope)) return ensureSubject(scope);
+    return ensureAllSubjects();
+  }
+
+  function showLoadError() {
+    const errEl = $("vocabLoadError");
+    if (errEl) errEl.classList.remove("hidden");
+    const home = $("view-home");
+    if (home) home.classList.add("hidden");
   }
 
   const TIER_LABEL = { core: "掌握词", recog: "辨识词", ext: "认识词" };
@@ -393,7 +602,7 @@
 
   const state = {
     view: "home",
-    fav: Array.isArray(rawFav) ? rawFav.filter((id) => Object.hasOwn(BY_ID, id)) : [],
+    fav: Array.isArray(rawFav) ? rawFav.filter((id) => typeof id === "string" && id) : [],
     hist: Array.isArray(rawHist) ? rawHist.slice(0, 8) : [],
     stats:
       rawStats && typeof rawStats.answered === "number"
@@ -409,31 +618,21 @@
     detailId: null,
   };
 
-  const CORE_COUNT = ENTRIES.filter((e) => (e.tier || "core") === "core").length;
-  const RECOG_COUNT = ENTRIES.filter((e) => e.tier === "recog").length;
-  const EXT_COUNT = ENTRIES.filter((e) => e.tier === "ext").length;
-  const SUBJ_COUNT = Object.fromEntries(SUBJ_ORDER.map((s) => [s, ENTRIES.filter((e) => hasSubj(e, s)).length]));
-
-  const TOPIC_CACHE = new Map();
   function topicsOf(subj) {
-    const key = subj || "__all__";
-    if (TOPIC_CACHE.has(key)) return TOPIC_CACHE.get(key);
+    if (subj) {
+      return Array.isArray(TOPICS_BY_SUBJ[subj]) ? TOPICS_BY_SUBJ[subj] : [];
+    }
     const set = new Set();
-    ENTRIES.forEach((e) => {
-      if (!subj || hasSubj(e, subj)) {
-        (e.cats || []).forEach((c) => {
-          if (!subj || c[0] === subj) set.add(c[1]);
-        });
-      }
-    });
-    const list = [...set];
-    TOPIC_CACHE.set(key, list);
-    return list;
+    for (let i = 0; i < SUBJ_ORDER.length; i += 1) {
+      const list = TOPICS_BY_SUBJ[SUBJ_ORDER[i]] || [];
+      for (let j = 0; j < list.length; j += 1) set.add(list[j]);
+    }
+    return [...set];
   }
 
   function getWrongIds() {
     return Object.entries(state.records)
-      .filter(([id, rec]) => Object.hasOwn(BY_ID, id) && rec && rec.status === "wrong")
+      .filter(([id, rec]) => (!allLoaded || Object.hasOwn(BY_ID, id)) && rec && rec.status === "wrong")
       .sort((a, b) => (Number(b[1].updatedAt) || 0) - (Number(a[1].updatedAt) || 0))
       .map(([id]) => id);
   }
@@ -512,7 +711,7 @@
   /* ---------- Home ---------- */
   function renderHome() {
     const countEl = $("sideCount");
-    if (countEl) countEl.textContent = ENTRIES.length.toLocaleString();
+    if (countEl) countEl.textContent = TOTAL_ENTRY_COUNT.toLocaleString();
     const wrongLen = getWrongIds().length;
 
     const homeStats = $("homeStats");
@@ -521,7 +720,7 @@
         `<div class="vocab-stat"><div class="num tone-core">${CORE_COUNT.toLocaleString()}</div><div class="lbl">掌握词</div><div class="foot">要求拼写 · 全题型覆盖</div></div>` +
         `<div class="vocab-stat"><div class="num tone-recog">${RECOG_COUNT.toLocaleString()}</div><div class="lbl">辨识词</div><div class="foot">免疫 / 生化等 · 看英识义</div></div>` +
         `<div class="vocab-stat"><div class="num tone-ext">${EXT_COUNT.toLocaleString()}</div><div class="lbl">认识词</div><div class="foot">原标蓝 / 标橙词 · 只要求识别</div></div>` +
-        `<div class="vocab-stat"><div class="num tone-all">${ENTRIES.length.toLocaleString()}</div><div class="lbl">词条总数</div><div class="foot">跨学科重复已合并</div></div>` +
+        `<div class="vocab-stat"><div class="num tone-all">${TOTAL_ENTRY_COUNT.toLocaleString()}</div><div class="lbl">词条总数</div><div class="foot">跨学科重复已合并</div></div>` +
         `<div class="vocab-stat"><div class="num tone-fav">${state.fav.length}</div><div class="lbl">我的收藏</div><div class="foot">待巩固错词 ${wrongLen} 条</div></div>`;
     }
 
@@ -677,11 +876,33 @@
         : "";
     }
 
+    const reqScope = state.search.subj && Object.hasOwn(SUBJ, state.search.subj) ? state.search.subj : "";
     const q = state.search.q.trim();
     if (!q) {
       $("searchInfo").textContent = "支持中英文、拉丁学名、词根及别名";
       $("searchResults").innerHTML = `<div class="vocab-card vocab-empty"><div class="vocab-empty-icon">⌕</div>试试搜索 <b>epithelial</b>、<b>上皮</b>、<b>hemi-</b> 或 <b>股骨头</b></div>`;
       $("searchMore").innerHTML = "";
+      if (!isScopeLoaded(reqScope)) {
+        ensureScope(reqScope).catch(() => {});
+      }
+      return;
+    }
+
+    if (!isScopeLoaded(reqScope)) {
+      $("searchInfo").textContent = "正在加载词库…";
+      $("searchResults").innerHTML = `<div class="vocab-card vocab-empty">正在加载词库数据…</div>`;
+      $("searchMore").innerHTML = "";
+      const token = ++renderToken;
+      ensureScope(reqScope)
+        .then(() => {
+          if (token === renderToken && state.view === "search") renderSearch();
+        })
+        .catch(() => {
+          if (token === renderToken && state.view === "search") {
+            $("searchInfo").textContent = "词库加载失败，请刷新重试";
+            $("searchResults").innerHTML = `<div class="vocab-card vocab-empty">词库数据加载失败</div>`;
+          }
+        });
       return;
     }
 
@@ -782,6 +1003,24 @@
       btn.classList.toggle("on", btn.dataset.val === b.sort);
     });
 
+    if (!isScopeLoaded(b.subj)) {
+      $("browseInfo").textContent = "正在加载词库…";
+      $("browseResults").innerHTML = `<div class="vocab-card vocab-empty">正在加载词库数据…</div>`;
+      $("browseMore").innerHTML = "";
+      const token = ++renderToken;
+      ensureScope(b.subj)
+        .then(() => {
+          if (token === renderToken && state.view === "browse") renderBrowse();
+        })
+        .catch(() => {
+          if (token === renderToken && state.view === "browse") {
+            $("browseInfo").textContent = "词库加载失败，请刷新重试";
+            $("browseResults").innerHTML = `<div class="vocab-card vocab-empty">词库数据加载失败</div>`;
+          }
+        });
+      return;
+    }
+
     const arr = ENTRIES.filter((e) => {
       if (b.subj && !hasSubj(e, b.subj)) return false;
       if (b.tier !== "all" && (e.tier || "core") !== b.tier) return false;
@@ -852,6 +1091,29 @@
           `<button class="vocab-chip ${state.favSubj === v ? "on" : ""} ${v === "recog" ? "recog" : v === "ext" ? "ext" : ""}" type="button" data-action="fav-subj" data-val="${esc(v)}">${esc(l)}</button>`,
       )
       .join("");
+
+    if (!allLoaded) {
+      $("favInfo").textContent = "正在加载词库…";
+      $("favResults").innerHTML = `<div class="vocab-card vocab-empty">正在加载词库数据…</div>`;
+      const quizBtn = $("favQuizBtn");
+      if (quizBtn) {
+        quizBtn.disabled = true;
+        quizBtn.textContent = isWrongTab ? "错词专项练习" : "收藏专项练习";
+      }
+      renderNav();
+      const token = ++renderToken;
+      ensureAllSubjects()
+        .then(() => {
+          if (token === renderToken && state.view === "fav") renderFav();
+        })
+        .catch(() => {
+          if (token === renderToken && state.view === "fav") {
+            $("favInfo").textContent = "词库加载失败，请刷新重试";
+            $("favResults").innerHTML = `<div class="vocab-card vocab-empty">词库数据加载失败</div>`;
+          }
+        });
+      return;
+    }
 
     const sourceIds = isWrongTab ? wrongIds : state.fav;
     let arr = sourceIds.map((id) => BY_ID[id]).filter(Boolean);
@@ -1142,7 +1404,9 @@
     ];
     const topics = c.scope && !["ext", "recog", "fav", "wrong"].includes(c.scope) ? topicsOf(c.scope) : [];
     if (c.topic && !topics.includes(c.topic)) c.topic = "";
-    const pool = quizPool(c);
+    const reqScope = c.scope && Object.hasOwn(SUBJ, c.scope) ? c.scope : "";
+    const scopeReady = isScopeLoaded(reqScope);
+    const pool = scopeReady ? quizPool(c) : [];
 
     let h =
       `<div class="quiz-setup">` +
@@ -1209,12 +1473,23 @@
         })
         .join("") +
       `</div></div>` +
-      `<div class="setup-summary">当前范围：<b>${pool.length}</b> 条词条<br><span class="vocab-muted">实际题数 = min(设定题量, 可选词条数)；答错词条会自动加入错词本。</span></div>` +
-      `<button class="btn-primary setup-start-btn" type="button" data-action="start-quiz" ${pool.length ? "" : "disabled"}>开始练习 →</button>` +
+      `<div class="setup-summary">当前范围：<b>${scopeReady ? pool.length : "加载中…"}</b>${scopeReady ? " 条词条" : ""}<br><span class="vocab-muted">实际题数 = min(设定题量, 可选词条数)；答错词条会自动加入错词本。</span></div>` +
+      `<button class="btn-primary setup-start-btn" type="button" data-action="start-quiz" ${scopeReady && pool.length ? "" : "disabled"}>开始练习 →</button>` +
       `<div class="setup-hint">拉丁学名与英文名并存时：识别类题双显示并标注「拉丁 / 英文」，填空题两者任填其一即可。判分忽略大小写、全角/半角与首尾标点，支持别名与复数。</div>` +
       `</div></div>`;
 
     $("quizSetup").innerHTML = h;
+
+    if (!scopeReady) {
+      const token = ++renderToken;
+      ensureScope(reqScope)
+        .then(() => {
+          if (token === renderToken && state.view === "quiz" && (!state.quiz || state.quiz.mode === "setup")) {
+            renderSetup();
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   function eligibleTypes(e) {
@@ -1414,6 +1689,19 @@
 
   function startQuiz() {
     const c = state.cfg;
+    const reqScope = c.scope && Object.hasOwn(SUBJ, c.scope) ? c.scope : "";
+    if (!isScopeLoaded(reqScope)) {
+      const token = ++renderToken;
+      toast("正在加载词库…");
+      ensureScope(reqScope)
+        .then(() => {
+          if (token === renderToken) startQuiz();
+        })
+        .catch(() => {
+          toast("词库加载失败，请刷新重试");
+        });
+      return;
+    }
     const pool = quizPool(c);
     if (!pool.length) {
       toast("该条件下没有可选词条");
@@ -2207,9 +2495,59 @@
     go("home");
   }
 
-  function startVocabApp() {
+  function renderReadyApp() {
+    const countEl = $("sideCount");
+    if (countEl) countEl.textContent = TOTAL_ENTRY_COUNT.toLocaleString();
     renderNav();
     applyInitialQuery();
+  }
+
+  async function bootVocabData() {
+    const canFetch =
+      typeof location !== "undefined" &&
+      (location.protocol === "http:" || location.protocol === "https:") &&
+      typeof fetch === "function";
+
+    if (canFetch) {
+      try {
+        const res = await fetch("data/manifest.json", { cache: "no-cache" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const manifest = await res.json();
+        if (
+          !manifest ||
+          typeof manifest !== "object" ||
+          !manifest.subjects ||
+          typeof manifest.entryCount !== "number" ||
+          !manifest.countsByTier ||
+          !manifest.countsBySubject ||
+          !manifest.topicsBySubject
+        ) {
+          throw new Error("Invalid vocab manifest");
+        }
+        initFromManifest(manifest);
+        renderReadyApp();
+        return;
+      } catch {
+        // Fallback to monolithic bundle on fetch failure
+      }
+    }
+
+    try {
+      await loadFallbackBundle();
+      renderReadyApp();
+    } catch {
+      showLoadError();
+    }
+  }
+
+  function startVocabApp() {
+    const preloaded = window.VOCAB_DATA;
+    if (preloaded && Array.isArray(preloaded.entries) && preloaded.entries.length) {
+      initFromFullDataset(preloaded);
+      renderReadyApp();
+      return;
+    }
+    bootVocabData();
   }
 
   if (

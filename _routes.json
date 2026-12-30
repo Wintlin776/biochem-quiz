@@ -11,6 +11,7 @@
     "/immunology/data/shards/*",
     "/mayuan/data/shards/*",
     "/anatomy/data/shards/*",
+    "/vocab/data/shards/*",
     "/",
     "/index.html",
     "/admin",
@@ -57,6 +58,7 @@
     "/vocab/index.html",
     "/vocab/vocab.css",
     "/vocab/vocab.js",
+    "/vocab/data/manifest.json",
     "/vocab/data/vocab.js"
   ]
 }
