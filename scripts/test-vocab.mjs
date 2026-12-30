@@ -169,7 +169,8 @@ try {
     const vocabJs = readFileSync(new URL("../vocab/vocab.js", import.meta.url), "utf8");
     const sandbox = { window: {}, document: { getElementById: () => null } };
     vm.runInNewContext(vocabJs, sandbox);
-    const { buildSpellModel, composeSpellAnswer, applySpellInput } = sandbox.window.VocabSpellHelpers;
+    const { buildSpellModel, composeSpellAnswer, applySpellInput, isImeComposingEvent } =
+      sandbox.window.VocabSpellHelpers;
 
     // Multi-word phrase: Dense connective tissue
     const model = buildSpellModel("Dense connective tissue");
@@ -215,6 +216,50 @@ try {
     assert.equal(ooFirst.chars.join(""), "o");
     assert.equal(ooFirst.pulsedWordIdx, -1);
 
+    // Mid-string single-slot replacement on oocyte preserves leading 'o' and restores caret
+    const ooReplace = applySpellInput(ooModel, ["o", "x", "y", "t", "e"], {}, "ocyte");
+    assert.equal(ooReplace.chars.join(""), "ocyte");
+    assert.equal(composeSpellAnswer(ooModel, ooReplace.chars), "oocyte");
+    assert.equal(ooReplace.changedIndex, 1);
+    assert.equal(ooReplace.caretIndex, 2);
+
+    // Mid-string deletion followed by mid-string insertion on oocyte preserves leading 'o'
+    const ooMidDel = applySpellInput(ooModel, ["o", "x", "y", "t", "e"], {}, "oyte");
+    assert.equal(ooMidDel.chars.join(""), "oyte");
+    assert.equal(composeSpellAnswer(ooModel, ooMidDel.chars), "ooyte");
+    assert.equal(ooMidDel.caretIndex, 1);
+
+    const ooMidIns = applySpellInput(ooModel, ooMidDel.chars, ooMidDel.hintConsumed, "ocyte");
+    assert.equal(ooMidIns.chars.join(""), "ocyte");
+    assert.equal(composeSpellAnswer(ooModel, ooMidIns.chars), "oocyte");
+    assert.equal(ooMidIns.changedIndex, 1);
+    assert.equal(ooMidIns.caretIndex, 2);
+
+    // Leading blank deletion and re-insertion on oocyte
+    const ooLeadDel = applySpellInput(ooModel, ["o", "c", "y", "t", "e"], {}, "cyte");
+    assert.equal(ooLeadDel.chars.join(""), "cyte");
+    assert.equal(ooLeadDel.caretIndex, 0);
+    const ooLeadIns = applySpellInput(ooModel, ooLeadDel.chars, ooLeadDel.hintConsumed, "ocyte");
+    assert.equal(ooLeadIns.chars.join(""), "ocyte");
+    assert.equal(composeSpellAnswer(ooModel, ooLeadIns.chars), "oocyte");
+    assert.equal(ooLeadIns.caretIndex, 1);
+
+    // Replacing a single wrong first blank with 'o' on oocyte keeps 'o'
+    const ooSingleReplace = applySpellInput(ooModel, ["x"], {}, "o");
+    assert.equal(ooSingleReplace.chars.join(""), "o");
+    assert.equal(ooSingleReplace.caretIndex, 1);
+
+    // Full-word paste over an existing typo still extracts all 5 blanks cleanly
+    const ooPasteOver = applySpellInput(ooModel, ["o", "x", "y", "t", "e"], {}, "oocyte");
+    assert.equal(ooPasteOver.chars.join(""), "ocyte");
+    assert.equal(composeSpellAnswer(ooModel, ooPasteOver.chars), "oocyte");
+
+    // IME composition guard helper checks
+    assert.equal(isImeComposingEvent({ key: "Enter", isComposing: false, keyCode: 13 }, false), false);
+    assert.equal(isImeComposingEvent({ key: "Enter", isComposing: true, keyCode: 13 }, false), true);
+    assert.equal(isImeComposingEvent({ key: "Enter", isComposing: false, keyCode: 229 }, false), true);
+    assert.equal(isImeComposingEvent({ key: "Enter", isComposing: false, keyCode: 13 }, true), true);
+
     // 1-letter subword (I band) & hyphenated prefix (hemi-)
     const iBand = buildSpellModel("I band");
     assert.equal(iBand.blanks.length, 3);
@@ -237,6 +282,292 @@ try {
     assert.equal(panc.words.length, 3);
     const pancPaste = applySpellInput(panc, [], {}, "Arteria pancreaticoduodenalis superior");
     assert.equal(composeSpellAnswer(panc, pancPaste.chars), "Arteria pancreaticoduodenalis superior");
+  }
+
+  // 6b. Test IME composition guards, slot-click caret sync, and ARIA hints in quiz & search DOM
+  {
+    const vocabJs = readFileSync(new URL("../vocab/vocab.js", import.meta.url), "utf8");
+    const utilsJs = readFileSync(new URL("../utils.js", import.meta.url), "utf8");
+    const imeDataset = makeSampleDataset({
+      subjects: { embryology: "胚胎学" },
+      entries: [
+        {
+          id: "emb_oocyte",
+          w: "oocyte",
+          en: "oocyte",
+          zh: "卵母细胞",
+          t: "word",
+          subj: "embryology",
+          cats: [["embryology", "生殖"]],
+          tier: "core",
+        },
+      ],
+    });
+
+    const elements = new Map();
+    const docListeners = new Map();
+    let activeElement = null;
+
+    class FakeElement {}
+
+    function makeEl(id, initialClasses = []) {
+      const classes = new Set(initialClasses);
+      const listeners = new Map();
+      const el = Object.assign(new FakeElement(), {
+        id,
+        tagName: id.includes("Input") || id === "globalSearch" ? "INPUT" : "DIV",
+        _innerHTML: "",
+        textContent: "",
+        value: "",
+        disabled: false,
+        selectionStart: 0,
+        selectionEnd: 0,
+        dataset: {},
+        style: { setProperty() {} },
+        classList: {
+          add: (...c) => c.forEach((x) => classes.add(x)),
+          remove: (...c) => c.forEach((x) => classes.delete(x)),
+          toggle: (c, force) => {
+            if (force === undefined) {
+              if (classes.has(c)) classes.delete(c);
+              else classes.add(c);
+            } else if (force) classes.add(c);
+            else classes.delete(c);
+          },
+          contains: (c) => classes.has(c),
+        },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        dispatchEvent(ev) {
+          for (const fn of listeners.get(ev.type) || []) fn(ev);
+        },
+        setAttribute() {},
+        matches() {
+          return false;
+        },
+        focus() {
+          activeElement = el;
+        },
+        blur() {
+          if (activeElement === el) activeElement = null;
+        },
+        setSelectionRange(start, end) {
+          el.selectionStart = start;
+          el.selectionEnd = end;
+        },
+        querySelectorAll() {
+          return [];
+        },
+        querySelector() {
+          return null;
+        },
+      });
+      elements.set(id, el);
+      return el;
+    }
+
+    for (const id of [
+      "sideNav",
+      "bottomNav",
+      "pageTitle",
+      "sideCount",
+      "homeStats",
+      "homeSubjects",
+      "homeTiers",
+      "homeRing",
+      "homeAccTitle",
+      "homeAccSub",
+      "homeHistory",
+      "view-home",
+      "view-search",
+      "view-browse",
+      "view-fav",
+      "view-quiz",
+      "quizSetup",
+      "quizResult",
+      "quizRun",
+      "searchInput",
+      "globalSearch",
+      "searchInfo",
+      "searchResults",
+      "searchMore",
+      "searchHistory",
+      "searchSubjRow",
+      "searchTierRow",
+      "toast",
+    ]) {
+      makeEl(id, id.startsWith("view-") && id !== "view-home" ? ["hidden"] : []);
+    }
+
+    let slotNodes = [];
+    const quizRun = elements.get("quizRun");
+    Object.defineProperty(quizRun, "innerHTML", {
+      get() {
+        return quizRun._innerHTML;
+      },
+      set(val) {
+        quizRun._innerHTML = String(val);
+        if (quizRun._innerHTML.includes('id="spellStage"')) {
+          const stage = makeEl("spellStage", ["spell-stage"]);
+          const inp = makeEl("answerInput", ["spell-hidden-input"]);
+          const valMatch = quizRun._innerHTML.match(/id="answerInput"[^>]*value="([^"]*)"/);
+          inp.value = valMatch ? valMatch[1] : "";
+          inp.disabled = /id="answerInput"[^>]*\bdisabled\b/.test(quizRun._innerHTML);
+          const prog = makeEl("spellProgress", ["spell-progress"]);
+          const slotMatches = [...quizRun._innerHTML.matchAll(/class="([^"]*)" data-slot-idx="(\d+)"/g)];
+          slotNodes = slotMatches.map((m) => {
+            const node = makeEl(`slot-${m[2]}`, m[1].split(/\s+/).filter(Boolean));
+            node.dataset.slotIdx = m[2];
+            return node;
+          });
+          stage.querySelectorAll = (sel) => (sel === "[data-slot-idx]" ? slotNodes : []);
+          stage.querySelector = () => null;
+          elements.set("spellStage", stage);
+          elements.set("answerInput", inp);
+          elements.set("spellProgress", prog);
+        }
+      },
+    });
+
+    const storage = new Map();
+    const sandbox = {
+      URLSearchParams,
+      location: { search: "" },
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => storage.set(k, String(v)),
+      },
+      setTimeout,
+      clearTimeout,
+      Element: FakeElement,
+      HTMLElement: FakeElement,
+      HTMLButtonElement: function HTMLButtonElement() {},
+      document: {
+        getElementById: (id) => elements.get(id) || null,
+        querySelectorAll: () => [],
+        addEventListener(type, fn) {
+          if (!docListeners.has(type)) docListeners.set(type, []);
+          docListeners.get(type).push(fn);
+        },
+        get activeElement() {
+          return activeElement;
+        },
+      },
+    };
+    sandbox.window = sandbox;
+    sandbox.window.VOCAB_DATA = imeDataset;
+    sandbox.window.scrollTo = () => {};
+
+    vm.runInNewContext(utilsJs, sandbox);
+    vm.runInNewContext(vocabJs, sandbox);
+
+    const dispatchDoc = (type, ev) => {
+      for (const fn of docListeners.get(type) || []) fn(ev);
+    };
+
+    // Start a spell quiz for oocyte
+    const startBtn = Object.assign(new FakeElement(), {
+      dataset: { action: "cfg", key: "qtype", val: "spell" },
+      closest: (sel) => (sel === "[data-action]" ? startBtn : null),
+    });
+    dispatchDoc("click", { target: startBtn, stopPropagation() {}, preventDefault() {} });
+    const goQuizBtn = Object.assign(new FakeElement(), {
+      dataset: { action: "start-quiz" },
+      closest: (sel) => (sel === "[data-action]" ? goQuizBtn : null),
+    });
+    dispatchDoc("click", { target: goQuizBtn, stopPropagation() {}, preventDefault() {} });
+
+    // Verify ARIA hints and live region markup
+    const html = quizRun.innerHTML;
+    assert.ok(html.includes('aria-describedby="spellHintDesc"'), "Expected #answerInput aria-describedby");
+    assert.ok(
+      html.includes('id="spellHintDesc" class="sr-only"') && html.includes("o_____"),
+      "Expected .sr-only hint description containing q.mask",
+    );
+    assert.ok(html.includes('<div class="spell-words" aria-hidden="true">'), "Expected .spell-words aria-hidden");
+    assert.ok(
+      html.includes('id="spellProgress" class="spell-progress" aria-live="polite" aria-atomic="true"'),
+      "Expected #spellProgress aria-live polite + aria-atomic true",
+    );
+
+    const inp = elements.get("answerInput");
+    const stage = elements.get("spellStage");
+
+    // Type "oxyte" character-by-character into spell slots
+    for (const ch of "oxyte") {
+      inp.value += ch;
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+      dispatchDoc("input", { target: inp, isComposing: false });
+    }
+    assert.equal(inp.value, "oxyte");
+
+    // Click slot 1 ('x') -> caret and .is-active move to slot 1
+    const clickedSlot = Object.assign(new FakeElement(), {
+      dataset: { slotIdx: "1" },
+      closest(sel) {
+        if (sel === "[data-slot-idx]") return clickedSlot;
+        if (sel === "[data-action]") return Object.assign(new FakeElement(), { dataset: { action: "focus-spell" } });
+        return null;
+      },
+    });
+    dispatchDoc("click", { target: clickedSlot, stopPropagation() {}, preventDefault() {} });
+    assert.equal(inp.selectionStart, 1);
+    assert.equal(inp.selectionEnd, 1);
+    assert.equal(slotNodes[1].classList.contains("is-active"), true);
+    assert.equal(slotNodes[0].classList.contains("is-active"), false);
+
+    // Replace middle letter 'x' -> 'c' without dropping leading 'o'
+    inp.value = "ocyte";
+    inp.setSelectionRange(2, 2);
+    dispatchDoc("input", { target: inp, isComposing: false });
+    assert.equal(inp.value, "ocyte");
+    assert.equal(slotNodes[0].textContent, "o");
+    assert.equal(slotNodes[1].textContent, "c");
+
+    // IME composition on #answerInput: Enter must NOT submit, input must NOT overwrite value
+    dispatchDoc("compositionstart", { target: inp });
+    assert.equal(stage.classList.contains("is-composing"), true);
+    inp.value = "ocytezhong";
+    dispatchDoc("input", { target: inp, isComposing: true });
+    assert.equal(inp.value, "ocytezhong", "Input value must not be rewritten during IME composition");
+    let enterPrevented = false;
+    dispatchDoc("keydown", {
+      key: "Enter",
+      keyCode: 229,
+      isComposing: true,
+      preventDefault() {
+        enterPrevented = true;
+      },
+    });
+    assert.equal(enterPrevented, false, "Enter during IME composition must not preventDefault or submit");
+    assert.equal(quizRun.innerHTML.includes("回答正确"), false, "Quiz must not submit during IME composition");
+
+    // Ending IME composition clears .is-composing and syncs committed text
+    inp.value = "ocyte";
+    dispatchDoc("compositionend", { target: inp });
+    assert.equal(stage.classList.contains("is-composing"), false);
+    assert.equal(inp.value, "ocyte");
+
+    // IME composition on #searchInput and #globalSearch: Enter during composition does not trigger search/history
+    const searchInp = elements.get("searchInput");
+    searchInp.value = "luanmu";
+    dispatchDoc("compositionstart", { target: searchInp });
+    searchInp.dispatchEvent({ type: "keydown", key: "Enter", keyCode: 229, isComposing: true });
+    assert.equal(storage.get("med_vocab_hist_v1"), undefined, "searchInput Enter during IME must not save history");
+    dispatchDoc("compositionend", { target: searchInp });
+
+    const globalInp = elements.get("globalSearch");
+    globalInp.value = "luanmu";
+    dispatchDoc("compositionstart", { target: globalInp });
+    globalInp.dispatchEvent({ type: "keydown", key: "Enter", keyCode: 229, isComposing: true });
+    assert.equal(
+      elements.get("view-search").classList.contains("hidden"),
+      true,
+      "globalSearch Enter during IME must not navigate to search",
+    );
+    dispatchDoc("compositionend", { target: globalInp });
   }
 
   // 7. Test browse topic gating and compact native topic selector in vocab/vocab.js
