@@ -4100,23 +4100,6 @@ dialog.lightbox[open]::backdrop {
   white-space: nowrap;
 }
 .mobile-filters { display: none; }
-@media (max-width: 820px) {
-  #typeFilters { display: none; }
-  .mobile-filters {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.65fr);
-    width: 100%;
-    gap: 8px;
-  }
-  .mobile-filters .compact-select,
-  #statusSelect,
-  #studyExportScope {
-    max-width: 100%;
-    min-width: 0;
-    min-height: 40px;
-    font-size: 16px;
-  }
-}
 
 /* Toolbar controls show their outline on hover without shifting layout. */
 .topbar :is(.portal-back, .brand, .icon-btn, .pill-btn),
