@@ -4,6 +4,8 @@ import { COURSE_IDS, COURSE_ID_SET, isMissingTableError } from "./accounts.js";
 
 export const DEFAULT_MAINTENANCE_MESSAGE = "正在维护中，请稍后再来访问。";
 export const MAX_MAINTENANCE_MESSAGE_LEN = 120;
+export const MAINTENANCE_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 export const COURSE_SITE_LABELS = Object.freeze({
   biochem: "生物化学与分子生物学",
@@ -168,7 +170,7 @@ export function renderMaintenanceResponse({ course, maintenanceMessage }) {
   const label = COURSE_SITE_LABELS[course] || course;
   const msg = (maintenanceMessage && maintenanceMessage.trim()) || DEFAULT_MAINTENANCE_MESSAGE;
   const html = `<!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -176,21 +178,29 @@ export function renderMaintenanceResponse({ course, maintenanceMessage }) {
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/shared.css?v=theme-picker" />
   <script src="/theme.js?v=theme-picker"></script>
-  <script>
-    (function () {
-      if (window.MedicalQuizTheme) return;
-      try {
-        var saved = localStorage.getItem("portal_theme");
-        var isLight = saved === "light" || saved === "paper" || saved === "mint" || saved === "brutalist" || saved === "editorial" || saved === "swiss";
-        if (isLight || ((!saved || saved === "system") && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches)) {
-          document.documentElement.setAttribute("data-theme", "light");
-          document.documentElement.style.colorScheme = "light";
-        }
-      } catch (e) {}
-    })();
-  </script>
   <style>
     * { box-sizing: border-box; }
+    @media (prefers-color-scheme: light) {
+      html:not([data-theme]) {
+        color-scheme: light;
+        --bg: #F4F5F8;
+        --surface: #FFFFFF;
+        --surface-2: #ECEDF3;
+        --ink: #111827;
+        --ink-2: #374151;
+        --muted: #5B6472;
+        --border-strong: #C6CCD8;
+        --border-control-strong: #687182;
+        --accent: #1E3A8A;
+        --accent-hover: #172D6B;
+        --accent-border: #5C7CC7;
+        --on-accent: #FFFFFF;
+        --mid-border: #C27803;
+        --warn-badge-bg: #FFFBEB;
+        --warn-badge-ink: #B45309;
+        --card-shadow: 0 2px 8px rgba(17, 24, 39, 0.04);
+      }
+    }
     :focus-visible {
       outline: 2px solid var(--accent, #93b4f8);
       outline-offset: 2px;
@@ -305,7 +315,7 @@ export function renderMaintenanceResponse({ course, maintenanceMessage }) {
     <p>${escapeHtml(msg)}</p>
     <div class="actions">
       <a class="btn btn-primary" href="/">返回题库首页</a>
-      <button class="btn btn-secondary" type="button" onclick="location.reload()">刷新重试</button>
+      <a class="btn btn-secondary" href="">刷新重试</a>
     </div>
   </main>
 </body>
@@ -317,8 +327,10 @@ export function renderMaintenanceResponse({ course, maintenanceMessage }) {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
       "Retry-After": "3600",
+      "X-Frame-Options": "DENY",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": MAINTENANCE_CSP,
     },
   });
 }
