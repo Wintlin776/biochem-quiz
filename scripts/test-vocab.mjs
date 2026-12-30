@@ -4,12 +4,17 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import {
+  DEFAULT_MANIFEST_PATH,
   DEFAULT_OUTPUT_PATH,
+  DEFAULT_SHARDS_DIR,
+  buildVocabShards,
   diffVocabDatasets,
   extractVocabPayload,
   formatVocabBundle,
+  hasSubj,
   parseExistingBundle,
   runSync,
+  validateVocabArtifacts,
   validateVocabDataset,
 } from "./sync-vocab.mjs";
 
@@ -806,7 +811,356 @@ try {
     assert.equal(deep.elements.get("browseTopic").value, "");
   }
 
-  console.log("OK: vocabulary sync extraction, validation, escaping, ID-removal guard, bundle, spell-slot, and browse topic selector checks");
+  // 8. Regression checks: no eager data/vocab.js in vocab/index.html, manifest.json <= 10 KiB,
+  //    every shard matches hasSubj semantics, and sync-vocab --check catches missing entries
+  {
+    const vocabHtml = readFileSync(new URL("../vocab/index.html", import.meta.url), "utf8");
+    assert.equal(
+      /<script\b[^>]*\bsrc=["']data\/vocab\.js["'][^>]*>/i.test(vocabHtml),
+      false,
+      "vocab/index.html must not eagerly load data/vocab.js",
+    );
+
+    if (existsSync(DEFAULT_OUTPUT_PATH)) {
+      assert.ok(existsSync(DEFAULT_MANIFEST_PATH), "vocab/data/manifest.json must exist");
+      const manifestRaw = readFileSync(DEFAULT_MANIFEST_PATH);
+      assert.ok(
+        manifestRaw.length <= 10 * 1024,
+        `vocab/data/manifest.json exceeds 10 KiB limit: ${manifestRaw.length} B`,
+      );
+      const manifest = JSON.parse(manifestRaw.toString("utf8"));
+      const realData = parseExistingBundle(readFileSync(DEFAULT_OUTPUT_PATH, "utf8"));
+
+      assert.equal(manifest.entryCount, realData.entries.length);
+      for (const subj of Object.keys(realData.subjects)) {
+        const expectedEntries = realData.entries.filter((e) => hasSubj(e, subj));
+        assert.equal(manifest.countsBySubject[subj], expectedEntries.length, `manifest count mismatch for ${subj}`);
+        const shardPath = path.join(DEFAULT_SHARDS_DIR, `${subj}.json`);
+        assert.ok(existsSync(shardPath), `Missing subject shard: ${shardPath}`);
+        const shardEntries = JSON.parse(readFileSync(shardPath, "utf8"));
+        const shardIds = new Set(shardEntries.map((e) => e.id));
+        assert.equal(shardEntries.length, expectedEntries.length, `Shard length mismatch for ${subj}`);
+        for (const e of expectedEntries) {
+          assert.ok(shardIds.has(e.id), `Subject shard ${subj}.json omitted hasSubj-matched entry ${e.id}`);
+        }
+      }
+
+      const checkRes = await runSync({
+        out: DEFAULT_OUTPUT_PATH,
+        check: true,
+        repo: "Wintlin776/SomethingMayHelp",
+        ref: "master",
+        file: "医学词库_离线版v2.html",
+        from: "",
+        shardsOnly: false,
+        allowRemovedIds: false,
+      });
+      assert.equal(checkRes.mode, "check");
+      assert.equal(checkRes.shardCount, Object.keys(realData.subjects).length);
+    }
+
+    // Verify validateVocabArtifacts fails if a shard omits a hasSubj-matched entry
+    const corruptDir = path.join(tmpDir, "corrupt-check");
+    const corruptOut = path.join(corruptDir, "vocab.js");
+    const crossSample = makeSampleDataset({
+      entries: [
+        ...sample.entries,
+        {
+          id: "cross1",
+          w: "enzyme",
+          en: "enzyme",
+          zh: "酶",
+          t: "word",
+          subj: "biochemistry",
+          cats: [
+            ["biochemistry", "酶"],
+            ["medical_english", "词根"],
+          ],
+          tier: "core",
+        },
+      ],
+    });
+    const crossSrc = path.join(tmpDir, "cross.json");
+    writeFileSync(crossSrc, JSON.stringify(crossSample), "utf8");
+    await runSync({
+      from: crossSrc,
+      out: corruptOut,
+      repo: "Wintlin776/SomethingMayHelp",
+      ref: "master",
+      file: "cross.json",
+      check: false,
+      shardsOnly: false,
+      allowRemovedIds: false,
+    });
+    assert.equal(validateVocabArtifacts(corruptOut).ok, true);
+    const meShardPath = path.join(corruptDir, "shards", "medical_english.json");
+    const meShard = JSON.parse(readFileSync(meShardPath, "utf8"));
+    assert.ok(meShard.some((e) => e.id === "cross1"), "Cross-listed entry must be in secondary subject shard");
+    writeFileSync(meShardPath, JSON.stringify(meShard.filter((e) => e.id !== "cross1")), "utf8");
+    const corruptRes = validateVocabArtifacts(corruptOut);
+    assert.equal(corruptRes.ok, false, "validateVocabArtifacts must fail when a shard omits a hasSubj entry");
+  }
+
+  // 9. Async shard loader, deduplication, Overview fav/records preservation, and file:// / fetch-error fallback
+  {
+    const vocabJs = readFileSync(new URL("../vocab/vocab.js", import.meta.url), "utf8");
+    const utilsJs = readFileSync(new URL("../utils.js", import.meta.url), "utf8");
+    const crossDataset = makeSampleDataset({
+      entries: [
+        ...sample.entries,
+        {
+          id: "cross1",
+          w: "enzyme",
+          en: "enzyme",
+          zh: "酶",
+          t: "word",
+          subj: "biochemistry",
+          cats: [
+            ["biochemistry", "酶"],
+            ["medical_english", "词根"],
+          ],
+          tier: "core",
+        },
+      ],
+    });
+    const { manifest, shards } = buildVocabShards(crossDataset);
+
+    async function flushMicrotasks(rounds = 8) {
+      for (let i = 0; i < rounds; i += 1) {
+        await new Promise((r) => setImmediate(r));
+      }
+    }
+
+    function createAsyncHarness({
+      protocol = "https:",
+      search = "",
+      failFetch = false,
+      initialStorage = {},
+    } = {}) {
+      const elements = new Map();
+      const docListeners = new Map();
+      const fetchedUrls = [];
+      const injectedScripts = [];
+
+      function makeEl(id, initialClasses = []) {
+        const classes = new Set(initialClasses);
+        const listeners = new Map();
+        const el = {
+          id,
+          innerHTML: "",
+          textContent: "",
+          value: "",
+          disabled: false,
+          open: false,
+          dataset: {},
+          style: { setProperty() {} },
+          classList: {
+            add: (...c) => c.forEach((x) => classes.add(x)),
+            remove: (...c) => c.forEach((x) => classes.delete(x)),
+            toggle: (c, force) => {
+              if (force === undefined) {
+                if (classes.has(c)) classes.delete(c);
+                else classes.add(c);
+              } else if (force) classes.add(c);
+              else classes.delete(c);
+            },
+            contains: (c) => classes.has(c),
+          },
+          addEventListener(type, fn) {
+            if (!listeners.has(type)) listeners.set(type, []);
+            listeners.get(type).push(fn);
+          },
+          setAttribute() {},
+          focus() {},
+          blur() {},
+          showModal() {
+            el.open = true;
+          },
+          close() {
+            el.open = false;
+          },
+        };
+        elements.set(id, el);
+        return el;
+      }
+
+      for (const id of [
+        "vocabLoadError",
+        "sideNav",
+        "bottomNav",
+        "pageTitle",
+        "sideCount",
+        "homeStats",
+        "homeSubjects",
+        "homeTiers",
+        "homeRing",
+        "homeAccTitle",
+        "homeAccSub",
+        "homeHistory",
+        "view-home",
+        "view-search",
+        "view-browse",
+        "view-fav",
+        "view-quiz",
+        "searchInput",
+        "searchSubjRow",
+        "searchTierRow",
+        "searchHistoryRow",
+        "searchInfo",
+        "searchResults",
+        "searchMore",
+        "browseSubjRow",
+        "browseTierRow",
+        "browseTopicWrap",
+        "browseTopicRow",
+        "browseInfo",
+        "browseResults",
+        "browseMore",
+        "browseLimit",
+        "favCount",
+        "wrongCount",
+        "tabFavSaved",
+        "tabFavWrong",
+        "favSubjRow",
+        "favInfo",
+        "favResults",
+        "favQuizBtn",
+        "quizSetup",
+        "quizRun",
+        "quizResult",
+        "detailModal",
+        "detailBody",
+        "toast",
+      ]) {
+        makeEl(id, id === "vocabLoadError" || (id.startsWith("view-") && id !== "view-home") ? ["hidden"] : []);
+      }
+      elements.get("browseLimit").value = "80";
+
+      class FakeElement {}
+      const storage = new Map(Object.entries(initialStorage));
+      const sandbox = {
+        URLSearchParams,
+        location: { protocol, search },
+        localStorage: {
+          getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+          setItem: (k, v) => storage.set(k, String(v)),
+        },
+        setTimeout,
+        clearTimeout,
+        Element: FakeElement,
+        HTMLElement: FakeElement,
+        HTMLButtonElement: function HTMLButtonElement() {},
+        fetch: async (url) => {
+          fetchedUrls.push(String(url));
+          if (failFetch) {
+            throw new Error("Simulated network error");
+          }
+          if (url === "data/manifest.json") {
+            return { ok: true, status: 200, json: async () => manifest };
+          }
+          const m = String(url).match(/^data\/shards\/([^/]+)\.json$/);
+          if (m && Object.hasOwn(shards, m[1])) {
+            return { ok: true, status: 200, json: async () => shards[m[1]] };
+          }
+          return { ok: false, status: 404, json: async () => ({}) };
+        },
+        document: {
+          getElementById: (id) => elements.get(id) || null,
+          querySelectorAll: () => [],
+          addEventListener(type, fn) {
+            if (!docListeners.has(type)) docListeners.set(type, []);
+            docListeners.get(type).push(fn);
+          },
+          createElement(tag) {
+            return { tagName: tag.toUpperCase(), src: "", async: false, onload: null, onerror: null };
+          },
+          head: {
+            appendChild(node) {
+              injectedScripts.push(node.src);
+              if (node.src === "data/vocab.js") {
+                sandbox.window.VOCAB_DATA = crossDataset;
+                setImmediate(() => node.onload && node.onload());
+              }
+            },
+          },
+          activeElement: null,
+        },
+      };
+      sandbox.window = sandbox;
+      sandbox.window.scrollTo = () => {};
+
+      vm.runInNewContext(utilsJs, sandbox);
+      vm.runInNewContext(vocabJs, sandbox);
+
+      function clickAction(action, dataset = {}) {
+        const target = Object.assign(new FakeElement(), {
+          dataset: { action, ...dataset },
+          closest(sel) {
+            return sel === "[data-action]" ? target : null;
+          },
+        });
+        for (const fn of docListeners.get("click") || []) {
+          fn({ target, stopPropagation() {}, preventDefault() {} });
+        }
+      }
+
+      return { elements, fetchedUrls, injectedScripts, clickAction };
+    }
+
+    // 9a. Default Overview fetches ONLY manifest.json (0 shards) and preserves fav & wrong counts
+    const homeH = createAsyncHarness({
+      initialStorage: {
+        vocab_fav_v1: JSON.stringify(["me1", "bio1"]),
+        vocab_records_v1: JSON.stringify({ cross1: { status: "wrong", attempts: 1, wrongCount: 1, updatedAt: 100 } }),
+      },
+    });
+    await flushMicrotasks();
+    assert.deepEqual(homeH.fetchedUrls, ["data/manifest.json"]);
+    assert.equal(homeH.elements.get("sideCount").textContent, "3");
+    assert.ok(homeH.elements.get("homeStats").innerHTML.includes('<div class="num tone-fav">2</div>'));
+    assert.ok(homeH.elements.get("homeStats").innerHTML.includes("待巩固错词 1 条"));
+    assert.ok(homeH.elements.get("sideNav").innerHTML.includes('<span class="vocab-nav-badge">3</span>'));
+
+    // 9b. Deep-link ?subj=biochemistry fetches ONLY manifest.json + biochemistry.json, opens detail modal with 0 extra fetches
+    const bioH = createAsyncHarness({ search: "?subj=biochemistry" });
+    await flushMicrotasks();
+    assert.deepEqual(bioH.fetchedUrls, ["data/manifest.json", "data/shards/biochemistry.json"]);
+    assert.ok(bioH.elements.get("browseResults").innerHTML.includes("amino acid"));
+    assert.ok(bioH.elements.get("browseResults").innerHTML.includes("enzyme"));
+    bioH.clickAction("open-detail", { id: "cross1" });
+    assert.equal(bioH.elements.get("detailModal").open, true);
+    assert.ok(bioH.elements.get("detailBody").innerHTML.includes("enzyme"));
+    assert.deepEqual(bioH.fetchedUrls, ["data/manifest.json", "data/shards/biochemistry.json"]);
+
+    // 9c. Switching to Browse All loads remaining shard once and deduplicates cross-listed entry cross1
+    bioH.clickAction("browse-subj", { val: "" });
+    await flushMicrotasks();
+    assert.deepEqual(bioH.fetchedUrls, [
+      "data/manifest.json",
+      "data/shards/biochemistry.json",
+      "data/shards/medical_english.json",
+    ]);
+    assert.equal(bioH.elements.get("browseInfo").textContent, "共 3 条");
+    const crossMatches = bioH.elements.get("browseResults").innerHTML.match(/data-id="cross1"/g) || [];
+    // Each entryRow has data-id twice (row + fav button)
+    assert.equal(crossMatches.length, 2, "Cross-listed entry cross1 must appear exactly once");
+
+    // 9d. file:// protocol falls back to dynamically injecting data/vocab.js
+    const fileH = createAsyncHarness({ protocol: "file:" });
+    await flushMicrotasks();
+    assert.deepEqual(fileH.fetchedUrls, []);
+    assert.deepEqual(fileH.injectedScripts, ["data/vocab.js"]);
+    assert.equal(fileH.elements.get("sideCount").textContent, "3");
+
+    // 9e. fetch() failure falls back transparently to data/vocab.js
+    const failH = createAsyncHarness({ protocol: "https:", failFetch: true });
+    await flushMicrotasks();
+    assert.deepEqual(failH.fetchedUrls, ["data/manifest.json"]);
+    assert.deepEqual(failH.injectedScripts, ["data/vocab.js"]);
+    assert.equal(failH.elements.get("sideCount").textContent, "3");
+  }
+
+  console.log("OK: vocabulary sync extraction, validation, escaping, ID-removal guard, bundle, shards, async loader, spell-slot, and browse topic selector checks");
 } finally {
   rmSync(tmpDir, { recursive: true, force: true });
 }

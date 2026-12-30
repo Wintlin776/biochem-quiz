@@ -165,6 +165,11 @@ const REVALIDATED_ASSETS = [
   "/histology/microscopy/microscopy.js",
   "/histology/microscopy/light.js",
   "/histology/microscopy/electron.js",
+  "/vocab/vocab.css",
+  "/vocab/vocab.js",
+  "/vocab/data/manifest.json",
+  "/vocab/data/shards/biochemistry.json",
+  "/vocab/data/vocab.js",
 ];
 
 for (const asset of REVALIDATED_ASSETS) {
@@ -191,6 +196,7 @@ const HTML_FILES = [
   "immunology/index.html",
   "mayuan/index.html",
   "anatomy/index.html",
+  "vocab/index.html",
 ];
 
 for (const file of HTML_FILES) {

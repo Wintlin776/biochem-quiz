@@ -249,6 +249,16 @@
   Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
+/vocab/data/manifest.json
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/vocab/data/shards/*
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
 /vocab/data/vocab.js
   Cache-Control: no-cache
   Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
