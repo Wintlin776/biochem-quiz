@@ -72,6 +72,68 @@ export function corrections(db, course, keyHash, vote) {
   });
 }
 
+export function forumFeed(db, course, keyHash) {
+  return withTables(db, async () => {
+    const isAll = !course || course === "all";
+    const where = isAll ? "" : "WHERE course = ?";
+    const boardsStmt = db.prepare(`SELECT
+      v.course,
+      v.threads,
+      v.resolvedThreads,
+      COALESCE(c.comments, 0) AS comments,
+      MAX(v.lastVoteAt, COALESCE(c.lastCommentAt, 0)) AS lastActivityAt
+      FROM (
+        SELECT course, COUNT(*) AS threads, SUM(resolved) AS resolvedThreads, MAX(lastVoteAt) AS lastVoteAt
+        FROM (
+          SELECT course, question, MAX(resolved) AS resolved, MAX(created_at) AS lastVoteAt
+          FROM correction_votes
+          GROUP BY course, question
+        )
+        GROUP BY course
+      ) v
+      LEFT JOIN (
+        SELECT course, COUNT(*) AS comments, MAX(created_at) AS lastCommentAt
+        FROM correction_comments
+        GROUP BY course
+      ) c ON c.course = v.course`);
+    const itemsSql = `SELECT
+      v.course,
+      v.question,
+      v.chapter,
+      v.votes,
+      v.resolved,
+      v.voted,
+      v.quality,
+      v.scope,
+      v.createdAt,
+      COALESCE(c.commentCount, 0) AS commentCount,
+      MAX(v.lastVoteAt, COALESCE(c.lastCommentAt, 0)) AS lastActivityAt
+      FROM (
+        SELECT course, question, chapter,
+          COUNT(*) AS votes, MAX(resolved) AS resolved, MAX(key_hash = ?) AS voted,
+          MAX(reason = 'quality') AS quality, MAX(reason = 'scope') AS scope,
+          MIN(created_at) AS createdAt, MAX(created_at) AS lastVoteAt
+        FROM correction_votes ${where}
+        GROUP BY course, question
+      ) v
+      LEFT JOIN (
+        SELECT course, question, COUNT(*) AS commentCount, MAX(created_at) AS lastCommentAt
+        FROM correction_comments ${where}
+        GROUP BY course, question
+      ) c ON c.course = v.course AND c.question = v.question
+      ORDER BY v.resolved ASC, lastActivityAt DESC`;
+    const itemsStmt = isAll
+      ? db.prepare(itemsSql).bind(keyHash)
+      : db.prepare(itemsSql).bind(keyHash, course, course);
+    const results = await db.batch([db.prepare(setting), boardsStmt, itemsStmt]);
+    return {
+      threshold: results[0].results[0]?.threshold ?? null,
+      boards: results[1].results,
+      items: results[2].results,
+    };
+  });
+}
+
 export function readComments(db, course, question, keyHash, admin, before) {
   return withTables(db, async () => {
     const { results } = await db.prepare(`SELECT id, content, created_at AS createdAt,
