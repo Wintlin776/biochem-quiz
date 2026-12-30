@@ -1,16 +1,13 @@
 /* 元旦 2027 全屏特效（首页与各科目刷题页）
- * - 自包含：无依赖，样式由脚本注入（CSP 允许 'unsafe-inline' 样式，不允许内联脚本）。
- * - 画面：多层烟花（上升拖尾、球形 / 环形 / 柳树 / 双色爆裂、闪烁余烬）、闪烁星光、
- *   飘落的金色纸屑与花瓣、一串会摇摆的灯笼、边缘呼吸光晕，以及贺卡上的“距离 2027 元旦”倒计时。
- * - 配乐：自动循环播放 assets/newyear-2027-bgm.mp3（《好运来》）。
- *   进入页面时会尝试自动播放；若浏览器拦截有声自动播放，则在首次交互时自动开始，
- *   并显示底部提示条与“播放配乐 / 关闭配乐”按钮；关闭特效时配乐一并停止。
- * - 贺卡上的半透明幕布会拦截点击；点击“开始答题”、幕布或按 Esc 后收起贺卡，
- *   特效继续以更淡、不拦截点击的方式播放，答题不受影响。
- * - “关闭特效”会关闭全部特效并写入 localStorage；之后只保留“开启元旦特效”按钮。
- * - 右下角特效控制条支持鼠标 / 触摸自由拖动，位置写入 localStorage，避免遮挡“下一题”等按钮；
- *   拖动与点击分别判定，短按仍能正常开关特效。
- * - 尊重 prefers-reduced-motion：不播放动画，只显示静态贺卡。
+ * - 贺卡弹窗由 FocusManager 托管为无障碍模态对话框（role="dialog"、aria-modal="true"、
+ *   Tab 焦点锁定、背景 inert、Esc 关闭与焦点恢复），并避让口令锁页（data-access-locked）。
+ * - 配乐严格按需开启（默认静音，仅在用户主动点击配乐按钮后播放 assets/newyear-2027-bgm.mp3）。
+ * - 右下角控制栏同时支持点击/键盘循环切换四个安全角落预设（右下、左下、右上、左上）
+ *   与鼠标/触摸自由拖动，避开底部 #navFooter 并将位置写入 localStorage。
+ * - 状态提示统一通过 window.LiveAnnouncer.announce（回退至 .ny-live）播报。
+ * - 动态监听 prefers-reduced-motion: reduce 变化，开启减少动态效果时立即停止动画并隐藏动效层。
+ * - 烟花发射频率、闪光透明度与火花衰减经过限流与平滑处理，符合 WCAG 2.3.1。
+ * - 内置元旦档期截止日期检查，档期结束后自动停止加载。
  */
 (function () {
   "use strict";
@@ -21,10 +18,22 @@
   var MUSIC_KEY = "biochem_newyear_music_2027_v1";
   var POS_KEY = "biochem_newyear_pos_2027_v1";
   var GREETING_SESSION_KEY = "biochem_newyear_greeting_seen_2027";
+  var HOLIDAY_SUNSET_ISO = "2027-01-08T00:00:00+08:00";
+  var HOLIDAY_SUNSET_MS = Date.parse(HOLIDAY_SUNSET_ISO);
   var ROOT_ID = "newYearEffectRoot";
   var COLORS = ["#ffd166", "#ff6b6b", "#f94144", "#ffe8a3", "#ff9f1c", "#ffffff", "#f72585", "#4cc9f0", "#b5f26b", "#c77dff"];
   var CONFETTI_COLORS = ["#ffd166", "#f6c453", "#fff1b8", "#ffb703", "#f94144", "#ff8fab"];
   var PETAL_COLORS = ["#ff8fab", "#ffb3c6", "#ff5d8f", "#ffd6e0", "#fb6f92"];
+  var DOCK_PRESETS = [
+    { id: "bottom-right", label: "右下角" },
+    { id: "bottom-left", label: "左下角" },
+    { id: "top-right", label: "右上角" },
+    { id: "top-left", label: "左上角" }
+  ];
+
+  function isExpired() {
+    return Date.now() >= HOLIDAY_SUNSET_MS;
+  }
 
   function readPref() {
     try {
@@ -46,35 +55,37 @@
       if (!raw) return null;
       var parsed = JSON.parse(raw);
       if (parsed && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
-        return { x: parsed.x, y: parsed.y };
+        return {
+          x: parsed.x,
+          y: parsed.y,
+          preset: typeof parsed.preset === "string" ? parsed.preset : null
+        };
       }
     } catch (e) {}
     return null;
   }
 
-  function writeControlsPos(x, y) {
+  function writeControlsPos(x, y, presetId) {
     try {
-      window.localStorage.setItem(POS_KEY, JSON.stringify({ x: Math.round(x), y: Math.round(y) }));
+      var payload = { x: Math.round(x), y: Math.round(y) };
+      if (presetId) payload.preset = presetId;
+      window.localStorage.setItem(POS_KEY, JSON.stringify(payload));
     } catch (e) {}
   }
 
+  var reducedMotionQuery = null;
   var reducedMotion = false;
   try {
-    reducedMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (window.matchMedia) {
+      reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      reducedMotion = !!(reducedMotionQuery && reducedMotionQuery.matches);
+    }
   } catch (e) {}
 
   var enabled = readPref() !== "off";
-  // 配乐开关单独记忆：用户关掉配乐后，下次进入不再自动播放。
-  var musicWanted = (function () {
-    try {
-      return window.localStorage.getItem(MUSIC_KEY) !== "off";
-    } catch (e) {
-      return true;
-    }
-  })();
-  var soundHint = null;
-  var hintDismissed = false;
-  var gestureArmed = false;
+  // 配乐严格按需开启：默认静音，仅在用户主动点击配乐按钮后播放。
+  var musicWanted = false;
+
   function greetingSeenThisSession() {
     try {
       return window.sessionStorage.getItem(GREETING_SESSION_KEY) === "1";
@@ -90,11 +101,16 @@
   }
 
   var greetingOpen = !greetingSeenThisSession();
+  var greetingModalActive = false;
+  var greetingTrigger = null;
+  var currentDockIndex = 0;
+  var initialized = false;
   var root = null;
   var canvas = null;
   var ctx = null;
   var greeting = null;
   var controls = null;
+  var dockBtn = null;
   var toggleBtn = null;
   var musicBtn = null;
   var liveRegion = null;
@@ -107,7 +123,6 @@
   var twinkles = [];
   var flashes = [];
   var lastLaunch = 0;
-  var lastFinale = 0;
   var width = 0;
   var height = 0;
   var dpr = 1;
@@ -123,52 +138,45 @@
     "#" + ROOT_ID + " .ny-lantern{position:absolute;top:-4px;width:58px;pointer-events:none;transform-origin:50% 0;animation:ny-swing 3.8s ease-in-out infinite;filter:drop-shadow(0 6px 18px rgba(255,90,40,.75));}",
     "#" + ROOT_ID + " .ny-lantern svg{display:block;width:100%;height:auto;}",
     "#" + ROOT_ID + " .ny-lantern .ny-body{transform-origin:32px 52px;animation:ny-lantern-glow 2.4s ease-in-out infinite;}",
-    "#" + ROOT_ID + " .ny-greeting{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto;background:radial-gradient(ellipse at center,rgba(20,8,30,.38),rgba(5,8,22,.62));transition:opacity .35s ease;}",
+    "#" + ROOT_ID + " .ny-greeting{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto;background:radial-gradient(ellipse at center,rgba(20,8,30,.48),rgba(5,8,22,.74));transition:opacity .35s ease;}",
     "#" + ROOT_ID + " .ny-greeting[hidden]{display:none;}",
     "#" + ROOT_ID + " .ny-card{position:relative;width:min(460px,92vw);padding:30px 26px 24px;border-radius:22px;text-align:center;color:#fff7e6;background:linear-gradient(160deg,#b3122a 0%,#8c0f24 55%,#5e0a1a 100%);border:2px solid #f6c453;box-shadow:0 24px 60px rgba(0,0,0,.5),inset 0 0 0 6px rgba(246,196,83,.18),0 0 60px rgba(255,170,60,.35);animation:ny-pop .55s cubic-bezier(.2,.9,.3,1.2) both;overflow:hidden;}",
     "#" + ROOT_ID + " .ny-card::before{content:'';position:absolute;top:-60%;left:-80%;width:60%;height:220%;background:linear-gradient(100deg,transparent,rgba(255,240,190,.28),transparent);transform:rotate(12deg);animation:ny-shine 3.8s ease-in-out infinite;pointer-events:none;}",
     "#" + ROOT_ID + " .ny-kicker{margin:0 0 6px;font-size:15px;letter-spacing:.35em;color:#ffd98a;}",
     "#" + ROOT_ID + " .ny-title{margin:0;font-size:clamp(40px,9vw,64px);line-height:1.15;font-weight:800;letter-spacing:.12em;color:#ffe08a;text-shadow:0 3px 0 #7a0b1c,0 0 22px rgba(255,200,90,.55);animation:ny-title-glow 2.2s ease-in-out infinite;}",
     "#" + ROOT_ID + " .ny-year{margin:6px 0 0;font-size:clamp(34px,8vw,56px);font-weight:800;letter-spacing:.2em;color:#fff;text-shadow:0 0 18px rgba(255,214,102,.7);}",
-    "#" + ROOT_ID + " .ny-countdown{display:inline-block;margin:12px 0 0;padding:5px 14px;border-radius:999px;font-size:14px;font-weight:600;color:#6b0a1a;background:linear-gradient(90deg,#ffe08a,#f6c453);box-shadow:0 0 16px rgba(255,214,102,.45);}",
+    "#" + ROOT_ID + " .ny-countdown{display:inline-flex;align-items:center;gap:6px;margin:12px 0 0;padding:5px 14px;border-radius:999px;font-size:14px;font-weight:600;color:#6b0a1a;background:linear-gradient(90deg,#ffe08a,#f6c453);box-shadow:0 0 16px rgba(255,214,102,.45);}",
     "#" + ROOT_ID + " .ny-countdown:empty{display:none;}",
     "#" + ROOT_ID + " .ny-sub{margin:12px 0 18px;font-size:15px;line-height:1.7;color:#ffe9c7;}",
     "#" + ROOT_ID + " .ny-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;}",
     "#" + ROOT_ID + " button{font:inherit;cursor:pointer;}",
-    "#" + ROOT_ID + " .ny-btn{min-height:44px;padding:10px 20px;border-radius:999px;font-size:16px;font-weight:600;border:2px solid #f6c453;transition:transform .15s ease,background .15s ease;}",
+    "#" + ROOT_ID + " .ny-btn{min-width:44px;min-height:44px;padding:10px 20px;border-radius:999px;font-size:16px;font-weight:600;border:2px solid #f6c453;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform .15s ease,background .15s ease;}",
     "#" + ROOT_ID + " .ny-btn:hover{transform:translateY(-1px);}",
-    "#" + ROOT_ID + " .ny-btn:focus-visible,#" + ROOT_ID + " .ny-toggle:focus-visible,#" + ROOT_ID + " .ny-music:focus-visible{outline:3px solid #fff;outline-offset:3px;}",
+    "#" + ROOT_ID + " .ny-btn:focus-visible,#" + ROOT_ID + " .ny-toggle:focus-visible,#" + ROOT_ID + " .ny-music:focus-visible,#" + ROOT_ID + " .ny-dock:focus-visible{outline:3px solid #fff;outline-offset:3px;}",
     "#" + ROOT_ID + " .ny-btn-primary{background:#f6c453;color:#6b0a1a;}",
     "#" + ROOT_ID + " .ny-btn-primary:hover{background:#ffd978;}",
     "#" + ROOT_ID + " .ny-btn-ghost{background:transparent;color:#ffe9c7;}",
     "#" + ROOT_ID + " .ny-btn-ghost:hover{background:rgba(246,196,83,.16);}",
-    "#" + ROOT_ID + " .ny-music-note{position:relative;margin:14px 0 0;font-size:12.5px;line-height:1.6;color:#ffd9a8;opacity:.9;}",
+    "#" + ROOT_ID + " .ny-btn-ghost[aria-pressed='true']{background:rgba(246,196,83,.22);box-shadow:0 0 0 2px rgba(246,196,83,.4);}",
     "#" + ROOT_ID + " .ny-controls{position:absolute;left:0;top:0;width:max-content;max-width:calc(100vw - 16px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;}",
+    "#" + ROOT_ID + " .ny-controls[hidden]{display:none;}",
     "#" + ROOT_ID + " .ny-controls.dragging{cursor:grabbing;}",
-    "#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music{pointer-events:auto;cursor:grab;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:999px;font-size:14px;font-weight:600;color:#fff4dc;background:rgba(140,15,36,.92);border:1.5px solid #f6c453;box-shadow:0 6px 18px rgba(0,0,0,.35);}",
-    "#" + ROOT_ID + " .ny-controls.dragging .ny-toggle,#" + ROOT_ID + " .ny-controls.dragging .ny-music{cursor:grabbing;}",
-    "#" + ROOT_ID + " .ny-toggle:hover,#" + ROOT_ID + " .ny-music:hover{background:rgba(179,18,42,.96);}",
+    "#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music,#" + ROOT_ID + " .ny-dock{pointer-events:auto;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:999px;font-size:16px;font-weight:600;color:#fff4dc;background:rgba(140,15,36,.92);border:1.5px solid #f6c453;box-shadow:0 6px 18px rgba(0,0,0,.35);}",
+    "#" + ROOT_ID + " .ny-controls.dragging .ny-toggle,#" + ROOT_ID + " .ny-controls.dragging .ny-music,#" + ROOT_ID + " .ny-controls.dragging .ny-dock{cursor:grabbing;}",
+    "#" + ROOT_ID + " .ny-toggle:hover,#" + ROOT_ID + " .ny-music:hover,#" + ROOT_ID + " .ny-dock:hover{background:rgba(179,18,42,.96);}",
     "#" + ROOT_ID + " .ny-music[aria-pressed='true']{background:rgba(179,18,42,.96);box-shadow:0 0 0 3px rgba(246,196,83,.35),0 6px 18px rgba(0,0,0,.35);}",
-    "#" + ROOT_ID + " .ny-toggle[hidden],#" + ROOT_ID + " .ny-music[hidden]{display:none;}",
-    "#" + ROOT_ID + " .ny-sound-hint{position:absolute;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 10px);transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:min(560px,calc(100vw - 24px));padding:10px 12px 10px 16px;border-radius:16px;font-size:14px;line-height:1.5;color:#fff4dc;background:rgba(120,12,30,.95);border:1.5px solid #f6c453;box-shadow:0 10px 28px rgba(0,0,0,.4);animation:ny-hint-in .35s ease both;}",
-    "#" + ROOT_ID + " .ny-sound-hint[hidden]{display:none;}",
-    "#" + ROOT_ID + " .ny-sound-hint button{flex:none;min-height:36px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;border:1.5px solid #f6c453;}",
-    "#" + ROOT_ID + " .ny-hint-play{background:#f6c453;color:#6b0a1a;}",
-    "#" + ROOT_ID + " .ny-hint-x{background:transparent;color:#ffe9c7;}",
-    "#" + ROOT_ID + " .ny-sound-hint button:focus-visible{outline:3px solid #fff;outline-offset:2px;}",
-    "@keyframes ny-hint-in{from{opacity:0;transform:translate(-50%,10px);}to{opacity:1;transform:translate(-50%,0);}}",
-    "#" + ROOT_ID + " .ny-sound-hint [data-ny-hint-text]{flex:1 1 auto;min-width:0;}",
-    "@media (max-width:640px){#" + ROOT_ID + " .ny-sound-hint{left:12px;right:12px;transform:none;max-width:none;flex-wrap:wrap;font-size:13px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 6px);animation:none;}#" + ROOT_ID + " .ny-sound-hint [data-ny-hint-text]{flex:1 1 100%;}}",
-    "@media (prefers-reduced-motion:reduce){#" + ROOT_ID + " .ny-sound-hint{animation:none;}}",
+    "#" + ROOT_ID + " .ny-toggle[hidden],#" + ROOT_ID + " .ny-music[hidden],#" + ROOT_ID + " .ny-dock[hidden]{display:none;}",
     "#" + ROOT_ID + " .ny-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}",
+    "#" + ROOT_ID + ".ny-reduced-motion .ny-lantern,#" + ROOT_ID + ".ny-reduced-motion .ny-lantern .ny-body,#" + ROOT_ID + ".ny-reduced-motion .ny-glow,#" + ROOT_ID + ".ny-reduced-motion .ny-card,#" + ROOT_ID + ".ny-reduced-motion .ny-card::before,#" + ROOT_ID + ".ny-reduced-motion .ny-title{animation:none;}",
+    "#" + ROOT_ID + ".ny-reduced-motion .ny-card::before,#" + ROOT_ID + ".ny-reduced-motion .ny-glow,#" + ROOT_ID + ".ny-reduced-motion .ny-canvas{display:none;}",
     "@keyframes ny-swing{0%,100%{transform:rotate(-9deg);}50%{transform:rotate(9deg);}}",
     "@keyframes ny-lantern-glow{0%,100%{opacity:.88;}50%{opacity:1;}}",
     "@keyframes ny-breathe{0%,100%{opacity:.55;}50%{opacity:1;}}",
     "@keyframes ny-shine{0%{left:-80%;}55%,100%{left:130%;}}",
     "@keyframes ny-title-glow{0%,100%{text-shadow:0 3px 0 #7a0b1c,0 0 16px rgba(255,200,90,.45);}50%{text-shadow:0 3px 0 #7a0b1c,0 0 34px rgba(255,220,120,.95);}}",
     "@keyframes ny-pop{from{opacity:0;transform:scale(.8) translateY(16px);}to{opacity:1;transform:none;}}",
-    "@media (max-width:480px){#" + ROOT_ID + " .ny-lantern{width:46px;}#" + ROOT_ID + " .ny-card{padding:24px 16px 18px;}#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music{font-size:16px;}}",
-    "@media (prefers-reduced-motion:reduce){#" + ROOT_ID + " .ny-lantern,#" + ROOT_ID + " .ny-lantern .ny-body,#" + ROOT_ID + " .ny-glow,#" + ROOT_ID + " .ny-card,#" + ROOT_ID + " .ny-card::before,#" + ROOT_ID + " .ny-title{animation:none;}#" + ROOT_ID + " .ny-card::before{display:none;}}"
+    "@media (max-width:480px){#" + ROOT_ID + " .ny-lantern{width:46px;}#" + ROOT_ID + " .ny-card{padding:24px 16px 18px;}#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music,#" + ROOT_ID + " .ny-dock{font-size:16px;}}",
+    "@media (prefers-reduced-motion:reduce){#" + ROOT_ID + " .ny-lantern,#" + ROOT_ID + " .ny-lantern .ny-body,#" + ROOT_ID + " .ny-glow,#" + ROOT_ID + " .ny-card,#" + ROOT_ID + " .ny-card::before,#" + ROOT_ID + " .ny-title{animation:none;}#" + ROOT_ID + " .ny-card::before,#" + ROOT_ID + " .ny-glow{display:none;}}"
   ].join("\n");
 
   function lanternSvg(char) {
@@ -188,20 +196,49 @@
     );
   }
 
+  function dockIconSvg() {
+    return (
+      '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+      '<path d="M4 9V5a1 1 0 0 1 1-1h4"/>' +
+      '<path d="M15 4h4a1 1 0 0 1 1 1v4"/>' +
+      '<path d="M20 15v4a1 1 0 0 1-1 1h-4"/>' +
+      '<path d="M9 20H5a1 1 0 0 1-1-1v-4"/>' +
+      "</svg>"
+    );
+  }
+
+  function setButtonIcon(btn, symbol) {
+    if (!btn) return;
+    var icon = btn.querySelector ? btn.querySelector("[data-ny-icon]") : null;
+    if (!icon) {
+      icon = document.createElement("span");
+      icon.setAttribute("data-ny-icon", "1");
+      icon.setAttribute("aria-hidden", "true");
+      btn.textContent = "";
+      btn.appendChild(icon);
+    }
+    icon.textContent = symbol;
+  }
+
   function announce(text) {
+    if (!text) return;
+    if (window.LiveAnnouncer && typeof window.LiveAnnouncer.announce === "function") {
+      window.LiveAnnouncer.announce(text, "polite");
+      return;
+    }
     if (liveRegion) liveRegion.textContent = text;
   }
 
   // ---------- 倒计时（按北京时间） ----------
-  function countdownText() {
+  function countdownParts() {
     var target = Date.UTC(2026, 11, 31, 16, 0, 0); // 2027-01-01 00:00 UTC+8
     var now = Date.now();
     var day = 86400000;
-    if (now >= target + day) return "";
-    if (now >= target) return "🎊 2027 元旦快乐！";
+    if (now >= target + day) return null;
+    if (now >= target) return { icon: "🎊", text: "2027 元旦快乐！" };
     var days = Math.ceil((target - now) / day);
-    if (days <= 1) return "⏳ 今天就是 2027 元旦前夜，一起倒数吧！";
-    return "⏳ 距离 2027 元旦还有 " + days + " 天";
+    if (days <= 1) return { icon: "⏳", text: "今天就是 2027 元旦前夜，一起倒数吧！" };
+    return { icon: "⏳", text: "距离 2027 元旦还有 " + days + " 天" };
   }
 
   var AUDIO_REL_PATH = "assets/newyear-2027-bgm.mp3";
@@ -232,7 +269,7 @@
 
   var AUDIO_URL = resolveAssetUrl(AUDIO_REL_PATH);
 
-  // ---------- 元旦配乐（HTML5 Audio 循环播放） ----------
+  // ---------- 元旦配乐（HTML5 Audio，仅用户点击后播放） ----------
   var music = {
     audio: null,
     playing: false,
@@ -251,7 +288,7 @@
     }
     a.src = AUDIO_URL;
     a.loop = true;
-    a.preload = "auto";
+    a.preload = "none";
     a.volume = AUDIO_VOLUME;
     if (a.setAttribute) {
       a.setAttribute("playsinline", "");
@@ -260,7 +297,6 @@
     if (a.addEventListener) {
       a.addEventListener("playing", function () {
         music.playing = true;
-        hideSoundHint();
         syncUi();
       });
       a.addEventListener("pause", function () {
@@ -288,60 +324,6 @@
     return !!(music.audio && !music.audio.paused && !music.audio.ended);
   }
 
-  function showSoundHint(kind) {
-    if (!soundHint || hintDismissed || !enabled) return;
-    var text = soundHint.querySelector("[data-ny-hint-text]");
-    var play = soundHint.querySelector("[data-ny-hint-play]");
-    if (kind === "off") {
-      text.textContent = "配乐已关闭";
-      play.textContent = "♪ 播放";
-    } else {
-      text.textContent = "自动播放受限";
-      play.textContent = "♪ 播放";
-    }
-    soundHint.hidden = false;
-  }
-
-  function hideSoundHint() {
-    if (soundHint) soundHint.hidden = true;
-  }
-
-  // 自动播放被拦截时，等用户第一次点击或按键（浏览器视为允许播放的操作）再开始。
-  function armGestureStart() {
-    if (gestureArmed) return;
-    gestureArmed = true;
-    var handler = function (e) {
-      if (!gestureArmed) return;
-      if (e && e.target && e.target.closest && e.target.closest("[data-ny-music],[data-ny-music-card],[data-ny-close],[data-ny-toggle],[data-ny-hint-x]")) return;
-      gestureArmed = false;
-      document.removeEventListener("pointerdown", handler, true);
-      document.removeEventListener("keydown", handler, true);
-      if (enabled && musicWanted && !isAudible()) startMusic(false);
-    };
-    document.addEventListener("pointerdown", handler, true);
-    document.addEventListener("keydown", handler, true);
-  }
-
-  function tryAutoplayMusic() {
-    if (!enabled) return;
-    if (!musicWanted) {
-      showSoundHint("off");
-      syncUi();
-      return;
-    }
-    startMusic(false);
-    window.setTimeout(function () {
-      if (!enabled || !musicWanted) return;
-      if (isAudible()) {
-        hideSoundHint();
-      } else {
-        showSoundHint("blocked");
-        armGestureStart();
-      }
-      syncUi();
-    }, 700);
-  }
-
   function startMusic(byUser) {
     if (!enabled) return;
     if (byUser) writeMusicPref(true);
@@ -353,7 +335,6 @@
     music.pausedByHidden = false;
     if (!a.paused && !a.ended) {
       music.playing = true;
-      if (byUser) hideSoundHint();
       syncUi();
       return;
     }
@@ -372,22 +353,18 @@
           return;
         }
         music.playing = true;
-        hideSoundHint();
         syncUi();
         announce("元旦配乐开始播放");
       }, function () {
         if (attemptId !== music.playAttemptId) return;
         music.playing = false;
-        if (enabled && musicWanted) {
-          showSoundHint("blocked");
-          armGestureStart();
-        }
         syncUi();
+        if (byUser) announce("配乐暂时无法播放，请重试");
       });
     } else {
       music.playing = !a.paused;
-      if (byUser && music.playing) hideSoundHint();
       syncUi();
+      if (byUser && music.playing) announce("元旦配乐开始播放");
     }
   }
 
@@ -405,6 +382,85 @@
     }
     syncUi();
     if (!silent && wasPlaying) announce("配乐已暂停");
+  }
+
+  // ---------- 贺卡模态弹窗焦点管理 ----------
+  function hasFocusManager() {
+    return !!(window.FocusManager && typeof window.FocusManager.setOverlayDrawerState === "function");
+  }
+
+  function tryFocusEl(el) {
+    if (!el || el === document.body || el === document.documentElement) return false;
+    if (el.hidden || el.disabled || el.inert) return false;
+    if (greeting && greeting.contains && greeting.contains(el)) return false;
+    if (el.isConnected === false) return false;
+    if (window.FocusManager && typeof window.FocusManager.focusSafely === "function") {
+      return !!window.FocusManager.focusSafely(el);
+    }
+    try {
+      el.focus({ preventScroll: true });
+      return document.activeElement === el;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function restoreFocusAfterGreeting(savedTrigger) {
+    if (tryFocusEl(savedTrigger)) return;
+    if (toggleBtn && !toggleBtn.hidden && tryFocusEl(toggleBtn)) return;
+    var mainEl = document.getElementById("main-content");
+    if (mainEl) {
+      try {
+        mainEl.focus({ preventScroll: true });
+      } catch (e) {}
+    }
+  }
+
+  function openGreetingModal() {
+    if (!greeting || greetingModalActive || !enabled || !greetingOpen) return;
+    var active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement && (!greeting.contains || !greeting.contains(active))) {
+      greetingTrigger = active;
+    } else {
+      greetingTrigger = null;
+    }
+    greeting.hidden = false;
+    greetingModalActive = true;
+    var startBtn = greeting.querySelector("[data-ny-start]");
+    if (hasFocusManager()) {
+      window.FocusManager.setOverlayDrawerState(greeting, true, {
+        initialFocus: startBtn || greeting,
+        trigger: greetingTrigger,
+        onClose: dismissGreeting
+      });
+    } else {
+      greeting.setAttribute("role", "dialog");
+      greeting.setAttribute("aria-modal", "true");
+      if (startBtn) {
+        try {
+          startBtn.focus({ preventScroll: true });
+        } catch (e) {}
+      }
+    }
+  }
+
+  function closeGreetingModal(restoreFocus) {
+    if (!greeting) return;
+    var savedTrigger = greetingTrigger;
+    greetingTrigger = null;
+    if (greetingModalActive) {
+      greetingModalActive = false;
+      if (hasFocusManager()) {
+        window.FocusManager.setOverlayDrawerState(greeting, false, { restoreFocus: false });
+      } else {
+        greeting.removeAttribute("role");
+        greeting.removeAttribute("aria-modal");
+      }
+    }
+    greeting.hidden = true;
+    if (restoreFocus) {
+      restoreFocusAfterGreeting(savedTrigger);
+    }
   }
 
   // ---------- DOM ----------
@@ -457,9 +513,8 @@
 
     greeting = document.createElement("div");
     greeting.className = "ny-greeting";
-    greeting.setAttribute("role", "dialog");
-    greeting.setAttribute("aria-modal", "false");
     greeting.setAttribute("aria-labelledby", "nyTitle");
+    greeting.hidden = true;
     greeting.innerHTML =
       '<div class="ny-card">' +
       '<p class="ny-kicker">新年快乐 · HAPPY NEW YEAR</p>' +
@@ -469,17 +524,37 @@
       '<p class="ny-sub">愿新的一年里，每一道题都记得牢、每一场考试都稳稳发挥。<br/>生化与分子生物学题库祝你元旦快乐！</p>' +
       '<div class="ny-actions">' +
       '<button type="button" class="ny-btn ny-btn-primary" data-ny-start>开始答题</button>' +
-      '<button type="button" class="ny-btn ny-btn-ghost" data-ny-music-card>♪ 播放</button>' +
+      '<button type="button" class="ny-btn ny-btn-ghost" data-ny-music-card aria-pressed="false"><span data-ny-music-card-icon aria-hidden="true">♪</span><span data-ny-music-card-label>播放配乐</span></button>' +
       '<button type="button" class="ny-btn ny-btn-ghost" data-ny-close>关闭特效</button>' +
       "</div>" +
       "</div>";
     root.appendChild(greeting);
-    greeting.querySelector("[data-ny-countdown]").textContent = countdownText();
+
+    var countdownEl = greeting.querySelector("[data-ny-countdown]");
+    var parts = countdownParts();
+    if (countdownEl && parts) {
+      var cdIcon = document.createElement("span");
+      cdIcon.setAttribute("aria-hidden", "true");
+      cdIcon.textContent = parts.icon;
+      var cdText = document.createElement("span");
+      cdText.textContent = parts.text;
+      countdownEl.appendChild(cdIcon);
+      countdownEl.appendChild(cdText);
+    }
 
     controls = document.createElement("div");
     controls.className = "ny-controls";
     controls.setAttribute("role", "group");
-    controls.setAttribute("aria-label", "元旦特效控制，可拖动调整位置");
+    controls.setAttribute("aria-label", "元旦特效控制");
+
+    dockBtn = document.createElement("button");
+    dockBtn.type = "button";
+    dockBtn.className = "ny-dock";
+    dockBtn.setAttribute("data-ny-dock", "1");
+    dockBtn.setAttribute("aria-label", "切换特效控制栏位置");
+    dockBtn.title = "切换控制栏位置";
+    dockBtn.innerHTML = dockIconSvg();
+    controls.appendChild(dockBtn);
 
     musicBtn = document.createElement("button");
     musicBtn.type = "button";
@@ -495,36 +570,14 @@
     root.appendChild(controls);
     setupControlsDrag();
 
-    soundHint = document.createElement("div");
-    soundHint.className = "ny-sound-hint";
-    soundHint.setAttribute("data-ny-sound-hint", "1");
-    soundHint.setAttribute("role", "status");
-    soundHint.hidden = true;
-    soundHint.innerHTML =
-      '<span data-ny-hint-text></span>' +
-      '<button type="button" class="ny-hint-play" data-ny-hint-play>♪ 播放</button>' +
-      '<button type="button" class="ny-hint-x" data-ny-hint-x aria-label="关闭提示">✕</button>';
-    root.appendChild(soundHint);
-    soundHint.querySelector("[data-ny-hint-play]").addEventListener("click", function () {
-      hintDismissed = false;
-      startMusic(true);
-      window.setTimeout(function () {
-        if (isAudible()) hideSoundHint();
-        syncUi();
-      }, 300);
-    });
-    soundHint.querySelector("[data-ny-hint-x]").addEventListener("click", function () {
-      hintDismissed = true;
-      hideSoundHint();
-    });
-
     liveRegion = document.createElement("div");
     liveRegion.className = "ny-live";
+    liveRegion.setAttribute("role", "status");
     liveRegion.setAttribute("aria-live", "polite");
+    liveRegion.setAttribute("aria-atomic", "true");
     root.appendChild(liveRegion);
 
     greeting.querySelector("[data-ny-start]").addEventListener("click", function () {
-      if (musicWanted && !isAudible()) startMusic(false);
       dismissGreeting();
     });
     greeting.querySelector("[data-ny-music-card]").addEventListener("click", function () {
@@ -533,14 +586,19 @@
       syncCardMusic();
     });
     greeting.querySelector("[data-ny-close]").addEventListener("click", function () {
+      var wasOpen = greetingModalActive || (enabled && greetingOpen);
+      greetingOpen = false;
       markGreetingSeenThisSession();
-      setEnabled(false, true);
+      setEnabled(false, true, wasOpen);
     });
     greeting.addEventListener("click", function (e) {
       if (e.target === greeting) dismissGreeting();
     });
+    dockBtn.addEventListener("click", function () {
+      cycleDockPreset();
+    });
     toggleBtn.addEventListener("click", function () {
-      setEnabled(!enabled, true);
+      setEnabled(!enabled, true, false);
     });
     musicBtn.addEventListener("click", function () {
       if (isAudible()) stopMusic(false, true);
@@ -549,7 +607,11 @@
 
     document.body.appendChild(root);
     resize();
-    window.requestAnimationFrame(applyControlsPosition);
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(applyControlsPosition);
+    } else {
+      applyControlsPosition();
+    }
   }
 
   function measureControls() {
@@ -557,8 +619,8 @@
     controls.style.left = "0px";
     controls.style.top = "0px";
     return {
-      w: controls.offsetWidth || 152,
-      h: controls.offsetHeight || 42
+      w: controls.offsetWidth || 44,
+      h: controls.offsetHeight || 148
     };
   }
 
@@ -566,7 +628,7 @@
     var size = measureControls();
     var pad = 8;
     var maxX = Math.max(pad, window.innerWidth - size.w - pad);
-    // Keep the whole navigation row tappable, including restored drag positions.
+    // Keep the whole navigation row tappable, including restored drag positions and dock presets.
     var footer = document.getElementById("navFooter");
     var bottom = footer && footer.offsetHeight
       ? Math.min(window.innerHeight, footer.getBoundingClientRect().top)
@@ -578,17 +640,80 @@
     };
   }
 
-  function applyControlsPosition() {
-    if (!controls || !root) return;
-    var size = measureControls();
-    var saved = readControlsPos();
-    var pos = saved
-      ? clampControlsPos(saved.x, saved.y)
-      : clampControlsPos(window.innerWidth - size.w - 14, window.innerHeight - size.h - 22);
+  function getDockPresetPos(presetId, size) {
+    var marginX = 14;
+    var marginBottom = 22;
+    var marginTop = 14;
+    if (presetId === "bottom-left") {
+      return clampControlsPos(marginX, window.innerHeight - size.h - marginBottom);
+    }
+    if (presetId === "top-right") {
+      return clampControlsPos(window.innerWidth - size.w - marginX, marginTop);
+    }
+    if (presetId === "top-left") {
+      return clampControlsPos(marginX, marginTop);
+    }
+    return clampControlsPos(window.innerWidth - size.w - marginX, window.innerHeight - size.h - marginBottom);
+  }
+
+  function findPresetIndex(presetId) {
+    for (var i = 0; i < DOCK_PRESETS.length; i += 1) {
+      if (DOCK_PRESETS[i].id === presetId) return i;
+    }
+    return -1;
+  }
+
+  function inferNearestPresetIndex(x, y) {
+    var isLeft = x < window.innerWidth / 2;
+    var isTop = y < window.innerHeight / 2;
+    if (!isTop && !isLeft) return 0; // bottom-right
+    if (!isTop && isLeft) return 1;  // bottom-left
+    if (isTop && !isLeft) return 2;  // top-right
+    return 3;                        // top-left
+  }
+
+  function setControlsCoords(pos) {
     controls.style.left = Math.round(pos.x) + "px";
     controls.style.top = Math.round(pos.y) + "px";
     controls.style.right = "auto";
     controls.style.bottom = "auto";
+  }
+
+  function applyControlsPosition() {
+    if (!controls || !root) return;
+    var size = measureControls();
+    var saved = readControlsPos();
+    var pos;
+    if (saved && saved.preset) {
+      var idx = findPresetIndex(saved.preset);
+      if (idx >= 0) {
+        currentDockIndex = idx;
+        pos = getDockPresetPos(DOCK_PRESETS[idx].id, size);
+      } else {
+        pos = clampControlsPos(saved.x, saved.y);
+        currentDockIndex = inferNearestPresetIndex(pos.x, pos.y);
+      }
+    } else if (saved) {
+      pos = clampControlsPos(saved.x, saved.y);
+      currentDockIndex = inferNearestPresetIndex(pos.x, pos.y);
+    } else {
+      currentDockIndex = 0;
+      pos = getDockPresetPos(DOCK_PRESETS[0].id, size);
+    }
+    setControlsCoords(pos);
+  }
+
+  function cycleDockPreset() {
+    if (!controls || !root) return null;
+    currentDockIndex = (currentDockIndex + 1) % DOCK_PRESETS.length;
+    var preset = DOCK_PRESETS[currentDockIndex];
+    var size = measureControls();
+    var pos = getDockPresetPos(preset.id, size);
+    setControlsCoords(pos);
+    writeControlsPos(pos.x, pos.y, preset.id);
+    controls.setAttribute("data-ny-dock-preset", preset.id);
+    announce("特效控制栏已移至" + preset.label);
+    return preset;
   }
 
   function setupControlsDrag() {
@@ -629,8 +754,7 @@
       var pos = clampControlsPos(drag.originX + dx, drag.originY + dy);
       drag.x = pos.x;
       drag.y = pos.y;
-      controls.style.left = Math.round(pos.x) + "px";
-      controls.style.top = Math.round(pos.y) + "px";
+      setControlsCoords(pos);
     }
 
     function finishDrag(source, id, pointerId) {
@@ -644,7 +768,8 @@
         try { controls.releasePointerCapture(pointerId); } catch (err) {}
       }
       controls.classList.remove("dragging");
-      writeControlsPos(x, y);
+      currentDockIndex = inferNearestPresetIndex(x, y);
+      writeControlsPos(x, y, null);
       var suppressClick = function (ev) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -678,7 +803,7 @@
     window.addEventListener("mousemove", function (e) {
       moveDrag("mouse", 0, e.clientX, e.clientY);
     });
-    window.addEventListener("mouseup", function (e) {
+    window.addEventListener("mouseup", function () {
       finishDrag("mouse", 0);
     });
   }
@@ -686,31 +811,55 @@
   function syncCardMusic() {
     if (!greeting) return;
     var b = greeting.querySelector("[data-ny-music-card]");
-    if (b) b.textContent = isAudible() ? "⏸ 暂停" : "♪ 播放";
+    if (!b) return;
+    var playing = isAudible();
+    b.setAttribute("aria-pressed", playing ? "true" : "false");
+    var icon = b.querySelector("[data-ny-music-card-icon]");
+    var label = b.querySelector("[data-ny-music-card-label]");
+    if (icon && label) {
+      icon.textContent = playing ? "⏸" : "♪";
+      label.textContent = playing ? "暂停配乐" : "播放配乐";
+    } else {
+      b.innerHTML =
+        '<span data-ny-music-card-icon aria-hidden="true">' + (playing ? "⏸" : "♪") + "</span>" +
+        '<span data-ny-music-card-label>' + (playing ? "暂停配乐" : "播放配乐") + "</span>";
+    }
   }
 
   function syncUi() {
     if (!root) return;
     var garland = root.querySelector(".ny-lanterns");
     var glow = root.querySelector(".ny-glow");
-    if (garland) garland.style.display = enabled ? "" : "none";
-    if (glow) glow.style.display = enabled ? "" : "none";
+    var showAmbientDecor = enabled && !reducedMotion;
+    if (garland) garland.style.display = showAmbientDecor ? "" : "none";
+    if (glow) glow.style.display = showAmbientDecor ? "" : "none";
     root.classList.toggle("ny-ambient", enabled && !greetingOpen);
-    canvas.style.display = enabled && !reducedMotion ? "" : "none";
-    greeting.hidden = !(enabled && greetingOpen);
-    toggleBtn.hidden = enabled && greetingOpen;
-    toggleBtn.textContent = "🎆";
+    root.classList.toggle("ny-reduced-motion", reducedMotion);
+    canvas.style.display = showAmbientDecor ? "" : "none";
+
+    var hideControlsForModal = enabled && greetingOpen;
+    if (controls) controls.hidden = hideControlsForModal;
+
+    if (dockBtn) {
+      dockBtn.hidden = hideControlsForModal;
+      var preset = DOCK_PRESETS[currentDockIndex] || DOCK_PRESETS[0];
+      dockBtn.title = "切换控制栏位置（当前：" + preset.label + "）";
+      dockBtn.setAttribute("aria-label", "切换特效控制栏位置，当前" + preset.label);
+    }
+
+    toggleBtn.hidden = hideControlsForModal;
+    setButtonIcon(toggleBtn, "🎆");
     toggleBtn.setAttribute("aria-label", "元旦特效");
     toggleBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
     toggleBtn.title = enabled ? "关闭元旦特效" : "开启元旦特效";
 
+    var playing = isAudible();
     musicBtn.hidden = !(enabled && !greetingOpen);
-    musicBtn.textContent = isAudible() ? "🔊" : "🔇";
+    setButtonIcon(musicBtn, playing ? "🔊" : "🔇");
     musicBtn.setAttribute("aria-label", "配乐");
-    musicBtn.setAttribute("aria-pressed", isAudible() ? "true" : "false");
-    musicBtn.title = isAudible() ? "关闭配乐" : "播放《好运来》配乐";
-    if (isAudible()) hideSoundHint();
-    if (!enabled) hideSoundHint();
+    musicBtn.setAttribute("aria-pressed", playing ? "true" : "false");
+    musicBtn.title = playing ? "关闭配乐" : "播放《好运来》配乐";
+
     syncCardMusic();
   }
 
@@ -719,25 +868,41 @@
     greetingOpen = false;
     markGreetingSeenThisSession();
     syncUi();
-    announce("已收起元旦贺卡，特效继续播放，可随时点击特效开关关闭特效或控制配乐，开关可拖动到任意位置");
-    try {
-      toggleBtn.focus({ preventScroll: true });
-    } catch (e) {}
+    closeGreetingModal(true);
+    announce("已收起元旦贺卡，特效继续播放，可随时点击控制栏切换位置、开关特效或播放配乐");
   }
 
-  function setEnabled(next, persist) {
+  function setEnabled(next, persist, restoreFocus) {
     enabled = !!next;
     if (persist) writePref(enabled ? "on" : "off");
     if (enabled) {
       greetingOpen = !greetingSeenThisSession();
       startAnimation();
+      syncUi();
+      if (greetingOpen) {
+        openGreetingModal();
+      }
       announce("已开启元旦特效");
-      if (musicWanted) tryAutoplayMusic();
-      else showSoundHint("off");
     } else {
+      greetingOpen = false;
       stopAnimation();
       stopMusic(true);
+      syncUi();
+      closeGreetingModal(!!restoreFocus);
       announce("已关闭元旦特效");
+    }
+  }
+
+  function handleReducedMotionChange(e) {
+    var next = !!(e && typeof e.matches === "boolean"
+      ? e.matches
+      : (reducedMotionQuery && reducedMotionQuery.matches));
+    if (next === reducedMotion) return;
+    reducedMotion = next;
+    if (reducedMotion) {
+      stopAnimation();
+    } else if (enabled && !document.hidden) {
+      startAnimation();
     }
     syncUi();
   }
@@ -784,7 +949,7 @@
         y: Math.random() * height * 0.8,
         s: 2 + Math.random() * 4,
         phase: Math.random() * Math.PI * 2,
-        speed: 0.03 + Math.random() * 0.05
+        speed: 0.02 + Math.random() * 0.03
       });
     }
   }
@@ -840,7 +1005,7 @@
   }
 
   function explode(x, y, color) {
-    var kinds = ["peony", "peony", "ring", "willow", "double", "crackle"];
+    var kinds = ["peony", "peony", "ring", "willow", "double"];
     var kind = pick(kinds);
     var n = (isSmall ? 48 : 76) + Math.floor(Math.random() * 40);
     var color2 = pick(COLORS);
@@ -850,17 +1015,17 @@
       for (i = 0; i < n; i += 1) {
         angle = (Math.PI * 2 * i) / n;
         speed = 4.4 + Math.random() * 0.4;
-        sparks.push(makeSpark(x, y, angle, speed, color, 0.012, false));
+        sparks.push(makeSpark(x, y, angle, speed, color, 0.012));
       }
       for (i = 0; i < n / 2; i += 1) {
         angle = (Math.PI * 2 * i) / (n / 2) + 0.1;
-        sparks.push(makeSpark(x, y, angle, 2.2, color2, 0.014, false));
+        sparks.push(makeSpark(x, y, angle, 2.2, color2, 0.014));
       }
     } else if (kind === "willow") {
       for (i = 0; i < n; i += 1) {
         angle = (Math.PI * 2 * i) / n + Math.random() * 0.1;
         speed = 1.6 + Math.random() * 3.2;
-        var sp = makeSpark(x, y, angle, speed, Math.random() < 0.5 ? "#ffd166" : "#ffb703", 0.005, true);
+        var sp = makeSpark(x, y, angle, speed, Math.random() < 0.5 ? "#ffd166" : "#ffb703", 0.005);
         sp.gravity = 0.045;
         sparks.push(sp);
       }
@@ -870,12 +1035,12 @@
         speed = 1.2 + Math.random() * 5.2;
         var c = kind === "double" && speed < 2.4 ? color2 : color;
         if (Math.random() < 0.2) c = "#fff4cc";
-        sparks.push(makeSpark(x, y, angle, speed, c, 0.009 + Math.random() * 0.01, kind === "crackle"));
+        sparks.push(makeSpark(x, y, angle, speed, c, 0.009 + Math.random() * 0.01));
       }
     }
   }
 
-  function makeSpark(x, y, angle, speed, color, decay, crackle) {
+  function makeSpark(x, y, angle, speed, color, decay) {
     return {
       x: x,
       y: y,
@@ -888,7 +1053,6 @@
       color: color,
       size: 2.2 + Math.random() * 2.2,
       gravity: 0.032,
-      crackle: !!crackle,
       trail: Math.random() < 0.7
     };
   }
@@ -913,12 +1077,12 @@
     var dim = greetingOpen ? 1 : 0.72;
     var i;
 
-    // 闪烁星光
+    // 星光（平滑渐变）
     for (i = 0; i < twinkles.length; i += 1) {
       var tw = twinkles[i];
       tw.phase += tw.speed;
       var a = (Math.sin(tw.phase) + 1) / 2;
-      if (a > 0.25) drawStar(tw.x, tw.y, tw.s * a, a * 0.8 * dim);
+      if (a > 0.25) drawStar(tw.x, tw.y, tw.s * a, a * 0.7 * dim);
     }
 
     // 金色光点
@@ -926,13 +1090,13 @@
       var f = glitter[i];
       f.y += f.vy;
       f.drift += 0.012;
-      f.phase += 0.06;
+      f.phase += 0.04;
       f.x += Math.sin(f.drift) * 0.5;
       if (f.y > height + 4) {
         f.y = -4;
         f.x = Math.random() * width;
       }
-      ctx.globalAlpha = (0.35 + 0.5 * ((Math.sin(f.phase) + 1) / 2)) * dim;
+      ctx.globalAlpha = (0.35 + 0.4 * ((Math.sin(f.phase) + 1) / 2)) * dim;
       ctx.fillStyle = "#ffd98a";
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
@@ -979,20 +1143,11 @@
       ctx.restore();
     }
 
-    // 发射烟花
-    var interval = greetingOpen ? 340 : 900;
-    if (now - lastLaunch > interval) {
+    // 限流发射烟花：至少间隔 1200ms 且每次仅发射 1 枚，无齐射（符合 WCAG 2.3.1）
+    var interval = greetingOpen ? 1200 : 1800;
+    if (now - lastLaunch >= interval) {
       lastLaunch = now;
       launchRocket();
-      if (greetingOpen && Math.random() < 0.75) launchRocket();
-      if (greetingOpen && Math.random() < 0.35) launchRocket();
-    }
-    // 周期性齐射
-    if (greetingOpen && now - lastFinale > 5200) {
-      lastFinale = now;
-      for (i = 0; i < (isSmall ? 3 : 5); i += 1) {
-        launchRocket({ tx: width * (0.1 + 0.8 * (i + 0.5) / (isSmall ? 3 : 5)), ty: height * (0.12 + Math.random() * 0.2) });
-      }
     }
 
     // 上升的烟花与拖尾
@@ -1018,7 +1173,7 @@
       ctx.arc(rk.x, rk.y, 2.4, 0, Math.PI * 2);
       ctx.fill();
       if (Math.random() < 0.6) {
-        sparks.push({ x: rk.x + (Math.random() - 0.5) * 3, y: rk.y + 4, px: rk.x, py: rk.y, vx: (Math.random() - 0.5) * 0.6, vy: 1 + Math.random(), life: 0.5, decay: 0.05, color: "#ffcf6b", size: 1, gravity: 0.01, crackle: false, trail: false });
+        sparks.push({ x: rk.x + (Math.random() - 0.5) * 3, y: rk.y + 4, px: rk.x, py: rk.y, vx: (Math.random() - 0.5) * 0.6, vy: 1 + Math.random(), life: 0.5, decay: 0.05, color: "#ffcf6b", size: 1, gravity: 0.01, trail: false });
       }
       if (rk.y <= rk.ty || rk.vy >= -0.5) {
         explode(rk.x, rk.y, rk.color);
@@ -1026,10 +1181,10 @@
       }
     }
 
-    // 爆炸闪光
+    // 柔和爆炸光晕（透明度上限 0.18，缓慢衰减，避免高频强光闪烁）
     for (i = flashes.length - 1; i >= 0; i -= 1) {
       var fl = flashes[i];
-      fl.life -= 0.08;
+      fl.life -= 0.025;
       if (fl.life <= 0) {
         flashes.splice(i, 1);
         continue;
@@ -1038,14 +1193,14 @@
       var g = ctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, rad);
       g.addColorStop(0, fl.color);
       g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.globalAlpha = fl.life * 0.45 * dim;
+      ctx.globalAlpha = Math.min(0.18, fl.life * 0.18) * dim;
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(fl.x, fl.y, rad, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 火花与拖尾
+    // 火花与拖尾（移除逐帧随机闪烁，平滑淡出）
     for (var p = sparks.length - 1; p >= 0; p -= 1) {
       var sp = sparks[p];
       sp.px = sp.x;
@@ -1056,16 +1211,11 @@
       sp.y += sp.vy;
       sp.life -= sp.decay;
       if (sp.life <= 0) {
-        if (sp.crackle && Math.random() < 0.5 && sparks.length < 1400) {
-          for (var k = 0; k < 3; k += 1) {
-            sparks.push({ x: sp.x, y: sp.y, px: sp.x, py: sp.y, vx: (Math.random() - 0.5) * 2.4, vy: (Math.random() - 0.5) * 2.4, life: 0.6, decay: 0.05, color: "#ffffff", size: 1, gravity: 0.02, crackle: false, trail: false });
-          }
-        }
         sparks.splice(p, 1);
         continue;
       }
-      var flick = sp.life < 0.45 && Math.random() < 0.35 ? 0.35 : 1;
-      ctx.globalAlpha = Math.max(0, sp.life) * dim * flick;
+      var sparkAlpha = Math.max(0, sp.life) * dim;
+      ctx.globalAlpha = sparkAlpha;
       if (sp.trail) {
         ctx.strokeStyle = sp.color;
         ctx.lineWidth = sp.size;
@@ -1079,7 +1229,7 @@
       ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
       ctx.fill();
       if (sp.size > 1.6) {
-        ctx.globalAlpha = Math.max(0, sp.life) * dim * flick * 0.22;
+        ctx.globalAlpha = sparkAlpha * 0.22;
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, sp.size * 2.6, 0, Math.PI * 2);
         ctx.fill();
@@ -1106,30 +1256,39 @@
     if (ctx) ctx.clearRect(0, 0, width, height);
   }
 
-  function onKeydown(e) {
+  function onFallbackKeydown(e) {
+    if (hasFocusManager()) return;
     if (e.key === "Escape" && enabled && greetingOpen) {
       dismissGreeting();
     }
   }
 
   function init() {
+    if (initialized || isExpired()) return;
+    initialized = true;
     buildDom();
     var footer = document.getElementById("navFooter");
     if (footer && typeof ResizeObserver === "function") {
       new ResizeObserver(applyControlsPosition).observe(footer);
     }
     syncUi();
-    if (enabled) startAnimation();
-    // 口令验证页锁定时先不播放，解锁后再尝试自动播放。
-    if (document.documentElement.getAttribute("data-access-locked") === "true") {
-      window.addEventListener("mq-access-unlocked", function () {
-        if (enabled) tryAutoplayMusic();
-      }, { once: true });
-    } else if (enabled) {
-      tryAutoplayMusic();
+    if (enabled && greetingOpen) {
+      openGreetingModal();
     }
+    if (enabled && !reducedMotion) startAnimation();
+
+    if (reducedMotionQuery) {
+      if (typeof reducedMotionQuery.addEventListener === "function") {
+        reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
+      } else if (typeof reducedMotionQuery.addListener === "function") {
+        reducedMotionQuery.addListener(handleReducedMotionChange);
+      }
+    }
+
     window.addEventListener("resize", resize);
-    document.addEventListener("keydown", onKeydown);
+    if (!hasFocusManager()) {
+      document.addEventListener("keydown", onFallbackKeydown);
+    }
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) {
         if (rafId) window.cancelAnimationFrame(rafId);
@@ -1150,22 +1309,40 @@
     });
     window.addEventListener("storage", function (e) {
       if (e.key === MUSIC_KEY) {
-        var want = e.newValue !== "off";
-        musicWanted = want;
-        if (!want) stopMusic(true);
+        if (e.newValue === "off") {
+          musicWanted = false;
+          stopMusic(true);
+        }
         syncUi();
         return;
       }
       if (e.key !== STORAGE_KEY) return;
       var next = e.newValue !== "off";
-      if (next !== enabled) setEnabled(next, false);
+      if (next !== enabled) setEnabled(next, false, false);
     });
+  }
+
+  function boot() {
+    if (isExpired()) return;
+    // 口令验证页锁定时延迟初始化，避免贺卡弹窗与口令锁弹窗争夺焦点。
+    if (document.documentElement && document.documentElement.getAttribute("data-access-locked") === "true") {
+      window.addEventListener("mq-access-unlocked", function () {
+        init();
+      }, { once: true });
+      return;
+    }
+    init();
   }
 
   window.__biochemNewYear2027 = {
     STORAGE_KEY: STORAGE_KEY,
+    MUSIC_KEY: MUSIC_KEY,
+    POS_KEY: POS_KEY,
+    HOLIDAY_SUNSET_ISO: HOLIDAY_SUNSET_ISO,
+    DOCK_PRESETS: DOCK_PRESETS.slice(),
+    isExpired: isExpired,
     isEnabled: function () { return enabled; },
-    setEnabled: function (v) { setEnabled(v, true); },
+    setEnabled: function (v) { setEnabled(v, true, false); },
     isMusicPlaying: function () { return music.playing; },
     audioState: function () {
       if (!music.audio) return "none";
@@ -1173,13 +1350,15 @@
     },
     isAudible: isAudible,
     audioUrl: AUDIO_URL,
-    MUSIC_KEY: MUSIC_KEY,
-    musicWanted: function () { return musicWanted; }
+    musicWanted: function () { return musicWanted; },
+    cycleDockPreset: cycleDockPreset
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
+  if (!isExpired()) {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", boot, { once: true });
+    } else {
+      boot();
+    }
   }
 })();
