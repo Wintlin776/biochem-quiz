@@ -2,6 +2,9 @@
 :root {
   --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --q-font-size: 1.0625rem;
+  --body-font-size: 0.95rem;
+  --font-scale: 1;
 
   --radius: var(--card-radius);
   --radius-sm: var(--control-radius);
@@ -944,8 +947,25 @@ html[data-theme="swiss"] .theme-option.is-active .theme-option-check {
   color: #E10600;
 }
 
+/* Global Reading Font Size Tokens (shared across all 11 pages) */
+html[data-font="lg"] {
+  --q-font-size: 1.1875rem;
+  --body-font-size: 1.03rem;
+  --font-scale: 1.085;
+}
+
+html[data-font="xl"] {
+  --q-font-size: 1.3125rem;
+  --body-font-size: 1.125rem;
+  --font-scale: 1.18;
+}
+
 /* Base Resets & Accessibility Utilities */
 *, *::before, *::after { box-sizing: border-box; }
+
+html {
+  font-size: 16px;
+}
 
 html, body {
   margin: 0;
@@ -955,6 +975,10 @@ html, body {
   font-family: var(--font-body);
   line-height: var(--line-height);
   -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-size: var(--body-font-size);
 }
 
 input::placeholder,
@@ -1318,7 +1342,54 @@ dialog.modal-dialog.settings-dialog {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: 18px;
+}
+.settings-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px calc(11px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: calc(0.78rem * var(--font-scale, 1));
+  line-height: 1.4;
+}
+.settings-sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--muted);
+}
+.settings-footer[data-sync-state="pending"] .settings-sync-dot,
+.settings-footer[data-sync-state="syncing"] .settings-sync-dot {
+  background: var(--mid);
+}
+.settings-footer[data-sync-state="synced"] .settings-sync-dot {
+  background: var(--good);
+}
+.settings-footer[data-sync-state="error"] .settings-sync-dot {
+  background: var(--bad);
+}
+.settings-sync-status {
+  min-width: 0;
+  color: var(--ink-2);
+}
+.settings-footer[data-sync-state="pending"] .settings-sync-status,
+.settings-footer[data-sync-state="syncing"] .settings-sync-status {
+  color: var(--ink);
+}
+html[data-font="lg"] .settings-item-title,
+html[data-font="xl"] .settings-item-title {
+  font-size: calc(0.88rem * var(--font-scale, 1));
+}
+html[data-font="lg"] .settings-item-desc,
+html[data-font="xl"] .settings-item-desc,
+html[data-font="lg"] .settings-slider-label,
+html[data-font="xl"] .settings-slider-label {
+  font-size: calc(0.76rem * var(--font-scale, 1));
 }
 .settings-custom-sections {
   display: flex;

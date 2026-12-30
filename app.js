@@ -402,6 +402,8 @@
       version: 1,
       updatedAt: 0,
       prefsUpdatedAt: 0,
+      globalPrefsUpdatedAt: 0,
+      coursePrefsUpdatedAt: 0,
       sessionUpdatedAt: 0,
       records: {},
       prefs: {
@@ -462,11 +464,20 @@
       parsed = null;
     }
 
+    const legacyPrefsTs = parsed && typeof parsed === "object" ? (Number(parsed.prefsUpdatedAt) || 0) : 0;
+    const parsedGlobalPrefsTs = parsed && typeof parsed === "object" && parsed.globalPrefsUpdatedAt !== undefined && parsed.globalPrefsUpdatedAt !== null
+      ? (Number(parsed.globalPrefsUpdatedAt) || 0)
+      : legacyPrefsTs;
+    const parsedCoursePrefsTs = parsed && typeof parsed === "object" && parsed.coursePrefsUpdatedAt !== undefined && parsed.coursePrefsUpdatedAt !== null
+      ? (Number(parsed.coursePrefsUpdatedAt) || 0)
+      : legacyPrefsTs;
     const mem = parsed && typeof parsed === "object"
       ? {
           version: 1,
           updatedAt: Number(parsed.updatedAt) || 0,
-          prefsUpdatedAt: Number(parsed.prefsUpdatedAt) || 0,
+          prefsUpdatedAt: Math.max(legacyPrefsTs, parsedGlobalPrefsTs, parsedCoursePrefsTs),
+          globalPrefsUpdatedAt: parsedGlobalPrefsTs,
+          coursePrefsUpdatedAt: parsedCoursePrefsTs,
           sessionUpdatedAt: Number(parsed.sessionUpdatedAt) || 0,
           records: parsed.records && typeof parsed.records === "object" ? parsed.records : {},
           prefs: Object.assign(base.prefs, parsed.prefs || {}, {
@@ -580,11 +591,12 @@
       const globalState = window.MedicalQuizTheme.getPrefsState();
       const globalPrefs = globalState && globalState.prefs;
       const globalTs = Number(globalState && globalState.updatedAt) || 0;
-      const localTs = Number(memory.prefsUpdatedAt) || 0;
-      if (globalPrefs && (globalTs >= localTs || localTs === 0)) {
+      const localGlobalTs = Number(memory.globalPrefsUpdatedAt) || 0;
+      if (globalPrefs && (globalTs >= localGlobalTs || localGlobalTs === 0)) {
         Object.assign(memory.prefs, globalPrefs);
-        if (globalTs > localTs) {
-          memory.prefsUpdatedAt = globalTs;
+        if (globalTs > localGlobalTs) {
+          memory.globalPrefsUpdatedAt = globalTs;
+          memory.prefsUpdatedAt = Math.max(Number(memory.prefsUpdatedAt) || 0, globalTs);
         }
       }
     }
@@ -746,9 +758,19 @@
     memory.updatedAt = now;
   }
 
-  function touchPrefs() {
+  function touchPrefs(scope = "course") {
     const now = Date.now();
-    memory.prefsUpdatedAt = now;
+    if (scope === "global") {
+      memory.globalPrefsUpdatedAt = now;
+    } else {
+      memory.coursePrefsUpdatedAt = now;
+    }
+    memory.prefsUpdatedAt = Math.max(
+      Number(memory.prefsUpdatedAt) || 0,
+      Number(memory.globalPrefsUpdatedAt) || 0,
+      Number(memory.coursePrefsUpdatedAt) || 0,
+      now
+    );
     memory.updatedAt = now;
   }
 
@@ -758,8 +780,8 @@
 
   function mergeMemories(localMem, remoteMem) {
     const base = defaultMemory();
-    const loc = Object.assign({}, base, localMem || {});
-    const rem = Object.assign({}, base, remoteMem || {});
+    const loc = localMem && typeof localMem === "object" ? localMem : {};
+    const rem = remoteMem && typeof remoteMem === "object" ? remoteMem : {};
     const merged = mergeRawMemories(loc, rem);
     const mergedPrefs = Object.assign({}, base.prefs, merged.prefs);
     mergedPrefs.chapterTags = mergedPrefs.chapterTags && typeof mergedPrefs.chapterTags === "object" && !Array.isArray(mergedPrefs.chapterTags)
@@ -776,6 +798,8 @@
       version: 1,
       updatedAt: merged.updatedAt,
       prefsUpdatedAt: merged.prefsUpdatedAt,
+      globalPrefsUpdatedAt: merged.globalPrefsUpdatedAt,
+      coursePrefsUpdatedAt: merged.coursePrefsUpdatedAt,
       sessionUpdatedAt: merged.sessionUpdatedAt,
       records: merged.records,
       prefs: mergedPrefs,
@@ -874,7 +898,7 @@
     invalidateStatsCache();
     saveMemory(true);
     saveSession(true);
-    applyPrefs();
+    applyPrefs({ syncGlobal: true });
 
     // Keep the current question, revealed answer and cursor during background sync.
     if (state.view === "loading") {
@@ -1238,7 +1262,7 @@
     next[tag] = !next[tag];
     if (next.outOfScope || next.poop) memory.prefs.chapterTags[key] = next;
     else delete memory.prefs.chapterTags[key];
-    memory.prefsUpdatedAt = Date.now();
+    touchPrefs("course");
     invalidateStatsCache(chNum);
     saveMemory(false, { sync: "scheduled" });
     const name = tag === "outOfScope" ? "超纲" : "💩";
@@ -1311,7 +1335,7 @@
     } else {
       memory.prefs.chapterSubtopics[key] = { mode, include, exclude };
     }
-    memory.prefsUpdatedAt = Date.now();
+    touchPrefs("course");
     saveMemory(false, { sync: "scheduled" });
   }
 
@@ -1876,29 +1900,39 @@
   }
 
   // Apply theme & font size
-  function applyPrefs() {
+  function applyPrefs(options = {}) {
     syncAutoNextUI();
     syncShuffleUI();
     syncKeyboardShortcutsUI();
     syncFontSizeUI();
     const theme = memory.prefs.theme || "system";
+    const syncGlobal = Boolean(options && options.syncGlobal);
     if (window.MedicalQuizTheme) {
-      window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: false, source: "prefs" });
-      if (typeof window.MedicalQuizTheme.setPrefs === "function") {
-        window.MedicalQuizTheme.setPrefs({
-          autoNext: !!memory.prefs.autoNext,
-          autoNextDelayMs: getAutoNextDelayMs(),
-          shuffleQuestions: !!memory.prefs.shuffleQuestions,
-          shuffleOptions: !!memory.prefs.shuffleOptions,
-          keyboardShortcuts: isKeyboardShortcutsEnabled(),
-          fontSize: memory.prefs.fontSize || "md",
-        }, {
-          persist: true,
-          propagateCourses: true,
-          silent: false,
-          source: "prefs",
-          updatedAt: memory.prefsUpdatedAt || Date.now(),
-        });
+      if (syncGlobal) {
+        const globalState = typeof window.MedicalQuizTheme.getPrefsState === "function"
+          ? window.MedicalQuizTheme.getPrefsState()
+          : null;
+        const currentGlobalTs = Number(globalState && globalState.updatedAt) || 0;
+        const memGlobalTs = Number(memory.globalPrefsUpdatedAt) || 0;
+        if (memGlobalTs > currentGlobalTs) {
+          window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: false, source: "prefs" });
+          if (typeof window.MedicalQuizTheme.setPrefs === "function") {
+            window.MedicalQuizTheme.setPrefs({
+              autoNext: !!memory.prefs.autoNext,
+              autoNextDelayMs: getAutoNextDelayMs(),
+              shuffleQuestions: !!memory.prefs.shuffleQuestions,
+              shuffleOptions: !!memory.prefs.shuffleOptions,
+              keyboardShortcuts: isKeyboardShortcutsEnabled(),
+              fontSize: memory.prefs.fontSize || "md",
+            }, {
+              persist: true,
+              propagateCourses: true,
+              silent: false,
+              source: "prefs",
+              updatedAt: memGlobalTs,
+            });
+          }
+        }
       }
     } else {
       const resolved = theme === "system"
@@ -4191,11 +4225,11 @@
       $("btnExamShuffleOptions")?.addEventListener("click", () => {
         const next = !memory.prefs.shuffleOptions;
         memory.prefs.shuffleOptions = next;
-        memory.prefsUpdatedAt = Date.now();
+        touchPrefs("global");
         syncShuffleUI();
         window.MedicalQuizTheme?.setPrefs?.(
           { shuffleOptions: next },
-          { persist: true, propagateCourses: true, silent: false, source: "prefs", updatedAt: memory.prefsUpdatedAt },
+          { persist: true, propagateCourses: true, silent: false, source: "prefs", updatedAt: memory.globalPrefsUpdatedAt },
         );
         saveMemory(false, { sync: "scheduled" });
         showToast(next ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已关闭选项乱序");
@@ -8361,7 +8395,7 @@
         autoNextBtn.addEventListener("click", () => {
           const next = !memory.prefs.autoNext;
           memory.prefs.autoNext = next;
-          memory.prefsUpdatedAt = Date.now();
+          touchPrefs("global");
           if (!next) cancelAutoNext();
           syncAutoNextUI();
           saveMemory(false, { sync: "scheduled" });
@@ -8377,7 +8411,7 @@
         });
         autoNextDelaySlider.addEventListener("change", () => {
           memory.prefs.autoNextDelayMs = readSliderMs();
-          touchPrefs();
+          touchPrefs("global");
           syncAutoNextUI();
           saveMemory(false, { sync: "scheduled" });
           showToast(`自动跳题时间：${formatAutoNextDelaySec(memory.prefs.autoNextDelayMs)}`);
@@ -8388,7 +8422,7 @@
         shuffleQuestionsBtn.addEventListener("click", () => {
           const next = !memory.prefs.shuffleQuestions;
           memory.prefs.shuffleQuestions = next;
-          memory.prefsUpdatedAt = Date.now();
+          touchPrefs("global");
           if (next) rotateShuffleSeed();
           syncShuffleUI();
           saveMemory(false, { sync: "scheduled" });
@@ -8405,7 +8439,7 @@
         shuffleOptionsBtn.addEventListener("click", () => {
           const next = !memory.prefs.shuffleOptions;
           memory.prefs.shuffleOptions = next;
-          memory.prefsUpdatedAt = Date.now();
+          touchPrefs("global");
           syncShuffleUI();
           saveMemory(false, { sync: "scheduled" });
           showToast(next ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已恢复选项默认顺序");
@@ -8417,7 +8451,7 @@
         keyboardShortcutsBtn.addEventListener("click", () => {
           const next = !isKeyboardShortcutsEnabled();
           memory.prefs.keyboardShortcuts = next;
-          memory.prefsUpdatedAt = Date.now();
+          touchPrefs("global");
           syncKeyboardShortcutsUI();
           saveMemory(true, { sync: "scheduled" });
           showToast(next ? "已开启单字符快捷键" : "已关闭单字符快捷键（方向键、空格与 Esc 仍可用）");
@@ -8554,7 +8588,7 @@
         const valid = next === "lg" || next === "xl" ? next : "md";
         if (memory.prefs.fontSize === valid) return;
         memory.prefs.fontSize = valid;
-        touchPrefs();
+        touchPrefs("global");
         applyPrefs();
         saveMemory(false, { sync: "scheduled" });
         showToast(valid === "md" ? "字号：标准" : valid === "lg" ? "字号：大号" : "字号：特大");
@@ -8595,7 +8629,7 @@
         if (memory.prefs.theme !== nextPref) {
           memory.prefs.theme = nextPref;
           if (!detail || detail.source !== "storage") {
-            touchPrefs();
+            touchPrefs("global");
             saveMemory(false, { sync: "scheduled" });
           }
         }
@@ -8674,7 +8708,9 @@
           }
 
           if (isCommit && !isStorage) {
-            memory.prefsUpdatedAt = (detail && Number(detail.updatedAt)) || Date.now();
+            const nextTs = (detail && Number(detail.updatedAt)) || Date.now();
+            memory.globalPrefsUpdatedAt = Math.max(Number(memory.globalPrefsUpdatedAt) || 0, nextTs);
+            memory.prefsUpdatedAt = Math.max(Number(memory.prefsUpdatedAt) || 0, memory.globalPrefsUpdatedAt);
             saveMemory(changed.has("keyboardShortcuts"), { sync: "scheduled" });
           }
         });
@@ -9566,10 +9602,33 @@
     function applyImportedBackup(parsed) {
       const base = defaultMemory();
       const now = Date.now();
+      const prevGlobalPrefs = {
+        theme: window.MedicalQuizTheme
+          ? (typeof window.MedicalQuizTheme.getThemePreference === "function"
+              ? window.MedicalQuizTheme.getThemePreference()
+              : window.MedicalQuizTheme.getTheme())
+          : (memory.prefs && memory.prefs.theme) || base.prefs.theme,
+        ...(window.MedicalQuizTheme && typeof window.MedicalQuizTheme.getPrefs === "function"
+          ? window.MedicalQuizTheme.getPrefs()
+          : {
+              fontSize: (memory.prefs && memory.prefs.fontSize) || base.prefs.fontSize,
+              autoNext: Boolean(memory.prefs && memory.prefs.autoNext),
+              autoNextDelayMs: getAutoNextDelayMs(),
+              shuffleQuestions: Boolean(memory.prefs && memory.prefs.shuffleQuestions),
+              shuffleOptions: Boolean(memory.prefs && memory.prefs.shuffleOptions),
+              keyboardShortcuts: isKeyboardShortcutsEnabled(),
+            }),
+      };
+      const themeGlobalTs = window.MedicalQuizTheme && typeof window.MedicalQuizTheme.getPrefsState === "function"
+        ? (Number(window.MedicalQuizTheme.getPrefsState()?.updatedAt) || 0)
+        : 0;
+      const preservedGlobalTs = Math.max(Number(memory.globalPrefsUpdatedAt) || 0, themeGlobalTs);
       memory = {
         version: 1,
         updatedAt: now,
-        prefsUpdatedAt: now,
+        prefsUpdatedAt: Math.max(now, preservedGlobalTs),
+        globalPrefsUpdatedAt: preservedGlobalTs,
+        coursePrefsUpdatedAt: now,
         sessionUpdatedAt: now,
         records: parsed.records,
         prefs: Object.assign(base.prefs, parsed.prefs || {}, {
@@ -9579,10 +9638,7 @@
           chapterSubtopics: typeof normalizeChapterSubtopicsMap === "function"
             ? normalizeChapterSubtopicsMap(parsed.prefs && parsed.prefs.chapterSubtopics)
             : {},
-          keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
-            ? parsed.prefs.keyboardShortcuts
-            : true,
-        }),
+        }, normalizeSrsPrefs(parsed.prefs), prevGlobalPrefs),
         lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
         examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
       };
@@ -9592,7 +9648,7 @@
       invalidateStatsCache();
       saveMemory(true, { sync: "force" });
       saveSession(true);
-      applyPrefs();
+      applyPrefs({ syncGlobal: false });
       rebuildListAndRender(false);
       const st = computeGlobalStats();
       $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;

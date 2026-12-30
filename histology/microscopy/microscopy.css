@@ -376,3 +376,20 @@
   min-height: 44px;
   font-size: 1.25rem;
 }
+
+/* Global Reading Font Size Scaling (histology/microscopy) */
+html[data-font="lg"] .microscopy-intro p,
+html[data-font="xl"] .microscopy-intro p,
+html[data-font="lg"] .microscopy-panel,
+html[data-font="xl"] .microscopy-panel,
+html[data-font="lg"] #image-status,
+html[data-font="xl"] #image-status,
+html[data-font="lg"] #source,
+html[data-font="xl"] #source {
+  font-size: var(--body-font-size);
+}
+html[data-font="lg"] .microscopy-panel h2,
+html[data-font="xl"] .microscopy-panel h2 {
+  font-size: var(--q-font-size);
+}
+

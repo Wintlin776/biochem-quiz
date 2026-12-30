@@ -7,6 +7,7 @@
 
   const STORAGE_KEY = "portal_theme";
   const PREFS_STORAGE_KEY = "portal_quiz_prefs_v1";
+  const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
   const SYSTEM_THEME_ID = "system";
   const AUTO_NEXT_DELAY_MIN_MS = 200;
   const AUTO_NEXT_DELAY_MAX_MS = 3000;
@@ -21,13 +22,14 @@
     "keyboardShortcuts",
     "fontSize",
   ];
-  const COURSE_MEM_KEYS = [
-    "biochem_quiz_memory_v1",
-    "histology_quiz_memory_v1",
-    "immunology_quiz_memory_v1",
-    "mayuan_quiz_memory_v1",
-    "anatomy_quiz_memory_v1",
+  const COURSE_IDS = [
+    "biochem",
+    "histology",
+    "immunology",
+    "mayuan",
+    "anatomy",
   ];
+  const COURSE_MEM_KEYS = COURSE_IDS.map(id => `${id}_quiz_memory_v1`);
 
   const THEMES = [
     {
@@ -330,20 +332,73 @@
     return null;
   }
 
+  function getConfiguredSharedSyncKey() {
+    const raw = readStorage(SHARED_SYNC_KEY);
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    return trimmed.length >= 6 ? trimmed : "";
+  }
+
+  function markCourseSyncPending(courseId, sharedKey) {
+    const key = sharedKey || getConfiguredSharedSyncKey();
+    if (!key) return;
+    const cfgKey = `${courseId}_quiz_sync_cfg_v1`;
+    let cfg = null;
+    try {
+      const raw = readStorage(cfgKey);
+      if (raw) cfg = JSON.parse(raw);
+    } catch {}
+    if (!cfg || typeof cfg !== "object") {
+      cfg = { key, lastSyncedAt: 0, replace: false, baseRev: 0, pending: true };
+    } else {
+      if (!cfg.key) cfg.key = key;
+      cfg.pending = true;
+    }
+    writeStorage(cfgKey, JSON.stringify(cfg));
+  }
+
+  function markAllConfiguredCoursesPending() {
+    const sharedKey = getConfiguredSharedSyncKey();
+    if (!sharedKey) return false;
+    for (let i = 0; i < COURSE_IDS.length; i++) {
+      markCourseSyncPending(COURSE_IDS[i], sharedKey);
+    }
+    return true;
+  }
+
+  function hasAnyPendingCourseSync() {
+    if (!getConfiguredSharedSyncKey()) return false;
+    for (let i = 0; i < COURSE_IDS.length; i++) {
+      const raw = readStorage(`${COURSE_IDS[i]}_quiz_sync_cfg_v1`);
+      if (!raw) continue;
+      try {
+        const cfg = JSON.parse(raw);
+        if (cfg && cfg.pending === true) return true;
+      } catch {}
+    }
+    return false;
+  }
+
   function propagateToCourseMemories(themeId) {
     const now = Date.now();
-    for (let i = 0; i < COURSE_MEM_KEYS.length; i++) {
-      const key = COURSE_MEM_KEYS[i];
+    let anyTouched = false;
+    for (let i = 0; i < COURSE_IDS.length; i++) {
+      const key = `${COURSE_IDS[i]}_quiz_memory_v1`;
       const raw = readStorage(key);
       if (!raw) continue;
       try {
         const mem = JSON.parse(raw);
         if (mem && mem.prefs && typeof mem.prefs === "object" && mem.prefs.theme !== themeId) {
           mem.prefs.theme = themeId;
-          mem.prefsUpdatedAt = now;
+          mem.globalPrefsUpdatedAt = Math.max(Number(mem.globalPrefsUpdatedAt) || 0, now);
+          mem.prefsUpdatedAt = Math.max(Number(mem.prefsUpdatedAt) || 0, now);
+          mem.updatedAt = Math.max(Number(mem.updatedAt) || 0, now);
           writeStorage(key, JSON.stringify(mem));
+          anyTouched = true;
         }
       } catch {}
+    }
+    if (anyTouched || getConfiguredSharedSyncKey()) {
+      markAllConfiguredCoursesPending();
     }
   }
 
@@ -410,7 +465,9 @@
       try {
         const parsed = JSON.parse(raw);
         if (!parsed || !parsed.prefs || typeof parsed.prefs !== "object") continue;
-        const ts = Number(parsed.prefsUpdatedAt) || Number(parsed.updatedAt) || 0;
+        const ts = parsed.globalPrefsUpdatedAt !== undefined && parsed.globalPrefsUpdatedAt !== null
+          ? (Number(parsed.globalPrefsUpdatedAt) || 0)
+          : (Number(parsed.prefsUpdatedAt) || Number(parsed.updatedAt) || 0);
         const hasAny = SHARED_PREF_KEYS.some(k => parsed.prefs[k] !== undefined);
         if (!hasAny) continue;
         if (!best || (course && i === 0 && best.ts === 0) || ts > best.ts) {
@@ -446,27 +503,36 @@
 
   function propagatePrefsToCourseMemories(nextPrefs, updatedAt) {
     const ts = Number(updatedAt) || Date.now();
-    for (let i = 0; i < COURSE_MEM_KEYS.length; i++) {
-      const key = COURSE_MEM_KEYS[i];
+    const sharedKey = getConfiguredSharedSyncKey();
+    for (let i = 0; i < COURSE_IDS.length; i++) {
+      const courseId = COURSE_IDS[i];
+      const key = `${courseId}_quiz_memory_v1`;
       const raw = readStorage(key);
-      if (!raw) continue;
-      try {
-        const mem = JSON.parse(raw);
-        if (!mem || typeof mem !== "object") continue;
-        if (!mem.prefs || typeof mem.prefs !== "object") mem.prefs = {};
-        let dirty = false;
-        for (let kIdx = 0; kIdx < SHARED_PREF_KEYS.length; kIdx++) {
-          const k = SHARED_PREF_KEYS[kIdx];
-          if (mem.prefs[k] !== nextPrefs[k]) {
-            mem.prefs[k] = nextPrefs[k];
-            dirty = true;
+      if (raw) {
+        try {
+          const mem = JSON.parse(raw);
+          if (mem && typeof mem === "object") {
+            if (!mem.prefs || typeof mem.prefs !== "object") mem.prefs = {};
+            let dirty = false;
+            for (let kIdx = 0; kIdx < SHARED_PREF_KEYS.length; kIdx++) {
+              const k = SHARED_PREF_KEYS[kIdx];
+              if (mem.prefs[k] !== nextPrefs[k]) {
+                mem.prefs[k] = nextPrefs[k];
+                dirty = true;
+              }
+            }
+            if (dirty || (Number(mem.globalPrefsUpdatedAt) || 0) < ts) {
+              mem.globalPrefsUpdatedAt = Math.max(Number(mem.globalPrefsUpdatedAt) || 0, ts);
+              mem.prefsUpdatedAt = Math.max(Number(mem.prefsUpdatedAt) || 0, ts);
+              mem.updatedAt = Math.max(Number(mem.updatedAt) || 0, ts);
+              writeStorage(key, JSON.stringify(mem));
+            }
           }
-        }
-        if (dirty) {
-          mem.prefsUpdatedAt = Math.max(Number(mem.prefsUpdatedAt) || 0, ts);
-          writeStorage(key, JSON.stringify(mem));
-        }
-      } catch {}
+        } catch {}
+      }
+      if (sharedKey) {
+        markCourseSyncPending(courseId, sharedKey);
+      }
     }
   }
 
@@ -480,6 +546,37 @@
   const mountedPickers = [];
   let settingsModal = null;
   let activeSettingsTrigger = null;
+  let customSyncFooterState = null;
+
+  function refreshSyncFooter(overrideState, overrideMessage) {
+    if (overrideState !== undefined) {
+      customSyncFooterState = overrideState ? { state: String(overrideState), message: String(overrideMessage || "") } : null;
+    }
+    if (!settingsModal || !settingsModal.syncFooter || !settingsModal.syncStatus) return;
+    let state = "local";
+    let message = "全局偏好独立保存于本机 · 开启云同步可跨端生效";
+    if (customSyncFooterState) {
+      state = customSyncFooterState.state;
+      message = customSyncFooterState.message || message;
+    } else if (typeof window !== "undefined" && window.location && window.location.protocol === "file:") {
+      state = "offline";
+      message = "全局偏好独立保存于本机 · 离线模式不触发云同步";
+    } else if (getConfiguredSharedSyncKey()) {
+      if (hasAnyPendingCourseSync()) {
+        state = "pending";
+        message = "全局偏好已独立保存 · 待同步至云端";
+      } else {
+        state = "synced";
+        message = "全局偏好已独立保存 · 已开启跨端云同步";
+      }
+    }
+    settingsModal.syncFooter.setAttribute("data-sync-state", state);
+    settingsModal.syncStatus.textContent = message;
+  }
+
+  function setSyncStatus(state, message) {
+    refreshSyncFooter(state, message);
+  }
 
   function applyDomTheme(prefId) {
     const pref = normalizeThemePreference(prefId);
@@ -632,12 +729,14 @@
       );
       if (opts.propagateCourses !== false && opts.source !== "storage") {
         propagatePrefsToCourseMemories(currentPrefs, currentPrefsUpdatedAt);
+        customSyncFooterState = null;
       }
     } else if (opts.source === "storage" && Number(opts.updatedAt) > 0) {
       currentPrefsUpdatedAt = Math.max(currentPrefsUpdatedAt, Number(opts.updatedAt));
     }
 
     syncPrefsUI();
+    refreshSyncFooter();
 
     if ((changedKeys.length > 0 || opts.forceNotify === true) && !opts.silent) {
       notifyPrefsListeners(changedKeys, opts);
@@ -1308,6 +1407,22 @@
 
     closeBtn.addEventListener("click", () => closeSettings(true));
 
+    const syncFooter = document.createElement("div");
+    syncFooter.id = "settingsSyncFooter";
+    syncFooter.className = "settings-footer";
+    syncFooter.setAttribute("data-sync-state", "local");
+    const syncDot = document.createElement("span");
+    syncDot.className = "settings-sync-dot";
+    syncDot.setAttribute("aria-hidden", "true");
+    const syncStatus = document.createElement("span");
+    syncStatus.id = "settingsSyncStatus";
+    syncStatus.className = "settings-sync-status";
+    syncStatus.setAttribute("role", "status");
+    syncStatus.setAttribute("aria-live", "polite");
+    syncFooter.appendChild(syncDot);
+    syncFooter.appendChild(syncStatus);
+    card.appendChild(syncFooter);
+
     dialog.addEventListener("close", () => {
       resetTriggersExpanded();
       const usingFocusManager = Boolean(
@@ -1353,6 +1468,8 @@
       themeGrid,
       currentBadge,
       systemDesc: systemDescEl,
+      syncFooter,
+      syncStatus,
       items,
       controls: {
         btnAutoNext,
@@ -1368,12 +1485,14 @@
     };
     syncPickerStates();
     syncPrefsUI();
+    refreshSyncFooter();
     return settingsModal;
   }
 
   function openSettings(triggerEl) {
     const modal = ensureSettingsModal();
     if (!modal) return;
+    refreshSyncFooter();
     const { dialog, closeBtn } = modal;
     activeSettingsTrigger = triggerEl || document.activeElement || null;
     resetTriggersExpanded();
@@ -1582,6 +1701,8 @@
     closeSettings,
     getSettingsContainer,
     closeMenus,
+    setSyncStatus,
+    refreshSyncFooter,
     onChange(fn) {
       if (typeof fn === "function") listeners.add(fn);
       return () => listeners.delete(fn);
