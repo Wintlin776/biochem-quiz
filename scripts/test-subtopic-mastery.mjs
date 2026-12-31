@@ -133,6 +133,7 @@ function createHarness({ loadedChapters = null, fixedNow = 1766640000000 } = {})
   let saveCalls = 0;
 
   const ctx = {
+    communityExcluded: new Set(),
     window: {},
     Date: FakeDate,
     DAY_MS,

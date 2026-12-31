@@ -119,6 +119,10 @@
             <span>笔记</span>
             <span id="navNotesCount" class="nav-count">0</span>
           </button>
+          <button id="openCorrections" class="mode-btn" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 21V4q4-3 8 0t8 0v11q-4 3-8 0t-8 0"/></svg>
+            <span>纠错中心</span><span id="correctionCount" class="nav-count">0</span>
+          </button>
           <button class="mode-btn" data-mode="excluded">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
             <span>超纲 / 💩</span>
@@ -396,6 +400,7 @@
             <div class="lang-row"><div class="lang-switch" id="questionLanguage" role="group" aria-label="题目语言"></div></div>
             <div id="groupPromptBanner" class="group-prompt hidden"></div>
 
+            <button id="reportQuestion" type="button" class="correction-trigger" aria-haspopup="dialog">反馈题目</button>
             <div id="qStem" class="q-stem"></div>
 
             <div id="qImages" class="q-images hidden"></div>
@@ -637,6 +642,7 @@
 
   <!-- Progressive chapter-shard loader (falls back to data/questions.js on file://) -->
   <script defer src="utils.js"></script>
+  <script defer src="forum.js"></script>
   <script defer src="live-announcer.js"></script>
   <script defer src="course-loader.js"></script>
   <script defer src="focus-manager.js"></script>

@@ -130,6 +130,7 @@ function createStatsHarness({ data, course, loadedChapters = null, fixedNow = 17
   `;
   const ctx = {
     Date: FakeDate,
+    communityExcluded: new Set(),
     DAY_MS,
     CHAPTERS,
     CHAPTER_MAP,
@@ -221,6 +222,18 @@ function assertSnapshotOutputs(harness, label, expected) {
     const snapTag = snap.chapterTags.get(c.chapter);
     assert.deepEqual(snapTag, activeTag, `${label}: chapter ${c.chapter} tag mismatch`);
   }
+}
+
+// A community vote affects global and chapter counts without creating a private record.
+{
+  const h = createStatsHarness({ data: BIOCHEM_DATA, course: QUIZ_COURSES.biochem });
+  const q = h.QUESTIONS[0];
+  h.ctx.communityExcluded.add(q.id);
+  const snap = h.ctx.computeDashboardSnapshot();
+  assert.equal(snap.global.outOfScope, 1);
+  assert.equal(snap.chapters.get(q.chapter).excluded, 1);
+  assert.equal(h.ctx.isExcluded(q), true);
+  assert.equal(h.memory.records[q.id], undefined);
 }
 
 // 1a. 0% answered (all unseen) on full 2,174-question biochem bank

@@ -152,6 +152,7 @@ class MockDate extends Date {
 }
 
 const ctx = {
+  communityExcluded: new Set(),
   Date: MockDate,
   DAY_MS,
   DEFAULT_REC: Object.freeze({
