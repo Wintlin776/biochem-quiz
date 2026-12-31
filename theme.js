@@ -19,6 +19,7 @@
     "shuffleQuestions",
     "shuffleOptions",
     "examAnswerMode",
+    "examAutoNextOnCorrect",
     "keyboardShortcuts",
     "fontSize",
   ];
@@ -383,6 +384,7 @@
       shuffleQuestions: false,
       shuffleOptions: false,
       examAnswerMode: "afterSubmit",
+      examAutoNextOnCorrect: false,
       keyboardShortcuts: true,
       fontSize: "md",
     };
@@ -396,6 +398,7 @@
       shuffleQuestions: Boolean(src.shuffleQuestions),
       shuffleOptions: Boolean(src.shuffleOptions),
       examAnswerMode: src.examAnswerMode === "perQuestion" ? "perQuestion" : "afterSubmit",
+      examAutoNextOnCorrect: Boolean(src.examAutoNextOnCorrect),
       keyboardShortcuts: typeof src.keyboardShortcuts === "boolean" ? src.keyboardShortcuts : true,
       fontSize: normalizeFontSize(src.fontSize),
     };
@@ -612,6 +615,13 @@
       if (v !== next.examAnswerMode) {
         next.examAnswerMode = v;
         changedKeys.push("examAnswerMode");
+      }
+    }
+    if (src.examAutoNextOnCorrect !== undefined) {
+      const v = Boolean(src.examAutoNextOnCorrect);
+      if (v !== next.examAutoNextOnCorrect) {
+        next.examAutoNextOnCorrect = v;
+        changedKeys.push("examAutoNextOnCorrect");
       }
     }
     if (src.keyboardShortcuts !== undefined) {

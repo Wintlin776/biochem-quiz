@@ -415,6 +415,7 @@
         shuffleQuestions: false,
         shuffleOptions: false,
         examAnswerMode: "afterSubmit", // "afterSubmit" | "perQuestion"
+        examAutoNextOnCorrect: false, // 即时核对模式下答对自动跳题
         keyboardShortcuts: true,
         leftCollapsed: false,
         rightCollapsed: false,
@@ -484,6 +485,7 @@
             shuffleQuestions: Boolean(parsed.prefs && parsed.prefs.shuffleQuestions),
             shuffleOptions: Boolean(parsed.prefs && parsed.prefs.shuffleOptions),
             examAnswerMode: parsed.prefs && parsed.prefs.examAnswerMode === "perQuestion" ? "perQuestion" : "afterSubmit",
+            examAutoNextOnCorrect: Boolean(parsed.prefs && parsed.prefs.examAutoNextOnCorrect),
           }, normalizeSrsPrefs(parsed.prefs)),
           lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
           examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory.slice(0, 20) : [],
@@ -1445,10 +1447,16 @@
       autoNextTimer = null;
     }
   }
+  function autoNextEnabledForCurrentMode() {
+    if (state.mode === "exam") {
+      return isExamInstantCheck() && !!memory.prefs.examAutoNextOnCorrect;
+    }
+    return !!memory.prefs.autoNext;
+  }
   function scheduleAutoNext(expectedQid, delayMs) {
     cancelAutoNext();
-    if (!memory.prefs.autoNext) return;
-    if (state.mode === "exam" || state.mode === "study" || state.view !== "quiz") return;
+    if (!autoNextEnabledForCurrentMode()) return;
+    if (state.mode === "study" || state.view !== "quiz") return;
     if (aiTutor && aiTutor.isOpen()) return;
     if (state.index >= state.list.length - 1) {
       showToast("已是最后一题");
@@ -1456,8 +1464,8 @@
     }
     autoNextTimer = setTimeout(() => {
       autoNextTimer = null;
-      if (!memory.prefs.autoNext || state.view !== "quiz") return;
-      if (state.mode === "exam" || state.mode === "study") return;
+      if (!autoNextEnabledForCurrentMode() || state.view !== "quiz") return;
+      if (state.mode === "study") return;
       if (aiTutor && aiTutor.isOpen()) return;
       const cur = state.list[state.index];
       if (!cur || cur.id !== expectedQid) return;
@@ -3648,6 +3656,12 @@
     }
     const previewEl = $("examPreviewAnswerMode");
     if (previewEl) previewEl.textContent = mode === "perQuestion" ? "每题即时核对" : "交卷后统一显示";
+    const autoNextRow = $("examAutoNextRow");
+    if (autoNextRow) autoNextRow.classList.toggle("hidden", mode !== "perQuestion");
+    const autoNextBtn = $("btnExamAutoNextOnCorrect");
+    if (autoNextBtn) autoNextBtn.setAttribute("aria-checked", String(!!memory.prefs.examAutoNextOnCorrect));
+    const delayLabel = $("examAutoNextDelayLabel");
+    if (delayLabel) delayLabel.textContent = (getAutoNextDelayMs() / 1000).toFixed(1);
   }
 
   function renderExamSetup() {
@@ -3890,6 +3904,18 @@
               <p id="examAnswerModeHint" class="muted-small"></p>
             </fieldset>
 
+            <div id="examAutoNextRow" class="form-row exam-shuffle-row${getExamAnswerMode() === "perQuestion" ? "" : " hidden"}">
+              <button id="btnExamAutoNextOnCorrect" class="auto-next-switch exam-shuffle-switch" type="button" role="switch" aria-checked="${!!memory.prefs.examAutoNextOnCorrect}" title="即时核对模式下答对后自动进入下一题，间隔沿用设置中的自动跳题时间">
+                <span class="auto-next-content">
+                  <svg class="auto-next-track" width="38" height="22" viewBox="0 0 38 22" aria-hidden="true" focusable="false">
+                    <rect width="38" height="22" rx="11" />
+                    <circle cx="11" cy="11" r="8" />
+                  </svg>
+                  <span>答对后自动跳到下一题（间隔 <span id="examAutoNextDelayLabel">${(getAutoNextDelayMs() / 1000).toFixed(1)}</span> 秒，沿用设置中的跳题速度）</span>
+                </span>
+              </button>
+            </div>
+
             <div class="form-row exam-shuffle-row">
               <button id="btnExamShuffleOptions" class="auto-next-switch exam-shuffle-switch" type="button" role="switch" aria-checked="${memory.prefs.shuffleOptions ? "true" : "false"}" title="模拟自测时随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）">
                 <span class="auto-next-content">
@@ -4069,6 +4095,18 @@
         syncExamAnswerModeUI();
         window.MedicalQuizTheme?.setPrefs?.(
           { examAnswerMode: next },
+          { persist: true, propagateCourses: true, silent: true, source: "prefs", updatedAt: memory.prefsUpdatedAt },
+        );
+        saveMemory(false, { sync: "scheduled" });
+      });
+      $("btnExamAutoNextOnCorrect")?.addEventListener("click", () => {
+        const next = !memory.prefs.examAutoNextOnCorrect;
+        memory.prefs.examAutoNextOnCorrect = next;
+        memory.prefsUpdatedAt = Date.now();
+        if (!next) cancelAutoNext();
+        syncExamAnswerModeUI();
+        window.MedicalQuizTheme?.setPrefs?.(
+          { examAutoNextOnCorrect: next },
           { persist: true, propagateCourses: true, silent: true, source: "prefs", updatedAt: memory.prefsUpdatedAt },
         );
         saveMemory(false, { sync: "scheduled" });
@@ -6661,6 +6699,9 @@
         updatedIndex: state.index,
         statsDelta: { done: hadAnswer ? 0 : 1, good: 0, bad: 0 },
       });
+      if (isExamInstantCheck() && optKey === q.answer) {
+        scheduleAutoNext(q.id, getAutoNextDelayMs());
+      }
       return;
     }
     if (state.sessionAnswers[q.id]) return;
@@ -8104,11 +8145,13 @@
         autoNextDelaySlider.addEventListener("input", () => {
           memory.prefs.autoNextDelayMs = readSliderMs();
           syncAutoNextUI();
+          syncExamAnswerModeUI();
         });
         autoNextDelaySlider.addEventListener("change", () => {
           memory.prefs.autoNextDelayMs = readSliderMs();
           touchPrefs();
           syncAutoNextUI();
+          syncExamAnswerModeUI();
           saveMemory(false, { sync: "scheduled" });
           showToast(`自动跳题时间：${formatAutoNextDelaySec(memory.prefs.autoNextDelayMs)}`);
         });
@@ -8342,6 +8385,10 @@
           memory.prefs.autoNextDelayMs = normalizeAutoNextDelayMs(prefs.autoNextDelayMs);
           memory.prefs.shuffleQuestions = !!prefs.shuffleQuestions;
           memory.prefs.shuffleOptions = !!prefs.shuffleOptions;
+          memory.prefs.examAnswerMode = prefs.examAnswerMode === "perQuestion" ? "perQuestion" : "afterSubmit";
+          memory.prefs.examAutoNextOnCorrect = !!prefs.examAutoNextOnCorrect;
+          if (changed.has("examAutoNextOnCorrect") && !memory.prefs.examAutoNextOnCorrect) cancelAutoNext();
+          if (changed.has("examAnswerMode") || changed.has("autoNextDelayMs")) syncExamAnswerModeUI();
           memory.prefs.keyboardShortcuts = prefs.keyboardShortcuts !== false;
           memory.prefs.fontSize = prefs.fontSize === "lg" || prefs.fontSize === "xl" ? prefs.fontSize : "md";
 
@@ -8930,6 +8977,9 @@
         if (state.exam.answers[q.id]) {
           state.exam.revealedIds.add(q.id);
           renderQuizView();
+          if (state.exam.answers[q.id] === q.answer) {
+            scheduleAutoNext(q.id, getAutoNextDelayMs());
+          }
         }
         return;
       }
@@ -9120,6 +9170,7 @@
     });
 
     $("btnSubmitExam").addEventListener("click", e => {
+      cancelAutoNext();
       if (!state.exam.active || state.exam.submitted) return;
       const { objective, unansweredObjective } = getExamProgressCounts();
       if (objective > 0 && unansweredObjective === 0) {
