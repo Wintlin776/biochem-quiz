@@ -168,9 +168,6 @@ button, a { font: inherit; }
   height: 15px;
   transition: transform 180ms var(--ease);
 }
-.portal-stats-details .hint-open { display: none; }
-.portal-stats-details[open] .hint-closed { display: none; }
-.portal-stats-details[open] .hint-open { display: inline; }
 .portal-stats-details[open] .portal-stats-summary-hint svg { transform: rotate(180deg); }
 .portal-stats-details .portal-stats {
   border-block: 0;
@@ -2713,3 +2710,27 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
   }
 }
 
+
+#btnPortalCorrections { margin-left: auto; }
+#forumStatus { font-size: 14px; color: var(--muted); margin: 10px 0; }
+#forumList article { border-top: 1px solid var(--border); padding: 14px 0; overflow-wrap: anywhere; }
+#forumList small { color: var(--muted); }
+#forumList article > a { display: block; margin: 8px 0; color: var(--ink); line-height: 1.55; }
+#forumList a { color: var(--accent); }
+.forum-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.forum-actions > a { margin-left: auto; }
+#forumList button {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  min-height: 38px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+#forumMore[hidden], .forum-thread button[hidden] { display: none; }
+@media (max-width: 360px) {
+  #btnPortalCorrections { padding: 0 8px; }
+  #btnPortalCorrections svg { display: none; }
+}

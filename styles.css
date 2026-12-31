@@ -1770,12 +1770,14 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 }
 .note-header-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 .note-toggle {
   display: inline-flex;
+  min-height: 40px;
   align-items: center;
   gap: 6px;
   border: 0;
@@ -1809,12 +1811,6 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 .note-clear-btn:hover {
   background: var(--bad-soft);
   color: var(--bad);
-}
-.note-export-hint {
-  margin: 6px 0 0;
-  font-size: 0.74rem;
-  color: var(--muted);
-  line-height: 1.5;
 }
 .saved-tag {
   font-size: 0.74rem;
@@ -1896,13 +1892,26 @@ button:disabled { opacity: 0.44; cursor: not-allowed; }
   gap: 12px;
   border-top: 1px solid var(--border);
 }
-.nav-step-btn { min-width: 108px; }
-.nav-progress { display: none; }
-.shortcut-hint {
-  font-size: 0.77rem;
-  color: var(--muted);
-  text-align: center;
+.nav-step-btn { min-width: 64px; min-height: 44px; }
+.nav-footer .nav-step-btn svg { width: 20px; height: 20px; }
+.nav-progress {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
+.nav-progress:active { background: var(--accent-soft); }
+.nav-progress svg { width: 15px; height: 15px; flex-shrink: 0; }
 kbd {
   display: inline-block;
   padding: 1px 5px;
@@ -2850,34 +2859,8 @@ dialog.lightbox[open]::backdrop {
 }
 
 /* Responsive Breakpoints */
-@media (max-width: 1380px) {
-  .workspace.ai-open:not(.left-collapsed) .shortcut-hint { display: none; }
-}
-
-@media (max-width: 1220px) {
-  .workspace:not(.left-collapsed):not(.right-collapsed) .shortcut-hint { display: none; }
-}
-
 @media (max-width: 1120px) {
-  .shortcut-hint, .key-hint { display: none; }
-  .nav-progress {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 0 6px;
-    min-height: 44px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--accent-ink);
-    font-size: 0.875rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .nav-progress:active { background: var(--accent-soft); }
-  .nav-progress svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .key-hint { display: none; }
   .workspace, .workspace.right-collapsed {
     grid-template-columns: var(--left-w) minmax(0, 1fr) 0;
   }
@@ -3012,6 +2995,13 @@ dialog.lightbox[open]::backdrop {
   .self-grade-btns { display: grid; grid-template-columns: 1fr; }
   .grade-btn { min-height: 42px; }
   .home-header h1 { font-size: 1.25rem; }
+  .home-cta-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .home-cta-row > :is(button, a) { min-height: 44px; padding-inline: 6px; }
+  .home-cta-row #homeContinueBtn { grid-column: 1 / -1; height: auto; white-space: normal; }
   .metric-box strong { font-size: 1.25rem; }
   .tool-btn, .chip { min-height: 34px; }
   .chip { padding: 0 8px; }
@@ -3207,8 +3197,10 @@ dialog.lightbox[open]::backdrop {
   cursor: not-allowed;
 }
 .export-trigger-btn {
+  width: 36px;
   height: 32px;
-  padding: 0 13px;
+  padding: 0;
+  justify-content: center;
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
@@ -3791,7 +3783,8 @@ dialog.lightbox[open]::backdrop {
   cursor: not-allowed;
 }
 .ai-send-btn.is-stop { background: var(--bad); color: var(--on-bad); }
-.mobile-ai-launcher, .ai-close-icon, .ai-expand-btn { display: none; }
+.mobile-ai-launcher, .ai-close-label, .ai-expand-btn { display: none; }
+.ai-close-icon { display: block; width: 18px; height: 18px; }
 @media (max-width: 1120px) {
   .workspace.ai-open,
   .workspace.ai-closing,
@@ -4301,30 +4294,9 @@ dialog.lightbox[open]::backdrop {
 
 /* Course Vent Reactions ("科目拉" 👎 / 💩) */
 .vent-section {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  margin-left: auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
-  flex-wrap: wrap;
-}
-.vent-label {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.vent-title {
-  font-size: 0.84rem;
-  font-weight: 680;
-  color: var(--ink-2);
-}
-.vent-hint {
-  font-size: 0.76rem;
-  color: var(--muted);
+  justify-content: flex-end;
 }
 .vent-actions {
   display: flex;
@@ -4466,20 +4438,8 @@ dialog.lightbox[open]::backdrop {
   border-color: var(--mid-border);
   color: var(--mid);
 }
-@media (max-width: 600px) {
-  .vent-section {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-  .vent-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .vent-btn {
-    justify-content: center;
-    min-height: 38px;
-  }
+@media (pointer: coarse) {
+  .vent-btn { min-height: 40px; }
 }
 @keyframes ventAckDown {
   0% { background-color: transparent; border-color: transparent; }
@@ -6193,6 +6153,8 @@ dialog.lightbox[open]::backdrop {
   }
   .mobile-filter-toggle {
     display: inline-flex;
+    justify-content: center;
+    min-width: 40px;
     align-items: center;
     gap: 5px;
     flex-shrink: 0;
@@ -6257,16 +6219,6 @@ dialog.lightbox[open]::backdrop {
     line-height: 1;
     flex-shrink: 0;
   }
-  .mobile-filter-caret {
-    font-size: 0.72rem;
-    line-height: 1;
-    flex-shrink: 0;
-    transition: transform 140ms var(--ease);
-  }
-  .mobile-filter-toggle[aria-expanded="true"] .mobile-filter-caret {
-    transform: rotate(180deg);
-  }
-
   #quizView:not(.mobile-filters-open) #filterBar:not(.is-exam-review),
   #quizView:not(.mobile-filters-open) #chapterTagBar {
     display: none;
@@ -7935,3 +7887,56 @@ dialog.lightbox[open]::backdrop {
 body:has(.workspace:is(.ai-open, .left-open, .right-open)) #newYearEffectRoot .ny-controls {
   visibility: hidden;
 }
+
+/* Keep icon controls aligned across the question toolbar. */
+.q-actions :is(#btnBookmark, #btnCopyLink, #btnTagPopover, #btnWrongResolve),
+.filter-bar .share-set-btn {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+.q-actions .tool-btn svg, .export-trigger-btn svg, .share-set-btn svg {
+  width: 16px;
+  height: 16px;
+}
+@media (pointer: coarse) {
+  .q-actions .tool-btn, .export-trigger-btn, .filter-bar .share-set-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* Community corrections */
+.correction-trigger, .correction-dialog button {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.correction-trigger { margin: 0 0 10px; align-self: flex-start; }
+.correction-dialog {
+  width: min(560px, 92vw);
+  max-height: 80dvh;
+  margin: auto;
+  padding: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.correction-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+.correction-dialog header { display: flex; align-items: center; justify-content: space-between; }
+.correction-dialog h2 { margin: 0; font-size: 19px; }
+.correction-dialog p { margin: 10px 0; line-height: 1.6; }
+.correction-dialog article { border-top: 1px solid var(--border); padding: 16px 0; }
+.correction-dialog button { min-height: 40px; }
+.correction-dialog small, #correctionRule { color: var(--muted); font-size: 14px; }
+.correction-dialog a, #correctionStatus { color: var(--accent); }
+#correctionStatus { margin-bottom: 12px; }
+#correctionList { border: 0; min-width: 0; padding: 0; margin: 0; }

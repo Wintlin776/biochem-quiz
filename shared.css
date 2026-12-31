@@ -3438,3 +3438,29 @@ html[data-access-locked="true"] body > :not(#accessGateRoot) {
   cursor: pointer;
 }
 @media print { .release-notice { display: none; } }
+
+.forum-thread {
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.forum-thread textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--border-control);
+  color: var(--ink);
+  background: var(--surface);
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+.forum-thread [role="status"]:not(:empty) { margin-top: 10px; }
+.forum-posts > div { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; }
+.forum-posts p { white-space: pre-wrap; line-height: 1.55; margin: 6px 0; }
+.forum-posts button { margin-left: 10px; }

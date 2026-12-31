@@ -18,6 +18,7 @@
     "autoNextDelayMs",
     "shuffleQuestions",
     "shuffleOptions",
+    "examAnswerMode",
     "keyboardShortcuts",
     "fontSize",
   ];
@@ -381,6 +382,7 @@
       autoNextDelayMs: AUTO_NEXT_DELAY_DEFAULT_MS,
       shuffleQuestions: false,
       shuffleOptions: false,
+      examAnswerMode: "afterSubmit",
       keyboardShortcuts: true,
       fontSize: "md",
     };
@@ -393,6 +395,7 @@
       autoNextDelayMs: normalizeAutoNextDelayMs(src.autoNextDelayMs),
       shuffleQuestions: Boolean(src.shuffleQuestions),
       shuffleOptions: Boolean(src.shuffleOptions),
+      examAnswerMode: src.examAnswerMode === "perQuestion" ? "perQuestion" : "afterSubmit",
       keyboardShortcuts: typeof src.keyboardShortcuts === "boolean" ? src.keyboardShortcuts : true,
       fontSize: normalizeFontSize(src.fontSize),
     };
@@ -602,6 +605,13 @@
       if (v !== next.shuffleOptions) {
         next.shuffleOptions = v;
         changedKeys.push("shuffleOptions");
+      }
+    }
+    if (src.examAnswerMode !== undefined) {
+      const v = src.examAnswerMode === "perQuestion" ? "perQuestion" : "afterSubmit";
+      if (v !== next.examAnswerMode) {
+        next.examAnswerMode = v;
+        changedKeys.push("examAnswerMode");
       }
     }
     if (src.keyboardShortcuts !== undefined) {
