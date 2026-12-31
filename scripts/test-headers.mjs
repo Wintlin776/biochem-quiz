@@ -60,6 +60,8 @@ const REQUIRED_HTML_ROUTES = [
   "/index.html",
   "/admin",
   "/admin.html",
+  "/forum",
+  "/forum.html",
   "/biochem",
   "/biochem.html",
   "/histology/",
@@ -153,6 +155,9 @@ const REVALIDATED_ASSETS = [
   "/course-loader.js",
   "/theme.js",
   "/utils.js",
+  "/forum.js",
+  "/forum.css",
+  "/forum-page.js",
   "/script-loader.js",
   "/holiday-gate.js",
   "/christmas-skater.js",
@@ -160,6 +165,11 @@ const REVALIDATED_ASSETS = [
   "/histology/microscopy/microscopy.js",
   "/histology/microscopy/light.js",
   "/histology/microscopy/electron.js",
+  "/vocab/vocab.css",
+  "/vocab/vocab.js",
+  "/vocab/data/manifest.json",
+  "/vocab/data/shards/biochemistry.json",
+  "/vocab/data/vocab.js",
 ];
 
 for (const asset of REVALIDATED_ASSETS) {
@@ -177,6 +187,7 @@ for (const asset of REVALIDATED_ASSETS) {
 const HTML_FILES = [
   "index.html",
   "admin.html",
+  "forum.html",
   "biochem.html",
   "histology/index.html",
   "histology/subject.html",
@@ -185,6 +196,7 @@ const HTML_FILES = [
   "immunology/index.html",
   "mayuan/index.html",
   "anatomy/index.html",
+  "vocab/index.html",
 ];
 
 for (const file of HTML_FILES) {

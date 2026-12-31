@@ -608,6 +608,17 @@
     loadSiteStatuses();
   }
 
+  if (new URLSearchParams(location.search).get("view") === "corrections") {
+    const incoming = new URLSearchParams(location.search);
+    const targetParams = new URLSearchParams();
+    const board = incoming.get("board") || incoming.get("course");
+    if (board) targetParams.set("board", board);
+    const thread = incoming.get("thread");
+    if (thread) targetParams.set("thread", thread);
+    const qs = targetParams.toString();
+    location.replace("forum.html" + (qs ? "?" + qs : ""));
+  }
+
   let inFlightReactionsPromise = null;
   function loadCourseReactions() {
     if (!CLOUD_SUPPORTED) return Promise.resolve();
