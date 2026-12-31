@@ -11,10 +11,13 @@
     "/immunology/data/shards/*",
     "/mayuan/data/shards/*",
     "/anatomy/data/shards/*",
+    "/vocab/data/shards/*",
     "/",
     "/index.html",
     "/admin",
     "/admin.html",
+    "/forum",
+    "/forum.html",
     "/access-gate.js",
     "/admin.js",
     "/ai-tutor.js",
@@ -34,6 +37,9 @@
     "/sync-merge.js",
     "/theme.js",
     "/utils.js",
+    "/forum.js",
+    "/forum.css",
+    "/forum-page.js",
     "/script-loader.js",
     "/holiday-gate.js",
     "/christmas-skater.js",
@@ -56,6 +62,7 @@
     "/vocab/index.html",
     "/vocab/vocab.css",
     "/vocab/vocab.js",
+    "/vocab/data/manifest.json",
     "/vocab/data/vocab.js"
   ]
 }

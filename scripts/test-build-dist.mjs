@@ -84,6 +84,8 @@ try {
     "vocab/index.html",
     "vocab/vocab.css",
     "vocab/vocab.js",
+    "vocab/data/manifest.json",
+    "vocab/data/shards/biochemistry.json",
     "vocab/data/vocab.js",
   ]) {
     assert.equal(
@@ -253,6 +255,8 @@ try {
     "vocab/index.html",
     "vocab/vocab.css",
     "vocab/vocab.js",
+    "vocab/data/manifest.json",
+    "vocab/data/shards/biochemistry.json",
     "vocab/data/vocab.js",
     "scripts/d1-schema.sql",
     "functions/_middleware.js",

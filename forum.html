@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>纠错讨论区 · 医学基础题库</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="shared.css" />
+  <link rel="stylesheet" href="portal.css" />
+  <link rel="stylesheet" href="forum.css" />
+  <script src="theme.js"></script>
+  <script src="access-gate.js"></script>
+</head>
+<body class="forum-page">
+  <a class="skip-link" href="#main-content">跳转到主要内容</a>
+
+  <header class="portal-header forum-header">
+    <div class="portal-header-inner forum-header-inner">
+      <div class="forum-head-left">
+        <a href="index.html" class="sync-pill-btn forum-back-home" title="返回题库首页">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          <span>返回首页</span>
+        </a>
+        <a href="forum.html" id="forumBrandLink" class="forum-brand-title">纠错讨论区</a>
+      </div>
+      <div class="portal-header-right">
+        <a id="forumAuthLink" class="sync-pill-btn forum-auth-pill" href="index.html?sync=1" title="在首页登录或管理同步口令">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A5.5 5.5 0 0 1 16.9 8.5a4 4 0 0 1 .6 10.5z"/></svg>
+          <span id="forumAuthLabel">未登录</span>
+        </a>
+        <button id="btnForumRefresh" class="sync-pill-btn" type="button" title="刷新讨论区">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span class="forum-refresh-label">刷新</span>
+        </button>
+        <button id="btnPortalTheme" class="icon-btn" type="button" data-theme-picker="icon" title="设置" aria-label="设置"></button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="forum-mobile-boards" aria-label="切换讨论区">
+    <div id="forumBoardTabs" class="forum-board-tabs" role="tablist"></div>
+  </nav>
+
+  <div class="forum-shell">
+    <aside class="forum-sidebar" aria-label="讨论区板块导航">
+      <div class="forum-sidebar-section">
+        <div class="forum-sidebar-heading">讨论区板块</div>
+        <nav id="forumBoardList" class="forum-board-list" aria-label="全部板块"></nav>
+      </div>
+      <div class="forum-sidebar-section forum-rule-box">
+        <div class="forum-sidebar-heading">纠错规则</div>
+        <p id="forumRuleText" class="forum-rule-text">反馈和投票每人每题共计一票，评论不计票。</p>
+        <p class="forum-rule-hint">在各科刷题页面点击题目下方的「反馈题目」即可发起新的纠错帖。</p>
+      </div>
+    </aside>
+
+    <main id="main-content" class="forum-main" tabindex="-1">
+      <section id="forumListView" class="forum-list-view" aria-label="讨论帖列表">
+        <div class="forum-board-header">
+          <div class="forum-board-header-main">
+            <h1 id="boardTitle" class="forum-board-title">总讨论区</h1>
+            <p id="boardSubtitle" class="forum-board-subtitle">浏览全站五门课程的题目纠错反馈与讨论</p>
+          </div>
+          <div class="forum-board-header-actions">
+            <a id="boardCourseLink" class="btn-primary forum-course-enter hidden" href="biochem.html">进入题库 →</a>
+          </div>
+        </div>
+
+        <div id="boardStats" class="forum-board-stats" aria-label="板块统计">
+          <div class="forum-stat-item">
+            <strong id="statBoardThreads">0</strong>
+            <span>讨论帖</span>
+          </div>
+          <div class="forum-stat-item">
+            <strong id="statBoardActive">0</strong>
+            <span>投票中</span>
+          </div>
+          <div class="forum-stat-item">
+            <strong id="statBoardResolved">0</strong>
+            <span>全站超纲</span>
+          </div>
+          <div class="forum-stat-item">
+            <strong id="statBoardComments">0</strong>
+            <span>累计评论</span>
+          </div>
+        </div>
+
+        <div class="forum-toolbar" role="search" aria-label="筛选与搜索讨论帖">
+          <div class="forum-search-wrap">
+            <svg class="forum-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input id="forumSearch" type="search" class="sync-input forum-search-input" placeholder="搜索题干关键词、题号或章节…" autocomplete="off" spellcheck="false" aria-label="搜索讨论帖" />
+          </div>
+          <div class="forum-filter-row">
+            <div id="forumStatusFilters" class="forum-status-chips" role="group" aria-label="按处理状态筛选">
+              <button type="button" class="forum-chip active" data-status="all" aria-pressed="true">全部</button>
+              <button type="button" class="forum-chip" data-status="active" aria-pressed="false">投票中</button>
+              <button type="button" class="forum-chip" data-status="resolved" aria-pressed="false">全站超纲</button>
+            </div>
+            <div class="forum-select-group">
+              <select id="forumReasonFilter" class="sync-input forum-select" aria-label="按反馈原因筛选">
+                <option value="all">全部原因</option>
+                <option value="quality">质量低</option>
+                <option value="scope">超纲</option>
+              </select>
+              <select id="forumSortSelect" class="sync-input forum-select" aria-label="排序方式">
+                <option value="recent">最新活跃</option>
+                <option value="votes">最多票数</option>
+                <option value="comments">最多评论</option>
+                <option value="newest">最新发起</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="forumStatus" class="forum-status-banner" role="status" aria-live="polite"></div>
+        <div id="forumThreadList" class="forum-thread-list"></div>
+        <div class="forum-pagination">
+          <button id="forumLoadMore" type="button" class="sync-pill-btn forum-load-more" hidden>加载更多</button>
+        </div>
+      </section>
+
+      <section id="forumThreadView" class="forum-thread-view hidden" aria-label="讨论帖详情">
+        <div class="forum-detail-nav">
+          <button id="btnBackToBoard" type="button" class="sync-pill-btn forum-back-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            <span id="backToBoardLabel">返回总讨论区</span>
+          </button>
+          <a id="threadOpenQuestionLink" class="sync-pill-btn forum-open-q-link" href="#">在题库中打开此题 →</a>
+        </div>
+
+        <article id="threadQuestionCard" class="forum-detail-card">
+          <div id="threadBadges" class="forum-badges"></div>
+          <h1 id="threadTitle" class="forum-detail-title"></h1>
+          <div id="threadQuestionBody" class="forum-question-body"></div>
+        </article>
+
+        <section id="threadVotePanel" class="forum-detail-card forum-vote-panel" aria-label="纠错投票">
+          <div class="forum-vote-head">
+            <h2 class="forum-section-title">纠错投票</h2>
+            <span id="threadVoteSummary" class="forum-vote-summary"></span>
+          </div>
+          <div id="threadVoteProgressWrap" class="forum-vote-progress-wrap hidden">
+            <div class="forum-vote-progress-track">
+              <div id="threadVoteProgressFill" class="forum-vote-progress-fill"></div>
+            </div>
+          </div>
+          <div id="threadVoteActions" class="forum-vote-actions"></div>
+          <div id="threadVoteStatus" class="forum-inline-status" role="status" aria-live="polite"></div>
+        </section>
+
+        <section id="threadCommentsPanel" class="forum-detail-card forum-comments-panel" aria-label="讨论区评论">
+          <div class="forum-comments-head">
+            <h2 class="forum-section-title">讨论回复</h2>
+            <span id="threadCommentCount" class="forum-comment-count">0 条评论</span>
+          </div>
+          <div id="threadComposerWrap" class="forum-composer-wrap"></div>
+          <div id="threadCommentsStatus" class="forum-inline-status" role="status" aria-live="polite"></div>
+          <div id="threadCommentsList" class="forum-comments-list"></div>
+          <div class="forum-pagination">
+            <button id="threadCommentsOlder" type="button" class="sync-pill-btn" hidden>加载更早的评论</button>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <script src="utils.js"></script>
+  <script src="course-config.js"></script>
+  <script src="forum.js"></script>
+  <script src="forum-page.js"></script>
+  <script defer src="holiday-gate.js"></script>
+</body>
+</html>

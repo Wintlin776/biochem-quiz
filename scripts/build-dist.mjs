@@ -22,6 +22,7 @@ export const ALLOWLISTED_ROOT_FILES = [
   "index.html",
   "biochem.html",
   "admin.html",
+  "forum.html",
   "access-gate.js",
   "admin.js",
   "ai-tutor.js",
@@ -41,6 +42,9 @@ export const ALLOWLISTED_ROOT_FILES = [
   "sync-merge.js",
   "theme.js",
   "utils.js",
+  "forum.js",
+  "forum.css",
+  "forum-page.js",
   "script-loader.js",
   "holiday-gate.js",
   "christmas-skater.js",
@@ -82,6 +86,7 @@ export const ALLOWLISTED_MICROSCOPY_ASSETS = [
 export const ALLOWLISTED_VOCAB_ASSETS = [
   "vocab/vocab.css",
   "vocab/vocab.js",
+  "vocab/data/manifest.json",
   "vocab/data/vocab.js",
 ];
 
@@ -158,6 +163,7 @@ export function getExpectedRoutesExclude({
     "/vendor/*",
     "/data/shards/*",
     ...courseDirs.map((course) => `/${course}/data/shards/*`),
+    "/vocab/data/shards/*",
   ];
 
   // Course HTML entry pages intentionally route through functions/_middleware.js
@@ -380,6 +386,19 @@ export function verifyDist(outDir) {
     readdirSync(shardsDir).filter((f) => f.endsWith(".json")).length === 0
   ) {
     violations.push("Missing compiled question shards in data/shards/");
+  }
+
+  const vocabManifest = path.join(resolvedOut, "vocab", "data", "manifest.json");
+  if (!existsSync(vocabManifest) || !lstatSync(vocabManifest).isFile()) {
+    violations.push("Missing required public file: vocab/data/manifest.json");
+  }
+  const vocabShardsDir = path.join(resolvedOut, "vocab", "data", "shards");
+  if (
+    !existsSync(vocabShardsDir) ||
+    !statSync(vocabShardsDir).isDirectory() ||
+    readdirSync(vocabShardsDir).filter((f) => f.endsWith(".json")).length === 0
+  ) {
+    violations.push("Missing compiled vocabulary shards in vocab/data/shards/");
   }
 
   const routesFile = path.join(resolvedOut, "_routes.json");
