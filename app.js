@@ -1172,7 +1172,7 @@
     correctionDialog.setAttribute("aria-labelledby", "correctionTitle");
     correctionDialog.innerHTML = `<header><h2 id="correctionTitle"></h2>
       <form method="dialog"><button aria-label="关闭">关闭</button></form></header>
-      <div class="correction-forum-links"><a href="${courseRoot}forum.html?board=${encodeURIComponent(courseId)}">前往${escapeHtml(courseCfg.shortName || "")}讨论区 →</a> · <a href="${courseRoot}forum.html">总讨论区</a></div>
+      <div class="correction-forum-links"><a href="${courseRoot}forum.html?board=${encodeURIComponent(courseId)}">前往${escapeHtml(course.shortName || "")}讨论区 →</a> · <a href="${courseRoot}forum.html">总讨论区</a></div>
       <p id="correctionRule"></p>
       <div class="correction-status-bar"><div role="status" id="correctionStatus"></div><button type="button" id="correctionRetry" hidden>重试</button></div>
       <fieldset id="correctionList" aria-label="题目投票"></fieldset>`;
