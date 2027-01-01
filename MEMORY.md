@@ -45,7 +45,7 @@
 ### 2027-01-01 · main（MEMORY 拆分为时间线与兼容性经验两部分）
 - 将 `MEMORY.md` 明确拆分为「时间线记录」与「项目兼容性经验」两部分，并同步更新 `AGENT.md` 与 `AGENTS.md` 中的维护指引。
 
-### 2027-01-01 · `feat/ios-native-app` — 原生 iOS 27 App Phase 0 骨架、单源打包与契约测试
+### 2027-01-01 · PR #257（`feat/ios-native-app`）— 原生 iOS 27 App Phase 0 骨架、单源打包与契约测试
 - 在 `ios/` 下搭建纯原生 SwiftUI 工程（`MedQuizKit` Swift Package + `MedQuizApp.xcodeproj`），最低目标 **iOS 27.0**（Xcode 27.3 / Swift 6.4 / iOS 27.3 SDK），界面设计完全独立于 Web CSS，零 WebView。
 - 引入原生 `SwiftMath` (`1.8.1`) CoreText/CoreGraphics 数学排版库（`MedQuizMath`），并新增 `ChemLatexPreprocessor` 预处理 `\ce{...}` 化学式。
 - 新增 `scripts/sync-ios-bundle.mjs`（单源生成 `ContentBundle`，含 `gitBlobSha` 与 `sha256` 索引，不在 `ios/` 下提交重复题库副本）及 `scripts/export-contract-fixtures.mjs`（基于 `sync-merge.js` 与 `app.js` 调度逻辑导出跨语言黄金测试夹具）。
@@ -53,7 +53,7 @@
 - 在 `functions/_middleware.js`、`scripts/build-dist.mjs` 及对应测试中强化 `/ios` 双层阻断，并将 `ios/GeneratedBundle/`、`ios/DerivedData/`、`ios/**/.build/` 写入 `.gitignore`。
 - 验证：`MedQuizKit`（`swift test` 14 项全过）、`MedQuizApp` iOS 27.3 Simulator `xcodebuild` 编译成功且自动打包 `ContentBundle`、Web 全套测试及 `build-dist` 全过。
 
-### 2027-01-01 · `feat/ios-native-app`（Phase 1 + 口令门户与 D1 云同步）
+### 2027-01-01 · PR #257（`feat/ios-native-app`）— Phase 1 + 口令门户与 D1 云同步
 - **本地优先存储与引擎**：新增 `QuizEngine`（单选/多选规范化/主观自评/标签墓碑/收藏与超纲）、`QuestionFilterEngine` 与基于系统 `SQLite3` + `FTS5 trigram` 的 `StudyDatabase`（隔离于 `MedQuizContent/` 之外的 `MedQuizUserData/study.sqlite`，支持全库 6,553 题中英与符号毫秒级检索，1～2 字回退 `LIKE`）。
 - **原生触控刷题体验**：落地五科完整刷题页（水平分页滑动切题、触觉反馈、双语切换、配图双指缩放、Liquid Glass 浮层底栏、答题卡抽屉、笔记与标签 Sheet）、跨科「复习」中心、全局搜索、可搜索分科词表及刷题/SRS 偏好设置。
 - **Keychain 口令门户与五科 D1 增量同步**：新增 `KeychainPassphraseStore`（`PassphraseHelpers` 对齐 `accounts.js` 掩码与可读生成规则）与 `CloudSyncService`（无 `Origin` 头直连五科 `?summary=1` / `?since=` 与 `/api/passphrase-apply`，支持 `reset` 保护并发本地修改）；在「设置」页顶部加入口令门户（验证开启同步、申请新口令、立即同步、断开保留本地数据），并在答题后防抖自动同步与退出页面时触发同步。
@@ -61,18 +61,23 @@
 - **iOS 视觉收敛约定**：学科列表去除所有图标；首页去除全部卡片与灰色小字说明，仅保留色条、学科名、双语标识、题量/进度与右箭头；刷题页除选择题选项保持卡片（且文字与字母圆标严格垂直居中）外，题干、共用备选答案、解析与笔记均直接平铺并用留白与细分割线区分。
 - 验证：`ContentRepository.isUsingOverlay()` 改为比对 `contentHash`；`swift test` 22 项单测全过、Web 隔离测试全过、`xcodebuild` 编译成功并在 `iPhone 18 Pro`（iOS 27.3）模拟器完成浅/深色及滑动切题实机验收。
 
-### 2027-01-01 · `feat/ios-native-app`（Phase 2 模拟自测与统计图表 + 章节页精简 + 全局续刷悬浮栏 + 首次真机安装）
+### 2027-01-01 · PR #257（`feat/ios-native-app`）— Phase 2 模拟自测与统计图表 + 章节页精简 + 全局续刷悬浮栏 + 首次真机安装
 - **章节首页精简与刷题底栏弹层**：`CourseDetailView` 移除筛选细则标签，仅保留「自选练习」「模拟自测」与章节列表；刷题页 `AnswerSheetDrawer` 升级为「答题卡 | 题目筛选 | 作答设置」三分段弹层，支持会话内实时状态/题型筛选、随机乱序及「答对后自动下一题」等即时偏好调整。
 - **全局 Apple Music 风格续刷悬浮栏**：新增 `ResumePlaybackAccessory` 并通过 iOS 27 原生 `.tabViewBottomAccessory(isEnabled:)` 挂载在 `RootTabView`（刷题/考试页自动隐藏；使用 `focusedCourseStack` 在学科页与模拟自测配置页内自动切换为当前学科入口，其余页面回退至全局最近作答学科），移除学科页内重复的续刷大按钮。
 - **Phase 2 模拟自测与 `SwiftUI Charts` 统计**：新增 `ExamEngine`（原子 `B1` 分组抽题、全书/分篇/自选章节/错题/薄弱章节组卷、兼容网页端与 D1 的 `ExamHistoryEntry` 评分与复盘）与 `AnalyticsEngine`；`StudyDatabase` 新增 `meta_dirty` 幂等迁移、`saveRecordsBatch`、`loadAllLastSessions` 与考试记录持久化，`CloudSyncService` 支持无脏题目记录时独立上传考试记录；`ReviewHubView` 整合「复习队列 | 学习统计」（14 天刷题节奏、7 天 SRS 负荷、五科进度、模拟成绩趋势与薄弱章节 Top 5）。
 - **工程签名与首次真机安装**：`project.pbxproj` 开启 `CODE_SIGN_STYLE = Automatic`（不硬编码个人 Team ID）；`swift test` 27/27 项全过、`test-middleware` / `test-build-dist` 全过、模拟器多页截图验收通过，并完成 `iPhone 16 Pro Max`（iOS 27.3）首次签名构建与 `devicectl` 安装（首次启动需在设备「设置 → 通用 → VPN 与设备管理」信任开发者证书）。
 
-### 2027-01-01 · `feat/ios-native-app`（Phase 3 AI 助教与纠错区 + 同步分工对齐 + 极简矢量图标 + 交互精修）
+### 2027-01-01 · PR #257（`feat/ios-native-app`）— Phase 3 AI 助教与纠错区 + 同步分工对齐 + 极简矢量图标 + 交互精修
 - **同步策略清晰分工**：做题进度（答题、笔记、标签、模拟记录）保持后台自动增量同步，并将首页右上角刷新与下拉刷新改为手动同步五科做题进度；GitHub 题库内容更新独立留在「设置 → 题库自动跟随（GitHub）」中，首页不再显示题库更新横幅。
 - **刷题工具栏去重与学科筛选记忆**：移除刷题页右上角重复的九宫格按钮，底栏 `1 / N` 打开纯「答题卡」，右上角保留单一「筛选」图标（含「题目筛选 | 作答设置」两段）与「AI 助教」入口。新增 `CourseFilterMemory`，按学科持久记忆筛选条件且默认选中「选择题（`mcq`）」（复习队列、全局搜索及纠错讨论直达单题时自动绕过默认筛选）。
 - **Phase 3 原生 AI 助教与纠错讨论区**：新增 `MarkdownMathParser`、`AITutorService`（无 `Origin` 头 SSE 流式代理 `/api/ai`、`SSEParser` 与 `: keep-alive`）、`QuestionHTMLParser.readableMarkdown`、`CorrectionsService`（`/api/corrections` 兼容 D1 `0`/`1` 布尔字段），以及原生 `MarkdownMathView`（`SwiftMath` + 表格/代码/引用块）、`AITutorSheet`（防剧透/深度解析模式、模型切换、选图与续写）、`QuestionFeedbackSheet` 和「复习 → 纠错讨论」`CorrectionForumView`。
 - **iOS 27 液态玻璃交互精修与纯矢量图标**：AI 助教与纠错评论输入框升级为悬浮 `GlassEffectContainer` 液态玻璃胶囊 + 圆形选图按钮，配合 `.scrollDismissesKeyboard(.interactively)` 与 `.presentationContentInteraction(.scrolls)` 防止弹层/底栏误缩回，`RootTabView` 设为 `.tabBarMinimizeBehavior(.never)`，切题按钮动画调柔为 `.smooth(duration: 0.34)`；修复「近 14 天刷题节奏」横轴刻度截断及 `CorrectionForumView` 行尾评论气泡与数字间距偏宽问题；使用纯 CoreGraphics 生成 1024×1024 无透明通道浅/深色瑞士极简矢量 App 图标（`AppIcon.png` / `AppIcon-Dark.png`）。
 - 验证：完成 `AGENTS.md` 全套 Web/隔离/缓存/构建校验、`swift test`（34/34 项全过）及 iOS 27.3 模拟器与 `iPhone 16 Pro Max` 无线签名构建安装验收，并保留现有 4-Tab 极简导航结构提交至 `feat/ios-native-app`。
+
+### 2027-01-01 · `fix/ios-aitutor-warning` — 修复 AI 助教页 Swift 6 并发警告
+- 在 `ios/MedQuizApp/MedQuizApp/Features/AI/AITutorSheet.swift` 的 `PhotosPicker` 前提前读取 `vm.pendingAttachments.count` 为局部常量，消除 Swift 6 `@Sendable` 闭包访问 `@MainActor` 属性的编译警告。
+- 本机通过 `git update-index --skip-worktree` 排除本地 `project.pbxproj` 个人签名改动，保持远端工程模板不硬编码 `DEVELOPMENT_TEAM`。
+- 验证：`swift test`（34/34 通过）、`xcodebuild`（iOS Simulator 零 Swift 警告）与 `test-middleware` / `test-build-dist` 全部通过。
 
 ---
 
