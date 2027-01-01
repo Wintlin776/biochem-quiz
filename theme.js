@@ -950,10 +950,10 @@
     const studyHeading = document.createElement("h3");
     studyHeading.id = "settingsStudyHeading";
     studyHeading.className = "settings-section-title";
-    studyHeading.textContent = "刷题与交互";
+    studyHeading.textContent = "刷题";
     const studyScopeBadge = document.createElement("span");
     studyScopeBadge.className = "settings-section-badge";
-    studyScopeBadge.textContent = "全学科生效";
+    studyScopeBadge.textContent = "全科";
     studyHead.appendChild(studyHeading);
     studyHead.appendChild(studyScopeBadge);
     studySection.appendChild(studyHead);
@@ -967,8 +967,8 @@
       buttonId: "btnAutoNext",
       labelId: "autoNextLabel",
       descId: "autoNextDesc",
-      title: "答对自动下一题",
-      desc: "选择题答对或主观题标为「已掌握」后自动跳转下一题",
+      title: "自动切题",
+      desc: "答对或标为「已掌握」后切题",
       defaultChecked: false,
     });
     const btnAutoNext = autoNextRowBuilt.btn;
@@ -982,7 +982,7 @@
     const sliderLabel = document.createElement("label");
     sliderLabel.setAttribute("for", "autoNextDelayRange");
     sliderLabel.className = "settings-slider-label";
-    sliderLabel.textContent = "自动跳题时间";
+    sliderLabel.textContent = "切题延迟";
     const autoNextDelayValue = document.createElement("output");
     autoNextDelayValue.id = "autoNextDelayValue";
     autoNextDelayValue.setAttribute("for", "autoNextDelayRange");
@@ -1024,7 +1024,7 @@
       labelId: "shuffleQuestionsLabel",
       descId: "shuffleQuestionsDesc",
       title: "题目乱序",
-      desc: "随机打乱题目顺序（B1 共用题干组保持连续；背题模式保持教材顺序）",
+      desc: "B1 题组连续，背题保留原序",
       defaultChecked: false,
     });
     const btnShuffleQuestions = shuffleQuestionsBuilt.btn;
@@ -1035,7 +1035,7 @@
       labelId: "shuffleOptionsLabel",
       descId: "shuffleOptionsDesc",
       title: "选项乱序",
-      desc: "随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）",
+      desc: "判断题和依赖顺序的选项除外",
       defaultChecked: false,
     });
     const btnShuffleOptions = shuffleOptionsBuilt.btn;
@@ -1045,8 +1045,8 @@
       buttonId: "btnKeyboardShortcuts",
       labelId: "keyboardShortcutsLabel",
       descId: "keyboardShortcutsDesc",
-      title: "启用单字符快捷键",
-      descHtml: "关闭后停用 <code>/</code>、<code>F</code>、<code>A–H</code>、<code>1–8</code> 避免误触；方向键、<code>Space</code> 与 <code>Esc</code> 仍可用",
+      title: "单键操作",
+      descHtml: "<code>/</code> 搜索 · <code>F</code> 收藏 · <code>A–H</code> / <code>1–8</code> 作答",
       defaultChecked: true,
     });
     const btnKeyboardShortcuts = keyboardShortcutsBuilt.btn;
@@ -1063,10 +1063,10 @@
     const fontHeading = document.createElement("h3");
     fontHeading.id = "settingsReadingHeading";
     fontHeading.className = "settings-section-title";
-    fontHeading.textContent = "字体大小";
+    fontHeading.textContent = "字号";
     const fontScopeBadge = document.createElement("span");
     fontScopeBadge.className = "settings-section-badge";
-    fontScopeBadge.textContent = "全学科生效";
+    fontScopeBadge.textContent = "全科";
     fontHead.appendChild(fontHeading);
     fontHead.appendChild(fontScopeBadge);
     fontSection.appendChild(fontHead);
@@ -1109,7 +1109,7 @@
     autoNextDelayRange.addEventListener("change", () => {
       const ms = readSliderMs();
       setPrefs({ autoNextDelayMs: ms }, { persist: true, commit: true, forcePersist: true, forceNotify: true, source: "picker" });
-      announcePolite(`自动跳题时间已设为 ${formatAutoNextDelaySec(ms)}`);
+      announcePolite(`切题延迟已设为 ${formatAutoNextDelaySec(ms)}`);
     });
 
     btnShuffleQuestions.addEventListener("click", () => {
