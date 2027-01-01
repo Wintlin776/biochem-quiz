@@ -402,6 +402,8 @@
       version: 1,
       updatedAt: 0,
       prefsUpdatedAt: 0,
+      globalPrefsUpdatedAt: 0,
+      coursePrefsUpdatedAt: 0,
       sessionUpdatedAt: 0,
       records: {},
       prefs: {
@@ -464,11 +466,20 @@
       parsed = null;
     }
 
+    const legacyPrefsTs = parsed && typeof parsed === "object" ? (Number(parsed.prefsUpdatedAt) || 0) : 0;
+    const parsedGlobalPrefsTs = parsed && typeof parsed === "object" && parsed.globalPrefsUpdatedAt !== undefined && parsed.globalPrefsUpdatedAt !== null
+      ? (Number(parsed.globalPrefsUpdatedAt) || 0)
+      : legacyPrefsTs;
+    const parsedCoursePrefsTs = parsed && typeof parsed === "object" && parsed.coursePrefsUpdatedAt !== undefined && parsed.coursePrefsUpdatedAt !== null
+      ? (Number(parsed.coursePrefsUpdatedAt) || 0)
+      : legacyPrefsTs;
     const mem = parsed && typeof parsed === "object"
       ? {
           version: 1,
           updatedAt: Number(parsed.updatedAt) || 0,
-          prefsUpdatedAt: Number(parsed.prefsUpdatedAt) || 0,
+          prefsUpdatedAt: Math.max(legacyPrefsTs, parsedGlobalPrefsTs, parsedCoursePrefsTs),
+          globalPrefsUpdatedAt: parsedGlobalPrefsTs,
+          coursePrefsUpdatedAt: parsedCoursePrefsTs,
           sessionUpdatedAt: Number(parsed.sessionUpdatedAt) || 0,
           records: parsed.records && typeof parsed.records === "object" ? parsed.records : {},
           prefs: Object.assign(base.prefs, parsed.prefs || {}, {
@@ -584,11 +595,12 @@
       const globalState = window.MedicalQuizTheme.getPrefsState();
       const globalPrefs = globalState && globalState.prefs;
       const globalTs = Number(globalState && globalState.updatedAt) || 0;
-      const localTs = Number(memory.prefsUpdatedAt) || 0;
-      if (globalPrefs && (globalTs >= localTs || localTs === 0)) {
+      const localGlobalTs = Number(memory.globalPrefsUpdatedAt) || 0;
+      if (globalPrefs && (globalTs >= localGlobalTs || localGlobalTs === 0)) {
         Object.assign(memory.prefs, globalPrefs);
-        if (globalTs > localTs) {
-          memory.prefsUpdatedAt = globalTs;
+        if (globalTs > localGlobalTs) {
+          memory.globalPrefsUpdatedAt = globalTs;
+          memory.prefsUpdatedAt = Math.max(Number(memory.prefsUpdatedAt) || 0, globalTs);
         }
       }
     }
@@ -750,9 +762,19 @@
     memory.updatedAt = now;
   }
 
-  function touchPrefs() {
+  function touchPrefs(scope = "course") {
     const now = Date.now();
-    memory.prefsUpdatedAt = now;
+    if (scope === "global") {
+      memory.globalPrefsUpdatedAt = now;
+    } else {
+      memory.coursePrefsUpdatedAt = now;
+    }
+    memory.prefsUpdatedAt = Math.max(
+      Number(memory.prefsUpdatedAt) || 0,
+      Number(memory.globalPrefsUpdatedAt) || 0,
+      Number(memory.coursePrefsUpdatedAt) || 0,
+      now
+    );
     memory.updatedAt = now;
   }
 
@@ -762,8 +784,8 @@
 
   function mergeMemories(localMem, remoteMem) {
     const base = defaultMemory();
-    const loc = Object.assign({}, base, localMem || {});
-    const rem = Object.assign({}, base, remoteMem || {});
+    const loc = localMem && typeof localMem === "object" ? localMem : {};
+    const rem = remoteMem && typeof remoteMem === "object" ? remoteMem : {};
     const merged = mergeRawMemories(loc, rem);
     const mergedPrefs = Object.assign({}, base.prefs, merged.prefs);
     mergedPrefs.chapterTags = mergedPrefs.chapterTags && typeof mergedPrefs.chapterTags === "object" && !Array.isArray(mergedPrefs.chapterTags)
@@ -780,6 +802,8 @@
       version: 1,
       updatedAt: merged.updatedAt,
       prefsUpdatedAt: merged.prefsUpdatedAt,
+      globalPrefsUpdatedAt: merged.globalPrefsUpdatedAt,
+      coursePrefsUpdatedAt: merged.coursePrefsUpdatedAt,
       sessionUpdatedAt: merged.sessionUpdatedAt,
       records: merged.records,
       prefs: mergedPrefs,
@@ -878,7 +902,7 @@
     invalidateStatsCache();
     saveMemory(true);
     saveSession(true);
-    applyPrefs();
+    applyPrefs({ syncGlobal: true });
 
     // Keep the current question, revealed answer and cursor during background sync.
     if (state.view === "loading") {
@@ -1047,6 +1071,13 @@
       : communityExcluded.has(q.id) ? "全站超纲" : "反馈题目";
   }
 
+  function formatCorrectionCommentLabel(count) {
+    if (window.QuizForum && typeof window.QuizForum.formatCommentLabel === "function") {
+      return window.QuizForum.formatCommentLabel(count);
+    }
+    const n = Math.max(0, Number(count) || 0);
+    return n > 0 ? `评论 (${n})` : "评论";
+  }
   function renderCorrections() {
     const rows = reportTarget ? [reportTarget.id] : [...reports.keys()];
     $("correctionRule").textContent = (threshold ? `满 ${threshold} 票全站标为超纲` : "管理员尚未设置票数，暂只收集投票")
@@ -1061,10 +1092,13 @@
         ? `<a href="${courseRoot}index.html?sync=1">登录后投票</a>`
         : `<button data-vote="quality" type="button">质量低</button>
            <button data-vote="scope" type="button">超纲</button>`;
+      const commentBtn = item
+        ? `<button type="button" data-comments aria-expanded="false">${escapeHtml(formatCorrectionCommentLabel(item.commentCount))}</button>`
+        : "";
       return `<article data-question="${escapeHtml(id)}">
         <small>第 ${q?.chapter ?? item.chapter} 章 · ${item ? correctionProgress(item) : "选择反馈原因"}</small>
         <p>${q && !reportTarget ? `<a href="${escapeHtml(buildQuestionPermalink(q))}">${title}</a>` : title}</p>
-        <div>${action} ${item ? '<button type="button" data-comments aria-expanded="false">评论</button>' : ""}</div></article>`;
+        <div class="correction-row-actions">${action} ${commentBtn}</div></article>`;
     }).join("") || "本科目暂无反馈";
     $("correctionList").querySelectorAll("article").forEach(row => {
       const thread = threads.get(row.dataset.question);
@@ -1076,13 +1110,19 @@
 
   async function refreshCorrections(vote) {
     if (correctionBusy) return;
+    const retryBtn = $("correctionRetry");
     if (!CLOUD_SUPPORTED) {
       $("correctionStatus").textContent = "请联网打开网站参与投票";
+      if (retryBtn) retryBtn.hidden = true;
       return;
     }
     correctionBusy = true;
     // Background refreshes must not interrupt typing in a comment.
     $("correctionList").querySelectorAll("[data-vote]").forEach(button => button.disabled = true);
+    if (retryBtn) {
+      retryBtn.hidden = true;
+      retryBtn.disabled = true;
+    }
     const status = $("correctionStatus");
     status.textContent = vote ? "正在提交…" : "正在更新…";
     try {
@@ -1094,9 +1134,13 @@
         cache: "no-store",
         signal: AbortSignal.timeout(15000),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         status.textContent = data.error || "更新失败，请重试";
+        if (retryBtn) {
+          retryBtn.hidden = false;
+          retryBtn.disabled = false;
+        }
         return;
       }
       const previous = reports;
@@ -1124,6 +1168,7 @@
       }
       updateReportButton(getActiveQuestion());
       status.textContent = vote ? "投票已记录" : "";
+      if (retryBtn) retryBtn.hidden = true;
       if (correctionDialog.open) {
         if (vote || oldThreshold !== threshold || JSON.stringify([...previous.values()]) !== JSON.stringify(data.items)) {
           renderCorrections();
@@ -1135,6 +1180,10 @@
       }
     } catch {
       status.textContent = "暂时无法更新，请检查网络后重试";
+      if (retryBtn) {
+        retryBtn.hidden = false;
+        retryBtn.disabled = false;
+      }
     } finally {
       correctionBusy = false;
       $("correctionList").querySelectorAll("[data-vote]").forEach(button => button.disabled = false);
@@ -1151,13 +1200,29 @@
     correctionDialog.innerHTML = `<header><h2 id="correctionTitle"></h2>
       <form method="dialog"><button aria-label="关闭">关闭</button></form></header>
       <div class="correction-forum-links"><a href="${courseRoot}forum.html?board=${encodeURIComponent(courseId)}">前往${escapeHtml(course.shortName || "")}讨论区 →</a> · <a href="${courseRoot}forum.html">总讨论区</a></div>
-      <p id="correctionRule"></p><div role="status" id="correctionStatus"></div>
+      <p id="correctionRule"></p>
+      <div class="correction-status-bar"><div role="status" id="correctionStatus"></div><button type="button" id="correctionRetry" hidden>重试</button></div>
       <fieldset id="correctionList" aria-label="题目投票"></fieldset>`;
     document.body.appendChild(correctionDialog);
+    function updateCommentCountBtn(question, nextCount) {
+      const safeCount = Math.max(0, Number(nextCount) || 0);
+      const item = reports.get(question);
+      if (item) item.commentCount = safeCount;
+      const articles = $("correctionList").querySelectorAll("article");
+      for (const article of articles) {
+        if (article.dataset.question === question) {
+          const btn = article.querySelector("[data-comments]");
+          if (btn) btn.textContent = formatCorrectionCommentLabel(safeCount);
+          break;
+        }
+      }
+    }
     function open(q) {
       if (reportTarget?.id !== q?.id) $("correctionList").replaceChildren();
       reportTarget = q;
       $("correctionTitle").textContent = q ? "反馈题目" : "纠错中心";
+      const retryBtn = $("correctionRetry");
+      if (retryBtn) retryBtn.hidden = true;
       renderCorrections();
       correctionDialog.showModal();
       correctionDialog.scrollTop = 0;
@@ -1165,10 +1230,20 @@
     }
     $("openCorrections").addEventListener("click", () => open(null));
     $("reportQuestion").addEventListener("click", () => open(getActiveQuestion()));
+    $("correctionRetry")?.addEventListener("click", () => refreshCorrections());
     correctionDialog.addEventListener("click", event => {
       if (event.target.closest("[data-comments]")) {
         const row = event.target.closest("article");
-        window.QuizForum.toggleComments(row, courseId, row.dataset.question, syncCfg.key, courseRoot + "index.html?sync=1");
+        const question = row.dataset.question;
+        window.QuizForum.toggleComments(row, courseId, question, syncCfg.key, courseRoot + "index.html?sync=1", {
+          onCountChange(delta) {
+            const current = Number(reports.get(question)?.commentCount) || 0;
+            updateCommentCountBtn(question, current + delta);
+          },
+          onCountSync(total) {
+            updateCommentCountBtn(question, total);
+          },
+        });
         return;
       }
       const button = event.target.closest("[data-vote]");
@@ -1242,7 +1317,7 @@
     next[tag] = !next[tag];
     if (next.outOfScope || next.poop) memory.prefs.chapterTags[key] = next;
     else delete memory.prefs.chapterTags[key];
-    memory.prefsUpdatedAt = Date.now();
+    touchPrefs("course");
     invalidateStatsCache(chNum);
     saveMemory(false, { sync: "scheduled" });
     const name = tag === "outOfScope" ? "超纲" : "💩";
@@ -1315,7 +1390,13 @@
     } else {
       memory.prefs.chapterSubtopics[key] = { mode, include, exclude };
     }
-    memory.prefsUpdatedAt = Date.now();
+    if (typeof touchPrefs === "function") {
+      touchPrefs("course");
+    } else {
+      const now = Date.now();
+      memory.coursePrefsUpdatedAt = now;
+      memory.prefsUpdatedAt = Math.max(Number(memory.prefsUpdatedAt) || 0, now);
+    }
     saveMemory(false, { sync: "scheduled" });
   }
 
@@ -1888,29 +1969,39 @@
   }
 
   // Apply theme & font size
-  function applyPrefs() {
+  function applyPrefs(options = {}) {
     syncAutoNextUI();
     syncShuffleUI();
     syncKeyboardShortcutsUI();
     syncFontSizeUI();
     const theme = memory.prefs.theme || "system";
+    const syncGlobal = Boolean(options && options.syncGlobal);
     if (window.MedicalQuizTheme) {
-      window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: false, source: "prefs" });
-      if (typeof window.MedicalQuizTheme.setPrefs === "function") {
-        window.MedicalQuizTheme.setPrefs({
-          autoNext: !!memory.prefs.autoNext,
-          autoNextDelayMs: getAutoNextDelayMs(),
-          shuffleQuestions: !!memory.prefs.shuffleQuestions,
-          shuffleOptions: !!memory.prefs.shuffleOptions,
-          keyboardShortcuts: isKeyboardShortcutsEnabled(),
-          fontSize: memory.prefs.fontSize || "md",
-        }, {
-          persist: true,
-          propagateCourses: true,
-          silent: false,
-          source: "prefs",
-          updatedAt: memory.prefsUpdatedAt || Date.now(),
-        });
+      if (syncGlobal) {
+        const globalState = typeof window.MedicalQuizTheme.getPrefsState === "function"
+          ? window.MedicalQuizTheme.getPrefsState()
+          : null;
+        const currentGlobalTs = Number(globalState && globalState.updatedAt) || 0;
+        const memGlobalTs = Number(memory.globalPrefsUpdatedAt) || 0;
+        if (memGlobalTs > currentGlobalTs) {
+          window.MedicalQuizTheme.setTheme(theme, { persist: true, silent: false, source: "prefs" });
+          if (typeof window.MedicalQuizTheme.setPrefs === "function") {
+            window.MedicalQuizTheme.setPrefs({
+              autoNext: !!memory.prefs.autoNext,
+              autoNextDelayMs: getAutoNextDelayMs(),
+              shuffleQuestions: !!memory.prefs.shuffleQuestions,
+              shuffleOptions: !!memory.prefs.shuffleOptions,
+              keyboardShortcuts: isKeyboardShortcutsEnabled(),
+              fontSize: memory.prefs.fontSize || "md",
+            }, {
+              persist: true,
+              propagateCourses: true,
+              silent: false,
+              source: "prefs",
+              updatedAt: memGlobalTs,
+            });
+          }
+        }
       }
     } else {
       const resolved = theme === "system"
@@ -4263,11 +4354,11 @@
       $("btnExamShuffleOptions")?.addEventListener("click", () => {
         const next = !memory.prefs.shuffleOptions;
         memory.prefs.shuffleOptions = next;
-        memory.prefsUpdatedAt = Date.now();
+        touchPrefs("global");
         syncShuffleUI();
         window.MedicalQuizTheme?.setPrefs?.(
           { shuffleOptions: next },
-          { persist: true, propagateCourses: true, silent: false, source: "prefs", updatedAt: memory.prefsUpdatedAt },
+          { persist: true, propagateCourses: true, silent: false, source: "prefs", updatedAt: memory.globalPrefsUpdatedAt },
         );
         saveMemory(false, { sync: "scheduled" });
         showToast(next ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已关闭选项乱序");
@@ -4278,23 +4369,23 @@
         const next = btn.dataset.answerMode === "perQuestion" ? "perQuestion" : "afterSubmit";
         if (getExamAnswerMode() === next) return;
         memory.prefs.examAnswerMode = next;
-        memory.prefsUpdatedAt = Date.now();
+        touchPrefs("global");
         syncExamAnswerModeUI();
         window.MedicalQuizTheme?.setPrefs?.(
           { examAnswerMode: next },
-          { persist: true, propagateCourses: true, silent: true, source: "prefs", updatedAt: memory.prefsUpdatedAt },
+          { persist: true, propagateCourses: true, silent: true, source: "prefs", updatedAt: memory.globalPrefsUpdatedAt },
         );
         saveMemory(false, { sync: "scheduled" });
       });
       $("btnExamAutoNextOnCorrect")?.addEventListener("click", () => {
         const next = !memory.prefs.examAutoNextOnCorrect;
         memory.prefs.examAutoNextOnCorrect = next;
-        memory.prefsUpdatedAt = Date.now();
+        touchPrefs("global");
         if (!next) cancelAutoNext();
         syncExamAnswerModeUI();
         window.MedicalQuizTheme?.setPrefs?.(
           { examAutoNextOnCorrect: next },
-          { persist: true, propagateCourses: true, silent: true, source: "prefs", updatedAt: memory.prefsUpdatedAt },
+          { persist: true, propagateCourses: true, silent: true, source: "prefs", updatedAt: memory.globalPrefsUpdatedAt },
         );
         saveMemory(false, { sync: "scheduled" });
       });
@@ -6634,9 +6725,45 @@
     updateReportButton(q);
     const oosBtn = $("btnTagOutOfScope");
     if (oosBtn) {
-      oosBtn.disabled = communityExcluded.has(q.id);
-      oosBtn.classList.toggle("active", oosBtn.disabled || !!rec.outOfScope);
-      oosBtn.setAttribute("aria-pressed", oosBtn.disabled || rec.outOfScope ? "true" : "false");
+      const isCommunityLocked = communityExcluded.has(q.id);
+      oosBtn.disabled = isCommunityLocked;
+      oosBtn.classList.toggle("active", isCommunityLocked || !!rec.outOfScope);
+      oosBtn.classList.toggle("is-community-locked", isCommunityLocked);
+      oosBtn.setAttribute("aria-pressed", isCommunityLocked || rec.outOfScope ? "true" : "false");
+      const labelSpan = oosBtn.querySelector("span");
+      const existingLock = oosBtn.querySelector(".oos-lock-icon");
+      if (isCommunityLocked) {
+        oosBtn.title = "本题已被全站投票标为超纲，已锁定不可取消";
+        oosBtn.setAttribute("aria-label", "全站超纲（已锁定，不可取消）");
+        if (!existingLock && document.createElementNS) {
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("class", "oos-lock-icon");
+          svg.setAttribute("viewBox", "0 0 24 24");
+          svg.setAttribute("fill", "none");
+          svg.setAttribute("stroke", "currentColor");
+          svg.setAttribute("stroke-width", "2");
+          svg.setAttribute("stroke-linecap", "round");
+          svg.setAttribute("stroke-linejoin", "round");
+          svg.setAttribute("aria-hidden", "true");
+          const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          rect.setAttribute("x", "5");
+          rect.setAttribute("y", "11");
+          rect.setAttribute("width", "14");
+          rect.setAttribute("height", "10");
+          rect.setAttribute("rx", "2");
+          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("d", "M8 11V7a4 4 0 0 1 8 0v4");
+          svg.appendChild(rect);
+          svg.appendChild(path);
+          oosBtn.insertBefore(svg, labelSpan || oosBtn.firstChild);
+        }
+        if (labelSpan) labelSpan.textContent = "全站超纲";
+      } else {
+        oosBtn.title = "标为超纲（刷题与组卷将跳过）";
+        oosBtn.removeAttribute("aria-label");
+        if (existingLock) existingLock.remove();
+        if (labelSpan) labelSpan.textContent = "超纲";
+      }
     }
     const poopBtn = $("btnTagPoop");
     if (poopBtn) {
@@ -8479,7 +8606,7 @@
         autoNextBtn.addEventListener("click", () => {
           const next = !memory.prefs.autoNext;
           memory.prefs.autoNext = next;
-          memory.prefsUpdatedAt = Date.now();
+          touchPrefs("global");
           if (!next) cancelAutoNext();
           syncAutoNextUI();
           saveMemory(false, { sync: "scheduled" });
@@ -8496,7 +8623,7 @@
         });
         autoNextDelaySlider.addEventListener("change", () => {
           memory.prefs.autoNextDelayMs = readSliderMs();
-          touchPrefs();
+          touchPrefs("global");
           syncAutoNextUI();
           syncExamAnswerModeUI();
           saveMemory(false, { sync: "scheduled" });
@@ -8508,7 +8635,7 @@
         shuffleQuestionsBtn.addEventListener("click", () => {
           const next = !memory.prefs.shuffleQuestions;
           memory.prefs.shuffleQuestions = next;
-          memory.prefsUpdatedAt = Date.now();
+          touchPrefs("global");
           if (next) rotateShuffleSeed();
           syncShuffleUI();
           saveMemory(false, { sync: "scheduled" });
@@ -8525,7 +8652,7 @@
         shuffleOptionsBtn.addEventListener("click", () => {
           const next = !memory.prefs.shuffleOptions;
           memory.prefs.shuffleOptions = next;
-          memory.prefsUpdatedAt = Date.now();
+          touchPrefs("global");
           syncShuffleUI();
           saveMemory(false, { sync: "scheduled" });
           showToast(next ? "已开启选项乱序（判断题与位置依赖题自动保持原序）" : "已恢复选项默认顺序");
@@ -8537,7 +8664,7 @@
         keyboardShortcutsBtn.addEventListener("click", () => {
           const next = !isKeyboardShortcutsEnabled();
           memory.prefs.keyboardShortcuts = next;
-          memory.prefsUpdatedAt = Date.now();
+          touchPrefs("global");
           syncKeyboardShortcutsUI();
           saveMemory(true, { sync: "scheduled" });
           showToast(next ? "已开启单字符快捷键" : "已关闭单字符快捷键（方向键、空格与 Esc 仍可用）");
@@ -8674,7 +8801,7 @@
         const valid = next === "lg" || next === "xl" ? next : "md";
         if (memory.prefs.fontSize === valid) return;
         memory.prefs.fontSize = valid;
-        touchPrefs();
+        touchPrefs("global");
         applyPrefs();
         saveMemory(false, { sync: "scheduled" });
         showToast(valid === "md" ? "字号：标准" : valid === "lg" ? "字号：大号" : "字号：特大");
@@ -8715,7 +8842,7 @@
         if (memory.prefs.theme !== nextPref) {
           memory.prefs.theme = nextPref;
           if (!detail || detail.source !== "storage") {
-            touchPrefs();
+            touchPrefs("global");
             saveMemory(false, { sync: "scheduled" });
           }
         }
@@ -8798,7 +8925,9 @@
           }
 
           if (isCommit && !isStorage) {
-            memory.prefsUpdatedAt = (detail && Number(detail.updatedAt)) || Date.now();
+            const nextTs = (detail && Number(detail.updatedAt)) || Date.now();
+            memory.globalPrefsUpdatedAt = Math.max(Number(memory.globalPrefsUpdatedAt) || 0, nextTs);
+            memory.prefsUpdatedAt = Math.max(Number(memory.prefsUpdatedAt) || 0, memory.globalPrefsUpdatedAt);
             saveMemory(changed.has("keyboardShortcuts"), { sync: "scheduled" });
           }
         });
@@ -9709,10 +9838,34 @@
     function applyImportedBackup(parsed) {
       const base = defaultMemory();
       const now = Date.now();
+      const themeApi = typeof window !== "undefined" ? window.MedicalQuizTheme : null;
+      const prevGlobalPrefs = {
+        theme: themeApi
+          ? (typeof themeApi.getThemePreference === "function"
+              ? themeApi.getThemePreference()
+              : themeApi.getTheme())
+          : (memory.prefs && memory.prefs.theme) || base.prefs.theme,
+        ...(themeApi && typeof themeApi.getPrefs === "function"
+          ? themeApi.getPrefs()
+          : {
+              fontSize: (memory.prefs && memory.prefs.fontSize) || base.prefs.fontSize,
+              autoNext: Boolean(memory.prefs && memory.prefs.autoNext),
+              autoNextDelayMs: typeof getAutoNextDelayMs === "function" ? getAutoNextDelayMs() : (Number(memory.prefs && memory.prefs.autoNextDelayMs) || base.prefs.autoNextDelayMs),
+              shuffleQuestions: Boolean(memory.prefs && memory.prefs.shuffleQuestions),
+              shuffleOptions: Boolean(memory.prefs && memory.prefs.shuffleOptions),
+              keyboardShortcuts: typeof isKeyboardShortcutsEnabled === "function" ? isKeyboardShortcutsEnabled() : (memory.prefs && typeof memory.prefs.keyboardShortcuts === "boolean" ? memory.prefs.keyboardShortcuts : true),
+            }),
+      };
+      const themeGlobalTs = themeApi && typeof themeApi.getPrefsState === "function"
+        ? (Number(themeApi.getPrefsState()?.updatedAt) || 0)
+        : 0;
+      const preservedGlobalTs = Math.max(Number(memory.globalPrefsUpdatedAt) || 0, themeGlobalTs);
       memory = {
         version: 1,
         updatedAt: now,
-        prefsUpdatedAt: now,
+        prefsUpdatedAt: Math.max(now, preservedGlobalTs),
+        globalPrefsUpdatedAt: preservedGlobalTs,
+        coursePrefsUpdatedAt: now,
         sessionUpdatedAt: now,
         records: parsed.records,
         prefs: Object.assign(base.prefs, parsed.prefs || {}, {
@@ -9722,10 +9875,7 @@
           chapterSubtopics: typeof normalizeChapterSubtopicsMap === "function"
             ? normalizeChapterSubtopicsMap(parsed.prefs && parsed.prefs.chapterSubtopics)
             : {},
-          keyboardShortcuts: parsed.prefs && typeof parsed.prefs.keyboardShortcuts === "boolean"
-            ? parsed.prefs.keyboardShortcuts
-            : true,
-        }),
+        }, typeof normalizeSrsPrefs === "function" ? normalizeSrsPrefs(parsed.prefs) : {}, prevGlobalPrefs),
         lastSession: Object.assign(base.lastSession, parsed.lastSession || {}),
         examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
       };
@@ -9735,7 +9885,7 @@
       invalidateStatsCache();
       saveMemory(true, { sync: "force" });
       saveSession(true);
-      applyPrefs();
+      applyPrefs({ syncGlobal: false });
       rebuildListAndRender(false);
       const st = computeGlobalStats();
       $("backupSummary").textContent = `当前已保存：已做 ${st.done}/${st.total} 题 · 掌握 ${st.good} · 错题本 ${st.wrongBook} · 收藏 ${st.bookmarks} · 笔记 ${st.notes}`;

@@ -64,7 +64,9 @@ export function corrections(db, course, keyHash, vote) {
     }
     statements.push(db.prepare(setting), db.prepare(`SELECT question, chapter,
       COUNT(*) AS votes, MAX(resolved) AS resolved, MAX(key_hash = ?) AS voted,
-      MAX(reason = 'quality') AS quality, MAX(reason = 'scope') AS scope
+      MAX(reason = 'quality') AS quality, MAX(reason = 'scope') AS scope,
+      (SELECT COUNT(*) FROM correction_comments c
+       WHERE c.course = correction_votes.course AND c.question = correction_votes.question) AS commentCount
       FROM correction_votes WHERE course = ? GROUP BY question
       ORDER BY resolved, MAX(created_at) DESC`).bind(keyHash, course));
     const results = await db.batch(statements);
