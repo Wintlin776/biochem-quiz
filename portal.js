@@ -213,6 +213,9 @@
       const labelSpan = pill.querySelector("span");
       if (labelSpan) labelSpan.textContent = active ? "已开启云同步" : "未开启同步";
     });
+    if (window.MedicalQuizTheme && typeof window.MedicalQuizTheme.refreshSyncFooter === "function") {
+      window.MedicalQuizTheme.refreshSyncFooter(null);
+    }
   }
 
   function setSyncStatus(text, tone) {
@@ -1030,6 +1033,139 @@
       if (favCount) parts.push(`收藏 ${favCount} 词`);
       if (wrongCount) parts.push(`错词 ${wrongCount} 条`);
       vocabMetaEl.textContent = parts.join(" · ");
+    }
+  }
+  // Propagate homepage global preference edits to cloud sync when a shared sync key is active
+  let portalPrefsSyncTimer = null;
+  let portalPrefsSyncInFlight = false;
+  let portalPrefsSyncQueued = false;
+
+  async function syncPortalGlobalPrefs() {
+    if (!CLOUD_SUPPORTED) return;
+    const syncKey = resolveSharedKey();
+    if (syncKey.length < 6) {
+      window.MedicalQuizTheme?.refreshSyncFooter?.(null);
+      return;
+    }
+    if (portalPrefsSyncInFlight) {
+      portalPrefsSyncQueued = true;
+      return;
+    }
+    const themeApi = window.MedicalQuizTheme;
+    if (!themeApi || typeof themeApi.getPrefsState !== "function") return;
+    const state = themeApi.getPrefsState();
+    const globalTs = Number(state && state.updatedAt) || Date.now();
+    const themePref = typeof themeApi.getThemePreference === "function"
+      ? themeApi.getThemePreference()
+      : themeApi.getTheme();
+    const globalPrefsPayload = Object.assign({}, state && state.prefs ? state.prefs : {}, { theme: themePref });
+
+    const targets = COURSES.filter(c => {
+      const mem = readJson(c.memKey);
+      const cfg = readJson(c.syncKey);
+      return Boolean(mem || (cfg && (Number(cfg.lastSyncedAt) > 0 || Number(cfg.baseRev) > 0)));
+    });
+    if (!targets.length) {
+      themeApi.setSyncStatus?.("pending", "全局偏好已独立保存 · 下次进入课程自动同步");
+      return;
+    }
+
+    portalPrefsSyncInFlight = true;
+    themeApi.setSyncStatus?.("syncing", "正在将全局偏好同步至云端…");
+    let anyFailed = false;
+    try {
+      await Promise.all(targets.map(async c => {
+        const cfg = readJson(c.syncKey) || {};
+        const mem = readJson(c.memKey);
+        const hadRecordPending = Boolean(
+          mem &&
+          Number(mem.updatedAt) > (Number(cfg.lastSyncedAt) || 0) &&
+          Number(mem.updatedAt) > globalTs
+        );
+        const baseRev = Number(cfg.baseRev) || 0;
+        const url = baseRev > 0 ? `${c.api}?base=${baseRev}` : c.api;
+        try {
+          const res = await fetch(url, {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Sync-Key": syncKey,
+            },
+            body: JSON.stringify({
+              data: {
+                version: 1,
+                updatedAt: globalTs,
+                prefsUpdatedAt: globalTs,
+                globalPrefsUpdatedAt: globalTs,
+                coursePrefsUpdatedAt: 0,
+                sessionUpdatedAt: 0,
+                records: {},
+                prefs: globalPrefsPayload,
+                lastSession: {},
+                examHistory: [],
+              },
+            }),
+          });
+          if (!res.ok) {
+            anyFailed = true;
+            return;
+          }
+          const json = await res.json().catch(() => null);
+          if (!json || !json.ok) {
+            anyFailed = true;
+            return;
+          }
+          const nextCfg = Object.assign({}, cfg, {
+            key: syncKey,
+            lastSyncedAt: Date.now(),
+            baseRev: Number(json.rev) || baseRev,
+            pending: hadRecordPending,
+          });
+          try { localStorage.setItem(c.syncKey, JSON.stringify(nextCfg)); } catch (e) {}
+        } catch (e) {
+          anyFailed = true;
+        }
+      }));
+    } finally {
+      portalPrefsSyncInFlight = false;
+    }
+
+    if (portalPrefsSyncQueued) {
+      portalPrefsSyncQueued = false;
+      schedulePortalGlobalPrefsSync();
+      return;
+    }
+    if (anyFailed) {
+      themeApi.setSyncStatus?.("pending", "全局偏好已独立保存 · 待下次联网自动同步");
+    } else {
+      themeApi.setSyncStatus?.("synced", "全局偏好已同步至云端");
+    }
+  }
+
+  function schedulePortalGlobalPrefsSync() {
+    if (!CLOUD_SUPPORTED) return;
+    const syncKey = resolveSharedKey();
+    if (syncKey.length < 6) return;
+    window.MedicalQuizTheme?.setSyncStatus?.("pending", "全局偏好已独立保存 · 即将同步至云端…");
+    if (portalPrefsSyncTimer) clearTimeout(portalPrefsSyncTimer);
+    portalPrefsSyncTimer = setTimeout(() => {
+      portalPrefsSyncTimer = null;
+      syncPortalGlobalPrefs();
+    }, 600);
+  }
+
+  if (window.MedicalQuizTheme) {
+    if (typeof window.MedicalQuizTheme.onPrefsChange === "function") {
+      window.MedicalQuizTheme.onPrefsChange((_prefs, detail) => {
+        if (!detail || detail.commit === false || detail.source === "storage") return;
+        schedulePortalGlobalPrefsSync();
+      });
+    }
+    if (typeof window.MedicalQuizTheme.onChange === "function") {
+      window.MedicalQuizTheme.onChange((_theme, detail) => {
+        if (!detail || detail.source === "storage" || detail.source === "system" || detail.source === "prefs") return;
+        schedulePortalGlobalPrefsSync();
+      });
     }
   }
 })();

@@ -63,10 +63,19 @@ function normalizeMemory(raw) {
     ? base.lastSession
     : {};
   const examHistory = Array.isArray(base.examHistory) ? base.examHistory.slice(0, 20) : [];
+  const prefsUpdatedAt = Number(base.prefsUpdatedAt) || 0;
+  const globalPrefsUpdatedAt = base.globalPrefsUpdatedAt !== undefined && base.globalPrefsUpdatedAt !== null
+    ? (Number(base.globalPrefsUpdatedAt) || 0)
+    : prefsUpdatedAt;
+  const coursePrefsUpdatedAt = base.coursePrefsUpdatedAt !== undefined && base.coursePrefsUpdatedAt !== null
+    ? (Number(base.coursePrefsUpdatedAt) || 0)
+    : prefsUpdatedAt;
   return {
     version: 1,
     updatedAt: Number(base.updatedAt) || now,
-    prefsUpdatedAt: Number(base.prefsUpdatedAt) || 0,
+    prefsUpdatedAt: Math.max(prefsUpdatedAt, globalPrefsUpdatedAt, coursePrefsUpdatedAt),
+    globalPrefsUpdatedAt,
+    coursePrefsUpdatedAt,
     sessionUpdatedAt: Number(base.sessionUpdatedAt) || 0,
     records,
     prefs,

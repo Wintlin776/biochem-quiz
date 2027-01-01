@@ -241,15 +241,7 @@ html[data-theme="swiss"] .option-btn.selected .opt-key {
   color: #FFFFFF;
 }
 
-html[data-font="lg"] {
-  --q-font-size: 1.1875rem;
-  --body-font-size: 1.03rem;
-}
-
-html[data-font="xl"] {
-  --q-font-size: 1.3125rem;
-  --body-font-size: 1.125rem;
-}
+/* Reading font-size overrides (html[data-font="lg|xl"]) live in shared.css for all 11 pages. */
 
 html, body {
   height: 100%;
