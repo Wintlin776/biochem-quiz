@@ -119,6 +119,28 @@ try {
   assert.equal(forumBio.items[0].voted, 0);
   assert.equal(forumBio.boards.length, 2);
   await call("GET", "", undefined, 400, "invalid&view=forum");
+  // Frontend wiring regression guards: ensure app.js keeps both corrections integration and exam instant-check/auto-next.
+  const appSource = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  for (const token of [
+    "function initCorrections()",
+    "function updateReportButton(q)",
+    "function refreshCorrections(vote)",
+    "function renderCorrections()",
+    '$("reportQuestion").addEventListener("click"',
+    '$("openCorrections").addEventListener("click"',
+    "communityExcluded",
+    "initCorrections();",
+    "function getExamAnswerMode()",
+    "function isExamInstantCheck()",
+    "function autoNextEnabledForCurrentMode()",
+    "examAnswerMode",
+    "examAutoNextOnCorrect",
+  ]) {
+    assert.ok(appSource.includes(token), `app.js missing expected wiring: ${token}`);
+  }
+  const themeSource = readFileSync(new URL("../theme.js", import.meta.url), "utf8");
+  assert.ok(themeSource.includes('"examAnswerMode"'), "theme.js missing examAnswerMode pref");
+  assert.ok(themeSource.includes('"examAutoNextOnCorrect"'), "theme.js missing examAutoNextOnCorrect pref");
   console.log("Corrections tests passed");
 } finally {
   sql.close();
