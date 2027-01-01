@@ -310,17 +310,18 @@ struct AITutorSheet: View {
 
             GlassEffectContainer(spacing: 10) {
                 HStack(alignment: .bottom, spacing: 10) {
+                    let attachmentCount = vm.pendingAttachments.count
                     PhotosPicker(
                         selection: $selectedPhotoItems,
-                        maxSelectionCount: max(0, 2 - vm.pendingAttachments.count),
+                        maxSelectionCount: max(0, 2 - attachmentCount),
                         matching: .images
                     ) {
                         Image(systemName: "plus")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(vm.pendingAttachments.count >= 2 ? Color.secondary.opacity(0.45) : .primary)
+                            .foregroundStyle(attachmentCount >= 2 ? Color.secondary.opacity(0.45) : .primary)
                             .frame(width: 40, height: 40)
                     }
-                    .disabled(vm.pendingAttachments.count >= 2 || vm.isStreaming)
+                    .disabled(attachmentCount >= 2 || vm.isStreaming)
                     .glassEffect(.regular.interactive(), in: Circle())
                     .accessibilityLabel("添加图片")
 
