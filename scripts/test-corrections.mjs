@@ -47,7 +47,7 @@ try {
   assert.ok(!JSON.stringify(publicView).includes(sha256(a)));
   await set(2);
   const result = (await call("POST", b, { ...vote, reason: "scope" })).items[0];
-  assert.deepEqual(result, { question: vote.question, chapter: 1, votes: 2, resolved: 1, voted: 1, quality: 1, scope: 1 });
+  assert.deepEqual(result, { question: vote.question, chapter: 1, votes: 2, resolved: 1, voted: 1, quality: 1, scope: 1, commentCount: 0 });
   await set(5);
   assert.equal((await call("GET", "")).items[0].resolved, 1);
   await call("POST", a, vote, 200, "immunology");
@@ -70,20 +70,26 @@ try {
   assert.equal(comment.canDelete, 0);
   assert.ok(!JSON.stringify(comment).includes(sha256(a)));
   assert.equal((await call("GET", a, undefined, 200, thread)).comments[0].mine, 1);
-  assert.equal((await call("GET", a)).items[0].votes, 2);
+  const biochemAfterPost = (await call("GET", a)).items[0];
+  assert.equal(biochemAfterPost.votes, 2);
+  assert.equal(biochemAfterPost.commentCount, 1);
+  assert.equal((await call("GET", a, undefined, 200, "immunology")).items[0].commentCount, 0);
   assert.deepEqual((await call("GET", a, undefined, 200, "immunology&thread=" + vote.question)).comments, []);
   const remove = { action: "delete_comment", question: vote.question, id: comment.id };
   await call("POST", b, remove, 403);
   await call("POST", a, remove);
+  assert.equal((await call("GET", a)).items[0].commentCount, 0);
   await call("POST", a, post, 201);
   const [next] = (await call("GET", admin, undefined, 200, thread)).comments;
   assert.equal(next.canDelete, 1);
   await call("POST", admin, { ...remove, id: next.id });
   assert.deepEqual((await call("GET", b, undefined, 200, thread)).comments, []);
+  assert.equal((await call("GET", b)).items[0].commentCount, 0);
   for (let i = 0; i < 7; i++) await call("POST", a, post, 201);
   await call("POST", a, post, 429);
   const seed = sql.prepare("INSERT INTO correction_comments(course, question, key_hash, content, created_at) VALUES (?, ?, ?, ?, ?)");
   for (let i = 0; i < 25; i++) seed.run("biochem", vote.question, sha256(b), "讨论", i);
+  assert.equal((await call("GET", "")).items[0].commentCount, 32);
   const page = await call("GET", "", undefined, 200, thread);
   assert.equal(page.comments.length, 30);
   assert.equal(page.more, true);
@@ -113,6 +119,28 @@ try {
   assert.equal(forumBio.items[0].voted, 0);
   assert.equal(forumBio.boards.length, 2);
   await call("GET", "", undefined, 400, "invalid&view=forum");
+  // Frontend wiring regression guards: ensure app.js keeps both corrections integration and exam instant-check/auto-next.
+  const appSource = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  for (const token of [
+    "function initCorrections()",
+    "function updateReportButton(q)",
+    "function refreshCorrections(vote)",
+    "function renderCorrections()",
+    '$("reportQuestion").addEventListener("click"',
+    '$("openCorrections").addEventListener("click"',
+    "communityExcluded",
+    "initCorrections();",
+    "function getExamAnswerMode()",
+    "function isExamInstantCheck()",
+    "function autoNextEnabledForCurrentMode()",
+    "examAnswerMode",
+    "examAutoNextOnCorrect",
+  ]) {
+    assert.ok(appSource.includes(token), `app.js missing expected wiring: ${token}`);
+  }
+  const themeSource = readFileSync(new URL("../theme.js", import.meta.url), "utf8");
+  assert.ok(themeSource.includes('"examAnswerMode"'), "theme.js missing examAnswerMode pref");
+  assert.ok(themeSource.includes('"examAutoNextOnCorrect"'), "theme.js missing examAutoNextOnCorrect pref");
   console.log("Corrections tests passed");
 } finally {
   sql.close();

@@ -169,6 +169,7 @@ let renderCalls = 0;
 let toasts = [];
 const ctx = {
   Date: FakeDate,
+  communityExcluded: new Set(),
   DAY_MS,
   CHAPTERS,
   CHAPTER_MAP,
