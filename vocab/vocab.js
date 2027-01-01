@@ -582,11 +582,115 @@
     return fallback;
   }
 
-  function isSingleKeyShortcutsEnabled() {
-    if (window.ThemeManager && typeof window.ThemeManager.getGlobalSetting === "function") {
-      return window.ThemeManager.getGlobalSetting("keyboardShortcuts") !== false;
+  function readGlobalPrefs() {
+    const defaults = {
+      autoNext: false,
+      autoNextDelayMs: 1000,
+      shuffleQuestions: false,
+      shuffleOptions: false,
+      keyboardShortcuts: true,
+      fontSize: "md",
+    };
+    const raw =
+      window.MedicalQuizTheme && typeof window.MedicalQuizTheme.getPrefs === "function"
+        ? window.MedicalQuizTheme.getPrefs()
+        : null;
+    if (!raw || typeof raw !== "object") return defaults;
+    const rawDelay = Number(raw.autoNextDelayMs);
+    const delayMs = Number.isFinite(rawDelay)
+      ? Math.min(3000, Math.max(200, Math.round(rawDelay / 100) * 100))
+      : defaults.autoNextDelayMs;
+    const fontSize = raw.fontSize === "lg" || raw.fontSize === "xl" ? raw.fontSize : "md";
+    return {
+      autoNext: Boolean(raw.autoNext),
+      autoNextDelayMs: delayMs,
+      shuffleQuestions: Boolean(raw.shuffleQuestions),
+      shuffleOptions: Boolean(raw.shuffleOptions),
+      keyboardShortcuts: raw.keyboardShortcuts !== false,
+      fontSize,
+    };
+  }
+
+  let globalPrefs = readGlobalPrefs();
+  let autoNextTimer = null;
+
+  function cancelAutoNext() {
+    if (autoNextTimer) {
+      clearTimeout(autoNextTimer);
+      autoNextTimer = null;
     }
-    return true;
+  }
+
+  function scheduleAutoNext(quizSession, expectedIdx) {
+    cancelAutoNext();
+    if (!globalPrefs.autoNext) return;
+    if (!quizSession || quizSession.mode !== "run") return;
+    if (expectedIdx >= quizSession.questions.length - 1) return;
+    const delayMs = globalPrefs.autoNextDelayMs || 1000;
+    autoNextTimer = setTimeout(() => {
+      autoNextTimer = null;
+      if (state.view !== "quiz" || state.quiz !== quizSession || quizSession.mode !== "run") return;
+      if (quizSession.idx !== expectedIdx) return;
+      if (quizSession.idx < quizSession.questions.length - 1) {
+        quizSession.idx += 1;
+        renderQuestion();
+      }
+    }, delayMs);
+  }
+
+  function sortBaseOptions(options) {
+    return options.slice().sort((a, b) => String(a.text || "").localeCompare(String(b.text || ""), "zh-Hans-CN"));
+  }
+
+  function orderQuizOptions(baseOptions) {
+    return globalPrefs.shuffleOptions ? shuffle(baseOptions) : baseOptions.slice();
+  }
+
+  function isSingleKeyShortcutsEnabled() {
+    return globalPrefs.keyboardShortcuts !== false;
+  }
+
+  if (document.documentElement && typeof document.documentElement.setAttribute === "function") {
+    document.documentElement.setAttribute("data-font", globalPrefs.fontSize || "md");
+  }
+
+  if (window.MedicalQuizTheme && typeof window.MedicalQuizTheme.onPrefsChange === "function") {
+    window.MedicalQuizTheme.onPrefsChange((prefs, detail) => {
+      const prevShuffleOptions = globalPrefs.shuffleOptions;
+      globalPrefs = readGlobalPrefs();
+      if (prefs && typeof prefs === "object") {
+        globalPrefs.autoNext = Boolean(prefs.autoNext);
+        const rawDelay = Number(prefs.autoNextDelayMs);
+        if (Number.isFinite(rawDelay)) {
+          globalPrefs.autoNextDelayMs = Math.min(3000, Math.max(200, Math.round(rawDelay / 100) * 100));
+        }
+        globalPrefs.shuffleQuestions = Boolean(prefs.shuffleQuestions);
+        globalPrefs.shuffleOptions = Boolean(prefs.shuffleOptions);
+        globalPrefs.keyboardShortcuts = prefs.keyboardShortcuts !== false;
+        globalPrefs.fontSize = prefs.fontSize === "lg" || prefs.fontSize === "xl" ? prefs.fontSize : "md";
+      }
+      if (document.documentElement && typeof document.documentElement.setAttribute === "function") {
+        document.documentElement.setAttribute("data-font", globalPrefs.fontSize);
+      }
+      if (!globalPrefs.autoNext) {
+        cancelAutoNext();
+      }
+      const changed = new Set(Array.isArray(detail && detail.changedKeys) ? detail.changedKeys : []);
+      if (
+        (changed.has("shuffleOptions") || prevShuffleOptions !== globalPrefs.shuffleOptions) &&
+        state.quiz &&
+        state.quiz.mode === "run"
+      ) {
+        state.quiz.questions.forEach((q, idx) => {
+          if (q && Array.isArray(q.baseOptions) && state.quiz.answers[idx] && !state.quiz.answers[idx].checked) {
+            q.options = orderQuizOptions(q.baseOptions);
+          }
+        });
+        if (state.view === "quiz") {
+          renderQuestion();
+        }
+      }
+    });
   }
 
   function isDual(e) {
@@ -730,6 +834,7 @@
   }
 
   function go(viewId) {
+    cancelAutoNext();
     const valid = NAV.some((n) => n.id === viewId) ? viewId : "home";
     state.view = valid;
     NAV.forEach((n) => {
@@ -1664,7 +1769,8 @@
 
     if (type === "en2zh_ch" || type === "morph") {
       const opts = [e.zh, ...pickFrom(distractPool, (x) => x.zh, e.zh)];
-      q.options = shuffle(opts).map((t) => ({ text: t, correct: t === e.zh }));
+      q.baseOptions = sortBaseOptions(opts.map((t) => ({ text: t, correct: t === e.zh })));
+      q.options = orderQuizOptions(q.baseOptions);
       q.stem = e.w;
       q.stemHtml = isDual(e) ? dualHtml(e) : "";
       q.prompt = type === "morph" ? "根据构词成分推断词义" : "选出正确的中文释义";
@@ -1672,8 +1778,9 @@
         q.morphHint = e.morph.map((m) => `${m[0]} [${ROLE_CN[m[1]] || m[1]}]`).join(" + ");
       }
     } else if (type === "zh2en_ch") {
-      const opts = shuffle([e, ...pickEntries(distractPool, 3)]);
-      q.options = opts.map((x) => ({ text: x.w, html: dualHtml(x), correct: x.id === e.id }));
+      const opts = [e, ...pickEntries(distractPool, 3)];
+      q.baseOptions = sortBaseOptions(opts.map((x) => ({ text: x.w, html: dualHtml(x), correct: x.id === e.id })));
+      q.options = orderQuizOptions(q.baseOptions);
       q.stem = e.zh;
       q.prompt = isDual(e) ? "选出对应的拉丁学名 / 英文名" : "选出对应的英文";
     } else if (type === "tf") {
@@ -1695,7 +1802,8 @@
       const correct = LANGS[e.origins[0][0]];
       const all = Object.values(LANGS).filter((x) => x !== correct);
       const opts = [correct, ...sample(all, 3)];
-      q.options = shuffle(opts).map((t) => ({ text: t, correct: t === correct }));
+      q.baseOptions = sortBaseOptions(opts.map((t) => ({ text: t, correct: t === correct })));
+      q.options = orderQuizOptions(q.baseOptions);
       q.stem = e.origins[0][1] || e.w;
       q.prompt = "该词（或词根）主要来源于哪种语言？";
     } else if (type === "spell") {
@@ -2071,6 +2179,7 @@
     a.checked = true;
     recordAnswer(q.id, a.correct);
     renderQuestion();
+    if (a.correct) scheduleAutoNext(s, s.idx);
   }
 
   function submitAnswer() {
@@ -2102,6 +2211,7 @@
     a.checked = true;
     recordAnswer(q.id, a.correct);
     renderQuestion();
+    if (a.correct) scheduleAutoNext(s, s.idx);
   }
 
   function finishQuiz() {
@@ -2343,18 +2453,22 @@
     } else if (action === "submit-answer") {
       submitAnswer();
     } else if (action === "quiz-prev") {
+      cancelAutoNext();
       if (state.quiz && state.quiz.idx > 0) {
         state.quiz.idx -= 1;
         renderQuestion();
       }
     } else if (action === "quiz-next") {
+      cancelAutoNext();
       if (state.quiz && state.quiz.idx < state.quiz.questions.length - 1) {
         state.quiz.idx += 1;
         renderQuestion();
       }
     } else if (action === "quiz-finish") {
+      cancelAutoNext();
       finishQuiz();
     } else if (action === "retry-wrong") {
+      cancelAutoNext();
       if (!state.quiz) return;
       const items = state.quiz.questions.filter((_, i) => !state.quiz.answers[i].correct);
       state.quiz = {
@@ -2377,6 +2491,7 @@
       renderNav();
       toast("错题词条已全部加入收藏");
     } else if (action === "quiz-reset") {
+      cancelAutoNext();
       state.quiz = null;
       renderQuizView();
     }

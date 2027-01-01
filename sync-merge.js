@@ -223,6 +223,39 @@
       .slice(0, limit);
   }
 
+  const GLOBAL_PREF_KEYS = [
+    "theme",
+    "fontSize",
+    "autoNext",
+    "autoNextDelayMs",
+    "shuffleQuestions",
+    "shuffleOptions",
+    "keyboardShortcuts",
+  ];
+
+  function resolveScopedPrefsTs(raw, field, legacyTs) {
+    if (raw && Object.prototype.hasOwnProperty.call(raw, field) && raw[field] !== undefined && raw[field] !== null) {
+      return Number(raw[field]) || 0;
+    }
+    return legacyTs;
+  }
+
+  function mergePrefsObjects(existingPrefs, incomingPrefs, useIncomingGlobal, useIncomingCourse) {
+    const baseCourse = useIncomingCourse ? incomingPrefs : existingPrefs;
+    const baseGlobal = useIncomingGlobal ? incomingPrefs : existingPrefs;
+    const merged = Object.assign({}, baseCourse);
+    if (useIncomingGlobal !== useIncomingCourse) {
+      for (const key of GLOBAL_PREF_KEYS) {
+        if (Object.prototype.hasOwnProperty.call(baseGlobal, key)) {
+          merged[key] = baseGlobal[key];
+        } else {
+          delete merged[key];
+        }
+      }
+    }
+    return merged;
+  }
+
   function mergeMemories(existingRaw, incomingRaw, options = {}) {
     const existing = existingRaw && typeof existingRaw === "object" ? existingRaw : {};
     const incoming = incomingRaw && typeof incomingRaw === "object" ? incomingRaw : {};
@@ -230,22 +263,43 @@
     const incomingUpdatedAt = Number(incoming.updatedAt) || 0;
     const existingPrefsUpdatedAt = Number(existing.prefsUpdatedAt) || 0;
     const incomingPrefsUpdatedAt = Number(incoming.prefsUpdatedAt) || 0;
+    const existingGlobalPrefsUpdatedAt = resolveScopedPrefsTs(existing, "globalPrefsUpdatedAt", existingPrefsUpdatedAt);
+    const incomingGlobalPrefsUpdatedAt = resolveScopedPrefsTs(incoming, "globalPrefsUpdatedAt", incomingPrefsUpdatedAt);
+    const existingCoursePrefsUpdatedAt = resolveScopedPrefsTs(existing, "coursePrefsUpdatedAt", existingPrefsUpdatedAt);
+    const incomingCoursePrefsUpdatedAt = resolveScopedPrefsTs(incoming, "coursePrefsUpdatedAt", incomingPrefsUpdatedAt);
     const existingSessionUpdatedAt = Number(existing.sessionUpdatedAt) || 0;
     const incomingSessionUpdatedAt = Number(incoming.sessionUpdatedAt) || 0;
     const minUpdatedAt = Number(options.minUpdatedAt) || 0;
 
-    const useIncomingPrefs = incomingPrefsUpdatedAt > existingPrefsUpdatedAt;
+    const useIncomingGlobalPrefs = incomingGlobalPrefsUpdatedAt > existingGlobalPrefsUpdatedAt;
+    const useIncomingCoursePrefs = incomingCoursePrefsUpdatedAt > existingCoursePrefsUpdatedAt;
     const useIncomingSession = incomingSessionUpdatedAt > existingSessionUpdatedAt;
+
+    const existingPrefs = existing.prefs && typeof existing.prefs === "object" && !Array.isArray(existing.prefs)
+      ? existing.prefs
+      : {};
+    const incomingPrefs = incoming.prefs && typeof incoming.prefs === "object" && !Array.isArray(incoming.prefs)
+      ? incoming.prefs
+      : {};
+
+    const mergedGlobalPrefsUpdatedAt = Math.max(existingGlobalPrefsUpdatedAt, incomingGlobalPrefsUpdatedAt);
+    const mergedCoursePrefsUpdatedAt = Math.max(existingCoursePrefsUpdatedAt, incomingCoursePrefsUpdatedAt);
+    const mergedPrefsUpdatedAt = Math.max(
+      existingPrefsUpdatedAt,
+      incomingPrefsUpdatedAt,
+      mergedGlobalPrefsUpdatedAt,
+      mergedCoursePrefsUpdatedAt
+    );
 
     return {
       version: 1,
       updatedAt: Math.max(minUpdatedAt, existingUpdatedAt, incomingUpdatedAt),
-      prefsUpdatedAt: Math.max(existingPrefsUpdatedAt, incomingPrefsUpdatedAt),
+      prefsUpdatedAt: mergedPrefsUpdatedAt,
+      globalPrefsUpdatedAt: mergedGlobalPrefsUpdatedAt,
+      coursePrefsUpdatedAt: mergedCoursePrefsUpdatedAt,
       sessionUpdatedAt: Math.max(existingSessionUpdatedAt, incomingSessionUpdatedAt),
       records: mergeRecords(existing.records, incoming.records),
-      prefs: useIncomingPrefs
-        ? (incoming.prefs && typeof incoming.prefs === "object" && !Array.isArray(incoming.prefs) ? incoming.prefs : {})
-        : (existing.prefs && typeof existing.prefs === "object" && !Array.isArray(existing.prefs) ? existing.prefs : {}),
+      prefs: mergePrefsObjects(existingPrefs, incomingPrefs, useIncomingGlobalPrefs, useIncomingCoursePrefs),
       lastSession: useIncomingSession
         ? (incoming.lastSession && typeof incoming.lastSession === "object" && !Array.isArray(incoming.lastSession) ? incoming.lastSession : {})
         : (existing.lastSession && typeof existing.lastSession === "object" && !Array.isArray(existing.lastSession) ? existing.lastSession : {}),
@@ -256,6 +310,7 @@
   return {
     MAX_TAGS_PER_QUESTION,
     MAX_TAG_LENGTH,
+    GLOBAL_PREF_KEYS,
     tsOf,
     normalizeTagName,
     extractTagMeta,
