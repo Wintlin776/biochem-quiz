@@ -7,6 +7,7 @@
 
   const STORAGE_KEY = "portal_theme";
   const PREFS_STORAGE_KEY = "portal_quiz_prefs_v1";
+  const SHARED_SYNC_KEY = "medical_quiz_shared_sync_key_v1";
   const SYSTEM_THEME_ID = "system";
   const AUTO_NEXT_DELAY_MIN_MS = 200;
   const AUTO_NEXT_DELAY_MAX_MS = 3000;
@@ -18,16 +19,19 @@
     "autoNextDelayMs",
     "shuffleQuestions",
     "shuffleOptions",
+    "examAnswerMode",
+    "examAutoNextOnCorrect",
     "keyboardShortcuts",
     "fontSize",
   ];
-  const COURSE_MEM_KEYS = [
-    "biochem_quiz_memory_v1",
-    "histology_quiz_memory_v1",
-    "immunology_quiz_memory_v1",
-    "mayuan_quiz_memory_v1",
-    "anatomy_quiz_memory_v1",
+  const COURSE_IDS = [
+    "biochem",
+    "histology",
+    "immunology",
+    "mayuan",
+    "anatomy",
   ];
+  const COURSE_MEM_KEYS = COURSE_IDS.map(id => `${id}_quiz_memory_v1`);
 
   const THEMES = [
     {
@@ -330,20 +334,73 @@
     return null;
   }
 
+  function getConfiguredSharedSyncKey() {
+    const raw = readStorage(SHARED_SYNC_KEY);
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    return trimmed.length >= 6 ? trimmed : "";
+  }
+
+  function markCourseSyncPending(courseId, sharedKey) {
+    const key = sharedKey || getConfiguredSharedSyncKey();
+    if (!key) return;
+    const cfgKey = `${courseId}_quiz_sync_cfg_v1`;
+    let cfg = null;
+    try {
+      const raw = readStorage(cfgKey);
+      if (raw) cfg = JSON.parse(raw);
+    } catch {}
+    if (!cfg || typeof cfg !== "object") {
+      cfg = { key, lastSyncedAt: 0, replace: false, baseRev: 0, pending: true };
+    } else {
+      if (!cfg.key) cfg.key = key;
+      cfg.pending = true;
+    }
+    writeStorage(cfgKey, JSON.stringify(cfg));
+  }
+
+  function markAllConfiguredCoursesPending() {
+    const sharedKey = getConfiguredSharedSyncKey();
+    if (!sharedKey) return false;
+    for (let i = 0; i < COURSE_IDS.length; i++) {
+      markCourseSyncPending(COURSE_IDS[i], sharedKey);
+    }
+    return true;
+  }
+
+  function hasAnyPendingCourseSync() {
+    if (!getConfiguredSharedSyncKey()) return false;
+    for (let i = 0; i < COURSE_IDS.length; i++) {
+      const raw = readStorage(`${COURSE_IDS[i]}_quiz_sync_cfg_v1`);
+      if (!raw) continue;
+      try {
+        const cfg = JSON.parse(raw);
+        if (cfg && cfg.pending === true) return true;
+      } catch {}
+    }
+    return false;
+  }
+
   function propagateToCourseMemories(themeId) {
     const now = Date.now();
-    for (let i = 0; i < COURSE_MEM_KEYS.length; i++) {
-      const key = COURSE_MEM_KEYS[i];
+    let anyTouched = false;
+    for (let i = 0; i < COURSE_IDS.length; i++) {
+      const key = `${COURSE_IDS[i]}_quiz_memory_v1`;
       const raw = readStorage(key);
       if (!raw) continue;
       try {
         const mem = JSON.parse(raw);
         if (mem && mem.prefs && typeof mem.prefs === "object" && mem.prefs.theme !== themeId) {
           mem.prefs.theme = themeId;
-          mem.prefsUpdatedAt = now;
+          mem.globalPrefsUpdatedAt = Math.max(Number(mem.globalPrefsUpdatedAt) || 0, now);
+          mem.prefsUpdatedAt = Math.max(Number(mem.prefsUpdatedAt) || 0, now);
+          mem.updatedAt = Math.max(Number(mem.updatedAt) || 0, now);
           writeStorage(key, JSON.stringify(mem));
+          anyTouched = true;
         }
       } catch {}
+    }
+    if (anyTouched || getConfiguredSharedSyncKey()) {
+      markAllConfiguredCoursesPending();
     }
   }
 
@@ -381,6 +438,8 @@
       autoNextDelayMs: AUTO_NEXT_DELAY_DEFAULT_MS,
       shuffleQuestions: false,
       shuffleOptions: false,
+      examAnswerMode: "afterSubmit",
+      examAutoNextOnCorrect: false,
       keyboardShortcuts: true,
       fontSize: "md",
     };
@@ -393,6 +452,8 @@
       autoNextDelayMs: normalizeAutoNextDelayMs(src.autoNextDelayMs),
       shuffleQuestions: Boolean(src.shuffleQuestions),
       shuffleOptions: Boolean(src.shuffleOptions),
+      examAnswerMode: src.examAnswerMode === "perQuestion" ? "perQuestion" : "afterSubmit",
+      examAutoNextOnCorrect: Boolean(src.examAutoNextOnCorrect),
       keyboardShortcuts: typeof src.keyboardShortcuts === "boolean" ? src.keyboardShortcuts : true,
       fontSize: normalizeFontSize(src.fontSize),
     };
@@ -410,7 +471,9 @@
       try {
         const parsed = JSON.parse(raw);
         if (!parsed || !parsed.prefs || typeof parsed.prefs !== "object") continue;
-        const ts = Number(parsed.prefsUpdatedAt) || Number(parsed.updatedAt) || 0;
+        const ts = parsed.globalPrefsUpdatedAt !== undefined && parsed.globalPrefsUpdatedAt !== null
+          ? (Number(parsed.globalPrefsUpdatedAt) || 0)
+          : (Number(parsed.prefsUpdatedAt) || Number(parsed.updatedAt) || 0);
         const hasAny = SHARED_PREF_KEYS.some(k => parsed.prefs[k] !== undefined);
         if (!hasAny) continue;
         if (!best || (course && i === 0 && best.ts === 0) || ts > best.ts) {
@@ -446,27 +509,36 @@
 
   function propagatePrefsToCourseMemories(nextPrefs, updatedAt) {
     const ts = Number(updatedAt) || Date.now();
-    for (let i = 0; i < COURSE_MEM_KEYS.length; i++) {
-      const key = COURSE_MEM_KEYS[i];
+    const sharedKey = getConfiguredSharedSyncKey();
+    for (let i = 0; i < COURSE_IDS.length; i++) {
+      const courseId = COURSE_IDS[i];
+      const key = `${courseId}_quiz_memory_v1`;
       const raw = readStorage(key);
-      if (!raw) continue;
-      try {
-        const mem = JSON.parse(raw);
-        if (!mem || typeof mem !== "object") continue;
-        if (!mem.prefs || typeof mem.prefs !== "object") mem.prefs = {};
-        let dirty = false;
-        for (let kIdx = 0; kIdx < SHARED_PREF_KEYS.length; kIdx++) {
-          const k = SHARED_PREF_KEYS[kIdx];
-          if (mem.prefs[k] !== nextPrefs[k]) {
-            mem.prefs[k] = nextPrefs[k];
-            dirty = true;
+      if (raw) {
+        try {
+          const mem = JSON.parse(raw);
+          if (mem && typeof mem === "object") {
+            if (!mem.prefs || typeof mem.prefs !== "object") mem.prefs = {};
+            let dirty = false;
+            for (let kIdx = 0; kIdx < SHARED_PREF_KEYS.length; kIdx++) {
+              const k = SHARED_PREF_KEYS[kIdx];
+              if (mem.prefs[k] !== nextPrefs[k]) {
+                mem.prefs[k] = nextPrefs[k];
+                dirty = true;
+              }
+            }
+            if (dirty || (Number(mem.globalPrefsUpdatedAt) || 0) < ts) {
+              mem.globalPrefsUpdatedAt = Math.max(Number(mem.globalPrefsUpdatedAt) || 0, ts);
+              mem.prefsUpdatedAt = Math.max(Number(mem.prefsUpdatedAt) || 0, ts);
+              mem.updatedAt = Math.max(Number(mem.updatedAt) || 0, ts);
+              writeStorage(key, JSON.stringify(mem));
+            }
           }
-        }
-        if (dirty) {
-          mem.prefsUpdatedAt = Math.max(Number(mem.prefsUpdatedAt) || 0, ts);
-          writeStorage(key, JSON.stringify(mem));
-        }
-      } catch {}
+        } catch {}
+      }
+      if (sharedKey) {
+        markCourseSyncPending(courseId, sharedKey);
+      }
     }
   }
 
@@ -480,6 +552,37 @@
   const mountedPickers = [];
   let settingsModal = null;
   let activeSettingsTrigger = null;
+  let customSyncFooterState = null;
+
+  function refreshSyncFooter(overrideState, overrideMessage) {
+    if (overrideState !== undefined) {
+      customSyncFooterState = overrideState ? { state: String(overrideState), message: String(overrideMessage || "") } : null;
+    }
+    if (!settingsModal || !settingsModal.syncFooter || !settingsModal.syncStatus) return;
+    let state = "local";
+    let message = "全局偏好独立保存于本机 · 开启云同步可跨端生效";
+    if (customSyncFooterState) {
+      state = customSyncFooterState.state;
+      message = customSyncFooterState.message || message;
+    } else if (typeof window !== "undefined" && window.location && window.location.protocol === "file:") {
+      state = "offline";
+      message = "全局偏好独立保存于本机 · 离线模式不触发云同步";
+    } else if (getConfiguredSharedSyncKey()) {
+      if (hasAnyPendingCourseSync()) {
+        state = "pending";
+        message = "全局偏好已独立保存 · 待同步至云端";
+      } else {
+        state = "synced";
+        message = "全局偏好已独立保存 · 已开启跨端云同步";
+      }
+    }
+    settingsModal.syncFooter.setAttribute("data-sync-state", state);
+    settingsModal.syncStatus.textContent = message;
+  }
+
+  function setSyncStatus(state, message) {
+    refreshSyncFooter(state, message);
+  }
 
   function applyDomTheme(prefId) {
     const pref = normalizeThemePreference(prefId);
@@ -604,6 +707,20 @@
         changedKeys.push("shuffleOptions");
       }
     }
+    if (src.examAnswerMode !== undefined) {
+      const v = src.examAnswerMode === "perQuestion" ? "perQuestion" : "afterSubmit";
+      if (v !== next.examAnswerMode) {
+        next.examAnswerMode = v;
+        changedKeys.push("examAnswerMode");
+      }
+    }
+    if (src.examAutoNextOnCorrect !== undefined) {
+      const v = Boolean(src.examAutoNextOnCorrect);
+      if (v !== next.examAutoNextOnCorrect) {
+        next.examAutoNextOnCorrect = v;
+        changedKeys.push("examAutoNextOnCorrect");
+      }
+    }
     if (src.keyboardShortcuts !== undefined) {
       const v = src.keyboardShortcuts !== false;
       if (v !== next.keyboardShortcuts) {
@@ -632,12 +749,14 @@
       );
       if (opts.propagateCourses !== false && opts.source !== "storage") {
         propagatePrefsToCourseMemories(currentPrefs, currentPrefsUpdatedAt);
+        customSyncFooterState = null;
       }
     } else if (opts.source === "storage" && Number(opts.updatedAt) > 0) {
       currentPrefsUpdatedAt = Math.max(currentPrefsUpdatedAt, Number(opts.updatedAt));
     }
 
     syncPrefsUI();
+    refreshSyncFooter();
 
     if ((changedKeys.length > 0 || opts.forceNotify === true) && !opts.silent) {
       notifyPrefsListeners(changedKeys, opts);
@@ -930,10 +1049,10 @@
     const studyHeading = document.createElement("h3");
     studyHeading.id = "settingsStudyHeading";
     studyHeading.className = "settings-section-title";
-    studyHeading.textContent = "刷题";
+    studyHeading.textContent = "刷题与交互";
     const studyScopeBadge = document.createElement("span");
     studyScopeBadge.className = "settings-section-badge";
-    studyScopeBadge.textContent = "全科";
+    studyScopeBadge.textContent = "全学科生效";
     studyHead.appendChild(studyHeading);
     studyHead.appendChild(studyScopeBadge);
     studySection.appendChild(studyHead);
@@ -947,8 +1066,8 @@
       buttonId: "btnAutoNext",
       labelId: "autoNextLabel",
       descId: "autoNextDesc",
-      title: "自动切题",
-      desc: "答对或标为「已掌握」后切题",
+      title: "答对自动下一题",
+      desc: "选择题答对或主观题标为「已掌握」后自动跳转下一题",
       defaultChecked: false,
     });
     const btnAutoNext = autoNextRowBuilt.btn;
@@ -962,7 +1081,7 @@
     const sliderLabel = document.createElement("label");
     sliderLabel.setAttribute("for", "autoNextDelayRange");
     sliderLabel.className = "settings-slider-label";
-    sliderLabel.textContent = "切题延迟";
+    sliderLabel.textContent = "自动跳题时间";
     const autoNextDelayValue = document.createElement("output");
     autoNextDelayValue.id = "autoNextDelayValue";
     autoNextDelayValue.setAttribute("for", "autoNextDelayRange");
@@ -1004,7 +1123,7 @@
       labelId: "shuffleQuestionsLabel",
       descId: "shuffleQuestionsDesc",
       title: "题目乱序",
-      desc: "B1 题组连续，背题保留原序",
+      desc: "随机打乱题目顺序（B1 共用题干组保持连续；背题模式保持教材顺序）",
       defaultChecked: false,
     });
     const btnShuffleQuestions = shuffleQuestionsBuilt.btn;
@@ -1015,7 +1134,7 @@
       labelId: "shuffleOptionsLabel",
       descId: "shuffleOptionsDesc",
       title: "选项乱序",
-      desc: "判断题和依赖顺序的选项除外",
+      desc: "随机打乱选择题选项顺序（自动保护判断题与位置依赖选项）",
       defaultChecked: false,
     });
     const btnShuffleOptions = shuffleOptionsBuilt.btn;
@@ -1025,8 +1144,8 @@
       buttonId: "btnKeyboardShortcuts",
       labelId: "keyboardShortcutsLabel",
       descId: "keyboardShortcutsDesc",
-      title: "单键操作",
-      descHtml: "<code>/</code> 搜索 · <code>F</code> 收藏 · <code>A–H</code> / <code>1–8</code> 作答",
+      title: "启用单字符快捷键",
+      descHtml: "关闭后停用 <code>/</code>、<code>F</code>、<code>A–H</code>、<code>1–8</code> 避免误触；方向键、<code>Space</code> 与 <code>Esc</code> 仍可用",
       defaultChecked: true,
     });
     const btnKeyboardShortcuts = keyboardShortcutsBuilt.btn;
@@ -1043,10 +1162,10 @@
     const fontHeading = document.createElement("h3");
     fontHeading.id = "settingsReadingHeading";
     fontHeading.className = "settings-section-title";
-    fontHeading.textContent = "字号";
+    fontHeading.textContent = "字体大小";
     const fontScopeBadge = document.createElement("span");
     fontScopeBadge.className = "settings-section-badge";
-    fontScopeBadge.textContent = "全科";
+    fontScopeBadge.textContent = "全学科生效";
     fontHead.appendChild(fontHeading);
     fontHead.appendChild(fontScopeBadge);
     fontSection.appendChild(fontHead);
@@ -1089,7 +1208,7 @@
     autoNextDelayRange.addEventListener("change", () => {
       const ms = readSliderMs();
       setPrefs({ autoNextDelayMs: ms }, { persist: true, commit: true, forcePersist: true, forceNotify: true, source: "picker" });
-      announcePolite(`切题延迟已设为 ${formatAutoNextDelaySec(ms)}`);
+      announcePolite(`自动跳题时间已设为 ${formatAutoNextDelaySec(ms)}`);
     });
 
     btnShuffleQuestions.addEventListener("click", () => {
@@ -1308,6 +1427,22 @@
 
     closeBtn.addEventListener("click", () => closeSettings(true));
 
+    const syncFooter = document.createElement("div");
+    syncFooter.id = "settingsSyncFooter";
+    syncFooter.className = "settings-footer";
+    syncFooter.setAttribute("data-sync-state", "local");
+    const syncDot = document.createElement("span");
+    syncDot.className = "settings-sync-dot";
+    syncDot.setAttribute("aria-hidden", "true");
+    const syncStatus = document.createElement("span");
+    syncStatus.id = "settingsSyncStatus";
+    syncStatus.className = "settings-sync-status";
+    syncStatus.setAttribute("role", "status");
+    syncStatus.setAttribute("aria-live", "polite");
+    syncFooter.appendChild(syncDot);
+    syncFooter.appendChild(syncStatus);
+    card.appendChild(syncFooter);
+
     dialog.addEventListener("close", () => {
       resetTriggersExpanded();
       const usingFocusManager = Boolean(
@@ -1353,6 +1488,8 @@
       themeGrid,
       currentBadge,
       systemDesc: systemDescEl,
+      syncFooter,
+      syncStatus,
       items,
       controls: {
         btnAutoNext,
@@ -1368,12 +1505,14 @@
     };
     syncPickerStates();
     syncPrefsUI();
+    refreshSyncFooter();
     return settingsModal;
   }
 
   function openSettings(triggerEl) {
     const modal = ensureSettingsModal();
     if (!modal) return;
+    refreshSyncFooter();
     const { dialog, closeBtn } = modal;
     activeSettingsTrigger = triggerEl || document.activeElement || null;
     resetTriggersExpanded();
@@ -1582,6 +1721,8 @@
     closeSettings,
     getSettingsContainer,
     closeMenus,
+    setSyncStatus,
+    refreshSyncFooter,
     onChange(fn) {
       if (typeof fn === "function") listeners.add(fn);
       return () => listeners.delete(fn);

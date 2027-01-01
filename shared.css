@@ -2,6 +2,9 @@
 :root {
   --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --q-font-size: 1.0625rem;
+  --body-font-size: 0.95rem;
+  --font-scale: 1;
 
   --radius: var(--card-radius);
   --radius-sm: var(--control-radius);
@@ -944,8 +947,25 @@ html[data-theme="swiss"] .theme-option.is-active .theme-option-check {
   color: #E10600;
 }
 
+/* Global Reading Font Size Tokens (shared across all 11 pages) */
+html[data-font="lg"] {
+  --q-font-size: 1.1875rem;
+  --body-font-size: 1.03rem;
+  --font-scale: 1.085;
+}
+
+html[data-font="xl"] {
+  --q-font-size: 1.3125rem;
+  --body-font-size: 1.125rem;
+  --font-scale: 1.18;
+}
+
 /* Base Resets & Accessibility Utilities */
 *, *::before, *::after { box-sizing: border-box; }
+
+html {
+  font-size: 16px;
+}
 
 html, body {
   margin: 0;
@@ -955,6 +975,10 @@ html, body {
   font-family: var(--font-body);
   line-height: var(--line-height);
   -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-size: var(--body-font-size);
 }
 
 input::placeholder,
@@ -1318,7 +1342,54 @@ dialog.modal-dialog.settings-dialog {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: 18px;
+}
+.settings-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px calc(11px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: calc(0.78rem * var(--font-scale, 1));
+  line-height: 1.4;
+}
+.settings-sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--muted);
+}
+.settings-footer[data-sync-state="pending"] .settings-sync-dot,
+.settings-footer[data-sync-state="syncing"] .settings-sync-dot {
+  background: var(--mid);
+}
+.settings-footer[data-sync-state="synced"] .settings-sync-dot {
+  background: var(--good);
+}
+.settings-footer[data-sync-state="error"] .settings-sync-dot {
+  background: var(--bad);
+}
+.settings-sync-status {
+  min-width: 0;
+  color: var(--ink-2);
+}
+.settings-footer[data-sync-state="pending"] .settings-sync-status,
+.settings-footer[data-sync-state="syncing"] .settings-sync-status {
+  color: var(--ink);
+}
+html[data-font="lg"] .settings-item-title,
+html[data-font="xl"] .settings-item-title {
+  font-size: calc(0.88rem * var(--font-scale, 1));
+}
+html[data-font="lg"] .settings-item-desc,
+html[data-font="xl"] .settings-item-desc,
+html[data-font="lg"] .settings-slider-label,
+html[data-font="xl"] .settings-slider-label {
+  font-size: calc(0.76rem * var(--font-scale, 1));
 }
 .settings-custom-sections {
   display: flex;
@@ -3438,3 +3509,109 @@ html[data-access-locked="true"] body > :not(#accessGateRoot) {
   cursor: pointer;
 }
 @media print { .release-notice { display: none; } }
+
+.forum-thread {
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.forum-thread textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--border-control);
+  color: var(--ink);
+  background: var(--surface);
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+.forum-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.forum-thread [role="status"]:not(:empty) {
+  color: var(--muted);
+  font-size: 13px;
+}
+.forum-posts > div {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.forum-post-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.forum-post-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.forum-posts p {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  margin: 6px 0 0;
+}
+.forum-posts .forum-delete-btn,
+.forum-posts .forum-confirm-delete,
+.forum-posts .forum-cancel-delete,
+.forum-thread .forum-older,
+.forum-login-link {
+  background: transparent;
+  border: 0;
+  padding: 4px 6px;
+  min-height: 32px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.forum-posts .forum-delete-btn,
+.forum-posts .forum-cancel-delete {
+  color: var(--muted);
+}
+.forum-posts .forum-delete-btn:hover,
+.forum-posts .forum-cancel-delete:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.forum-posts .forum-confirm-delete {
+  color: var(--bad, #b91c1c);
+  font-weight: 600;
+}
+.forum-posts .forum-confirm-delete:hover {
+  text-decoration: underline;
+}
+.forum-thread-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+.forum-thread-footer:has(.forum-thread-status:empty):has(.forum-older[hidden]) {
+  display: none;
+}
+.forum-thread .forum-older,
+.forum-login-link {
+  color: var(--accent);
+}
+.forum-thread .forum-older:hover,
+.forum-login-link:hover {
+  text-decoration: underline;
+}
+.forum-thread button[hidden] {
+  display: none;
+}

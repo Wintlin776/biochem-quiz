@@ -122,6 +122,8 @@ for (const path of [
   "/index.html",
   "/biochem.html",
   "/admin.html",
+  "/forum",
+  "/forum.html",
   "/app.js",
   "/styles.css",
   "/histology/",

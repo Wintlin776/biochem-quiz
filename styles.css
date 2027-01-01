@@ -241,15 +241,7 @@ html[data-theme="swiss"] .option-btn.selected .opt-key {
   color: #FFFFFF;
 }
 
-html[data-font="lg"] {
-  --q-font-size: 1.1875rem;
-  --body-font-size: 1.03rem;
-}
-
-html[data-font="xl"] {
-  --q-font-size: 1.3125rem;
-  --body-font-size: 1.125rem;
-}
+/* Reading font-size overrides (html[data-font="lg|xl"]) live in shared.css for all 11 pages. */
 
 html, body {
   height: 100%;
@@ -3191,6 +3183,18 @@ dialog.lightbox[open]::backdrop {
   background: var(--oos-bg);
   border-color: var(--oos-border);
   color: var(--oos-ink);
+}
+.tool-btn.tag-oos.is-community-locked:disabled {
+  opacity: 0.92;
+  cursor: not-allowed;
+  background: var(--oos-bg);
+  border-color: var(--oos-border);
+  color: var(--oos-ink);
+}
+.tool-btn.tag-oos .oos-lock-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 .tool-btn.tag-poop.active,
 .ch-tag-btn.tag-poop.active {
@@ -7769,7 +7773,8 @@ body:has(.workspace:is(.ai-open, .left-open, .right-open)) #newYearEffectRoot .n
 }
 
 /* Community corrections */
-.correction-trigger, .correction-dialog button {
+.correction-trigger,
+.correction-dialog :where(button:not(.forum-delete-btn):not(.forum-confirm-delete):not(.forum-cancel-delete):not(.forum-older):not(.forum-login-link)) {
   background: var(--accent-soft);
   color: var(--accent);
   border: 1px solid var(--accent-border);
@@ -7777,6 +7782,7 @@ body:has(.workspace:is(.ai-open, .left-open, .right-open)) #newYearEffectRoot .n
   padding: 6px 12px;
   font: inherit;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 .correction-trigger { margin: 0 0 10px; align-self: flex-start; }
@@ -7797,8 +7803,31 @@ body:has(.workspace:is(.ai-open, .left-open, .right-open)) #newYearEffectRoot .n
 .correction-dialog h2 { margin: 0; font-size: 19px; }
 .correction-dialog p { margin: 10px 0; line-height: 1.6; }
 .correction-dialog article { border-top: 1px solid var(--border); padding: 16px 0; }
-.correction-dialog button { min-height: 40px; }
+.correction-dialog :where(button:not(.forum-delete-btn):not(.forum-confirm-delete):not(.forum-cancel-delete):not(.forum-older):not(.forum-login-link)) { min-height: 40px; }
+.correction-dialog button[data-comments][aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--on-accent, #ffffff);
+  border-color: var(--accent);
+}
+.correction-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 .correction-dialog small, #correctionRule { color: var(--muted); font-size: 14px; }
 .correction-dialog a, #correctionStatus { color: var(--accent); }
-#correctionStatus { margin-bottom: 12px; }
+.correction-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.correction-status-bar:has(#correctionStatus:empty):has(#correctionRetry[hidden]) {
+  display: none;
+}
+#correctionStatus { margin: 0; font-size: 14px; }
+#correctionRetry { min-height: 34px; padding: 4px 10px; font-size: 13px; }
+#correctionRetry[hidden] { display: none; }
 #correctionList { border: 0; min-width: 0; padding: 0; margin: 0; }
