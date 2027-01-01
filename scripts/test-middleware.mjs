@@ -66,6 +66,8 @@ const CANONICAL_BLOCKED_PATHS = [
   "/histology/data/raw/source.pdf",
   "/immunology/data/raw/source.pdf",
   "/mayuan/data/raw/source.pdf",
+  "/ios",
+  "/ios/MedQuizApp/MedQuizApp.xcodeproj",
 ];
 for (const path of CANONICAL_BLOCKED_PATHS) {
   await assertBlocked(path);
@@ -111,6 +113,8 @@ const BYPASS_BLOCKED_PATHS = [
   "/scripts/%252e%252e/index.html",
   "/AGENTS.md%00",
   "/index.html%00",
+  "//ios/Packages/MedQuizKit/Package.swift",
+  "/%69os/secret",
 ];
 for (const path of BYPASS_BLOCKED_PATHS) {
   await assertBlocked(path);

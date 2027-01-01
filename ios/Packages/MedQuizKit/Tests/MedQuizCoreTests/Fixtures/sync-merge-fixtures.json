@@ -1,0 +1,808 @@
+{
+  "schemaVersion": 1,
+  "globalPrefKeys": [
+    "theme",
+    "fontSize",
+    "autoNext",
+    "autoNextDelayMs",
+    "shuffleQuestions",
+    "shuffleOptions",
+    "keyboardShortcuts"
+  ],
+  "maxTagsPerQuestion": 10,
+  "maxTagLength": 24,
+  "mergeRecordCases": [
+    {
+      "name": "newer_updatedAt_wins_and_counts_take_max",
+      "a": {
+        "status": "wrong",
+        "userChoice": "A",
+        "attempts": 3,
+        "wrongCount": 2,
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 1000,
+        "updatedAt": 1000,
+        "nextReviewAt": 1000,
+        "bookmarked": true,
+        "note": "old note",
+        "wrongResolved": false,
+        "outOfScope": false,
+        "poop": false,
+        "tags": [],
+        "tagMeta": {}
+      },
+      "b": {
+        "status": "mastered",
+        "userChoice": "C",
+        "attempts": 2,
+        "wrongCount": 1,
+        "correctStreak": 1,
+        "intervalDays": 3,
+        "lastReviewedAt": 2000,
+        "updatedAt": 2000,
+        "nextReviewAt": 259202000,
+        "bookmarked": false,
+        "note": "updated note",
+        "wrongResolved": true,
+        "outOfScope": false,
+        "poop": false,
+        "tags": [],
+        "tagMeta": {}
+      },
+      "expected": {
+        "status": "mastered",
+        "userChoice": "C",
+        "attempts": 3,
+        "wrongCount": 2,
+        "correctStreak": 1,
+        "intervalDays": 3,
+        "lastReviewedAt": 2000,
+        "updatedAt": 2000,
+        "nextReviewAt": 259202000,
+        "bookmarked": false,
+        "note": "updated note",
+        "wrongResolved": true,
+        "outOfScope": false,
+        "poop": false,
+        "tags": [],
+        "tagMeta": {}
+      }
+    },
+    {
+      "name": "fallback_to_lastReviewedAt_when_updatedAt_missing",
+      "a": {
+        "status": "fuzzy",
+        "attempts": 1,
+        "wrongCount": 0,
+        "lastReviewedAt": 5000,
+        "note": "fuzzy memo"
+      },
+      "b": {
+        "status": "mastered",
+        "attempts": 1,
+        "wrongCount": 0,
+        "lastReviewedAt": 4000,
+        "note": "older memo"
+      },
+      "expected": {
+        "status": "fuzzy",
+        "attempts": 1,
+        "wrongCount": 0,
+        "lastReviewedAt": 5000,
+        "note": "fuzzy memo",
+        "updatedAt": 5000
+      }
+    },
+    {
+      "name": "preserve_non_empty_note_at_same_timestamp",
+      "a": {
+        "status": "mastered",
+        "attempts": 1,
+        "wrongCount": 0,
+        "updatedAt": 3000,
+        "note": "keep this note"
+      },
+      "b": {
+        "status": "wrong",
+        "attempts": 2,
+        "wrongCount": 1,
+        "updatedAt": 3000,
+        "note": "   "
+      },
+      "expected": {
+        "status": "wrong",
+        "attempts": 2,
+        "wrongCount": 1,
+        "updatedAt": 3000,
+        "note": "keep this note"
+      }
+    },
+    {
+      "name": "explicit_newer_clear_overwrites_note",
+      "a": {
+        "status": "mastered",
+        "attempts": 1,
+        "wrongCount": 0,
+        "updatedAt": 3000,
+        "note": "old note"
+      },
+      "b": {
+        "status": "mastered",
+        "attempts": 1,
+        "wrongCount": 0,
+        "updatedAt": 4000,
+        "note": ""
+      },
+      "expected": {
+        "status": "mastered",
+        "attempts": 1,
+        "wrongCount": 0,
+        "updatedAt": 4000,
+        "note": ""
+      }
+    },
+    {
+      "name": "tag_tombstone_prevents_resurrection",
+      "a": {
+        "status": "mastered",
+        "attempts": 1,
+        "wrongCount": 0,
+        "updatedAt": 1000,
+        "tags": [
+          "高频",
+          "易错"
+        ],
+        "tagMeta": {
+          "高频": {
+            "active": true,
+            "ts": 1000
+          },
+          "易错": {
+            "active": true,
+            "ts": 1000
+          }
+        }
+      },
+      "b": {
+        "status": "mastered",
+        "attempts": 1,
+        "wrongCount": 0,
+        "updatedAt": 2000,
+        "tags": [
+          "易错"
+        ],
+        "tagMeta": {
+          "高频": {
+            "active": false,
+            "ts": 2000
+          },
+          "易错": {
+            "active": true,
+            "ts": 1500
+          }
+        }
+      },
+      "expected": {
+        "status": "mastered",
+        "attempts": 1,
+        "wrongCount": 0,
+        "updatedAt": 2000,
+        "tags": [
+          "易错"
+        ],
+        "tagMeta": {
+          "易错": {
+            "active": true,
+            "ts": 1500
+          },
+          "高频": {
+            "active": false,
+            "ts": 2000
+          }
+        }
+      }
+    },
+    {
+      "name": "tag_tie_prefers_active_and_caps_at_ten",
+      "a": {
+        "status": "mastered",
+        "updatedAt": 100,
+        "tags": [
+          "t01",
+          "t02",
+          "t03",
+          "t04",
+          "t05",
+          "t06"
+        ],
+        "tagMeta": {
+          "t01": {
+            "active": true,
+            "ts": 10
+          },
+          "t02": {
+            "active": true,
+            "ts": 20
+          },
+          "t03": {
+            "active": true,
+            "ts": 30
+          },
+          "t04": {
+            "active": true,
+            "ts": 40
+          },
+          "t05": {
+            "active": true,
+            "ts": 50
+          },
+          "t06": {
+            "active": false,
+            "ts": 60
+          }
+        }
+      },
+      "b": {
+        "status": "mastered",
+        "updatedAt": 200,
+        "tags": [
+          "t06",
+          "t07",
+          "t08",
+          "t09",
+          "t10",
+          "t11",
+          "t12"
+        ],
+        "tagMeta": {
+          "t06": {
+            "active": true,
+            "ts": 60
+          },
+          "t07": {
+            "active": true,
+            "ts": 60
+          },
+          "t08": {
+            "active": true,
+            "ts": 70
+          },
+          "t09": {
+            "active": true,
+            "ts": 80
+          },
+          "t10": {
+            "active": true,
+            "ts": 90
+          },
+          "t11": {
+            "active": true,
+            "ts": 100
+          },
+          "t12": {
+            "active": true,
+            "ts": 110
+          }
+        }
+      },
+      "expected": {
+        "status": "mastered",
+        "updatedAt": 200,
+        "tags": [
+          "t03",
+          "t04",
+          "t05",
+          "t06",
+          "t07",
+          "t08",
+          "t09",
+          "t10",
+          "t11",
+          "t12"
+        ],
+        "tagMeta": {
+          "t01": {
+            "active": false,
+            "ts": 10
+          },
+          "t02": {
+            "active": false,
+            "ts": 20
+          },
+          "t03": {
+            "active": true,
+            "ts": 30
+          },
+          "t04": {
+            "active": true,
+            "ts": 40
+          },
+          "t05": {
+            "active": true,
+            "ts": 50
+          },
+          "t06": {
+            "active": true,
+            "ts": 60
+          },
+          "t07": {
+            "active": true,
+            "ts": 60
+          },
+          "t08": {
+            "active": true,
+            "ts": 70
+          },
+          "t09": {
+            "active": true,
+            "ts": 80
+          },
+          "t10": {
+            "active": true,
+            "ts": 90
+          },
+          "t11": {
+            "active": true,
+            "ts": 100
+          },
+          "t12": {
+            "active": true,
+            "ts": 110
+          }
+        },
+        "attempts": 0,
+        "wrongCount": 0
+      }
+    },
+    {
+      "name": "preserve_unknown_extra_fields",
+      "a": {
+        "status": "mastered",
+        "attempts": 1,
+        "wrongCount": 0,
+        "updatedAt": 1000,
+        "customWebField": "keep-me",
+        "nestedExtra": {
+          "flag": true
+        }
+      },
+      "b": {
+        "status": "wrong",
+        "attempts": 2,
+        "wrongCount": 1,
+        "updatedAt": 2000,
+        "newerExtra": 42
+      },
+      "expected": {
+        "status": "wrong",
+        "attempts": 2,
+        "wrongCount": 1,
+        "updatedAt": 2000,
+        "customWebField": "keep-me",
+        "nestedExtra": {
+          "flag": true
+        },
+        "newerExtra": 42
+      }
+    }
+  ],
+  "mergeExamHistoryCases": [
+    {
+      "name": "dedup_prefer_fewer_pending_sort_desc_cap_20",
+      "existing": [
+        {
+          "date": 1000,
+          "score": 80,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1100,
+          "score": 81,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1200,
+          "score": 82,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1300,
+          "score": 83,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1400,
+          "score": 84,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1500,
+          "score": 85,
+          "pendingSelfGrade": 2
+        },
+        {
+          "date": 1600,
+          "score": 86,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1700,
+          "score": 87,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1800,
+          "score": 88,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1900,
+          "score": 89,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 2000,
+          "score": 80,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 2100,
+          "score": 81,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 2200,
+          "score": 82,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 2300,
+          "score": 83,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 2400,
+          "score": 84,
+          "pendingSelfGrade": 0
+        }
+      ],
+      "incoming": [
+        {
+          "date": 1500,
+          "score": 95,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3000,
+          "score": 70,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3100,
+          "score": 71,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3200,
+          "score": 72,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3300,
+          "score": 73,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3400,
+          "score": 74,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3500,
+          "score": 75,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3600,
+          "score": 76,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3700,
+          "score": 77,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3800,
+          "score": 78,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3900,
+          "score": 79,
+          "pendingSelfGrade": 0
+        }
+      ],
+      "expected": [
+        {
+          "date": 3900,
+          "score": 79,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3800,
+          "score": 78,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3700,
+          "score": 77,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3600,
+          "score": 76,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3500,
+          "score": 75,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3400,
+          "score": 74,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3300,
+          "score": 73,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3200,
+          "score": 72,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3100,
+          "score": 71,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 3000,
+          "score": 70,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 2400,
+          "score": 84,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 2300,
+          "score": 83,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 2200,
+          "score": 82,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 2100,
+          "score": 81,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 2000,
+          "score": 80,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1900,
+          "score": 89,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1800,
+          "score": 88,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1700,
+          "score": 87,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1600,
+          "score": 86,
+          "pendingSelfGrade": 0
+        },
+        {
+          "date": 1500,
+          "score": 95,
+          "pendingSelfGrade": 0
+        }
+      ]
+    }
+  ],
+  "mergeMemoriesCases": [
+    {
+      "name": "independent_global_and_course_prefs_timestamps",
+      "existing": {
+        "version": 1,
+        "updatedAt": 1000,
+        "prefsUpdatedAt": 1000,
+        "globalPrefsUpdatedAt": 5000,
+        "coursePrefsUpdatedAt": 2000,
+        "sessionUpdatedAt": 3000,
+        "records": {
+          "ch01-a1-001": {
+            "status": "wrong",
+            "attempts": 2,
+            "wrongCount": 1,
+            "updatedAt": 1000
+          }
+        },
+        "prefs": {
+          "theme": "dark",
+          "fontSize": "lg",
+          "autoNext": true,
+          "lang": "en",
+          "srsPreset": "standard"
+        },
+        "lastSession": {
+          "chapter": 3,
+          "questionId": "ch03-a1-002"
+        },
+        "examHistory": [
+          {
+            "date": 1000,
+            "score": 85,
+            "pendingSelfGrade": 0
+          }
+        ]
+      },
+      "incoming": {
+        "version": 1,
+        "updatedAt": 4000,
+        "prefsUpdatedAt": 4000,
+        "globalPrefsUpdatedAt": 2000,
+        "coursePrefsUpdatedAt": 6000,
+        "sessionUpdatedAt": 1500,
+        "records": {
+          "ch01-a1-001": {
+            "status": "mastered",
+            "attempts": 1,
+            "wrongCount": 0,
+            "updatedAt": 4000
+          },
+          "ch02-a1-001": {
+            "status": "fuzzy",
+            "attempts": 1,
+            "wrongCount": 0,
+            "updatedAt": 4000
+          }
+        },
+        "prefs": {
+          "theme": "light",
+          "fontSize": "md",
+          "lang": "zh",
+          "srsPreset": "cram"
+        },
+        "lastSession": {
+          "chapter": 1,
+          "questionId": "ch01-a1-001"
+        },
+        "examHistory": [
+          {
+            "date": 2000,
+            "score": 92,
+            "pendingSelfGrade": 0
+          }
+        ]
+      },
+      "minUpdatedAt": 9000,
+      "expected": {
+        "version": 1,
+        "updatedAt": 9000,
+        "prefsUpdatedAt": 6000,
+        "globalPrefsUpdatedAt": 5000,
+        "coursePrefsUpdatedAt": 6000,
+        "sessionUpdatedAt": 3000,
+        "records": {
+          "ch01-a1-001": {
+            "status": "mastered",
+            "attempts": 2,
+            "wrongCount": 1,
+            "updatedAt": 4000
+          },
+          "ch02-a1-001": {
+            "status": "fuzzy",
+            "attempts": 1,
+            "wrongCount": 0,
+            "updatedAt": 4000
+          }
+        },
+        "prefs": {
+          "theme": "dark",
+          "fontSize": "lg",
+          "lang": "zh",
+          "srsPreset": "cram",
+          "autoNext": true
+        },
+        "lastSession": {
+          "chapter": 3,
+          "questionId": "ch03-a1-002"
+        },
+        "examHistory": [
+          {
+            "date": 2000,
+            "score": 92,
+            "pendingSelfGrade": 0
+          },
+          {
+            "date": 1000,
+            "score": 85,
+            "pendingSelfGrade": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "legacy_prefsUpdatedAt_fallback_without_scoped_fields",
+      "existing": {
+        "version": 1,
+        "updatedAt": 1000,
+        "prefsUpdatedAt": 3000,
+        "sessionUpdatedAt": 1000,
+        "records": {},
+        "prefs": {
+          "theme": "dark",
+          "lang": "en"
+        },
+        "lastSession": {
+          "chapter": 1
+        },
+        "examHistory": []
+      },
+      "incoming": {
+        "version": 1,
+        "updatedAt": 2000,
+        "prefsUpdatedAt": 4000,
+        "sessionUpdatedAt": 2000,
+        "records": {},
+        "prefs": {
+          "theme": "light",
+          "autoNext": false,
+          "lang": "zh"
+        },
+        "lastSession": {
+          "chapter": 2
+        },
+        "examHistory": []
+      },
+      "minUpdatedAt": 0,
+      "expected": {
+        "version": 1,
+        "updatedAt": 2000,
+        "prefsUpdatedAt": 4000,
+        "globalPrefsUpdatedAt": 4000,
+        "coursePrefsUpdatedAt": 4000,
+        "sessionUpdatedAt": 2000,
+        "records": {},
+        "prefs": {
+          "theme": "light",
+          "autoNext": false,
+          "lang": "zh"
+        },
+        "lastSession": {
+          "chapter": 2
+        },
+        "examHistory": []
+      }
+    }
+  ]
+}

@@ -107,6 +107,7 @@ const BLOCKED_TOP_LEVEL_NAMES = new Set([
   "scripts",
   "functions",
   "node_modules",
+  "ios",
 ]);
 
 const BLOCKED_ROOT_FILENAMES = new Set([

@@ -19,6 +19,7 @@ const BLOCKED_PREFIXES = [
   "/scripts",
   "/data/raw",
   "/functions",
+  "/ios",
 ];
 
 const DOTFILE_RE = /(^|\/)\.(?!well-known(\/|$))/i;

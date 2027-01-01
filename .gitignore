@@ -9,3 +9,10 @@ data/i18n_out/
 .DS_Store
 __pycache__/
 *.pyc
+ios/GeneratedBundle/
+ios/**/.build/
+ios/**/.swiftpm/
+ios/**/DerivedData/
+ios/**/xcuserdata/
+ios/**/*.xcuserdata/
+ios/**/*.xcworkspace/xcuserdata/
