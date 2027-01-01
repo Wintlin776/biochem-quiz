@@ -1929,3 +1929,30 @@
   min-height: 44px;
   font-size: 1.25rem;
 }
+
+/* Global Reading Font Size Scaling (/vocab/) */
+html[data-font="lg"] .vocab-entry-row,
+html[data-font="xl"] .vocab-entry-row,
+html[data-font="lg"] .q-opt,
+html[data-font="xl"] .q-opt,
+html[data-font="lg"] .feedback,
+html[data-font="xl"] .feedback,
+html[data-font="lg"] .vocab-detail-body,
+html[data-font="xl"] .vocab-detail-body {
+  font-size: var(--body-font-size);
+}
+html[data-font="lg"] .q-stem,
+html[data-font="xl"] .q-stem,
+html[data-font="lg"] .vocab-entry-w,
+html[data-font="xl"] .vocab-entry-w {
+  font-size: calc(var(--q-font-size) * 1.15);
+}
+html[data-font="lg"] .q-prompt,
+html[data-font="xl"] .q-prompt,
+html[data-font="lg"] .q-hint,
+html[data-font="xl"] .q-hint,
+html[data-font="lg"] .vocab-entry-zh,
+html[data-font="xl"] .vocab-entry-zh {
+  font-size: var(--body-font-size);
+}
+
