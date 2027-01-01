@@ -2,7 +2,7 @@
 
 This file is the single source of truth for AI coding agents working in `Wintlin776/biochem-quiz` (Antigravity local, Antigravity cloud / Remote Agents, and Codex).
 
-Read [MEMORY.md](MEMORY.md) for durable project decisions. Keep [AGENT.md](AGENT.md) consistent with this guide.
+**MANDATORY**: Read [MEMORY.md](MEMORY.md) (chronological PR/commit log of project decisions and changes; latest entries supersede earlier ones) **in full before starting any task**, and **append a chronological entry to [MEMORY.md](MEMORY.md) on every change/PR**. Keep [AGENT.md](AGENT.md) consistent with this guide.
 
 ## 1. Project & Deployment
 
@@ -23,6 +23,7 @@ Agents do not share live chat transcripts, so coordinate strictly through GitHub
 3. **Document handoffs in PR/commit messages**: Include changed files, exact verification commands run (with results), and any required env vars or D1 schema migrations.
 4. **Antigravity mandatory rule (`in-your-own-words`)**: Before acting on any non-trivial request, Antigravity must first restate in its own words what it understands the user's goals are and what problem they are trying to solve.
 5. **Question bank schema changes require iOS/Web compatibility & Chinese owner-approval title**: Whether working from a cloud agent or opening a new PR, every change must keep the question bank (and vocab bank) structure simultaneously readable by both the iOS app and the web app. Any PR from another collaborator or agent that modifies the question bank structure (adding, renaming, or removing fields; changing field value types or semantics; or changing `manifest.json` / `shards/*.json` layout or path patterns) **MUST explicitly state in Chinese in the PR title that repository owner approval is required** (e.g., include `【修改题库结构-需仓库主同意】` or `修改题库结构，需要仓库主同意`), document the exact schema diff and iOS + Web compatibility plan in the PR description, and wait for explicit approval from the repository owner before merging.
+6. **Mandatory `MEMORY.md` read & chronological update on every change**: Before starting any work, every agent (local or cloud) and collaborator MUST read [MEMORY.md](MEMORY.md) in full. Every change (code, config, question bank, or docs — whether direct commit or PR) MUST append a new chronological entry at the end of [MEMORY.md](MEMORY.md) recording the date, PR number (or branch/commit identifier if the PR number is not yet assigned), key changes, and lasting decisions/impacts. Never record passphrases, secrets, tokens, or user study data in `MEMORY.md`.
 
 ## 3. Repository Map
 
