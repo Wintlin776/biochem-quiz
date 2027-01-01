@@ -5,10 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>口令与 Gemini 权限管理后台 · 医学基础题库</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E3A8A'/%3E%3Cpath d='M9 10h14M9 16h10M9 22h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="shared.css?v=theme-picker" />
-  <link rel="stylesheet" href="portal.css?v=theme-picker" />
-  <script src="theme.js?v=theme-picker"></script>
-  <script defer src="christmas-skater.js"></script>
+  <link rel="stylesheet" href="shared.css" />
+  <link rel="stylesheet" href="portal.css" />
+  <script src="theme.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳转到主要内容</a>
@@ -26,7 +25,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
           <span>刷新数据</span>
         </button>
-        <button id="btnPortalTheme" class="icon-btn" type="button" data-theme-picker="icon" title="切换外观主题" aria-label="切换外观主题"></button>
+        <button id="btnPortalTheme" class="icon-btn" type="button" data-theme-picker="icon" title="设置" aria-label="设置"></button>
       </div>
     </div>
   </header>
@@ -74,8 +73,8 @@
       <h1 class="admin-dashboard-title">口令与 Gemini 权限管理</h1>
       <section class="portal-stats admin-stats" aria-label="授权统计">
         <div class="stat-card accent">
-          <strong id="admQuota">0 / 10</strong>
-          <span>已用成员名额</span>
+          <strong id="admQuota">0</strong>
+          <span>成员口令数</span>
         </div>
         <div class="stat-card warn">
           <strong id="admPending">0</strong>
@@ -100,11 +99,56 @@
         <div id="pendingList" class="admin-pending-list"></div>
       </section>
 
+      <!-- Course Site Availability -->
+      <section id="siteStatusSection" class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>站点开放与维护管理</h2>
+          <span class="admin-muted">开关即时生效，关闭后访客将看到「正在维护中」提示</span>
+        </div>
+        <div id="siteStatusList" class="admin-site-list"></div>
+      </section>
+
+      <section class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>纠错中心</h2>
+          <span class="admin-muted">五科共用门槛，每题独立计票。保存后立即处理达标题目，调高票数不会撤销已生效的标记。</span>
+        </div>
+        <form id="correctionSettings" class="admin-notice-compose">
+          <label for="correctionThreshold" class="form-label">全站自动标记超纲所需票数</label>
+          <input class="sync-input" id="correctionThreshold" type="number" min="1" step="1" required placeholder="未设置，仅收集投票" />
+          <div class="admin-notice-actions">
+            <button class="sync-pill-btn admin-action-btn" type="submit">保存票数</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Admin Notices for Passphrase Holders -->
+      <section id="noticeSection" class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>口令成员弹窗通知</h2>
+          <span class="admin-muted">仅向已登录有效口令的成员弹窗展示，确认后本机不再重复弹出</span>
+        </div>
+        <div class="admin-notice-compose">
+          <div class="form-field">
+            <label for="noticeTitleInput" class="form-label">通知标题（选填）</label>
+            <input id="noticeTitleInput" type="text" maxlength="80" class="sync-input" placeholder="留空默认显示「管理员通知」" autocomplete="off" />
+          </div>
+          <div class="form-field">
+            <label for="noticeContentInput" class="form-label">通知内容</label>
+            <textarea id="noticeContentInput" maxlength="2000" rows="3" class="admin-notice-textarea" placeholder="输入要推送给有口令成员的通知内容（支持换行）"></textarea>
+          </div>
+          <div class="admin-notice-actions">
+            <button id="btnPublishNotice" class="sync-pill-btn admin-action-btn" type="button">发布弹窗通知</button>
+          </div>
+        </div>
+        <div id="noticeList" class="admin-notice-list"></div>
+      </section>
+
       <!-- Create / Batch Create -->
       <section class="admin-panel">
         <div class="admin-panel-head">
           <h2>发放新成员口令</h2>
-          <span id="remainingSlotsText" class="admin-muted">当前剩余 10 个名额</span>
+          <span id="remainingSlotsText" class="admin-muted">成员口令数量不限，批量生成单次最多 50 个</span>
         </div>
         <div class="admin-create-grid">
           <div class="admin-create-card">
@@ -135,7 +179,7 @@
               </div>
               <div class="form-field admin-num-field">
                 <label for="batchCountInput" class="form-label">生成数量</label>
-                <input id="batchCountInput" type="number" min="1" max="10" value="10" class="sync-input admin-num-input" />
+                <input id="batchCountInput" type="number" min="1" max="50" value="10" class="sync-input admin-num-input" />
               </div>
             </div>
             <div class="admin-check-row">
@@ -249,6 +293,7 @@
   <script src="live-announcer.js"></script>
   <script src="focus-manager.js"></script>
   <script src="course-config.js"></script>
-  <script src="admin.js?v=theme-picker"></script>
+  <script src="admin.js"></script>
+  <script defer src="holiday-gate.js"></script>
 </body>
 </html>

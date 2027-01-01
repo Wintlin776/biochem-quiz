@@ -6,15 +6,17 @@
   <title>标本识图 · 电镜</title>
   <link rel="preconnect" href="https://raw.githubusercontent.com">
   <link rel="dns-prefetch" href="https://raw.githubusercontent.com">
-  <link rel="stylesheet" href="../../shared.css?v=theme-picker">
-  <link rel="stylesheet" href="../../portal.css?v=theme-picker">
+  <link rel="stylesheet" href="../../shared.css">
+  <link rel="stylesheet" href="../../portal.css">
   <link rel="stylesheet" href="microscopy.css">
-  <script src="../../theme.js?v=theme-picker"></script>
+  <script src="../../theme.js"></script>
+  <script src="../../access-gate.js"></script>
   <script src="electron.js" defer></script>
   <script src="../../focus-manager.js" defer></script>
   <script src="microscopy.js" defer></script>
   <script src="../../live-announcer.js" defer></script>
-  <script src="../../christmas-skater.js" defer></script>
+  <script src="../../holiday-gate.js" defer></script>
+  <script defer src="../../newyear-effect.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳转到主要内容</a>
@@ -24,7 +26,7 @@
         <a class="portal-brand" href="../index.html">← 组织学与胚胎学</a>
         <a class="microscopy-portal-link" href="../../index.html">首页 · 全部学科</a>
       </nav>
-      <button class="sync-pill-btn" id="subjectTheme" type="button" data-theme-picker="pill" aria-label="切换外观主题">主题</button>
+      <button class="sync-pill-btn" id="subjectTheme" type="button" data-theme-picker="pill" aria-label="设置">设置</button>
     </div>
   </header>
   <main id="main-content" class="portal-main" tabindex="-1">
@@ -62,8 +64,8 @@
           <div class="microscopy-toolbar">
             <span id="progress" aria-live="polite"></span>
             <div>
-              <button type="button" id="prev">上一题</button>
-              <button type="button" id="next">下一题</button>
+              <button type="button" id="prev" title="上一题" aria-label="上一题">←</button>
+              <button type="button" id="next" title="下一题" aria-label="下一题">→</button>
             </div>
           </div>
           <div class="microscopy-question">
@@ -93,13 +95,12 @@
               </section>
             </div>
           </div>
-          <p class="microscopy-shortcuts"><kbd>←</kbd> <kbd>→</kbd> 切题 · <kbd>空格</kbd> 显示或收起答案</p>
         </div>
       </section>
     </div>
   </main>
   <dialog id="zoom" aria-label="放大照片">
-    <div class="microscopy-dialog-toolbar"><button type="button" id="close">关闭 ×</button></div>
+    <div class="microscopy-dialog-toolbar"><button type="button" id="close" aria-label="关闭" title="关闭">×</button></div>
     <div id="zoom-photo" class="frame"></div>
   </dialog>
 </body>

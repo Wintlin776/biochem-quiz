@@ -43,6 +43,14 @@ def main():
         for ch in data["chapters"]:
             num = int(ch["chapter"])
             qs = by_ch.get(num, [])
+            if "subtopics" not in ch or not isinstance(ch["subtopics"], list):
+                seen = []
+                for q in qs:
+                    st = q.get("subtopic")
+                    if isinstance(st, str) and st.strip() and st not in seen:
+                        seen.append(st)
+                if seen:
+                    ch["subtopics"] = seen
             payload = json.dumps(qs, ensure_ascii=False, separators=(",", ":"))
             shard_path = shards_dir / f"ch{num:02d}.json"
             shard_path.write_text(payload, encoding="utf-8")

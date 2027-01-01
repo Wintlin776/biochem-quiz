@@ -71,3 +71,37 @@ CREATE TABLE IF NOT EXISTS ai_interactions (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ai_interactions_created ON ai_interactions(created_at);
+CREATE TABLE IF NOT EXISTS course_site_status (
+  course TEXT PRIMARY KEY,
+  is_open INTEGER NOT NULL DEFAULT 1,
+  maintenance_message TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS admin_notices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS admin_notices_active ON admin_notices(is_active, updated_at DESC);
+
+-- Community corrections
+CREATE TABLE IF NOT EXISTS correction_settings (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    threshold INTEGER NOT NULL CHECK(threshold > 0)
+  );
+CREATE TABLE IF NOT EXISTS correction_votes (
+    course TEXT NOT NULL, question TEXT NOT NULL, chapter INTEGER NOT NULL,
+    key_hash TEXT NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL,
+    resolved INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(course, question, key_hash)
+  ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS correction_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    course TEXT NOT NULL, question TEXT NOT NULL, key_hash TEXT NOT NULL,
+    content TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+CREATE INDEX IF NOT EXISTS correction_thread
+    ON correction_comments(course, question, id);

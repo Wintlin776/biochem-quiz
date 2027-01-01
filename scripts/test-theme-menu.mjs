@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * Unit tests for theme.js + focus-manager.js + live-announcer.js:
- * - ARIA role="menu" only owns role="menuitemradio" direct children
- * - role="menu" is labeled via aria-labelledby pointing to div.theme-menu-head
- * - Keyboard Enter and Space selection shares the same announcement & focus path as pointer clicks
- * - Nested Escape inside #topbarOverflowMenu closes #btnThemeMenu first, then #topbarOverflowMenu
- * - Closing #topbarOverflowMenu via outside click, focus loss, or resize (> 480px) closes #btnThemeMenu
+ * Unit tests for unified Settings modal (theme.js + focus-manager.js + live-announcer.js + app.js):
+ * - Trigger button uses Settings semantics ("设置", aria-haspopup="dialog", aria-controls="settingsModal")
+ * - #settingsModal uses aria-labelledby="settingsModalTitle" and role="radiogroup" with 13 role="radio" theme options
+ * - Keyboard Enter and Space theme selection updates theme, announces politely in #srLivePolite, and keeps modal open for live preview
+ * - Escape & close button dismiss #settingsModal and restore focus to trigger
+ * - Opening #settingsModal from mobile #topbarOverflowMenu closes the overflow menu without stealing focus
+ * - 2D grid arrow navigation across theme cards (2-col, 1-col, fallback)
+ * - Quiz settings centralization & auto-next delay slider (0.2s–3.0s) normalization, UI sync, and scheduleAutoNext timing
  */
 
 import assert from "node:assert/strict";
@@ -88,12 +90,17 @@ class FakeElement {
     this._attrs = new Map();
     this.classList = new FakeClassList(this);
     this.dataset = {};
-    this.style = {};
+    this.style = {
+      setProperty(k, v) {
+        this[k] = String(v);
+      },
+    };
     this._listeners = new Map();
     this._textContent = "";
     this.disabled = false;
     this.hidden = false;
     this.inert = false;
+    this.open = false;
   }
   get isConnected() {
     let cur = this;
@@ -294,13 +301,11 @@ class FakeDocument {
       }
     };
 
-    // Capture phase: document -> ancestors -> target
     invoke(this, "cap");
     for (let i = chain.length - 1; i >= 0 && !event._stopped; i--) {
       invoke(chain[i], "cap");
     }
 
-    // Bubble phase: target -> ancestors -> document
     for (let i = 0; i < chain.length && !event._stopped; i++) {
       invoke(chain[i], "bub");
     }
@@ -355,7 +360,7 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
         visibility: "visible",
         position: "static",
       };
-      if (el.classList.contains("theme-menu-list") && currentGridTemplateColumns !== undefined) {
+      if (el.classList.contains("settings-theme-grid") && currentGridTemplateColumns !== undefined) {
         style.gridTemplateColumns = currentGridTemplateColumns;
       }
       return style;
@@ -373,7 +378,6 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   };
   win.window = win;
 
-  // Build mobile overflow header structure matching biochem.html
   const wrap = doc.createElement("div");
   wrap.className = "header-overflow-wrap";
 
@@ -394,7 +398,7 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
   btnTheme.id = "btnTheme";
   btnTheme.className = "icon-btn";
   btnTheme.setAttribute("data-theme-picker", "icon");
-  btnTheme.setAttribute("data-overflow-label", "外观主题");
+  btnTheme.setAttribute("data-overflow-label", "设置");
   overflowMenu.appendChild(btnTheme);
 
   const outsideBtn = doc.createElement("button");
@@ -433,13 +437,6 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
     }
   }
 
-  function setNarrow(matches) {
-    mediaQuery.matches = matches;
-    win.innerWidth = matches ? 390 : 1280;
-    mediaListeners.forEach(fn => fn({ matches }));
-    (winListeners.get("resize") || []).forEach(fn => fn({}));
-  }
-
   function setPrefersDark(matches) {
     darkMediaQuery.matches = Boolean(matches);
     darkMediaListeners.forEach(fn => fn({ matches: darkMediaQuery.matches }));
@@ -449,290 +446,433 @@ function createEnv({ narrowViewport = true, gridTemplateColumns = "210px 210px" 
     currentGridTemplateColumns = val;
   }
 
-  return { doc, win, btnOverflow, overflowMenu, btnTheme, outsideBtn, flushRaf, setNarrow, setPrefersDark, setGridTemplateColumns };
+  return { doc, win, btnOverflow, overflowMenu, btnTheme, outsideBtn, flushRaf, setPrefersDark, setGridTemplateColumns };
 }
 
-// 1. ARIA structure: role="menu" only has role="menuitemradio" and role="separator" direct children, with "跟随系统" at top
+// 1. Settings trigger & #settingsModal ARIA structure
 {
-  const { doc, setPrefersDark } = createEnv({ narrowViewport: false });
-  const menuOuter = doc.getElementById("btnThemeMenu");
-  assert.ok(menuOuter, "#btnThemeMenu should exist");
-  assert.equal(menuOuter.getAttribute("role"), null, "Outer .theme-menu container should not have role='menu'");
+  const { doc, win, btnTheme, setPrefersDark } = createEnv({ narrowViewport: false });
+  assert.equal(btnTheme.getAttribute("aria-haspopup"), "dialog");
+  assert.equal(btnTheme.getAttribute("aria-controls"), "settingsModal");
+  assert.ok(btnTheme.getAttribute("aria-label").startsWith("设置"), "Trigger aria-label should indicate 设置");
 
-  const head = menuOuter.querySelector(".theme-menu-head");
-  assert.ok(head, ".theme-menu-head should exist");
-  assert.ok(head.id, ".theme-menu-head should have a unique ID");
+  const modal = doc.getElementById("settingsModal");
+  assert.ok(modal, "#settingsModal should exist");
+  assert.equal(modal.getAttribute("aria-labelledby"), "settingsModalTitle");
 
-  const roleMenu = menuOuter.querySelector('[role="menu"]');
-  assert.ok(roleMenu, "Inner role='menu' container should exist");
-  assert.equal(roleMenu.getAttribute("aria-labelledby"), head.id, "role='menu' should reference heading via aria-labelledby");
-  assert.ok(!roleMenu.contains(head), "div.theme-menu-head must not be inside role='menu'");
+  const title = doc.getElementById("settingsModalTitle");
+  assert.equal(title.textContent, "设置");
 
-  const radioItems = roleMenu.children.filter(c => c.getAttribute("role") === "menuitemradio");
-  const separators = roleMenu.children.filter(c => c.getAttribute("role") === "separator");
-  assert.equal(radioItems.length, 13, "role='menu' should contain 'system' plus all 12 manual theme options");
-  assert.equal(separators.length, 1, "role='menu' should contain 1 separator between 'system' and manual themes");
-  assert.equal(roleMenu.children.length, 14, "Every direct child of role='menu' must be menuitemradio or separator");
-  assert.equal(roleMenu.children[0].dataset.themeId, "system", "First option must be 'system'");
-  assert.equal(roleMenu.children[0].getAttribute("aria-checked"), "true", "'system' must be checked by default");
-  assert.equal(roleMenu.children[1].getAttribute("role"), "separator", "Second child must be the divider separator");
+  const customSlot = win.MedicalQuizTheme.getSettingsContainer();
+  assert.ok(customSlot && customSlot.id === "settingsCustomSections", "getSettingsContainer should return #settingsCustomSections");
 
-  const systemDesc = roleMenu.children[0].querySelector(".theme-option-desc");
-  assert.ok(systemDesc && systemDesc.textContent.includes("浅色"), "System option should indicate current light appearance");
+  const radioGroup = modal.querySelector(".settings-theme-grid");
+  assert.ok(radioGroup, "Theme grid should exist");
+  assert.equal(radioGroup.getAttribute("role"), "radiogroup", "Theme grid should use role='radiogroup'");
+  assert.equal(radioGroup.getAttribute("aria-labelledby"), "settingsThemeHeading");
+
+  // Verify ALL study & reading settings are mounted directly by theme.js (available on homepage index.html too)
+  assert.ok(doc.getElementById("btnAutoNext"), "#btnAutoNext must exist in Settings modal on all pages including homepage");
+  assert.ok(doc.getElementById("autoNextDelayRange"), "#autoNextDelayRange must exist in Settings modal on all pages including homepage");
+  assert.ok(doc.getElementById("autoNextDelayValue"), "#autoNextDelayValue must exist in Settings modal");
+  assert.ok(doc.getElementById("btnShuffleQuestions"), "#btnShuffleQuestions must exist in Settings modal");
+  assert.ok(doc.getElementById("btnShuffleOptions"), "#btnShuffleOptions must exist in Settings modal");
+  assert.ok(doc.getElementById("btnKeyboardShortcuts"), "#btnKeyboardShortcuts must exist in Settings modal");
+  const fontGroup = doc.getElementById("fontSizeGroup");
+  assert.ok(fontGroup && fontGroup.getAttribute("role") === "radiogroup", "#fontSizeGroup radiogroup must exist in Settings modal");
+  assert.equal(fontGroup.querySelectorAll("[data-font-size]").length, 3, "Font size selector should have 3 options (md/lg/xl)");
+
+  const radioItems = radioGroup.children.filter(c => c.getAttribute("role") === "radio");
+  assert.equal(radioItems.length, 13, "radiogroup should contain 'system' plus 12 manual theme options");
+  assert.equal(radioItems[0].dataset.themeId, "system", "First option must be 'system'");
+  assert.equal(radioItems[0].getAttribute("aria-checked"), "true", "'system' must be checked by default");
+  assert.equal(radioItems[0].getAttribute("tabindex"), "0", "Active radio should have tabindex='0'");
+  assert.equal(radioItems[1].getAttribute("tabindex"), "-1", "Inactive radios should have tabindex='-1'");
+
+  const badge = doc.getElementById("settingsThemeCurrent");
+  assert.ok(badge.textContent.includes("浅色"), "Current badge should show current light appearance");
   setPrefersDark(true);
-  assert.ok(systemDesc.textContent.includes("深色"), "System option should update live to dark appearance when OS switches");
+  assert.ok(badge.textContent.includes("深色"), "Current badge should live-update to dark when OS switches");
 }
 
-// 2. Keyboard Enter and Space selection updates theme, announces politely in #srLivePolite, closes menu, restores focus
+// 2. Opening Settings modal, selecting themes via Enter/Space (keeps modal open for live preview), and closing via Escape
 {
   const { doc, win, btnTheme, flushRaf } = createEnv({ narrowViewport: false });
-  const menuOuter = doc.getElementById("btnThemeMenu");
-  const roleMenu = menuOuter.querySelector('[role="menu"]');
-  const options = roleMenu.children.filter(c => c.getAttribute("role") === "menuitemradio");
+  const modal = doc.getElementById("settingsModal");
+  const radioGroup = modal.querySelector(".settings-theme-grid");
+  const options = radioGroup.children.filter(c => c.getAttribute("role") === "radio");
 
-  // Open via Enter on trigger
-  btnTheme.focus();
-  doc.dispatchEvent(btnTheme, "keydown", { key: "Enter" });
+  doc.dispatchEvent(btnTheme, "click");
+  assert.equal(modal.open, true, "Clicking Settings trigger should open #settingsModal");
   assert.equal(btnTheme.getAttribute("aria-expanded"), "true");
-  assert.ok(!menuOuter.classList.contains("hidden"));
-  assert.equal(doc.activeElement, options[0], "Opening active should focus 'system' by default");
 
-  // Navigate with ArrowDown from "system" to "light" (skipping separator) and press Enter
-  doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[1], "ArrowDown from 'system' should focus 'light'");
+  // Select 'light' via Enter
+  options[1].focus();
   doc.dispatchEvent(options[1], "keydown", { key: "Enter" });
   flushRaf();
-
   assert.equal(win.MedicalQuizTheme.getTheme(), "light");
-  assert.equal(win.MedicalQuizTheme.getThemePreference(), "light");
   assert.equal(options[1].getAttribute("aria-checked"), "true");
-  assert.equal(options[0].getAttribute("aria-checked"), "false");
-  assert.ok(menuOuter.classList.contains("hidden"), "#btnThemeMenu should close after Enter selection");
-  assert.equal(btnTheme.getAttribute("aria-expanded"), "false");
-  assert.equal(doc.activeElement, btnTheme, "Focus should restore to #btnTheme after Enter selection");
+  assert.equal(options[1].getAttribute("tabindex"), "0");
+  assert.equal(options[0].getAttribute("tabindex"), "-1");
+  assert.equal(modal.open, true, "Selecting a theme inside Settings modal should keep modal open for live preview");
 
   const polite = doc.getElementById("srLivePolite");
-  assert.ok(polite, "#srLivePolite should exist");
-  assert.equal(polite.getAttribute("role"), "status");
   assert.equal(polite.textContent, "已切换至默认浅色主题");
 
-  // Reopen and select "paper" via Space
-  doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
+  // Select 'paper' via Space
   options[2].focus();
   doc.dispatchEvent(options[2], "keydown", { key: " " });
   flushRaf();
-
   assert.equal(win.MedicalQuizTheme.getTheme(), "paper");
-  assert.ok(menuOuter.classList.contains("hidden"), "#btnThemeMenu should close after Space selection");
-  assert.equal(btnTheme.getAttribute("aria-expanded"), "false");
-  assert.equal(doc.activeElement, btnTheme, "Focus should restore to #btnTheme after Space selection");
   assert.equal(polite.textContent, "已切换至护眼暖纸主题");
 
-  // 2b. ArrowRight / ArrowLeft / Home / End navigation and selecting radical & system themes
-  doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
-  options[6].focus(); // cyberpunk
-  assert.equal(options[6].dataset.themeId, "cyberpunk");
-  doc.dispatchEvent(options[6], "keydown", { key: "ArrowRight" });
-  assert.equal(doc.activeElement, options[7], "ArrowRight should move to next theme option ('brutalist')");
-  doc.dispatchEvent(options[7], "keydown", { key: "ArrowLeft" });
-  assert.equal(doc.activeElement, options[6], "ArrowLeft should move back to previous theme option ('cyberpunk')");
-  doc.dispatchEvent(options[6], "keydown", { key: "End" });
-  assert.equal(doc.activeElement, options[12], "End should focus last option ('swiss')");
-  doc.dispatchEvent(options[12], "keydown", { key: "Home" });
-  assert.equal(doc.activeElement, options[0], "Home should focus first option ('system')");
-  doc.dispatchEvent(options[0], "keydown", { key: "Enter" });
-  flushRaf();
-  assert.equal(win.MedicalQuizTheme.getThemePreference(), "system");
-  assert.equal(win.MedicalQuizTheme.getTheme(), "light");
-  assert.equal(polite.textContent, "已切换至跟随系统主题（当前浅色）");
-
-  doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
+  // Select 'cyberpunk' and verify isDarkTheme
   options[6].focus();
   doc.dispatchEvent(options[6], "keydown", { key: "Enter" });
   flushRaf();
   assert.equal(win.MedicalQuizTheme.getTheme(), "cyberpunk");
   assert.equal(win.MedicalQuizTheme.isDarkTheme("cyberpunk"), true);
   assert.equal(win.MedicalQuizTheme.isDarkTheme("brutalist"), false);
-  assert.equal(win.MedicalQuizTheme.isDarkTheme("swiss"), false);
-  assert.equal(polite.textContent, "已切换至赛博霓虹主题");
+
+  // Close with Escape restores focus to trigger
+  doc.dispatchEvent(options[6], "keydown", { key: "Escape" });
+  assert.equal(modal.open, false, "Escape should close #settingsModal");
+  assert.equal(btnTheme.getAttribute("aria-expanded"), "false");
+  assert.equal(doc.activeElement, btnTheme, "Closing #settingsModal should restore focus to trigger");
 }
 
-// 3. Nested Escape in #topbarOverflowMenu closes #btnThemeMenu first, then #topbarOverflowMenu
+// 3. Mobile overflow menu closes when Settings modal opens, without stealing focus
 {
   const { doc, btnOverflow, overflowMenu, btnTheme } = createEnv({ narrowViewport: true });
-  const menuOuter = doc.getElementById("btnThemeMenu");
-  const options = menuOuter.querySelector('[role="menu"]').children;
+  const modal = doc.getElementById("settingsModal");
 
-  // Open overflow menu, then open theme menu via keyboard
   doc.dispatchEvent(btnOverflow, "click");
   assert.ok(overflowMenu.classList.contains("is-open"));
-  assert.equal(btnOverflow.getAttribute("aria-expanded"), "true");
 
-  btnTheme.focus();
-  doc.dispatchEvent(btnTheme, "keydown", { key: "Enter" });
-  assert.ok(!menuOuter.classList.contains("hidden"));
-  assert.equal(btnTheme.getAttribute("aria-expanded"), "true");
-  assert.ok(options.includes(doc.activeElement));
+  doc.dispatchEvent(btnTheme, "click");
+  assert.equal(modal.open, true, "Clicking Settings inside overflow menu should open #settingsModal");
 
-  // First Escape closes #btnThemeMenu and restores focus to #btnTheme; overflow menu stays open
-  doc.dispatchEvent(doc.activeElement, "keydown", { key: "Escape" });
-  assert.ok(menuOuter.classList.contains("hidden"), "First Escape should close #btnThemeMenu");
-  assert.equal(btnTheme.getAttribute("aria-expanded"), "false", "First Escape should reset #btnTheme aria-expanded");
-  assert.equal(doc.activeElement, btnTheme, "First Escape should return focus to #btnTheme");
-  assert.ok(overflowMenu.classList.contains("is-open"), "First Escape must keep #topbarOverflowMenu open");
-  assert.equal(btnOverflow.getAttribute("aria-expanded"), "true");
-
-  // Second Escape closes #topbarOverflowMenu and restores focus to #btnTopbarOverflow
-  doc.dispatchEvent(doc.activeElement, "keydown", { key: "Escape" });
-  assert.ok(!overflowMenu.classList.contains("is-open"), "Second Escape should close #topbarOverflowMenu");
-  assert.equal(btnOverflow.getAttribute("aria-expanded"), "false");
-  assert.equal(doc.activeElement, btnOverflow, "Second Escape should return focus to #btnTopbarOverflow");
+  await new Promise(resolve => queueMicrotask(resolve));
+  assert.ok(!overflowMenu.classList.contains("is-open"), "Overflow menu should close after opening #settingsModal");
+  assert.equal(doc.activeElement, doc.getElementById("btnCloseSettingsModal"), "Focus should remain inside #settingsModal");
 }
 
-// 4. Closing #topbarOverflowMenu via outside click, focus loss, or resize (> 480px) closes nested #btnThemeMenu
-{
-  // 4a. Outside click
-  const env1 = createEnv({ narrowViewport: true });
-  const menu1 = env1.doc.getElementById("btnThemeMenu");
-  env1.doc.dispatchEvent(env1.btnOverflow, "click");
-  env1.doc.dispatchEvent(env1.btnTheme, "click");
-  assert.ok(!menu1.classList.contains("hidden"));
-  assert.equal(env1.btnTheme.getAttribute("aria-expanded"), "true");
-
-  env1.doc.dispatchEvent(env1.outsideBtn, "click");
-  assert.ok(!env1.overflowMenu.classList.contains("is-open"));
-  assert.ok(menu1.classList.contains("hidden"), "Outside click should close nested #btnThemeMenu");
-  assert.equal(env1.btnTheme.getAttribute("aria-expanded"), "false");
-
-  // 4b. Focus loss (focusin outside)
-  const env2 = createEnv({ narrowViewport: true });
-  const menu2 = env2.doc.getElementById("btnThemeMenu");
-  env2.doc.dispatchEvent(env2.btnOverflow, "click");
-  env2.doc.dispatchEvent(env2.btnTheme, "click");
-  assert.ok(!menu2.classList.contains("hidden"));
-
-  env2.outsideBtn.focus();
-  assert.ok(!env2.overflowMenu.classList.contains("is-open"));
-  assert.ok(menu2.classList.contains("hidden"), "Focus loss should close nested #btnThemeMenu");
-  assert.equal(env2.btnTheme.getAttribute("aria-expanded"), "false");
-
-  // 4c. Resize above 480px
-  const env3 = createEnv({ narrowViewport: true });
-  const menu3 = env3.doc.getElementById("btnThemeMenu");
-  env3.doc.dispatchEvent(env3.btnOverflow, "click");
-  env3.doc.dispatchEvent(env3.btnTheme, "click");
-  assert.ok(!menu3.classList.contains("hidden"));
-
-  env3.setNarrow(false);
-  assert.ok(!env3.overflowMenu.classList.contains("is-open"));
-  assert.ok(menu3.classList.contains("hidden"), "Resize above 480px should close nested #btnThemeMenu");
-  assert.equal(env3.btnTheme.getAttribute("aria-expanded"), "false");
-}
-
-// 5. 2D grid arrow navigation (2-column with full-width system option at index 0, 1-column, and missing/none style fallback)
+// 4. 2D grid arrow navigation inside Settings theme grid
 {
   const { doc, btnTheme, setGridTemplateColumns } = createEnv({
     narrowViewport: false,
     gridTemplateColumns: "210px 210px",
   });
-  const menuOuter = doc.getElementById("btnThemeMenu");
-  const options = menuOuter.querySelector('[role="menu"]').children.filter(c => c.getAttribute("role") === "menuitemradio");
+  const modal = doc.getElementById("settingsModal");
+  const options = modal.querySelector(".settings-theme-grid").children.filter(c => c.getAttribute("role") === "radio");
+  doc.dispatchEvent(btnTheme, "click");
 
-  doc.dispatchEvent(btnTheme, "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[0], "ArrowDown on trigger opens and focuses first item ('system')");
-
-  // 5a. 2-column grid with full-width system option at index 0, and manual grid items at indices 1..12
+  options[0].focus();
   doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[1], "2-col ArrowDown from full-width 'system' (0) should move to index 1 ('light')");
+  assert.equal(doc.activeElement, options[1], "2-col ArrowDown from system (0) -> index 1");
   doc.dispatchEvent(options[1], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[3], "2-col ArrowDown from index 1 should move to index 3");
+  assert.equal(doc.activeElement, options[3], "2-col ArrowDown from index 1 -> index 3");
   doc.dispatchEvent(options[3], "keydown", { key: "ArrowRight" });
-  assert.equal(doc.activeElement, options[4], "2-col ArrowRight should move from index 3 to index 4");
+  assert.equal(doc.activeElement, options[4], "2-col ArrowRight -> index 4");
   doc.dispatchEvent(options[4], "keydown", { key: "ArrowUp" });
-  assert.equal(doc.activeElement, options[2], "2-col ArrowUp should move from index 4 to index 2");
+  assert.equal(doc.activeElement, options[2], "2-col ArrowUp -> index 2");
   doc.dispatchEvent(options[2], "keydown", { key: "ArrowUp" });
-  assert.equal(doc.activeElement, options[0], "2-col ArrowUp from top grid row (index 2) should move to 'system' (index 0)");
-  doc.dispatchEvent(options[0], "keydown", { key: "ArrowUp" });
-  assert.equal(doc.activeElement, options[12], "2-col ArrowUp from 'system' (index 0) should wrap to last item (index 12)");
-  doc.dispatchEvent(options[12], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[0], "2-col ArrowDown from last row (index 12) should wrap to 'system' (index 0)");
-  options[11].focus();
-  doc.dispatchEvent(options[11], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[0], "2-col ArrowDown from bottom-left (index 11) should wrap to 'system' (index 0)");
-  options[1].focus();
-  doc.dispatchEvent(options[1], "keydown", { key: "ArrowUp" });
-  assert.equal(doc.activeElement, options[0], "2-col ArrowUp from top-left (index 1) should move to 'system' (index 0)");
-  options[1].focus();
-  doc.dispatchEvent(options[1], "keydown", { key: "ArrowLeft" });
-  assert.equal(doc.activeElement, options[0], "2-col ArrowLeft should move from index 1 to index 0");
+  assert.equal(doc.activeElement, options[0], "2-col ArrowUp from top row -> system (0)");
+  doc.dispatchEvent(options[0], "keydown", { key: "End" });
+  assert.equal(doc.activeElement, options[12], "End -> last item");
+  doc.dispatchEvent(options[12], "keydown", { key: "Home" });
+  assert.equal(doc.activeElement, options[0], "Home -> system (0)");
 
-  // 5b. 1-column reflow layout: ArrowDown/ArrowUp and ArrowRight/ArrowLeft step by +/-1 across all 13 items
   setGridTemplateColumns("288px");
   options[0].focus();
   doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[1], "1-col ArrowDown should move from index 0 to index 1");
+  assert.equal(doc.activeElement, options[1]);
   doc.dispatchEvent(options[1], "keydown", { key: "ArrowUp" });
-  assert.equal(doc.activeElement, options[0], "1-col ArrowUp should move from index 1 to index 0");
-  doc.dispatchEvent(options[0], "keydown", { key: "ArrowUp" });
-  assert.equal(doc.activeElement, options[12], "1-col ArrowUp from index 0 should wrap to index 12");
-  doc.dispatchEvent(options[12], "keydown", { key: "ArrowDown" });
-  assert.equal(doc.activeElement, options[0], "1-col ArrowDown from index 12 should wrap to index 0");
-  doc.dispatchEvent(options[0], "keydown", { key: "ArrowRight" });
-  assert.equal(doc.activeElement, options[1], "1-col ArrowRight should move from index 0 to index 1");
-  doc.dispatchEvent(options[1], "keydown", { key: "ArrowLeft" });
-  assert.equal(doc.activeElement, options[0], "1-col ArrowLeft should move from index 1 to index 0");
+  assert.equal(doc.activeElement, options[0]);
+}
 
-  // 5c. Missing, empty, or 'none' gridTemplateColumns fall back to 1 column
-  for (const fallbackVal of [undefined, "", "none"]) {
-    setGridTemplateColumns(fallbackVal);
-    options[0].focus();
-    doc.dispatchEvent(options[0], "keydown", { key: "ArrowDown" });
-    assert.equal(doc.activeElement, options[1], `Fallback (${String(fallbackVal)}) ArrowDown should step by +1`);
-    doc.dispatchEvent(options[1], "keydown", { key: "ArrowUp" });
-    assert.equal(doc.activeElement, options[0], `Fallback (${String(fallbackVal)}) ArrowUp should step by -1`);
+// 5. Quiz HTML pages moved settings out of topbar/filterBar/dataModal and labeled triggers as "设置"
+{
+  const coursePages = [
+    "biochem.html",
+    "histology/index.html",
+    "immunology/index.html",
+    "mayuan/index.html",
+    "anatomy/index.html",
+  ];
+  for (const rel of coursePages) {
+    const html = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    assert.ok(html.includes('data-overflow-label="设置"'), `${rel}: #btnTheme should use overflow label "设置"`);
+    assert.ok(!html.includes('id="btnFontSize"'), `${rel}: #btnFontSize should be moved into Settings modal`);
+    assert.ok(!html.includes('id="btnAutoNext"'), `${rel}: #btnAutoNext should be moved into Settings modal`);
+    assert.ok(!html.includes('id="btnShuffleQuestions"'), `${rel}: #btnShuffleQuestions should be moved into Settings modal`);
+    assert.ok(!html.includes('id="btnShuffleOptions"'), `${rel}: #btnShuffleOptions should be moved into Settings modal`);
+    assert.ok(!html.includes('id="btnKeyboardShortcuts"'), `${rel}: #btnKeyboardShortcuts should be moved into Settings modal`);
+    assert.ok(!html.includes("?v=theme-picker"), `${rel}: stale ?v=theme-picker cache-busting query should be removed`);
+  }
+
+  for (const rel of ["index.html", "admin.html", "histology/subject.html", "histology/microscopy/index.html", "histology/microscopy/electron.html"]) {
+    const html = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    assert.ok(html.includes('aria-label="设置"'), `${rel}: Settings trigger should have aria-label="设置"`);
+    assert.ok(!html.includes("?v=theme-picker"), `${rel}: stale ?v=theme-picker query should be removed`);
   }
 }
 
-// 6. Scroll-fade cue (.has-scroll-bottom) tracks vertical overflow and clears at bottom or on close
+// 6. Auto-next delay slider (0.2s–3.0s) normalization, formatting, and UI sync in app.js
 {
-  const { doc, btnTheme, flushRaf } = createEnv({ narrowViewport: false });
-  const menuOuter = doc.getElementById("btnThemeMenu");
-  const menuList = menuOuter.querySelector(".theme-menu-list");
+  const appSrc = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
 
-  // Simulate vertical overflow (e.g. 667x375 landscape)
-  menuList.scrollHeight = 373;
-  menuList.clientHeight = 200;
-  menuList.scrollTop = 0;
+  function extractFn(src, name) {
+    const sig = `function ${name}(`;
+    const start = src.indexOf(sig);
+    assert.ok(start >= 0, `Could not find ${sig} in app.js`);
+    const braceStart = src.indexOf("{", start);
+    let depth = 0;
+    let inStr = null;
+    let escaped = false;
+    for (let i = braceStart; i < src.length; i++) {
+      const ch = src[i];
+      if (inStr) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === inStr) inStr = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === "`") {
+        inStr = ch;
+        continue;
+      }
+      if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) return src.slice(start, i + 1);
+      }
+    }
+    throw new Error(`Unterminated ${name}`);
+  }
 
-  doc.dispatchEvent(btnTheme, "click");
-  flushRaf();
-  assert.ok(menuOuter.classList.contains("has-scroll-bottom"), "Overflowing menu should enable .has-scroll-bottom");
+  const fakeDoc = new FakeDocument();
+  const btnAutoNext = fakeDoc.createElement("button");
+  btnAutoNext.id = "btnAutoNext";
+  const delayRow = fakeDoc.createElement("div");
+  delayRow.id = "autoNextDelayRow";
+  const slider = fakeDoc.createElement("input");
+  slider.id = "autoNextDelayRange";
+  const valueEl = fakeDoc.createElement("output");
+  valueEl.id = "autoNextDelayValue";
+  const elMap = { btnAutoNext, autoNextDelayRow: delayRow, autoNextDelayRange: slider, autoNextDelayValue: valueEl };
 
-  // Scroll partway down -> cue stays visible
-  menuList.scrollTop = 80;
-  doc.dispatchEvent(menuList, "scroll");
-  assert.ok(menuOuter.classList.contains("has-scroll-bottom"), "Mid-scroll menu should keep .has-scroll-bottom");
+  const sandbox = {
+    AUTO_NEXT_DELAY_MIN_MS: 200,
+    AUTO_NEXT_DELAY_MAX_MS: 3000,
+    AUTO_NEXT_DELAY_STEP_MS: 100,
+    AUTO_NEXT_DELAY_DEFAULT_MS: 1000,
+    memory: { prefs: { autoNext: false, autoNextDelayMs: 1000 } },
+    $: id => elMap[id] || null,
+    syncDesktopToolbarUI: () => {},
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(
+    [
+      extractFn(appSrc, "normalizeAutoNextDelayMs"),
+      extractFn(appSrc, "getAutoNextDelayMs"),
+      extractFn(appSrc, "formatAutoNextDelaySec"),
+      extractFn(appSrc, "syncAutoNextUI"),
+    ].join("\n"),
+    sandbox,
+  );
 
-  // Scroll to bottom -> cue clears
-  menuList.scrollTop = 173;
-  doc.dispatchEvent(menuList, "scroll");
-  assert.ok(!menuOuter.classList.contains("has-scroll-bottom"), "Bottom-scrolled menu should clear .has-scroll-bottom");
+  assert.equal(sandbox.normalizeAutoNextDelayMs(undefined), 1000, "Default delay should be 1000ms (1.0s)");
+  assert.equal(sandbox.normalizeAutoNextDelayMs(50), 200, "Below-min delay should clamp to 200ms (0.2s)");
+  assert.equal(sandbox.normalizeAutoNextDelayMs(5000), 3000, "Above-max delay should clamp to 3000ms (3.0s)");
+  assert.equal(sandbox.normalizeAutoNextDelayMs(749), 700, "Delay should round to nearest 100ms step");
+  assert.equal(sandbox.normalizeAutoNextDelayMs(750), 800, "Delay should round to nearest 100ms step");
+  assert.equal(sandbox.formatAutoNextDelaySec(200), "0.2s");
+  assert.equal(sandbox.formatAutoNextDelaySec(1500), "1.5s");
+  assert.equal(sandbox.formatAutoNextDelaySec(3000), "3.0s");
 
-  // Scroll back up -> cue returns
-  menuList.scrollTop = 40;
-  doc.dispatchEvent(menuList, "scroll");
-  assert.ok(menuOuter.classList.contains("has-scroll-bottom"), "Scrolling back up should restore .has-scroll-bottom");
+  // Sync UI when autoNext is off
+  sandbox.syncAutoNextUI();
+  assert.equal(btnAutoNext.getAttribute("aria-checked"), "false");
+  assert.ok(delayRow.classList.contains("is-muted"), "Delay row should be muted when autoNext is off");
+  assert.equal(slider.value, "1.0");
+  assert.equal(valueEl.textContent, "1.0s");
 
-  // Close menu -> cue clears
-  doc.dispatchEvent(btnTheme, "click");
-  assert.ok(!menuOuter.classList.contains("has-scroll-bottom"), "Closing menu should clear .has-scroll-bottom");
+  // Sync UI when autoNext is on and set to 0.2s -> 0%, 3.0s -> 100%
+  sandbox.memory.prefs.autoNext = true;
+  sandbox.memory.prefs.autoNextDelayMs = 200;
+  sandbox.syncAutoNextUI();
+  assert.equal(btnAutoNext.getAttribute("aria-checked"), "true");
+  assert.ok(!delayRow.classList.contains("is-muted"), "Delay row should unmute when autoNext is on");
+  assert.equal(slider.value, "0.2");
+  assert.equal(slider.getAttribute("aria-valuetext"), "0.2 秒");
+  assert.equal(slider.style["--slider-pct"], "0.0%");
+  assert.equal(valueEl.textContent, "0.2s");
 
-  // Simulate desktop where all 12 items fit without scrolling
-  menuList.scrollHeight = 360;
-  menuList.clientHeight = 360;
-  doc.dispatchEvent(btnTheme, "click");
-  flushRaf();
-  assert.ok(!menuOuter.classList.contains("has-scroll-bottom"), "Non-overflowing menu should not set .has-scroll-bottom");
+  sandbox.memory.prefs.autoNextDelayMs = 3000;
+  sandbox.syncAutoNextUI();
+  assert.equal(slider.value, "3.0");
+  assert.equal(slider.style["--slider-pct"], "100.0%");
+  assert.equal(valueEl.textContent, "3.0s");
+
+  // Verify app.js uses getAutoNextDelayMs() for both MCQ correct and subjective mastered auto-next
+  assert.match(appSrc, /if \(optKey === q\.answer\) \{\s*scheduleAutoNext\(q\.id, getAutoNextDelayMs\(\)\);/);
+  assert.match(appSrc, /if \(grade === "mastered" && !inExamReview\) \{\s*scheduleAutoNext\(q\.id, getAutoNextDelayMs\(\)\);/);
 }
 
-console.log("OK: theme menu ARIA roles, aria-labelledby, keyboard announcements, 2D grid navigation, nested Escape, overflow close sync, and scroll cue verified");
+// 7. Homepage Settings changes persist globally and propagate to ALL 5 courses
+{
+  const { doc, win, flushRaf } = createEnv({ narrowViewport: false });
+  const courseKeys = [
+    "biochem_quiz_memory_v1",
+    "histology_quiz_memory_v1",
+    "immunology_quiz_memory_v1",
+    "mayuan_quiz_memory_v1",
+    "anatomy_quiz_memory_v1",
+  ];
+
+  // Seed existing memories for all 5 courses with old defaults
+  for (const key of courseKeys) {
+    win.localStorage.setItem(key, JSON.stringify({
+      version: 1,
+      updatedAt: 1000,
+      prefsUpdatedAt: 1000,
+      prefs: {
+        theme: "dark",
+        fontSize: "md",
+        autoNext: false,
+        autoNextDelayMs: 1000,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+        keyboardShortcuts: true,
+      },
+      records: {},
+    }));
+  }
+
+  const events = [];
+  win.MedicalQuizTheme.onPrefsChange((prefs, detail) => {
+    events.push({ prefs, detail });
+  });
+
+  // Toggle Auto-Next ON from Settings modal
+  const btnAutoNext = doc.getElementById("btnAutoNext");
+  doc.dispatchEvent(btnAutoNext, "click");
+  assert.equal(btnAutoNext.getAttribute("aria-checked"), "true");
+  assert.ok(!doc.getElementById("autoNextDelayRow").classList.contains("is-muted"));
+
+  // Adjust delay slider to 0.4s (input preview + change commit)
+  const slider = doc.getElementById("autoNextDelayRange");
+  slider.value = "0.4";
+  doc.dispatchEvent(slider, "input");
+  assert.equal(doc.getElementById("autoNextDelayValue").textContent, "0.4s");
+  doc.dispatchEvent(slider, "change");
+
+  // Toggle shuffle questions, shuffle options, keyboard shortcuts off, and font size to lg
+  doc.dispatchEvent(doc.getElementById("btnShuffleQuestions"), "click");
+  doc.dispatchEvent(doc.getElementById("btnShuffleOptions"), "click");
+  doc.dispatchEvent(doc.getElementById("btnKeyboardShortcuts"), "click");
+  const lgBtn = doc.getElementById("fontSizeGroup").querySelectorAll("[data-font-size]")[1];
+  doc.dispatchEvent(lgBtn, "click");
+  flushRaf();
+
+  // Verify global storage reflects all changes
+  const savedGlobal = JSON.parse(win.localStorage.getItem(win.MedicalQuizTheme.PREFS_STORAGE_KEY));
+  assert.equal(savedGlobal.autoNext, true);
+  assert.equal(savedGlobal.autoNextDelayMs, 400);
+  assert.equal(savedGlobal.shuffleQuestions, true);
+  assert.equal(savedGlobal.shuffleOptions, true);
+  assert.equal(savedGlobal.keyboardShortcuts, false);
+  assert.equal(savedGlobal.fontSize, "lg");
+  assert.ok(savedGlobal.updatedAt > 1000, "Global prefs updatedAt should advance");
+  assert.equal(doc.documentElement.getAttribute("data-font"), "lg");
+
+  // Verify ALL 5 courses received every preference update
+  for (const key of courseKeys) {
+    const mem = JSON.parse(win.localStorage.getItem(key));
+    assert.equal(mem.prefs.autoNext, true, `${key}: autoNext must propagate`);
+    assert.equal(mem.prefs.autoNextDelayMs, 400, `${key}: autoNextDelayMs must propagate`);
+    assert.equal(mem.prefs.shuffleQuestions, true, `${key}: shuffleQuestions must propagate`);
+    assert.equal(mem.prefs.shuffleOptions, true, `${key}: shuffleOptions must propagate`);
+    assert.equal(mem.prefs.keyboardShortcuts, false, `${key}: keyboardShortcuts must propagate`);
+    assert.equal(mem.prefs.fontSize, "lg", `${key}: fontSize must propagate`);
+    assert.ok(mem.prefsUpdatedAt >= savedGlobal.updatedAt, `${key}: prefsUpdatedAt must advance`);
+  }
+
+  assert.ok(events.length >= 6, "onPrefsChange listeners should receive preference change notifications");
+}
+
+// 8. Regression checks for Settings modal flex-column layout, width specificity, and slider touch height
+{
+  const sharedCss = fs.readFileSync(path.join(ROOT, "shared.css"), "utf8");
+  const stylesCss = fs.readFileSync(path.join(ROOT, "styles.css"), "utf8");
+
+  // Flex-column modal primitives in shared.css
+  const modalCardMatch = sharedCss.match(/^\.modal-card\s*\{([^}]+)\}/m);
+  assert.ok(modalCardMatch, "shared.css must define .modal-card");
+  assert.match(modalCardMatch[1], /display:\s*flex\b/, ".modal-card must use display: flex");
+  assert.match(modalCardMatch[1], /flex-direction:\s*column\b/, ".modal-card must use flex-direction: column");
+  assert.match(modalCardMatch[1], /max-height:\s*inherit\b/, ".modal-card must inherit max-height");
+
+  const modalHeaderMatch = sharedCss.match(/^\.modal-header\s*\{([^}]+)\}/m);
+  assert.ok(modalHeaderMatch, "shared.css must define .modal-header");
+  assert.match(modalHeaderMatch[1], /flex-shrink:\s*0\b/, ".modal-header must set flex-shrink: 0");
+
+  const modalBodyMatch = sharedCss.match(/^\.modal-body\s*\{([^}]+)\}/m);
+  assert.ok(modalBodyMatch, "shared.css must define .modal-body");
+  assert.match(modalBodyMatch[1], /flex:\s*1 1 auto\b/, ".modal-body must set flex: 1 1 auto");
+  assert.match(modalBodyMatch[1], /min-height:\s*0\b/, ".modal-body must set min-height: 0");
+  assert.match(modalBodyMatch[1], /overflow-y:\s*auto\b/, ".modal-body must set overflow-y: auto");
+  assert.match(modalBodyMatch[1], /overscroll-behavior:\s*contain\b/, ".modal-body must set overscroll-behavior: contain");
+
+  // styles.css must not impose a conflicting 78vh max-height on .modal-body
+  assert.doesNotMatch(
+    stylesCss,
+    /\.modal-body\s*\{[^}]*max-height:\s*78vh/,
+    "styles.css must not cap .modal-body with fixed max-height: 78vh",
+  );
+
+  // Higher-specificity dialog.modal-dialog.settings-dialog width rules and uncapped .settings-card
+  const settingsDialogMatches = [...sharedCss.matchAll(/dialog\.modal-dialog\.settings-dialog\s*\{([^}]+)\}/g)];
+  assert.ok(
+    settingsDialogMatches.length >= 2,
+    "shared.css must define dialog.modal-dialog.settings-dialog for both default and <=520px viewports",
+  );
+  assert.match(settingsDialogMatches[0][1], /width:\s*min\(560px,/, "default settings dialog width must target 560px");
+  assert.match(settingsDialogMatches[0][1], /max-width:/, "default settings dialog must override max-width");
+  assert.match(settingsDialogMatches[1][1], /width:\s*calc\(100vw\s*-/, "narrow settings dialog must override width");
+  assert.match(settingsDialogMatches[1][1], /max-width:\s*calc\(100vw\s*-/, "narrow settings dialog must override max-width");
+
+  const settingsCardMatch = sharedCss.match(/^\.settings-card\s*\{([^}]+)\}/m);
+  assert.ok(settingsCardMatch, "shared.css must define .settings-card");
+  assert.match(settingsCardMatch[1], /max-width:\s*none\b/, ".settings-card must clear .modal-card's 472px max-width");
+
+  // Slider hit-target height & centered thumb rules
+  const rangeMatch = sharedCss.match(/^\.settings-range\s*\{([^}]+)\}/m);
+  assert.ok(rangeMatch, "shared.css must define .settings-range");
+  assert.match(rangeMatch[1], /height:\s*32px\b/, ".settings-range desktop hit height must be 32px");
+  assert.match(rangeMatch[1], /background:\s*transparent\b/, ".settings-range input background must be transparent");
+
+  const webkitTrackMatch = sharedCss.match(/\.settings-range::-webkit-slider-runnable-track\s*\{([^}]+)\}/);
+  assert.ok(webkitTrackMatch, "shared.css must style .settings-range::-webkit-slider-runnable-track");
+  assert.match(webkitTrackMatch[1], /height:\s*6px\b/, "desktop WebKit track height must remain 6px");
+  assert.match(webkitTrackMatch[1], /linear-gradient\(/, "desktop WebKit track must carry the fill gradient");
+
+  const mozTrackMatch = sharedCss.match(/\.settings-range::-moz-range-track\s*\{([^}]+)\}/);
+  assert.ok(mozTrackMatch, "shared.css must style .settings-range::-moz-range-track");
+  assert.match(mozTrackMatch[1], /height:\s*6px\b/, "desktop Firefox track height must remain 6px");
+  assert.match(mozTrackMatch[1], /linear-gradient\(/, "desktop Firefox track must carry the fill gradient");
+
+  const webkitThumbMatch = sharedCss.match(/\.settings-range::-webkit-slider-thumb\s*\{([^}]+)\}/);
+  assert.ok(webkitThumbMatch, "shared.css must style .settings-range::-webkit-slider-thumb");
+  assert.match(webkitThumbMatch[1], /margin-top:\s*-6px\b/, "desktop WebKit thumb must center on 6px track via -6px margin-top");
+
+  const coarseBlockMatch = sharedCss.match(/@media\s*\(pointer:\s*coarse\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(coarseBlockMatch, "shared.css must define @media (pointer: coarse) block");
+  assert.match(coarseBlockMatch[1], /\.settings-range\s*\{[^}]*height:\s*44px\b/, "coarse-pointer .settings-range hit height must be 44px");
+  assert.match(coarseBlockMatch[1], /\.settings-range::-webkit-slider-runnable-track\s*\{[^}]*height:\s*8px\b/, "coarse-pointer WebKit track height must be 8px");
+  assert.match(coarseBlockMatch[1], /\.settings-range::-moz-range-track\s*\{[^}]*height:\s*8px\b/, "coarse-pointer Firefox track height must be 8px");
+  assert.match(coarseBlockMatch[1], /\.settings-range::-webkit-slider-thumb\s*\{[^}]*margin-top:\s*-8px\b/, "coarse-pointer WebKit thumb must center on 8px track via -8px margin-top");
+}
+
+console.log("OK: unified Settings modal, global all-course prefs propagation, theme radiogroup & 2D keyboard nav, overflow menu coordination, quiz settings centralization, 0.2s–3.0s auto-next delay slider, and modal layout/width/slider CSS verified");

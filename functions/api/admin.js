@@ -3,9 +3,11 @@
 // daily quota overrides, study progress stats, and activity logs.
 // Protected by the admin passphrase (is_admin=1 in passphrase_accounts, or ADMIN_PASSPHRASE_HASH).
 
+import { setThreshold } from "../_lib/corrections.js";
 import {
+  COURSE_ID_SET,
   COURSE_SYNC_NAMESPACES,
-  DEFAULT_MAX_MEMBER_KEYS,
+  MAX_BATCH_CREATE,
   LEGACY_KV_NAMESPACE,
   MAX_PASSPHRASE_LEN,
   MIN_PASSPHRASE_LEN,
@@ -30,6 +32,19 @@ import {
   sha256Hex,
   syncOwnersForHash,
 } from "../_lib/accounts.js";
+import {
+  MAX_MAINTENANCE_MESSAGE_LEN,
+  getAllCourseSiteStatuses,
+  normalizeSiteStatuses,
+  setCourseSiteStatus,
+} from "../_lib/site-status.js";
+import {
+  createNotice,
+  deleteNotice,
+  listNotices,
+  serializeNotice,
+  updateNotice,
+} from "../_lib/notices.js";
 
 const METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
 const MAX_BODY_BYTES = 16 * 1024; // 16 KB
@@ -99,7 +114,7 @@ async function authorizeAdmin(context) {
   return { db, keyHash, account, nowMs };
 }
 
-// Pending applications and deleted tombstones do not occupy member slots; quota is enforced on approval/creation.
+// Member passphrases have no total cap; pending applications are still bounded by passphrase-apply.js.
 async function getMemberCount(db) {
   const row = await db.prepare(
     "SELECT COUNT(*) AS cnt FROM passphrase_accounts WHERE is_admin = 0 AND status NOT IN ('pending', 'deleted')"
@@ -243,7 +258,6 @@ export async function onRequestGet(context) {
       return jsonWithSecurity({ ok: true, activities }, 200, request, METHODS);
     }
 
-    const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
     const todayKey = getUtcDateKey(nowMs);
 
     const acctStmt = db.prepare(
@@ -276,8 +290,25 @@ export async function onRequestGet(context) {
          WHERE status <> 'deleted'
        ) AND expires_at > ?`
     ).bind(todayKey, nowMs);
+    const buildSiteStatusStmt = () => db.prepare("SELECT course, is_open, maintenance_message, updated_at FROM course_site_status");
+    const buildNoticesStmt = () => db.prepare(
+      `SELECT id, title, content, is_active, created_at, updated_at
+       FROM admin_notices
+       ORDER BY updated_at DESC, id DESC
+       LIMIT 20`
+    );
 
-    const runDashboardBatch = () => batchRead(db, [acctStmt, buildVentStmt(), actStmt, buildSyncStmt(), buildRateStmt()]);
+    const buildThresholdStmt = () => db.prepare("SELECT threshold FROM correction_settings WHERE id = 1");
+    const runDashboardBatch = () => batchRead(db, [
+      acctStmt,
+      buildVentStmt(),
+      actStmt,
+      buildSyncStmt(),
+      buildRateStmt(),
+      buildSiteStatusStmt(),
+      buildNoticesStmt(),
+      buildThresholdStmt(),
+    ]);
     const runDashboardFallback = async () => {
       const readOptionalTable = async buildStmt => {
         try {
@@ -315,31 +346,36 @@ export async function onRequestGet(context) {
         actStmt.all(),
         readSyncFallback(),
         readOptionalTable(buildRateStmt),
+        readOptionalTable(buildSiteStatusStmt),
+        readOptionalTable(buildNoticesStmt),
+        readOptionalTable(buildThresholdStmt),
       ]);
     };
 
-    let acctRes, ventRes, actRes, syncRes, rateRes;
+    let acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes;
     try {
-      [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardBatch();
+      [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes] = await runDashboardBatch();
     } catch (err) {
       if (isMissingColumnError(err)) {
         const migrated = await ensureSyncRecordCountColumn(db);
         if (migrated) {
           try {
-            [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardBatch();
+            [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes] = await runDashboardBatch();
           } catch (retryErr) {
             if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
-            [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+            [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes] = await runDashboardFallback();
           }
         } else {
-          [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+          [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes] = await runDashboardFallback();
         }
       } else if (isMissingTableError(err)) {
-        [acctRes, ventRes, actRes, syncRes, rateRes] = await runDashboardFallback();
+        [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes] = await runDashboardFallback();
       } else {
         throw err;
       }
     }
+    const siteStatuses = normalizeSiteStatuses(siteStatusRes?.results || []);
+    const notices = (noticesRes?.results || []).map(serializeNotice);
 
     const accountRows = acctRes?.results || [];
     const recordCounts = new Map();
@@ -397,8 +433,8 @@ export async function onRequestGet(context) {
     const approvedCount = members.filter(a => a.status !== "pending").length;
     const summary = {
       memberCount: approvedCount,
-      memberLimit,
-      remainingSlots: Math.max(0, memberLimit - approvedCount),
+      memberLimit: null,
+      remainingSlots: null,
       activeCount: members.filter(a => a.status === "active").length,
       pendingCount: members.filter(a => a.status === "pending").length,
       disabledCount: members.filter(a => a.status === "disabled").length,
@@ -407,7 +443,7 @@ export async function onRequestGet(context) {
       totalAiTokens: accounts.reduce((s, a) => s + a.aiTokensTotal, 0),
     };
 
-    return jsonWithSecurity({ ok: true, summary, accounts, activities }, 200, request, METHODS);
+    return jsonWithSecurity({ ok: true, summary, accounts, activities, siteStatuses, notices, correctionThreshold: thresholdRes?.results?.[0]?.threshold ?? null }, 200, request, METHODS);
   } catch (err) {
     logError("admin_get_failed", err);
     const status = err?.status === 503 ? 503 : 500;
@@ -431,9 +467,25 @@ export async function onRequestPost(context) {
     }
     const body = parsed.data;
 
-    const memberLimit = parsePositiveInt(env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
+    if (body?.action === "notice_create") {
+      try {
+        const notice = await createNotice(db, {
+          title: body?.title,
+          content: body?.content,
+          isActive: body?.isActive !== false,
+          nowMs,
+        });
+        const notices = await listNotices(db, { limit: 20 });
+        return jsonWithSecurity({ ok: true, notice, notices }, 201, request, METHODS);
+      } catch (err) {
+        if (err?.status === 400) {
+          return jsonWithSecurity({ error: err.message }, 400, request, METHODS);
+        }
+        throw err;
+      }
+    }
+
     const currentCount = await getMemberCount(db);
-    const remaining = Math.max(0, memberLimit - currentCount);
 
     const action = body?.action === "batch_create" ? "batch_create" : "create";
     const syncEnabled = body?.syncEnabled !== false;
@@ -442,14 +494,8 @@ export async function onRequestPost(context) {
 
     if (action === "batch_create") {
       const count = Math.floor(Number(body?.count || 0));
-      if (!Number.isFinite(count) || count < 1 || count > memberLimit) {
-        return jsonWithSecurity({ error: `批量数量需在 1～${memberLimit} 之间` }, 400, request, METHODS);
-      }
-      if (count > remaining) {
-        return jsonWithSecurity({
-          error: `当前仅剩 ${remaining} 个可用名额（上限 ${memberLimit} 个）`,
-          code: "quota_full",
-        }, 403, request, METHODS);
+      if (!Number.isFinite(count) || count < 1 || count > MAX_BATCH_CREATE) {
+        return jsonWithSecurity({ error: `单次批量数量需在 1～${MAX_BATCH_CREATE} 之间` }, 400, request, METHODS);
       }
       const prefix = (typeof body?.prefix === "string" && body.prefix.trim() ? body.prefix.trim() : "成员").slice(0, 20);
       const seenPassphrases = new Set();
@@ -516,15 +562,8 @@ export async function onRequestPost(context) {
       return jsonWithSecurity({
         ok: true,
         created,
-        remainingSlots: Math.max(0, remaining - created.length),
+        remainingSlots: null,
       }, 201, request, METHODS);
-    }
-
-    if (remaining <= 0) {
-      return jsonWithSecurity({
-        error: `成员口令名额已满（上限 ${memberLimit} 个），请先删除旧口令`,
-        code: "quota_full",
-      }, 403, request, METHODS);
     }
 
     const label = typeof body?.label === "string" && body.label.trim()
@@ -546,7 +585,7 @@ export async function onRequestPost(context) {
     return jsonWithSecurity({
       ok: true,
       created: [item],
-      remainingSlots: Math.max(0, remaining - 1),
+      remainingSlots: null,
     }, 201, request, METHODS);
   } catch (err) {
     const status = err?.status === 409 ? 409 : err?.status === 503 ? 503 : 500;
@@ -570,6 +609,60 @@ export async function onRequestPatch(context) {
     }
     const body = parsed.data;
 
+    if (body?.action === "correction_threshold") {
+      if (!Number.isSafeInteger(body.threshold) || body.threshold < 1) {
+        return jsonWithSecurity({ error: "请输入正整数票数" }, 400, request, METHODS);
+      }
+      await setThreshold(db, body.threshold);
+      return jsonWithSecurity({ ok: true, threshold: body.threshold }, 200, request, METHODS);
+    }
+
+    if (body?.action === "site_status") {
+      const course = typeof body?.course === "string" ? body.course.trim() : "";
+      if (!COURSE_ID_SET.has(course)) {
+        return jsonWithSecurity({ error: "无效的学科 ID" }, 400, request, METHODS);
+      }
+      if (body.isOpen !== undefined && typeof body.isOpen !== "boolean") {
+        return jsonWithSecurity({ error: "站点开关状态必须为布尔值" }, 400, request, METHODS);
+      }
+      if (body.maintenanceMessage !== undefined && typeof body.maintenanceMessage !== "string") {
+        return jsonWithSecurity({ error: "维护提示语必须为文本" }, 400, request, METHODS);
+      }
+      if (typeof body.maintenanceMessage === "string" && body.maintenanceMessage.trim().length > MAX_MAINTENANCE_MESSAGE_LEN) {
+        return jsonWithSecurity({ error: `维护提示语不能超过 ${MAX_MAINTENANCE_MESSAGE_LEN} 个字符` }, 400, request, METHODS);
+      }
+      const siteStatus = await setCourseSiteStatus(db, {
+        course,
+        isOpen: body.isOpen,
+        maintenanceMessage: body.maintenanceMessage,
+        nowMs,
+      });
+      const siteStatuses = await getAllCourseSiteStatuses(db);
+      return jsonWithSecurity({ ok: true, siteStatus, siteStatuses }, 200, request, METHODS);
+    }
+
+    if (body?.action === "notice_update") {
+      try {
+        const notice = await updateNotice(db, {
+          id: body?.id,
+          title: body?.title,
+          content: body?.content,
+          isActive: body?.isActive,
+          nowMs,
+        });
+        if (!notice) {
+          return jsonWithSecurity({ error: "未找到该通知记录" }, 404, request, METHODS);
+        }
+        const notices = await listNotices(db, { limit: 20 });
+        return jsonWithSecurity({ ok: true, notice, notices }, 200, request, METHODS);
+      } catch (err) {
+        if (err?.status === 400) {
+          return jsonWithSecurity({ error: err.message }, 400, request, METHODS);
+        }
+        throw err;
+      }
+    }
+
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {
       return jsonWithSecurity({ error: "无效的口令 ID" }, 400, request, METHODS);
@@ -591,15 +684,6 @@ export async function onRequestPatch(context) {
       }
       if (isTargetAdmin && nextStatus !== "active") {
         return jsonWithSecurity({ error: "不能停用管理员主口令" }, 400, request, METHODS);
-      }
-      if (!isTargetAdmin && target.status === "pending" && nextStatus !== "pending") {
-        const memberLimit = parsePositiveInt(context.env?.MAX_MEMBER_KEYS, DEFAULT_MAX_MEMBER_KEYS);
-        if (await getMemberCount(db) >= memberLimit) {
-          return jsonWithSecurity({
-            error: `成员口令名额已满（上限 ${memberLimit} 个），请先删除旧口令再批准`,
-            code: "quota_full",
-          }, 403, request, METHODS);
-        }
       }
       updates.push("status = ?");
       binds.push(nextStatus);
@@ -669,6 +753,22 @@ export async function onRequestDelete(context) {
       return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
+
+    if (body?.action === "notice_delete") {
+      try {
+        const deleted = await deleteNotice(db, body?.id);
+        if (!deleted) {
+          return jsonWithSecurity({ error: "未找到该通知记录" }, 404, request, METHODS);
+        }
+        const notices = await listNotices(db, { limit: 20 });
+        return jsonWithSecurity({ ok: true, notices }, 200, request, METHODS);
+      } catch (err) {
+        if (err?.status === 400) {
+          return jsonWithSecurity({ error: err.message }, 400, request, METHODS);
+        }
+        throw err;
+      }
+    }
 
     const keyHash = typeof body?.keyHash === "string" ? body.keyHash.trim() : "";
     if (!isValidKeyHash(keyHash)) {

@@ -39,12 +39,12 @@
         if (!document.querySelector('link[data-katex-css="1"]')) {
           const link = document.createElement("link");
           link.rel = "stylesheet";
-          link.href = KATEX_BASE + "katex.min.css";
+          link.href = KATEX_BASE + "katex.min.css?v=2";
           link.setAttribute("data-katex-css", "1");
           document.head.appendChild(link);
         }
-        loadScriptOnce(KATEX_BASE + "katex.min.js")
-          .then(() => loadScriptOnce(KATEX_BASE + "contrib/mhchem.min.js").catch(() => {}))
+        loadScriptOnce(KATEX_BASE + "katex.min.js?v=2")
+          .then(() => loadScriptOnce(KATEX_BASE + "contrib/mhchem.min.js?v=2").catch(() => {}))
           .then(() => {
             if (typeof KATEX_CACHE !== "undefined") KATEX_CACHE.clear();
             katexReadyListeners.forEach(fn => {
@@ -343,7 +343,7 @@
         // Display math token
         const dmMatch = trimmed.match(/^\uE000DMATH_(\d+)\uE001$/);
         if (dmMatch) {
-          out.push(`\uE000DMATH_${dmMatch[1]}\uE001`);
+          out.push(`\uE000DMATH_${Number(dmMatch[1])}\uE001`);
           i++;
           continue;
         }
@@ -914,7 +914,7 @@
           <div class="ai-title-row">
             <span class="ai-brand">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.7 1.9L21.5 19l-1.8.7L19 21.5l-.7-1.8L16.5 19l1.8-1.1L19 16z"/></svg>
-              <strong>Gemini AI 助教</strong>
+              <strong>AI</strong>
             </span>
             <div class="ai-header-actions">
               <button id="aiClearBtn" class="ai-mini-btn" type="button" title="清空本题对话">清空</button>
@@ -1439,13 +1439,13 @@
         };
       }
       if (status === 403) {
-        let guidance = "当前口令暂无 AI 助教使用权限，请联系管理员核对授权状态后再试。";
+        let guidance = "暂无 AI 权限，请联系管理员。";
         if (code === "passphrase_pending") {
           guidance = "无需重复重试，请等待管理员审核通过后再使用。";
         } else if (code === "passphrase_disabled") {
           guidance = "请联系管理员重新启用口令后再使用，无需重复重试。";
         } else if (code === "ai_disabled") {
-          guidance = "请联系管理员在后台开启 AI 助教权限后再试，无需重复重试。";
+          guidance = "请联系管理员开启 AI 权限。";
         } else if (code === "ai_not_authorized") {
           guidance = "请联系管理员将口令加入成员名单并开通权限，无需重复重试。";
         }
@@ -1482,11 +1482,11 @@
       };
       if (!thread.messages.length) {
         if (state === "offline") {
-          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">当前处于离线浏览模式，AI 助教需要联网访问在线题库后才能使用。请通过在线网址打开页面后再提问。</div>`;
+          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">AI 需要联网</div>`;
         } else if (state === "no_key") {
-          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable">尚未设置云同步口令，AI 助教暂不可用。请先前往首页完成配置。<div class="ai-empty-actions"><a class="ai-empty-link" href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a></div></div>`;
+          wrap.innerHTML = `<div class="ai-empty-hint is-unavailable"><div class="ai-empty-actions"><a class="ai-empty-link" href="${escapeHtml(portalSyncHref)}">设置口令</a></div></div>`;
         } else {
-          wrap.innerHTML = `<div class="ai-empty-hint">已准备就绪，点上方快捷按钮或直接输入关于本题的疑问即可开始对话。</div>`;
+          wrap.innerHTML = `<div class="ai-empty-hint"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"/><path d="M8 9h8m-8 4h5"/></svg><span class="sr-only">暂无对话</span></div>`;
         }
         updateClearButton();
         return;
@@ -1531,7 +1531,7 @@
           if (failure.retryable && m.retryPayload) {
             actionParts.push(`<button type="button" class="ai-recovery-btn is-primary" data-retry-idx="${idx}">重试</button>`);
           } else if (failure.showSetupLink) {
-            actionParts.push(`<a class="ai-recovery-btn is-primary" href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a>`);
+            actionParts.push(`<a class="ai-recovery-btn is-primary" href="${escapeHtml(portalSyncHref)}">设置口令</a>`);
           }
           if (m.retryPayload) {
             actionParts.push(`<button type="button" class="ai-recovery-btn" data-restore-idx="${idx}">恢复到输入框</button>`);
@@ -1563,7 +1563,7 @@
                ${modelTag}
                ${continueBtn}
                <button type="button" class="ai-act-btn" data-copy-idx="${idx}">复制</button>
-               <button type="button" class="ai-act-btn" data-note-idx="${idx}">写入个人笔记</button>
+               <button type="button" class="ai-act-btn" data-note-idx="${idx}">存入笔记</button>
              </div>`
           : (modelTag && !m.failed && !m.aborted ? `<div class="ai-msg-actions">${modelTag}</div>` : "");
         return `<div class="ai-msg assistant${m.streaming ? " streaming" : ""}" data-msg-idx="${idx}" data-role="assistant"><div class="ai-msg-body rich-content">${bodyHtml}${statusHtml}</div>${actions}</div>`;
@@ -1653,9 +1653,9 @@
         if (unavailable && thread.messages.length > 0) {
           notice.classList.remove("hidden");
           if (availState === "offline") {
-            notice.innerHTML = "当前处于离线浏览模式，AI 助教需要联网访问在线题库后才能使用。";
+            notice.innerHTML = "AI 需要联网。";
           } else {
-            notice.innerHTML = `尚未设置云同步口令，AI 助教暂不可用。<a href="${escapeHtml(portalSyncHref)}">前往首页设置口令</a>`;
+            notice.innerHTML = `<a href="${escapeHtml(portalSyncHref)}">设置口令</a>`;
           }
           const noticeText = (notice.textContent || "").replace(/\s+/g, " ").trim();
           if (noticeText && noticeText !== lastNoticeText) {
@@ -1667,8 +1667,8 @@
           notice.innerHTML = "";
           if (unavailable) {
             const emptyNoticeText = availState === "offline"
-              ? "当前处于离线浏览模式，AI 助教需要联网访问在线题库后才能使用。"
-              : "尚未设置云同步口令，AI 助教暂不可用。请先前往首页完成配置。";
+              ? "AI 需要联网。"
+              : "请先设置同步口令。";
             if (emptyNoticeText !== lastNoticeText) {
               lastNoticeText = emptyNoticeText;
               window.LiveAnnouncer?.announce(emptyNoticeText, "assertive");
@@ -1841,12 +1841,12 @@
         return;
       }
       if (!cloudSupported) {
-        config.showToast?.("AI 助教需要联网访问在线题库后才能使用");
+        config.showToast?.("AI 需要联网");
         return;
       }
       const key = getSharedKey();
       if (key.length < 6) {
-        config.showToast?.("请先前往首页设置云同步口令");
+        config.showToast?.("请先设置口令");
         return;
       }
 
@@ -2004,7 +2004,7 @@
             if (parsed.truncated === true || parsed.status === "incomplete") {
               assistantMsg.truncated = true;
               if (!assistantMsg.error) {
-                assistantMsg.error = "本次输出达到长度上限已提前结束，可点击下方「继续生成」接续回答。";
+                assistantMsg.error = "已达长度上限，可继续生成。";
               }
             }
           } else if (ev === "error") {
