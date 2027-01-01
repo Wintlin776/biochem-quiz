@@ -1,15 +1,15 @@
-# 项目变更与决策记录（MEMORY）
+# 项目记忆（MEMORY）
 
-> **强制规则**：开始任何任务前必须完整阅读本文件；**每次改动（PR 或提交）都必须在末尾按时间顺序追加一条记录**。
+> **强制规则**：开始任何任务前必须完整阅读本文件；**每次改动（PR 或提交）都必须同步更新本文件**。
 >
-> **编写约定**：
-> - 按**时间从早到晚**（对应 PR / 提交顺序）追加记录；如后续记录修正了早期约定，**以最新条目为准**。
-> - 每条记录写明：**日期 · PR 编号（尚未生成 PR 号时先写分支名，发 PR/合入时补全）或提交标识**、变更要点、长期约定/影响范围。
+> **结构与维护约定**：
+> - **第一部分（时间线记录）**：按**时间从早到晚**（对应 PR / 提交顺序）在末尾追加每次改动记录，写明日期、PR 编号（尚未生成 PR 号时先写分支名，发 PR/合入时补全）或提交标识、变更要点及长期影响；如后续条目修正了早期约定，**以最新条目为准**。
+> - **第二部分（项目兼容性经验）**：沉淀跨端（iOS / 网页端）、浏览器、数据存储与部署缓存的长期兼容性经验与踩坑约束；当改动新增或修正兼容性约束时同步维护本部分。
 > - **安全红线**：严禁写入口令、密钥、Token 或任何用户学习数据。
 
 ---
 
-## 时间线记录（按 PR / 提交顺序）
+## 第一部分：时间线记录（按 PR / 提交顺序）
 
 ### 2026-12-29 · PR #242（`25b4904`）— 发布更新与缓存策略
 - 联网打开或刷新网站优先获取最新发布版本，已打开页面通过构建生成的版本标记提示用户自行刷新，无需手动清理浏览器数据。
@@ -37,9 +37,35 @@
 - 补全纠错论坛恢复与评论计数；统一跨页全局偏好并按维度隔离同步时间戳（`globalPrefsUpdatedAt` / `coursePrefsUpdatedAt` / `sessionUpdatedAt`）；恢复「反馈题目」弹窗、社区排除同步及遗漏功能，同时保留考试即时核对。
 
 ### 2027-01-01 · `c4e0bc9` — 题库跨端兼容（iOS & 网页端）与结构修改 PR 审批规则
-- 所有学科题库（`manifest.json`、`shards/*.json`、`questions.js`）及词库结构必须同时兼容 iOS 端与网页端读取，保持纯 JSON 结构与既有字段名称、类型稳定；修改题库内容后必须运行 `python3 scripts/build_shards.py` 同步分片。
-- 无论云端 Agent 还是其他协作者提交的 PR，只要涉及修改题库结构，必须在 PR 标题中用中文写明需要仓库主同意（如 `【修改题库结构-需仓库主同意】`），未经仓库主明确同意不得合并。
+- 确立所有学科题库及词库必须同时兼容 iOS 与网页端读取，以及协作者/Agent 修改题库结构须在 PR 标题用中文注明需仓库主同意的规则。
 
-### 2027-01-01 · main（MEMORY 时间线重构与强制读写约定）
-- 将 `MEMORY.md` 改为按时间顺序（PR / 提交）记录的演进日志。
-- 在 `AGENT.md` 与 `AGENTS.md` 中规定：开始任何工作前必须强制完整阅读 `MEMORY.md`，且每次改动都必须按时间顺序同步更新 `MEMORY.md`。
+### 2027-01-01 · `a347a65` — MEMORY 时间线重构与强制读写约定
+- 将 `MEMORY.md` 重构为按 PR/提交时间顺序记录的日志，并在 `AGENT.md` 与 `AGENTS.md` 中设为开工前强制必读、每次改动必更新。
+
+### 2027-01-01 · main（MEMORY 拆分为时间线与兼容性经验两部分）
+- 将 `MEMORY.md` 明确拆分为「时间线记录」与「项目兼容性经验」两部分，并同步更新 `AGENT.md` 与 `AGENTS.md` 中的维护指引。
+
+---
+
+## 第二部分：项目兼容性经验（长期踩坑与约束）
+
+### 1. iOS 与网页端双端题库/词库兼容
+- **纯 JSON 优先，不依赖 JS 运行时**：iOS 原生客户端通过强类型 `Codable` 直接解码各学科 `data/manifest.json`、`data/shards/ch{num}.json` 及 `vocab/data/manifest.json`、`vocab/data/shards/{subject}.json`，不执行 `questions.js` / `vocab.js` 中的 JS 代码；网页端在分片不可达或 `file://` 模式下回退加载整包 `questions.js` / `vocab.js`。
+- **字段名与类型必须稳定**：manifest 保持 `{ meta, chapters, shardPattern }`（`chapter` 为整数，`title` 为字符串，`subtopics` 为字符串数组）；题目对象保持 `id`/`type`/`stem`/`answer`/`answerEn`/`explanation`/`explanationEn`/`stemEn`/`subType`/`groupId`/`groupPrompt`/`subtopic` 为字符串，`chapter`/`num`/`page` 为整数，`options`/`optionsEn` 为键值映射对象（禁止改为数组），`answerRecovered` 为布尔值，`images` 为可解析的相对路径字符串数组；X 型多选答案按字母排序拼接（如 `"AC"`）。
+- **分片与审批同步**：改动题目数据后必须运行 `python3 scripts/build_shards.py` 同步 `manifest.json` 与分片。其他协作者或任何 Agent 提交的 PR 若涉及修改题库结构，**必须在 PR 标题中用中文写明需要仓库主同意**（如 `【修改题库结构-需仓库主同意】`），未经仓库主明确同意不得合并。
+
+### 2. 跨端云同步、存储键与旧数据兼容
+- **永久稳定的标识与存储键**：课程 ID 发布后不可变更；本地存储键（`<id>_quiz_memory_v1`、`<id>_quiz_sync_cfg_v1`、`<id>_question_language`）、统一口令键（`medical_quiz_shared_sync_key_v1`）及备份中的课程 ID 必须保持向后兼容。
+- **D1 命名空间与 UMD 共享合并**：生化沿用历史 `sync:v1:`（含旧版 KV 迁移兼容），其余学科使用 `<id>:v1:`；`sync-merge.js` 保持 UMD 导出，以同时兼容浏览器 `<script>` 和 Node / Cloudflare Pages Functions 模块加载。
+- **向后兼容旧客户端载荷**：合并同步数据时，缺失 `globalPrefsUpdatedAt` / `coursePrefsUpdatedAt` 须回退到 `prefsUpdatedAt`，缺失 `updatedAt` 须回退到 `lastReviewedAt`；通过保留未知扩展字段与标签 tombstone 防止旧端或并发同步丢字段、让已删标签复活。
+- **生产 D1 平滑演进**：新增列或表（如 `sync_users.record_count`、`correction_*`）须具备按需初始化或缺列兜底；本地测试严禁连接生产 D1，必须仅使用内存 SQLite。
+
+### 3. 移动端 Safari、输入法与前端交互兼容
+- **防自动放大与安全区**：移动端输入框保持 `font-size: 16px` 避免 iOS Safari 聚焦自动放大；底部保留 `env(safe-area-inset-bottom)` 适配 Safari 悬浮底栏；移动端 `390×844`（浅色/深色）与桌面 `1440×900` 均须零横向溢出（`scrollWidth <= innerWidth`）。
+- **选词复制与拖拽保护**：选择题选项保持 `<div class="option-btn" role="button">`（勿替换为原生 `<button>`），配合 `user-select: text` 与拖拽选区保护，避免 Safari/移动端无法选词复制。
+- **IME 合成与自托管字体**：词库拼写槽须妥善处理 IME 合成态与光标同步；KaTeX + `mhchem` 与 `woff2` 字体保持自托管于 `vendor/katex/`，禁止切回外链 CDN。
+- **AI 助教流式解析容错**：`htmlToReadableText()` 须安全处理 `DocumentFragment`（`nodeType === 11`）及 `<sub>`/`<sup>`；流式 Markdown + KaTeX `parseBlocks()` 不得因半行输入（如未闭合表格行或标题）死循环，并保持 12 秒 SSE 心跳与宽裕的 `max_output_tokens`。
+
+### 4. 发布更新、缓存分层与 Cloudflare Pages 兼容
+- **温和更新、不损本地数据**：联网优先读取最新部署并通过 `assets/version.json` 提示用户自行刷新；绝不强制整页刷新或清空站点数据/本地学习记录，保留已加载内容与题库整包回退。
+- **路由与静态资源边界**：新增静态路径须同步维护 `_headers` 与 `_routes.json`（遵守 Cloudflare Pages `_routes.json` 100 条规则上限；课程 HTML 入口走 `functions/_middleware.js` 以执行服务端维护开关）；内部文档（`*.md`）、`scripts/`、`functions/`、`data/raw/`、`ios/` 必须排除在公开 `dist/` 之外，并用 `node scripts/test-headers.mjs`、`node scripts/test-middleware.mjs`、`node scripts/test-build-dist.mjs` 回归校验。
