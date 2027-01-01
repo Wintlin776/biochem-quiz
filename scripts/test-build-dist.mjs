@@ -110,6 +110,7 @@ try {
     ".impeccable",
     "data/raw",
     "data/chapters",
+    "ios",
   ]) {
     assert.equal(
       existsSync(path.join(realOut, blocked)),
@@ -125,6 +126,7 @@ try {
     { rel: "scripts/d1-schema.sql", content: "CREATE TABLE t (id INT);" },
     { rel: "histology/data/raw/inert-canary.txt", content: "canary" },
     { rel: "anatomy/.DS_Store", content: "mac" },
+    { rel: "ios/MedQuizApp.swift", content: "import SwiftUI" },
   ];
 
   for (const testCase of injectedCases) {
@@ -139,8 +141,8 @@ try {
     rmSync(target, { force: true });
     if (testCase.rel.includes("/")) {
       const topSegment = testCase.rel.split("/")[0];
-      if (topSegment === "scripts") {
-        rmSync(path.join(realOut, "scripts"), { recursive: true, force: true });
+      if (topSegment === "scripts" || topSegment === "ios") {
+        rmSync(path.join(realOut, topSegment), { recursive: true, force: true });
       } else if (testCase.rel.includes("/raw/")) {
         rmSync(path.join(realOut, "histology/data/raw"), {
           recursive: true,

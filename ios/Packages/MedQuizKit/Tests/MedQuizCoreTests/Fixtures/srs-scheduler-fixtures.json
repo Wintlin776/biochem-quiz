@@ -1,0 +1,995 @@
+{
+  "schemaVersion": 1,
+  "timeZone": "UTC",
+  "cases": [
+    {
+      "name": "outcome_wrong_resets_streak",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 14,
+        "lastReviewedAt": 1000,
+        "nextReviewAt": 2000,
+        "wrongResolved": true,
+        "examCompressed": true
+      },
+      "outcome": "wrong",
+      "srsPreset": "standard",
+      "examDate": "2027-01-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799582400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "outcome_unmastered_resets_streak",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 14,
+        "lastReviewedAt": 1000,
+        "nextReviewAt": 2000,
+        "wrongResolved": true,
+        "examCompressed": true
+      },
+      "outcome": "unmastered",
+      "srsPreset": "standard",
+      "examDate": "2027-01-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799582400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "outcome_fuzzy_resets_streak",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 14,
+        "lastReviewedAt": 1000,
+        "nextReviewAt": 2000,
+        "wrongResolved": true,
+        "examCompressed": true
+      },
+      "outcome": "fuzzy",
+      "srsPreset": "standard",
+      "examDate": "2027-01-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 0,
+        "intervalDays": 1,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799668800000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_no_exam_from_streak_0",
+      "input": {
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 1,
+        "intervalDays": 3,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799841600000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_no_exam_from_streak_1",
+      "input": {
+        "correctStreak": 1,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 2,
+        "intervalDays": 7,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800187200000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_no_exam_from_streak_2",
+      "input": {
+        "correctStreak": 2,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 3,
+        "intervalDays": 14,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800792000000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_no_exam_from_streak_3",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 4,
+        "intervalDays": 30,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1802174400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_no_exam_from_streak_4",
+      "input": {
+        "correctStreak": 4,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 5,
+        "intervalDays": 30,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1802174400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_cram_no_exam_from_streak_0",
+      "input": {
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "cram",
+      "examDate": "",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 1,
+        "intervalDays": 1,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799668800000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_cram_no_exam_from_streak_1",
+      "input": {
+        "correctStreak": 1,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "cram",
+      "examDate": "",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 2,
+        "intervalDays": 3,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799841600000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_cram_no_exam_from_streak_2",
+      "input": {
+        "correctStreak": 2,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "cram",
+      "examDate": "",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 3,
+        "intervalDays": 5,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800014400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_cram_no_exam_from_streak_3",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "cram",
+      "examDate": "",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 4,
+        "intervalDays": 10,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800446400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_cram_no_exam_from_streak_4",
+      "input": {
+        "correctStreak": 4,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "cram",
+      "examDate": "",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 5,
+        "intervalDays": 10,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800446400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_exam_5d_from_streak_0",
+      "input": {
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "2027-01-15",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 1,
+        "intervalDays": 3,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799841600000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_exam_5d_from_streak_1",
+      "input": {
+        "correctStreak": 1,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "2027-01-15",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 2,
+        "intervalDays": 4,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799928000000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_standard_exam_5d_from_streak_2",
+      "input": {
+        "correctStreak": 2,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "2027-01-15",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 3,
+        "intervalDays": 4,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799928000000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_standard_exam_5d_from_streak_3",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "2027-01-15",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 4,
+        "intervalDays": 4,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799928000000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_standard_exam_5d_from_streak_4",
+      "input": {
+        "correctStreak": 4,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "2027-01-15",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 5,
+        "intervalDays": 4,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799928000000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_standard_exam_100d_from_streak_0",
+      "input": {
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "2027-04-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 1,
+        "intervalDays": 3,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799841600000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_exam_100d_from_streak_1",
+      "input": {
+        "correctStreak": 1,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "2027-04-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 2,
+        "intervalDays": 7,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800187200000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_exam_100d_from_streak_2",
+      "input": {
+        "correctStreak": 2,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "2027-04-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 3,
+        "intervalDays": 14,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800792000000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_exam_100d_from_streak_3",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "2027-04-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 4,
+        "intervalDays": 30,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1802174400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_standard_exam_100d_from_streak_4",
+      "input": {
+        "correctStreak": 4,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "standard",
+      "examDate": "2027-04-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 5,
+        "intervalDays": 30,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1802174400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_10d_from_streak_0",
+      "input": {
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 1,
+        "intervalDays": 3,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799841600000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_10d_from_streak_1",
+      "input": {
+        "correctStreak": 1,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 2,
+        "intervalDays": 5,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800014400000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_examDate_10d_from_streak_2",
+      "input": {
+        "correctStreak": 2,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 3,
+        "intervalDays": 7,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800187200000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_examDate_10d_from_streak_3",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 4,
+        "intervalDays": 9,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800360000000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_examDate_10d_from_streak_4",
+      "input": {
+        "correctStreak": 4,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-20",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 5,
+        "intervalDays": 9,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800360000000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_examDate_2d_from_streak_0",
+      "input": {
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-12",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 1,
+        "intervalDays": 1,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799668800000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_examDate_2d_from_streak_1",
+      "input": {
+        "correctStreak": 1,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-12",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 2,
+        "intervalDays": 1,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799668800000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_examDate_2d_from_streak_2",
+      "input": {
+        "correctStreak": 2,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-12",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 3,
+        "intervalDays": 1,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799668800000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_examDate_2d_from_streak_3",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-12",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 4,
+        "intervalDays": 1,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799668800000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_examDate_2d_from_streak_4",
+      "input": {
+        "correctStreak": 4,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-12",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 5,
+        "intervalDays": 1,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799668800000,
+        "wrongResolved": false,
+        "examCompressed": true
+      }
+    },
+    {
+      "name": "mastered_examDate_past_from_streak_0",
+      "input": {
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-01",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 1,
+        "intervalDays": 3,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799841600000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_past_from_streak_1",
+      "input": {
+        "correctStreak": 1,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-01",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 2,
+        "intervalDays": 7,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800187200000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_past_from_streak_2",
+      "input": {
+        "correctStreak": 2,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-01",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 3,
+        "intervalDays": 14,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800792000000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_past_from_streak_3",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-01",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 4,
+        "intervalDays": 30,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1802174400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_past_from_streak_4",
+      "input": {
+        "correctStreak": 4,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-01-01",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 5,
+        "intervalDays": 30,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1802174400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_invalid_from_streak_0",
+      "input": {
+        "correctStreak": 0,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-02-30",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 1,
+        "intervalDays": 3,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1799841600000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_invalid_from_streak_1",
+      "input": {
+        "correctStreak": 1,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-02-30",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 2,
+        "intervalDays": 7,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800187200000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_invalid_from_streak_2",
+      "input": {
+        "correctStreak": 2,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-02-30",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 3,
+        "intervalDays": 14,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1800792000000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_invalid_from_streak_3",
+      "input": {
+        "correctStreak": 3,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-02-30",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 4,
+        "intervalDays": 30,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1802174400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    },
+    {
+      "name": "mastered_examDate_invalid_from_streak_4",
+      "input": {
+        "correctStreak": 4,
+        "intervalDays": 0,
+        "lastReviewedAt": 0,
+        "nextReviewAt": 0,
+        "wrongResolved": false,
+        "examCompressed": false
+      },
+      "outcome": "mastered",
+      "srsPreset": "examDate",
+      "examDate": "2027-02-30",
+      "now": 1799582400000,
+      "expected": {
+        "correctStreak": 5,
+        "intervalDays": 30,
+        "lastReviewedAt": 1799582400000,
+        "nextReviewAt": 1802174400000,
+        "wrongResolved": false,
+        "examCompressed": false
+      }
+    }
+  ]
+}
