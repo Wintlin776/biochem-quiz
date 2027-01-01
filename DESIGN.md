@@ -4,6 +4,10 @@
 
 Show a compact, accessible notice when a newer release is available. Offer refresh and dismissal without taking focus or interrupting an exam. Keep the notice inside the mobile safe area and hide it in print. A failed version check must leave the current screen usable.
 
+## Controls
+
+Use arrows for previous and next, and `AI` for the tutor. Prefer a single recognizable icon with an accessible name for familiar actions. Keep visible labels for ambiguous choices and irreversible actions. Avoid repeating instructions that the controls already convey.
+
 ## Layout
 
 - The portal course entries are the site's cards. Use a consistent surface, corner radius, and primary action across subjects.

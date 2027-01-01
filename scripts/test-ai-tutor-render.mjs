@@ -90,6 +90,8 @@ function createMockElement(tagName, stats, id = "") {
     renderExamResult() {},
     renderRightSheet() {},
     syncVentVisibility() {},
+    updateReportButton() {},
+    communityExcluded: new Set(),
     getStageTitle: () => "Quiz",
     syncFilterUI() {},
     isChapterExcluded: () => false,

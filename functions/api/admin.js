@@ -3,6 +3,7 @@
 // daily quota overrides, study progress stats, and activity logs.
 // Protected by the admin passphrase (is_admin=1 in passphrase_accounts, or ADMIN_PASSPHRASE_HASH).
 
+import { setThreshold } from "../_lib/corrections.js";
 import {
   COURSE_ID_SET,
   COURSE_SYNC_NAMESPACES,
@@ -297,6 +298,7 @@ export async function onRequestGet(context) {
        LIMIT 20`
     );
 
+    const buildThresholdStmt = () => db.prepare("SELECT threshold FROM correction_settings WHERE id = 1");
     const runDashboardBatch = () => batchRead(db, [
       acctStmt,
       buildVentStmt(),
@@ -305,6 +307,7 @@ export async function onRequestGet(context) {
       buildRateStmt(),
       buildSiteStatusStmt(),
       buildNoticesStmt(),
+      buildThresholdStmt(),
     ]);
     const runDashboardFallback = async () => {
       const readOptionalTable = async buildStmt => {
@@ -345,27 +348,28 @@ export async function onRequestGet(context) {
         readOptionalTable(buildRateStmt),
         readOptionalTable(buildSiteStatusStmt),
         readOptionalTable(buildNoticesStmt),
+        readOptionalTable(buildThresholdStmt),
       ]);
     };
 
-    let acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes;
+    let acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes;
     try {
-      [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardBatch();
+      [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes] = await runDashboardBatch();
     } catch (err) {
       if (isMissingColumnError(err)) {
         const migrated = await ensureSyncRecordCountColumn(db);
         if (migrated) {
           try {
-            [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardBatch();
+            [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes] = await runDashboardBatch();
           } catch (retryErr) {
             if (!isMissingTableError(retryErr) && !isMissingColumnError(retryErr)) throw retryErr;
-            [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardFallback();
+            [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes] = await runDashboardFallback();
           }
         } else {
-          [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardFallback();
+          [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes] = await runDashboardFallback();
         }
       } else if (isMissingTableError(err)) {
-        [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes] = await runDashboardFallback();
+        [acctRes, ventRes, actRes, syncRes, rateRes, siteStatusRes, noticesRes, thresholdRes] = await runDashboardFallback();
       } else {
         throw err;
       }
@@ -439,7 +443,7 @@ export async function onRequestGet(context) {
       totalAiTokens: accounts.reduce((s, a) => s + a.aiTokensTotal, 0),
     };
 
-    return jsonWithSecurity({ ok: true, summary, accounts, activities, siteStatuses, notices }, 200, request, METHODS);
+    return jsonWithSecurity({ ok: true, summary, accounts, activities, siteStatuses, notices, correctionThreshold: thresholdRes?.results?.[0]?.threshold ?? null }, 200, request, METHODS);
   } catch (err) {
     logError("admin_get_failed", err);
     const status = err?.status === 503 ? 503 : 500;
@@ -604,6 +608,14 @@ export async function onRequestPatch(context) {
       return jsonWithSecurity({ error: parsed.error, code: parsed.code }, parsed.status, request, METHODS);
     }
     const body = parsed.data;
+
+    if (body?.action === "correction_threshold") {
+      if (!Number.isSafeInteger(body.threshold) || body.threshold < 1) {
+        return jsonWithSecurity({ error: "请输入正整数票数" }, 400, request, METHODS);
+      }
+      await setThreshold(db, body.threshold);
+      return jsonWithSecurity({ ok: true, threshold: body.threshold }, 200, request, METHODS);
+    }
 
     if (body?.action === "site_status") {
       const course = typeof body?.course === "string" ? body.course.trim() : "";

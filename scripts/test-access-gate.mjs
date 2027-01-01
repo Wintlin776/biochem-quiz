@@ -415,6 +415,7 @@ const GATED_HTML_PAGES = [
   ["mayuan/index.html", "../access-gate.js"],
   ["anatomy/index.html", "../access-gate.js"],
   ["vocab/index.html", "../access-gate.js"],
+  ["forum.html", "access-gate.js"],
 ];
 
 for (const [page, expectedSrc] of GATED_HTML_PAGES) {

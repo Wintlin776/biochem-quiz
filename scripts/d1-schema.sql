@@ -86,3 +86,22 @@ CREATE TABLE IF NOT EXISTS admin_notices (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS admin_notices_active ON admin_notices(is_active, updated_at DESC);
+
+-- Community corrections
+CREATE TABLE IF NOT EXISTS correction_settings (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    threshold INTEGER NOT NULL CHECK(threshold > 0)
+  );
+CREATE TABLE IF NOT EXISTS correction_votes (
+    course TEXT NOT NULL, question TEXT NOT NULL, chapter INTEGER NOT NULL,
+    key_hash TEXT NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL,
+    resolved INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(course, question, key_hash)
+  ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS correction_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    course TEXT NOT NULL, question TEXT NOT NULL, key_hash TEXT NOT NULL,
+    content TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+CREATE INDEX IF NOT EXISTS correction_thread
+    ON correction_comments(course, question, id);

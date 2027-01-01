@@ -960,7 +960,7 @@ try {
       assert.equal(roundTrips[0].kind, "batch");
       assert.equal(roundTrips[0].detail, 3, "Round trip 1 should be the 3-statement auth batch");
       assert.equal(roundTrips[1].kind, "batch");
-      assert.equal(roundTrips[1].detail, 7, "Round trip 2 should be the 7-statement dashboard data batch");
+      assert.equal(roundTrips[1].detail, 8, "Round trip 2 should be the 8-statement dashboard data batch");
 
       const syncUserQueries = batchQueryLog.filter(q => /\bFROM\s+sync_users\b/i.test(q));
       assert.equal(syncUserQueries.length, 1, "sync_users should be queried once via indexed subquery");
