@@ -11,6 +11,8 @@
  * - 右下角特效控制条支持鼠标 / 触摸自由拖动，位置写入 localStorage，避免遮挡“下一题”等按钮；
  *   拖动与点击分别判定，短按仍能正常开关特效。
  * - 尊重 prefers-reduced-motion：不播放动画，只显示静态贺卡。
+ * - 与圣诞特效一致：元旦后自动下线（HOLIDAY_SUNSET_ISO），到期不注入 DOM / 贺卡 / 悬浮按钮 / 配乐，
+ *   并停止正在运行的动画与音频；保留全部代码与资源，修改下线时间即可恢复。
  */
 (function () {
   "use strict";
@@ -21,10 +23,16 @@
   var MUSIC_KEY = "biochem_newyear_music_2027_v1";
   var POS_KEY = "biochem_newyear_pos_2027_v1";
   var GREETING_SESSION_KEY = "biochem_newyear_greeting_seen_2027";
+  var HOLIDAY_SUNSET_ISO = "2027-01-02T00:00:00+08:00";
+  var HOLIDAY_SUNSET_MS = Date.parse(HOLIDAY_SUNSET_ISO);
   var ROOT_ID = "newYearEffectRoot";
   var COLORS = ["#ffd166", "#ff6b6b", "#f94144", "#ffe8a3", "#ff9f1c", "#ffffff", "#f72585", "#4cc9f0", "#b5f26b", "#c77dff"];
   var CONFETTI_COLORS = ["#ffd166", "#f6c453", "#fff1b8", "#ffb703", "#f94144", "#ff8fab"];
   var PETAL_COLORS = ["#ff8fab", "#ffb3c6", "#ff5d8f", "#ffd6e0", "#fb6f92"];
+
+  function isHolidayExpired() {
+    return Date.now() >= HOLIDAY_SUNSET_MS;
+  }
 
   function readPref() {
     try {
@@ -63,7 +71,7 @@
     reducedMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   } catch (e) {}
 
-  var enabled = readPref() !== "off";
+  var enabled = !isHolidayExpired() && readPref() !== "off";
   // 配乐开关单独记忆：用户关掉配乐后，下次进入不再自动播放。
   var musicWanted = (function () {
     try {
@@ -691,26 +699,28 @@
 
   function syncUi() {
     if (!root) return;
+    var expired = isHolidayExpired();
+    var active = enabled && !expired;
     var garland = root.querySelector(".ny-lanterns");
     var glow = root.querySelector(".ny-glow");
-    if (garland) garland.style.display = enabled ? "" : "none";
-    if (glow) glow.style.display = enabled ? "" : "none";
-    root.classList.toggle("ny-ambient", enabled && !greetingOpen);
-    canvas.style.display = enabled && !reducedMotion ? "" : "none";
-    greeting.hidden = !(enabled && greetingOpen);
-    toggleBtn.hidden = enabled && greetingOpen;
+    if (garland) garland.style.display = active ? "" : "none";
+    if (glow) glow.style.display = active ? "" : "none";
+    root.classList.toggle("ny-ambient", active && !greetingOpen);
+    canvas.style.display = active && !reducedMotion ? "" : "none";
+    greeting.hidden = !(active && greetingOpen);
+    toggleBtn.hidden = expired || (active && greetingOpen);
     toggleBtn.textContent = "🎆";
     toggleBtn.setAttribute("aria-label", "元旦特效");
-    toggleBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
-    toggleBtn.title = enabled ? "关闭元旦特效" : "开启元旦特效";
+    toggleBtn.setAttribute("aria-pressed", active ? "true" : "false");
+    toggleBtn.title = active ? "关闭元旦特效" : "开启元旦特效";
 
-    musicBtn.hidden = !(enabled && !greetingOpen);
+    musicBtn.hidden = !(active && !greetingOpen);
     musicBtn.textContent = isAudible() ? "🔊" : "🔇";
     musicBtn.setAttribute("aria-label", "配乐");
     musicBtn.setAttribute("aria-pressed", isAudible() ? "true" : "false");
     musicBtn.title = isAudible() ? "关闭配乐" : "播放《好运来》配乐";
     if (isAudible()) hideSoundHint();
-    if (!enabled) hideSoundHint();
+    if (!active) hideSoundHint();
     syncCardMusic();
   }
 
@@ -726,6 +736,13 @@
   }
 
   function setEnabled(next, persist) {
+    if (isHolidayExpired()) {
+      enabled = false;
+      stopAnimation();
+      stopMusic(true);
+      syncUi();
+      return;
+    }
     enabled = !!next;
     if (persist) writePref(enabled ? "on" : "off");
     if (enabled) {
@@ -907,6 +924,13 @@
 
   function frame(now) {
     rafId = 0;
+    if (isHolidayExpired()) {
+      enabled = false;
+      stopAnimation();
+      stopMusic(true);
+      syncUi();
+      return;
+    }
     if (!enabled || reducedMotion || !ctx || document.hidden) return;
     ctx.clearRect(0, 0, width, height);
     // 贺卡收起后，特效变淡，避免干扰阅读
@@ -1090,6 +1114,13 @@
   }
 
   function startAnimation() {
+    if (isHolidayExpired()) {
+      enabled = false;
+      stopAnimation();
+      stopMusic(true);
+      syncUi();
+      return;
+    }
     if (reducedMotion || !enabled || rafId || !canvas) return;
     ctx = canvas.getContext && canvas.getContext("2d");
     if (!ctx) return;
@@ -1113,6 +1144,10 @@
   }
 
   function init() {
+    if (isHolidayExpired()) {
+      enabled = false;
+      return;
+    }
     buildDom();
     var footer = document.getElementById("navFooter");
     if (footer && typeof ResizeObserver === "function") {
@@ -1131,6 +1166,13 @@
     window.addEventListener("resize", resize);
     document.addEventListener("keydown", onKeydown);
     document.addEventListener("visibilitychange", function () {
+      if (isHolidayExpired()) {
+        enabled = false;
+        stopAnimation();
+        stopMusic(true);
+        syncUi();
+        return;
+      }
       if (document.hidden) {
         if (rafId) window.cancelAnimationFrame(rafId);
         rafId = 0;
@@ -1156,7 +1198,7 @@
         syncUi();
         return;
       }
-      if (e.key !== STORAGE_KEY) return;
+      if (e.key !== STORAGE_KEY || isHolidayExpired()) return;
       var next = e.newValue !== "off";
       if (next !== enabled) setEnabled(next, false);
     });
@@ -1164,7 +1206,9 @@
 
   window.__biochemNewYear2027 = {
     STORAGE_KEY: STORAGE_KEY,
-    isEnabled: function () { return enabled; },
+    SUNSET_AT: HOLIDAY_SUNSET_ISO,
+    isExpired: isHolidayExpired,
+    isEnabled: function () { return !isHolidayExpired() && enabled; },
     setEnabled: function (v) { setEnabled(v, true); },
     isMusicPlaying: function () { return music.playing; },
     audioState: function () {
