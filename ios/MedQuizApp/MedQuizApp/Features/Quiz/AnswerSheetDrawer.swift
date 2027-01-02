@@ -4,6 +4,7 @@ import SwiftUI
 /// Pure answer-grid sheet opened from the bottom bar `1 / N` pill.
 struct AnswerSheetDrawer: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var appModel
     let viewModel: QuizSessionViewModel
     let onOpenFilter: (() -> Void)?
 
@@ -155,6 +156,7 @@ struct QuizFilterSettingsSheet: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var appModel
     let viewModel: QuizSessionViewModel
     @State private var selectedTab: PanelTab = .filter
 
@@ -329,6 +331,77 @@ struct QuizFilterSettingsSheet: View {
                     Text("大字").tag(1.24)
                 }
                 .pickerStyle(.segmented)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("英文字体")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Picker(
+                        "英文字体",
+                        selection: Binding(
+                            get: { viewModel.preferences.englishFont },
+                            set: { val in viewModel.updatePreferences { $0.englishFont = val } }
+                        )
+                    ) {
+                        ForEach(EnglishFontStyle.allCases) { style in
+                            Text(style.displayName).tag(style)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(courseTint)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("中文字体")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Picker(
+                        "中文字体",
+                        selection: Binding(
+                            get: { viewModel.preferences.chineseFont },
+                            set: { val in viewModel.updatePreferences { $0.chineseFont = val } }
+                        )
+                    ) {
+                        ForEach(ChineseFontStyle.allCases) { style in
+                            Text(style.shortLabel).tag(style)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    if viewModel.preferences.chineseFont != .system,
+                       let state = appModel.fontDownloader.states[viewModel.preferences.chineseFont] {
+                        switch state {
+                        case .downloading(let pct):
+                            HStack(spacing: 6) {
+                                ProgressView()
+                                    .scaleEffect(0.75)
+                                Text("正在按需下载 \(viewModel.preferences.chineseFont.displayName)（\(Int(pct.rounded()))%）…")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        case .failed(let message):
+                            HStack(spacing: 8) {
+                                Text(message)
+                                    .font(.caption2)
+                                    .foregroundStyle(AppTheme.fuzzyColor)
+                                Spacer()
+                                Button("重试") {
+                                    appModel.fontDownloader.ensureAvailable(viewModel.preferences.chineseFont)
+                                }
+                                .buttonStyle(.borderless)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(courseTint)
+                            }
+                        case .ready, .notInstalled:
+                            EmptyView()
+                        }
+                    }
+                }
             }
 
             if viewModel.course.bilingual {

@@ -6,41 +6,71 @@ import SwiftUI
 /// Supports inline `AttributedString` (sub/sup/bold/italic), SwiftUI `Grid` tables,
 /// and `SwiftMath` CoreText/CoreGraphics LaTeX formulas.
 struct RichContentView: View {
+    @Environment(\.questionTypography) private var typography
+
     let blocks: [RichBlock]
     var fontSize: CGFloat = 16
     var textColor: Color = .primary
+    var script: QuestionTextScript = .auto
 
-    init(_ raw: String, fontSize: CGFloat = 16, textColor: Color = .primary) {
+    init(
+        _ raw: String,
+        fontSize: CGFloat = 16,
+        textColor: Color = .primary,
+        script: QuestionTextScript = .auto
+    ) {
         self.blocks = QuestionHTMLParser.parse(raw)
         self.fontSize = fontSize
         self.textColor = textColor
+        self.script = script
     }
 
-    init(blocks: [RichBlock], fontSize: CGFloat = 16, textColor: Color = .primary) {
+    init(
+        blocks: [RichBlock],
+        fontSize: CGFloat = 16,
+        textColor: Color = .primary,
+        script: QuestionTextScript = .auto
+    ) {
         self.blocks = blocks
         self.fontSize = fontSize
         self.textColor = textColor
+        self.script = script
+    }
+
+    private var effectiveScript: QuestionTextScript {
+        if script != .auto { return script }
+        let sample = blocks.compactMap { block -> String? in
+            switch block {
+            case .paragraph(let inlines): QuestionHTMLParser.plainText(from: inlines)
+            case .orderedList(let items): items.map { QuestionHTMLParser.plainText(from: $0) }.joined(separator: " ")
+            case .table(let headers, let rows):
+                (headers.map { QuestionHTMLParser.plainText(from: $0.content) }
+                    + rows.flatMap { $0.map { QuestionHTMLParser.plainText(from: $0.content) } }).joined(separator: " ")
+            }
+        }.joined(separator: " ")
+        return QuestionTextScript.detect(in: sample)
     }
 
     var body: some View {
+        let resolvedScript = effectiveScript
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .paragraph(let inlines):
-                    inlineBlockView(inlines)
+                    inlineBlockView(inlines, script: resolvedScript)
                 case .orderedList(let items):
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text("\(index + 1).")
-                                    .font(.system(size: fontSize).monospacedDigit())
+                                    .font(typography.font(size: fontSize, script: resolvedScript).monospacedDigit())
                                     .foregroundStyle(.secondary)
-                                inlineBlockView(item)
+                                inlineBlockView(item, script: resolvedScript)
                             }
                         }
                     }
                 case .table(let headers, let rows):
-                    NativeRichTableView(headers: headers, rows: rows, fontSize: max(12, fontSize - 2))
+                    NativeRichTableView(headers: headers, rows: rows, fontSize: max(12, fontSize - 2), script: resolvedScript)
                 }
             }
         }
@@ -48,7 +78,7 @@ struct RichContentView: View {
     }
 
     @ViewBuilder
-    private func inlineBlockView(_ inlines: [RichInline]) -> some View {
+    private func inlineBlockView(_ inlines: [RichInline], script resolvedScript: QuestionTextScript) -> some View {
         let hasEmbeddedMath = inlines.contains {
             switch $0 {
             case .latex, .fraction: true
@@ -61,7 +91,8 @@ struct RichContentView: View {
                 ForEach(Array(splitSegments(inlines).enumerated()), id: \.offset) { _, segment in
                     switch segment {
                     case .attributed(let runs):
-                        Text(buildAttributedString(from: runs, baseSize: fontSize, color: textColor))
+                        Text(buildAttributedString(from: runs, baseSize: fontSize, color: textColor, script: resolvedScript))
+                            .lineSpacing(typography.lineSpacing(for: resolvedScript))
                             .fixedSize(horizontal: false, vertical: true)
                     case .math(let expr):
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -69,12 +100,13 @@ struct RichContentView: View {
                                 .padding(.vertical, 2)
                         }
                     case .fraction(let num, let den):
-                        FractionInlineView(numerator: num, denominator: den, fontSize: fontSize, color: textColor)
+                        FractionInlineView(numerator: num, denominator: den, fontSize: fontSize, color: textColor, script: resolvedScript)
                     }
                 }
             }
         } else {
-            Text(buildAttributedString(from: inlines, baseSize: fontSize, color: textColor))
+            Text(buildAttributedString(from: inlines, baseSize: fontSize, color: textColor, script: resolvedScript))
+                .lineSpacing(typography.lineSpacing(for: resolvedScript))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -115,7 +147,8 @@ struct RichContentView: View {
     private func buildAttributedString(
         from inlines: [RichInline],
         baseSize: CGFloat,
-        color: Color
+        color: Color,
+        script resolvedScript: QuestionTextScript
     ) -> AttributedString {
         var result = AttributedString()
         appendInlines(
@@ -125,7 +158,8 @@ struct RichContentView: View {
             isBold: false,
             isItalic: false,
             baselineOffset: 0,
-            color: color
+            color: color,
+            script: resolvedScript
         )
         return result
     }
@@ -137,15 +171,14 @@ struct RichContentView: View {
         isBold: Bool,
         isItalic: Bool,
         baselineOffset: CGFloat,
-        color: Color
+        color: Color,
+        script resolvedScript: QuestionTextScript
     ) {
         for inline in inlines {
             switch inline {
             case .text(let s):
                 var chunk = AttributedString(s)
-                var font = Font.system(size: fontSize, weight: isBold ? .semibold : .regular)
-                if isItalic { font = font.italic() }
-                chunk.font = font
+                chunk.font = typography.font(size: fontSize, isBold: isBold, isItalic: isItalic, script: resolvedScript)
                 chunk.foregroundColor = color
                 if baselineOffset != 0 {
                     chunk.baselineOffset = baselineOffset
@@ -154,13 +187,13 @@ struct RichContentView: View {
             case .lineBreak:
                 target.append(AttributedString("\n"))
             case .bold(let children):
-                appendInlines(children, into: &target, fontSize: fontSize, isBold: true, isItalic: isItalic, baselineOffset: baselineOffset, color: color)
+                appendInlines(children, into: &target, fontSize: fontSize, isBold: true, isItalic: isItalic, baselineOffset: baselineOffset, color: color, script: resolvedScript)
             case .italic(let children):
-                appendInlines(children, into: &target, fontSize: fontSize, isBold: isBold, isItalic: true, baselineOffset: baselineOffset, color: color)
+                appendInlines(children, into: &target, fontSize: fontSize, isBold: isBold, isItalic: true, baselineOffset: baselineOffset, color: color, script: resolvedScript)
             case .subscript(let children):
-                appendInlines(children, into: &target, fontSize: fontSize * 0.76, isBold: isBold, isItalic: isItalic, baselineOffset: baselineOffset - fontSize * 0.2, color: color)
+                appendInlines(children, into: &target, fontSize: fontSize * 0.76, isBold: isBold, isItalic: isItalic, baselineOffset: baselineOffset - fontSize * 0.2, color: color, script: resolvedScript)
             case .superscript(let children):
-                appendInlines(children, into: &target, fontSize: fontSize * 0.76, isBold: isBold, isItalic: isItalic, baselineOffset: baselineOffset + fontSize * 0.34, color: color)
+                appendInlines(children, into: &target, fontSize: fontSize * 0.76, isBold: isBold, isItalic: isItalic, baselineOffset: baselineOffset + fontSize * 0.34, color: color, script: resolvedScript)
             case .latex(let expr):
                 var chunk = AttributedString(expr)
                 chunk.font = .system(size: fontSize, design: .serif).italic()
@@ -183,14 +216,15 @@ private struct FractionInlineView: View {
     let denominator: [RichInline]
     let fontSize: CGFloat
     let color: Color
+    let script: QuestionTextScript
 
     var body: some View {
         VStack(spacing: 2) {
-            RichContentView(blocks: [.paragraph(numerator)], fontSize: fontSize * 0.88, textColor: color)
+            RichContentView(blocks: [.paragraph(numerator)], fontSize: fontSize * 0.88, textColor: color, script: script)
             Rectangle()
                 .fill(color.opacity(0.8))
                 .frame(height: 1)
-            RichContentView(blocks: [.paragraph(denominator)], fontSize: fontSize * 0.88, textColor: color)
+            RichContentView(blocks: [.paragraph(denominator)], fontSize: fontSize * 0.88, textColor: color, script: script)
         }
         .fixedSize(horizontal: true, vertical: true)
     }
@@ -200,6 +234,7 @@ private struct NativeRichTableView: View {
     let headers: [RichTableCell]
     let rows: [[RichTableCell]]
     let fontSize: CGFloat
+    let script: QuestionTextScript
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: true) {
@@ -207,7 +242,7 @@ private struct NativeRichTableView: View {
                 if !headers.isEmpty {
                     GridRow {
                         ForEach(Array(headers.enumerated()), id: \.offset) { _, cell in
-                            RichContentView(blocks: [.paragraph(cell.content)], fontSize: fontSize, textColor: .primary)
+                            RichContentView(blocks: [.paragraph(cell.content)], fontSize: fontSize, textColor: .primary, script: script)
                                 .fontWeight(.semibold)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 8)
@@ -221,7 +256,7 @@ private struct NativeRichTableView: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { rowIdx, row in
                     GridRow {
                         ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                            RichContentView(blocks: [.paragraph(cell.content)], fontSize: fontSize, textColor: .primary)
+                            RichContentView(blocks: [.paragraph(cell.content)], fontSize: fontSize, textColor: .primary, script: script)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 8)
                                 .frame(minWidth: 92, maxWidth: 260, alignment: .leading)

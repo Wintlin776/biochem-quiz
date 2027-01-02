@@ -27,8 +27,7 @@ final class QuizSessionViewModel {
     var preferences: StudyPreferences
     var activeQuestionID: String?
     var languageMode: QuestionLanguageMode
-    var multiSelections: [String: Set<String>] = [:]
-    var revealedSubjectiveIDs: Set<String> = []
+    var sessionState: QuizSessionState
     var hapticEvent: QuizHapticEvent?
 
     // Live in-session filter & ordering state (hosted in the bottom popup sheet)
@@ -90,6 +89,8 @@ final class QuizSessionViewModel {
     var canGoPrevious: Bool { currentIndex > 0 }
     var canGoNext: Bool { currentIndex < questions.count - 1 }
 
+    var sessionMode: QuizSessionMode { sessionState.mode }
+
     init(
         course: CourseIndexEntry,
         title: String,
@@ -100,6 +101,7 @@ final class QuizSessionViewModel {
         database: StudyDatabase?,
         preferences: StudyPreferences,
         initialFilterMemory: CourseFilterMemory? = nil,
+        initialMode: QuizSessionMode = .practice,
         onRecordsChanged: @escaping () -> Void,
         onPreferencesChanged: @escaping (StudyPreferences) -> Void = { _ in },
         onSessionUpdated: @escaping (CourseLastSession) -> Void = { _ in },
@@ -115,6 +117,7 @@ final class QuizSessionViewModel {
         self.preferences = preferences
         self.hideOutOfScope = preferences.hideOutOfScope
         self.defaultTypeFilter = (initialFilterMemory != nil && questions.contains(where: { $0.type == "mcq" })) ? "mcq" : "all"
+        self.sessionState = QuizSessionState(mode: initialMode)
         self.onRecordsChanged = onRecordsChanged
         self.onPreferencesChanged = onPreferencesChanged
         self.onSessionUpdated = onSessionUpdated
@@ -256,34 +259,57 @@ final class QuizSessionViewModel {
 
     // MARK: - Records & Grading
 
+    func setSessionMode(_ mode: QuizSessionMode) {
+        guard sessionState.mode != mode else { return }
+        cancelAutoNext()
+        sessionState.mode = mode
+        emitHaptic(.selection(nextCounter()))
+    }
+
+    func multiSelections(for qid: String) -> Set<String> {
+        sessionState.multiSelections[qid] ?? []
+    }
+
     func record(for qid: String) -> StudyRecord {
         records[qid] ?? StudyRecord()
     }
 
     func isAnswered(_ question: Question) -> Bool {
-        let rec = record(for: question.id)
-        switch QuizEngine.kind(for: question) {
-        case .singleChoice, .multiChoice:
-            return QuizEngine.isDone(rec) && rec.userChoice != nil
-        case .subjective:
-            return QuizEngine.isDone(rec)
-        }
+        sessionState.isAnsweredInSession(question)
     }
 
     func isRevealed(_ question: Question) -> Bool {
-        switch QuizEngine.kind(for: question) {
-        case .singleChoice, .multiChoice:
-            return isAnswered(question)
-        case .subjective:
-            return revealedSubjectiveIDs.contains(question.id) || QuizEngine.isDone(record(for: question.id))
-        }
+        sessionState.isRevealed(question)
     }
 
-    func selectedChoiceString(for question: Question) -> String {
-        record(for: question.id).userChoice?.stringValue ?? ""
+    func canInteractWithOptions(_ question: Question) -> Bool {
+        sessionState.canInteractWithOptions(question)
+    }
+
+    func displayedChoiceString(for question: Question) -> String {
+        sessionState.displayedChoiceString(for: question)
+    }
+
+    func activeSubjectiveGradeStatus(for question: Question) -> String? {
+        sessionState.activeSubjectiveGradeStatus(for: question, record: record(for: question.id))
+    }
+
+    func canRedoInSession(_ question: Question) -> Bool {
+        sessionState.canRedoInSession(question)
+    }
+
+    func aiTutorRecord(for question: Question) -> StudyRecord {
+        var copy = record(for: question.id)
+        if sessionMode == .practice, let choice = sessionState.submittedChoices[question.id] {
+            copy.userChoice = .string(choice)
+        } else {
+            copy.userChoice = nil
+        }
+        return copy
     }
 
     func selectSingleChoice(_ key: String, for question: Question) {
+        guard canInteractWithOptions(question) else { return }
         cancelAutoNext()
         let isCorrect = QuizEngine.gradeSingleChoice(question: question, selectedKey: key)
         var rec = record(for: question.id)
@@ -294,28 +320,23 @@ final class QuizSessionViewModel {
             preset: preferences.srsPreset,
             examDate: preferences.examDate
         )
+        sessionState.recordObjectiveSubmission(choice: key, for: question.id)
         commit(rec, for: question.id)
         emitHaptic(isCorrect ? .correct(nextCounter()) : .wrong(nextCounter()))
-        if isCorrect && preferences.autoNext && canGoNext {
+        if sessionMode == .practice && isCorrect && preferences.autoNext && canGoNext {
             scheduleAutoNext(fromQuestionID: question.id)
         }
     }
 
     func toggleMultiChoice(_ key: String, for question: Question) {
-        guard !isAnswered(question) else { return }
-        var set = multiSelections[question.id] ?? []
-        if set.contains(key) {
-            set.remove(key)
-        } else {
-            set.insert(key)
-        }
-        multiSelections[question.id] = set
+        guard sessionState.toggleMultiSelection(key, for: question) else { return }
         emitHaptic(.selection(nextCounter()))
     }
 
     func submitMultiChoice(for question: Question) {
+        guard canInteractWithOptions(question) else { return }
         cancelAutoNext()
-        let chosen = multiSelections[question.id] ?? []
+        let chosen = sessionState.multiSelections[question.id] ?? []
         guard !chosen.isEmpty else { return }
         let normalized = QuizEngine.normalizeMultiAnswer(chosen.joined())
         let isCorrect = QuizEngine.gradeMultiChoice(question: question, selectedKeys: chosen)
@@ -327,15 +348,16 @@ final class QuizSessionViewModel {
             preset: preferences.srsPreset,
             examDate: preferences.examDate
         )
+        sessionState.recordObjectiveSubmission(choice: normalized, for: question.id)
         commit(rec, for: question.id)
         emitHaptic(isCorrect ? .correct(nextCounter()) : .wrong(nextCounter()))
-        if isCorrect && preferences.autoNext && canGoNext {
+        if sessionMode == .practice && isCorrect && preferences.autoNext && canGoNext {
             scheduleAutoNext(fromQuestionID: question.id)
         }
     }
 
     func revealSubjective(for question: Question) {
-        revealedSubjectiveIDs.insert(question.id)
+        sessionState.revealSubjective(for: question.id)
         emitHaptic(.selection(nextCounter()))
     }
 
@@ -348,10 +370,10 @@ final class QuizSessionViewModel {
             preset: preferences.srsPreset,
             examDate: preferences.examDate
         )
-        revealedSubjectiveIDs.insert(question.id)
+        sessionState.recordSubjectiveOutcome(outcome, for: question.id)
         commit(rec, for: question.id)
         emitHaptic(outcome == .mastered ? .correct(nextCounter()) : .wrong(nextCounter()))
-        if outcome == .mastered && preferences.autoNext && canGoNext {
+        if sessionMode == .practice && outcome == .mastered && preferences.autoNext && canGoNext {
             scheduleAutoNext(fromQuestionID: question.id)
         }
     }
@@ -383,12 +405,17 @@ final class QuizSessionViewModel {
         emitHaptic(.selection(nextCounter()))
     }
 
+    func clearSessionAnswer(for question: Question) {
+        cancelAutoNext()
+        sessionState.clearSessionState(for: question.id)
+        emitHaptic(.selection(nextCounter()))
+    }
+
     func resetAnswer(for question: Question) {
         cancelAutoNext()
         var rec = record(for: question.id)
         QuizEngine.resetQuestion(record: &rec)
-        multiSelections.removeValue(forKey: question.id)
-        revealedSubjectiveIDs.remove(question.id)
+        sessionState.clearSessionState(for: question.id)
         commit(rec, for: question.id)
         emitHaptic(.selection(nextCounter()))
     }

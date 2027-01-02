@@ -8,6 +8,7 @@ struct MedQuizApp: App {
         WindowGroup {
             RootTabView()
                 .environment(appModel)
+                .environment(\.questionTypography, appModel.questionTypography)
                 .task {
                     appModel.loadInitialContent()
                 }

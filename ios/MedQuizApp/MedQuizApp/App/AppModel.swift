@@ -53,6 +53,7 @@ final class AppModel {
     let cloudSync: CloudSyncService
     let aiTutor: AITutorService
     let corrections: CorrectionsService
+    let fontDownloader = SystemFontDownloader()
 
     var contentIndex: ContentIndex?
     var vocabManifest: VocabManifest?
@@ -94,6 +95,14 @@ final class AppModel {
     }
 
     var currentPassphrase: String? { activePassphrase }
+
+    var questionTypography: QuestionTypography {
+        QuestionTypography(
+            englishFont: preferences.englishFont,
+            chineseFont: preferences.chineseFont,
+            catalogVersion: fontDownloader.catalogVersion
+        )
+    }
 
     private var activePassphrase: String?
     private var autoSyncTask: Task<Void, Never>?
@@ -192,6 +201,7 @@ final class AppModel {
         guard let database else { return }
         if let loadedPrefs = try? await database.loadGlobalPrefs() {
             preferences = loadedPrefs
+            fontDownloader.ensureAvailable(loadedPrefs.chineseFont)
         }
         await refreshSummaries()
     }
@@ -296,6 +306,7 @@ final class AppModel {
         var next = preferences
         mutate(&next)
         preferences = next
+        fontDownloader.ensureAvailable(next.chineseFont)
         guard let database else { return }
         Task {
             try? await database.saveGlobalPrefs(next)

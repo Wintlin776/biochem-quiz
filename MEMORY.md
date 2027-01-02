@@ -79,6 +79,17 @@
 - 本机通过 `git update-index --skip-worktree` 排除本地 `project.pbxproj` 个人签名改动，保持远端工程模板不硬编码 `DEVELOPMENT_TEAM`。
 - 验证：`swift test`（34/34 通过）、`xcodebuild`（iOS Simulator 零 Swift 警告）与 `test-middleware` / `test-build-dist` 全部通过。
 
+### 2027-01-02 · `feat/ios-classical-serif-typography` — iOS 英文古典衬线体与可切换中文字体（全苹果系统字体）
+- 新增 `TypographyModels.swift`（`EnglishFontStyle` 默认 `Baskerville`，可选 `Iowan Old Style`、`Palatino`、`Charter`、`New York`、`SF Pro`；`ChineseFontStyle` 默认系统黑体，可选 `华文宋体 STSongti-SC`、`华文楷体 STKaitiSC`；`QuestionTextScript.detect` 自动识别纯英文术语题干）及 `StudyPreferences` 兼容默认值（老数据库无字段时无损回退）。
+- 新增 `QuestionTypography.swift` 与 `SystemFontDownloader`：全方案仅使用 iPhone 自带/Apple MobileAsset 系统字体（零第三方字体打包），通过 `UIFontDescriptor` `cascadeList` 实现中英混排时英文词项沿用古典衬线；将 `CTFontDescriptorMatchFontDescriptorsWithProgressHandler` 隔离至 `nonisolated static` 方法，避免 Swift 6 在 CoreText 后台回调里插入主队列断言引发崩溃。
+- 在 `RichContentView`、刷题页、模拟自测、反馈弹窗、词库、设置（「题目字体与排版」实时预览）和刷题「作答设置」弹层全面接入；`swift test` 36/36 全过、`test-middleware` / `test-build-dist` 全过，iOS 27.3 模拟器与真机签名编译零警告并无线安装验收。
+
+### 2027-01-02 · `feat/ios-classical-serif-typography` — iOS 刷题会话默认改为可重做的做题模式并新增背题模式切换
+- **根因与会话态解耦**：此前 `QuizSessionViewModel.isAnswered` / `isRevealed` 直接绑定持久化 `StudyRecord`（`QuizEngine.isDone`），导致章节练习、自选练习、续刷栏及复习队列（待复习/错题/模糊/收藏）中已做过的题目进入后直接锁定并展示旧答案。在 `MedQuizCore` 新增 `QuizSessionMode`（`practice`「做题模式」 / `study`「背题模式」）与 `QuizSessionState`，将本轮作答、多选暂存、主观题揭晓/自评状态与持久化历史记录解耦（不改动题库结构、同步协议与 `macos/`）。
+- **默认重做与模式切换**：所有 `QuizSessionView` 入口默认以「做题模式」启动（历史记录、统计与 SRS 保留不变，单选/多选/主观题均可重新作答并更新记录）；刷题页顶部新增原生分段控制器实时切换「做题模式 / 背题模式」（保持当前题目与顺序不变；背题模式直接高亮正确答案与解析、禁用误触提交、屏蔽 `autoNext` 且不显示「漏选」或红叉误导）。底栏「···」新增非破坏性「本题再做一次」，原破坏性操作明确文案为「重置为未做」。
+- **AI 助教防剧透加固**：`AIQuestionContext.make(..., spoilerFree: true)` 在防剧透模式下不再携带历史 `userChoice`，且 `QuizSessionViewModel.aiTutorRecord(for:)` 仅在本次会话「做题模式」已提交后才向助教透出本次选项，防止重做前剧透旧答案。
+- **验证**：`swift test --package-path ios/Packages/MedQuizKit`（38/38 项测试通过，含新增 `QuizSessionState` 与防剧透单测）、`xcodebuild MedQuizApp`（`generic/platform=iOS Simulator`，Debug，`CODE_SIGNING_ALLOWED=NO`，`** BUILD SUCCEEDED **`，零 Swift 编译警告）、`node scripts/test-middleware.mjs` 与 `node scripts/test-build-dist.mjs`（202 个公开文件）全部通过；未改动 `macos/`、`project.pbxproj`、`README.md` 与生产 D1。
+
 ---
 
 ## 第二部分：项目兼容性经验（长期踩坑与约束）

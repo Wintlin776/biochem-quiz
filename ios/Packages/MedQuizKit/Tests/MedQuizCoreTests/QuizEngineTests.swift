@@ -106,4 +106,134 @@ struct QuizEngineTests {
         let decoded = try JSONDecoder().decode(CourseFilterMemory.self, from: data)
         #expect(decoded == custom)
     }
+
+    @Test("QuizSessionState defaults to redoable practice mode even for previously answered records")
+    func sessionStateDefaultsToPracticeRedo() {
+        let qs = sampleQuestions()
+        let single = qs[0]
+        let multi = qs[1]
+        let subjective = qs[2]
+
+        let savedMastered = StudyRecord(status: "mastered", userChoice: .string("B"), attempts: 1)
+        let savedWrong = StudyRecord(status: "wrong", userChoice: .string("D"), attempts: 1, wrongCount: 1)
+        let savedFuzzy = StudyRecord(status: "fuzzy", attempts: 1)
+
+        var state = QuizSessionState()
+        #expect(state.mode == .practice)
+        #expect(QuizSessionMode.practice.displayName == "做题模式")
+        #expect(QuizSessionMode.study.displayName == "背题模式")
+
+        // Previously mastered single-choice, wrong multi-choice, and fuzzy subjective all start unrevealed & redoable.
+        #expect(state.isAnsweredInSession(single) == false)
+        #expect(state.isRevealed(single) == false)
+        #expect(state.displayedChoiceString(for: single) == "")
+        #expect(state.canInteractWithOptions(single) == true)
+        #expect(state.canRedoInSession(single) == false)
+
+        #expect(state.isAnsweredInSession(multi) == false)
+        #expect(state.isRevealed(multi) == false)
+        #expect(state.displayedChoiceString(for: multi) == "")
+        #expect(state.canInteractWithOptions(multi) == true)
+
+        #expect(state.isAnsweredInSession(subjective) == false)
+        #expect(state.isRevealed(subjective) == false)
+        #expect(state.activeSubjectiveGradeStatus(for: subjective, record: savedFuzzy) == nil)
+        #expect(state.canInteractWithOptions(subjective) == false)
+
+        // Multi-selection and submission lock only that question inside the current session.
+        #expect(state.toggleMultiSelection("D", for: multi) == true)
+        #expect(state.toggleMultiSelection("E", for: multi) == true)
+        #expect(state.multiSelections[multi.id] == ["D", "E"])
+
+        state.recordObjectiveSubmission(choice: "DE", for: multi.id)
+        #expect(state.multiSelections[multi.id] == nil)
+        #expect(state.isAnsweredInSession(multi) == true)
+        #expect(state.isRevealed(multi) == true)
+        #expect(state.displayedChoiceString(for: multi) == "DE")
+        #expect(state.canInteractWithOptions(multi) == false)
+        #expect(state.canRedoInSession(multi) == true)
+        #expect(state.toggleMultiSelection("A", for: multi) == false)
+
+        // Switching to study mode reveals all items, locks interaction, and suppresses displayedChoiceString.
+        state.mode = .study
+        #expect(state.isRevealed(single) == true)
+        #expect(state.isRevealed(multi) == true)
+        #expect(state.isRevealed(subjective) == true)
+        #expect(state.canInteractWithOptions(single) == false)
+        #expect(state.canInteractWithOptions(multi) == false)
+        #expect(state.displayedChoiceString(for: single) == "")
+        #expect(state.displayedChoiceString(for: multi) == "")
+        #expect(state.activeSubjectiveGradeStatus(for: subjective, record: savedFuzzy) == "fuzzy")
+        #expect(state.canRedoInSession(multi) == false)
+
+        // Switching back to practice mode keeps in-session submitted choice and hides unanswered questions again.
+        state.mode = .practice
+        #expect(state.isRevealed(single) == false)
+        #expect(state.canInteractWithOptions(single) == true)
+        #expect(state.isRevealed(multi) == true)
+        #expect(state.displayedChoiceString(for: multi) == "DE")
+        #expect(state.isRevealed(subjective) == false)
+        #expect(state.activeSubjectiveGradeStatus(for: subjective, record: savedFuzzy) == nil)
+
+        // Subjective reveal & grade, then clearSessionState resets only session state.
+        state.revealSubjective(for: subjective.id)
+        #expect(state.isRevealed(subjective) == true)
+        #expect(state.canRedoInSession(subjective) == true)
+        state.recordSubjectiveOutcome(.mastered, for: subjective.id)
+        #expect(state.activeSubjectiveGradeStatus(for: subjective, record: savedFuzzy) == "mastered")
+
+        state.clearSessionState(for: multi.id)
+        #expect(state.isAnsweredInSession(multi) == false)
+        #expect(state.isRevealed(multi) == false)
+        #expect(state.displayedChoiceString(for: multi) == "")
+        #expect(state.canInteractWithOptions(multi) == true)
+
+        state.clearSessionState(for: subjective.id)
+        #expect(state.isRevealed(subjective) == false)
+        #expect(state.activeSubjectiveGradeStatus(for: subjective, record: savedFuzzy) == nil)
+
+        // Sanity check historical records remain unused by practice-mode state.
+        #expect(savedMastered.userChoice == .string("B"))
+        #expect(savedWrong.userChoice == .string("D"))
+    }
+
+    @Test("AIQuestionContext hides historical userChoice when spoilerFree is true")
+    func aiContextHidesUserChoiceWhenSpoilerFree() {
+        let course = CourseIndexEntry(
+            id: .biochem,
+            name: "生物化学",
+            shortName: "生化",
+            bilingual: true,
+            syncEndpoint: "/api/sync",
+            syncNamespace: "sync:v1:",
+            manifestPath: "data/manifest.json",
+            shardPattern: "data/shards/ch{chapter}.json",
+            chapterCount: 10,
+            totalQuestions: 100
+        )
+        let q = sampleQuestions()[0]
+        let rec = StudyRecord(status: "wrong", userChoice: .string("A"), attempts: 1, wrongCount: 1)
+
+        let spoilerFreeCtx = AIQuestionContext.make(
+            course: course,
+            question: q,
+            chapterTitle: "第一章",
+            record: rec,
+            spoilerFree: true
+        )
+        #expect(spoilerFreeCtx.userChoice == nil)
+        #expect(spoilerFreeCtx.answer == nil)
+        #expect(spoilerFreeCtx.explanation == nil)
+
+        let revealedCtx = AIQuestionContext.make(
+            course: course,
+            question: q,
+            chapterTitle: "第一章",
+            record: rec,
+            spoilerFree: false
+        )
+        #expect(revealedCtx.userChoice == "A")
+        #expect(revealedCtx.answer == "B")
+        #expect(revealedCtx.explanation == "解析")
+    }
 }

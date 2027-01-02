@@ -11,6 +11,8 @@ public struct StudyPreferences: Codable, Sendable, Equatable {
     public var hideOutOfScope: Bool
     public var examAnswerMode: ExamAnswerMode
     public var examAutoNextOnCorrect: Bool
+    public var englishFont: EnglishFontStyle
+    public var chineseFont: ChineseFontStyle
 
     public init(
         autoNext: Bool = false,
@@ -21,7 +23,9 @@ public struct StudyPreferences: Codable, Sendable, Equatable {
         languageMode: QuestionLanguageMode = .zh,
         hideOutOfScope: Bool = true,
         examAnswerMode: ExamAnswerMode = .afterSubmit,
-        examAutoNextOnCorrect: Bool = false
+        examAutoNextOnCorrect: Bool = false,
+        englishFont: EnglishFontStyle = .baskerville,
+        chineseFont: ChineseFontStyle = .system
     ) {
         self.autoNext = autoNext
         self.autoNextDelayMs = autoNextDelayMs
@@ -32,6 +36,8 @@ public struct StudyPreferences: Codable, Sendable, Equatable {
         self.hideOutOfScope = hideOutOfScope
         self.examAnswerMode = examAnswerMode
         self.examAutoNextOnCorrect = examAutoNextOnCorrect
+        self.englishFont = englishFont
+        self.chineseFont = chineseFont
     }
 
     public init(from decoder: Decoder) throws {
@@ -45,6 +51,8 @@ public struct StudyPreferences: Codable, Sendable, Equatable {
         self.hideOutOfScope = try container.decodeIfPresent(Bool.self, forKey: .hideOutOfScope) ?? true
         self.examAnswerMode = try container.decodeIfPresent(ExamAnswerMode.self, forKey: .examAnswerMode) ?? .afterSubmit
         self.examAutoNextOnCorrect = try container.decodeIfPresent(Bool.self, forKey: .examAutoNextOnCorrect) ?? false
+        self.englishFont = try container.decodeIfPresent(EnglishFontStyle.self, forKey: .englishFont) ?? .baskerville
+        self.chineseFont = try container.decodeIfPresent(ChineseFontStyle.self, forKey: .chineseFont) ?? .system
     }
 }
 

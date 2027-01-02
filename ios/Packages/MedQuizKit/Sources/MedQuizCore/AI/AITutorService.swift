@@ -124,7 +124,7 @@ public struct AIQuestionContext: Encodable, Sendable, Equatable {
             stemEn: question.stemEn.map { QuestionHTMLParser.readableMarkdown(from: $0) },
             options: convertedOptions,
             optionsEn: convertedOptionsEn,
-            userChoice: record.userChoice?.stringValue,
+            userChoice: spoilerFree ? nil : record.userChoice?.stringValue,
             note: record.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : record.note,
             answer: spoilerFree ? nil : question.answer.map { QuestionHTMLParser.readableMarkdown(from: $0) },
             answerEn: spoilerFree ? nil : question.answerEn.map { QuestionHTMLParser.readableMarkdown(from: $0) },

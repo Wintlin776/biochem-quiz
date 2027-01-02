@@ -45,7 +45,17 @@ struct StudyDatabaseTests {
         let allSessions = try await db.loadAllLastSessions()
         #expect(allSessions[.biochem]?.questionId == "ch03-a1-005")
 
-        let prefs = StudyPreferences(autoNext: true, autoNextDelayMs: 400, fontSizeScale: 1.15, srsPreset: .cram, examDate: "2027-06-01", languageMode: .bilingual, hideOutOfScope: false)
+        let prefs = StudyPreferences(
+            autoNext: true,
+            autoNextDelayMs: 400,
+            fontSizeScale: 1.15,
+            srsPreset: .cram,
+            examDate: "2027-06-01",
+            languageMode: .bilingual,
+            hideOutOfScope: false,
+            englishFont: .palatino,
+            chineseFont: .songti
+        )
         try await db.saveGlobalPrefs(prefs)
         #expect(try await db.loadGlobalPrefs() == prefs)
 
@@ -55,6 +65,24 @@ struct StudyDatabaseTests {
         #expect(bio.wrong == 1)
         #expect(bio.due == 1)
         #expect(bio.bookmarked == 1)
+    }
+
+    @Test("Legacy StudyPreferences JSON defaults typography to Baskerville and system Chinese")
+    func legacyPreferencesDefaultTypography() throws {
+        let legacyJSON = Data("""
+        {"autoNext":false,"autoNextDelayMs":650,"fontSizeScale":1.0,"srsPreset":"standard","examDate":"","languageMode":"zh","hideOutOfScope":true}
+        """.utf8)
+        let decoded = try JSONDecoder().decode(StudyPreferences.self, from: legacyJSON)
+        #expect(decoded.englishFont == .baskerville)
+        #expect(decoded.chineseFont == .system)
+    }
+
+    @Test("Detects English vs Chinese question scripts accurately")
+    func scriptDetection() {
+        #expect(QuestionTextScript.detect(in: "Michaelis-Menten equation") == .english)
+        #expect(QuestionTextScript.detect(in: "Antigen (Ag)") == .english)
+        #expect(QuestionTextScript.detect(in: "关于 ATP 与 Km 的叙述") == .chinese)
+        #expect(QuestionTextScript.detect(in: "123.45 / ()") == .chinese)
     }
 
     @Test("Indexes all 6,553 questions into FTS5 trigram and supports CJK, English, and punctuation search")

@@ -80,6 +80,54 @@ struct SettingsTabView: View {
                     )
                 }
 
+                Section("题目字体与排版") {
+                    Picker(
+                        "英文字体",
+                        selection: Binding(
+                            get: { appModel.preferences.englishFont },
+                            set: { val in appModel.updatePreferences { $0.englishFont = val } }
+                        )
+                    ) {
+                        ForEach(EnglishFontStyle.allCases) { style in
+                            Text("\(style.displayName)（\(style.subtitle)）").tag(style)
+                        }
+                    }
+
+                    Picker(
+                        "中文字体",
+                        selection: Binding(
+                            get: { appModel.preferences.chineseFont },
+                            set: { val in appModel.updatePreferences { $0.chineseFont = val } }
+                        )
+                    ) {
+                        ForEach(ChineseFontStyle.allCases) { style in
+                            Text("\(style.displayName)（\(style.subtitle)）").tag(style)
+                        }
+                    }
+
+                    if appModel.preferences.chineseFont != .system {
+                        chineseFontAssetStatusRow(appModel.preferences.chineseFont)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("实时预览")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        RichContentView(
+                            "Which enzyme catalyzes the rate-limiting step of glycolysis?",
+                            fontSize: 16,
+                            script: .english
+                        )
+                        RichContentView(
+                            "糖酵解途径中的关键限速酶是（ ）。",
+                            fontSize: 15.5,
+                            textColor: .secondary,
+                            script: .chinese
+                        )
+                    }
+                    .padding(.vertical, 4)
+                }
+
                 Section("间隔复习计划") {
                     Picker(
                         "复习节奏",
@@ -299,6 +347,48 @@ struct SettingsTabView: View {
             Text("口令门户与云同步")
         } footer: {
             Text("与网页端共享同一口令档案，五科独立命名空间增量同步，口令仅加密保存在系统钥匙串。")
+        }
+    }
+
+    @ViewBuilder
+    private func chineseFontAssetStatusRow(_ style: ChineseFontStyle) -> some View {
+        let state = appModel.fontDownloader.states[style] ?? .notInstalled
+        switch state {
+        case .ready:
+            Label("已就绪（Apple 系统字体）", systemImage: "checkmark.circle.fill")
+                .font(.footnote)
+                .foregroundStyle(AppTheme.correctColor)
+        case .notInstalled:
+            HStack(spacing: 8) {
+                Text("需按需下载 Apple 系统字体")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("立即下载") {
+                    appModel.fontDownloader.ensureAvailable(style)
+                }
+                .buttonStyle(.borderless)
+                .font(.footnote.weight(.semibold))
+            }
+        case .downloading(let pct):
+            HStack(spacing: 8) {
+                ProgressView()
+                    .scaleEffect(0.8)
+                Text("正在下载 \(style.displayName)（\(Int(pct.rounded()))%）…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 6) {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.fuzzyColor)
+                Button("重试下载") {
+                    appModel.fontDownloader.ensureAvailable(style)
+                }
+                .buttonStyle(.borderless)
+                .font(.footnote.weight(.semibold))
+            }
         }
     }
 

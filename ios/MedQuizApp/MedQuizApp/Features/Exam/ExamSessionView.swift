@@ -344,7 +344,7 @@ private struct ExamQuestionPage: View {
                         RichContentView(question.stem, fontSize: baseFontSize)
                     }
                     if showEn, let stemEn = question.stemEn {
-                        RichContentView(stemEn, fontSize: showZh ? max(14.5, baseFontSize - 2) : baseFontSize, textColor: showZh ? .secondary : .primary)
+                        RichContentView(stemEn, fontSize: showZh ? max(15, baseFontSize - 1.5) : baseFontSize, textColor: showZh ? .secondary : .primary, script: .english)
                     }
                 }
 
@@ -436,7 +436,7 @@ private struct ExamQuestionPage: View {
                                 RichContentView(question.options?[key] ?? "", fontSize: max(15, baseFontSize - 1.5))
                             }
                             if showEn, let en = question.optionsEn?[key], !en.isEmpty {
-                                RichContentView(en, fontSize: showZh ? max(13, baseFontSize - 3) : max(15, baseFontSize - 1.5), textColor: showZh ? .secondary : .primary)
+                                RichContentView(en, fontSize: showZh ? max(13.5, baseFontSize - 2.5) : max(15, baseFontSize - 1.5), textColor: showZh ? .secondary : .primary, script: .english)
                             }
                         }
                         Spacer(minLength: 0)
@@ -505,7 +505,7 @@ private struct ExamQuestionPage: View {
                                 RichContentView(question.options?[key] ?? "", fontSize: max(15, baseFontSize - 1.5))
                             }
                             if showEn, let en = question.optionsEn?[key], !en.isEmpty {
-                                RichContentView(en, fontSize: showZh ? max(13, baseFontSize - 3) : max(15, baseFontSize - 1.5), textColor: showZh ? .secondary : .primary)
+                                RichContentView(en, fontSize: showZh ? max(13.5, baseFontSize - 2.5) : max(15, baseFontSize - 1.5), textColor: showZh ? .secondary : .primary, script: .english)
                             }
                         }
                         Spacer(minLength: 0)
@@ -614,6 +614,9 @@ private struct ExamQuestionPage: View {
             }
             if kind == .subjective {
                 RichContentView(question.answer ?? "", fontSize: max(15, baseFontSize - 1.5))
+                if showEn, let answerEn = question.answerEn, !answerEn.isEmpty {
+                    RichContentView(answerEn, fontSize: max(14, baseFontSize - 2.5), textColor: .secondary, script: .english)
+                }
             }
             if let exp = question.explanation, !exp.isEmpty {
                 Text("解析")
@@ -623,7 +626,7 @@ private struct ExamQuestionPage: View {
                 RichContentView(exp, fontSize: max(14.5, baseFontSize - 2))
             }
             if showEn, let expEn = question.explanationEn, !expEn.isEmpty {
-                RichContentView(expEn, fontSize: max(13.5, baseFontSize - 3), textColor: .secondary)
+                RichContentView(expEn, fontSize: max(14, baseFontSize - 2.5), textColor: .secondary, script: .english)
             }
         }
         .padding(.vertical, 4)

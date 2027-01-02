@@ -60,6 +60,7 @@ struct VocabTabView: View {
 
 private struct VocabSubjectListView: View {
     @Environment(AppModel.self) private var appModel
+    @Environment(\.questionTypography) private var typography
     let subjectKey: String
     let title: String
 
@@ -81,10 +82,10 @@ private struct VocabSubjectListView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(entry.w)
-                        .font(.headline)
+                        .font(typography.font(size: 18, isBold: true, script: .english))
                     if let pos = entry.pos, !pos.isEmpty {
                         Text(pos)
-                            .font(.caption2)
+                            .font(typography.font(size: 12.5, isItalic: true, script: .english))
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -99,7 +100,7 @@ private struct VocabSubjectListView: View {
                 }
                 if let zh = entry.zh, !zh.isEmpty {
                     Text(zh)
-                        .font(.subheadline)
+                        .font(typography.font(size: 15, script: .chinese))
                         .foregroundStyle(.primary)
                 }
                 if let remark = entry.remark, !remark.isEmpty {

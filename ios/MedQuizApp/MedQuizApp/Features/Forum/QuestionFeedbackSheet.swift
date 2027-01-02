@@ -117,6 +117,13 @@ struct QuestionFeedbackSheet: View {
 
             RichContentView(question.stem, fontSize: 15.5)
                 .lineLimit(5)
+
+            if course.bilingual,
+               let stemEn = question.stemEn,
+               !stemEn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                RichContentView(stemEn, fontSize: 14, textColor: .secondary, script: .english)
+                    .lineLimit(4)
+            }
         }
     }
 

@@ -83,56 +83,62 @@ struct QuizSessionView: View {
     private func sessionBody(_ vm: QuizSessionViewModel) -> some View {
         @Bindable var bindableVM = vm
 
-        Group {
-            if vm.questions.isEmpty {
-                ContentUnavailableView {
-                    Label("当前列表暂无题目", systemImage: "tray")
-                } description: {
-                    Text(vm.hasActiveFilter ? "当前筛选（\(vm.filterSummaryText)）未匹配到题目。" : "请返回选择其他章节。")
-                } actions: {
-                    HStack(spacing: 12) {
-                        if vm.hasActiveFilter {
-                            Button("调整筛选") {
-                                showFilterSheet = true
-                            }
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.capsule)
+        VStack(spacing: 0) {
+            modePickerBar(vm)
+            Divider()
 
-                            Button("显示全部题目") {
-                                vm.resetFilters()
+            Group {
+                if vm.questions.isEmpty {
+                    ContentUnavailableView {
+                        Label("当前列表暂无题目", systemImage: "tray")
+                    } description: {
+                        Text(vm.hasActiveFilter ? "当前筛选（\(vm.filterSummaryText)）未匹配到题目。" : "请返回选择其他章节。")
+                    } actions: {
+                        HStack(spacing: 12) {
+                            if vm.hasActiveFilter {
+                                Button("调整筛选") {
+                                    showFilterSheet = true
+                                }
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+
+                                Button("显示全部题目") {
+                                    vm.resetFilters()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .buttonBorderShape(.capsule)
+                                .tint(AppTheme.style(for: course.id).tint)
                             }
-                            .buttonStyle(.borderedProminent)
-                            .buttonBorderShape(.capsule)
-                            .tint(AppTheme.style(for: course.id).tint)
                         }
                     }
-                }
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 0) {
-                        ForEach(vm.questions) { question in
-                            QuestionPageView(question: question, viewModel: vm)
-                                .containerRelativeFrame(.horizontal)
-                                .id(question.id)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(vm.questions) { question in
+                                QuestionPageView(question: question, viewModel: vm)
+                                    .containerRelativeFrame(.horizontal)
+                                    .id(question.id)
+                            }
                         }
+                        .scrollTargetLayout()
                     }
-                    .scrollTargetLayout()
-                }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $bindableVM.activeQuestionID)
-                .onChange(of: vm.activeQuestionID) { _, _ in
-                    vm.handleActiveQuestionChanged()
-                }
-                .sensoryFeedback(.selection, trigger: vm.activeQuestionID)
-                .sensoryFeedback(trigger: vm.hapticEvent) { _, newValue in
-                    switch newValue {
-                    case .correct: .success
-                    case .wrong: .error
-                    case .selection: .selection
-                    case nil: nil
+                    .scrollTargetBehavior(.paging)
+                    .scrollPosition(id: $bindableVM.activeQuestionID)
+                    .onChange(of: vm.activeQuestionID) { _, _ in
+                        vm.handleActiveQuestionChanged()
+                    }
+                    .sensoryFeedback(.selection, trigger: vm.activeQuestionID)
+                    .sensoryFeedback(trigger: vm.hapticEvent) { _, newValue in
+                        switch newValue {
+                        case .correct: .success
+                        case .wrong: .error
+                        case .selection: .selection
+                        case nil: nil
+                        }
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -201,7 +207,7 @@ struct QuizSessionView: View {
                     course: course,
                     question: q,
                     chapterTitle: appModel.chapterTitlesByCourse[course.id]?[q.chapter],
-                    record: vm.record(for: q.id),
+                    record: vm.aiTutorRecord(for: q),
                     isAnswerRevealed: vm.isRevealed(q)
                 )
             }
@@ -211,6 +217,29 @@ struct QuizSessionView: View {
                 QuestionFeedbackSheet(course: course, question: q)
             }
         }
+    }
+
+    private func modePickerBar(_ vm: QuizSessionViewModel) -> some View {
+        Picker(
+            "做题模式",
+            selection: Binding(
+                get: { vm.sessionMode },
+                set: { mode in
+                    withAnimation(.snappy(duration: 0.22)) {
+                        vm.setSessionMode(mode)
+                    }
+                }
+            )
+        ) {
+            ForEach(QuizSessionMode.allCases) { mode in
+                Text(mode.displayName).tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+        .accessibilityLabel("切换做题模式或背题模式")
     }
 
     private func bottomControlBar(_ vm: QuizSessionViewModel) -> some View {
@@ -286,11 +315,18 @@ struct QuizSessionView: View {
                             } label: {
                                 Label(rec.outOfScope ? "取消超纲标记" : "标记为超纲", systemImage: "eye.slash")
                             }
+                            if vm.canRedoInSession(q) {
+                                Button {
+                                    vm.clearSessionAnswer(for: q)
+                                } label: {
+                                    Label("本题再做一次", systemImage: "arrow.clockwise")
+                                }
+                            }
                             Divider()
                             Button(role: .destructive) {
                                 vm.resetAnswer(for: q)
                             } label: {
-                                Label("重做本题", systemImage: "arrow.counterclockwise")
+                                Label("重置为未做", systemImage: "arrow.counterclockwise")
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle")

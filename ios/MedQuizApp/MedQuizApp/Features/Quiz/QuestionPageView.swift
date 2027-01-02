@@ -166,8 +166,9 @@ struct QuestionPageView: View {
             if showEnglish, let stemEn = question.stemEn {
                 RichContentView(
                     stemEn,
-                    fontSize: showChinese ? max(14.5, baseFontSize - 2) : baseFontSize,
-                    textColor: showChinese ? .secondary : .primary
+                    fontSize: showChinese ? max(15, baseFontSize - 1.5) : baseFontSize,
+                    textColor: showChinese ? .secondary : .primary,
+                    script: .english
                 )
             }
             if question.answerRecovered == true {
@@ -207,21 +208,22 @@ struct QuestionPageView: View {
     }
 
     private var singleChoiceOptions: some View {
-        let answered = viewModel.isAnswered(question)
-        let chosen = viewModel.selectedChoiceString(for: question).uppercased()
+        let revealed = viewModel.isRevealed(question)
+        let interactive = viewModel.canInteractWithOptions(question)
+        let chosen = viewModel.displayedChoiceString(for: question).uppercased()
         let correct = (question.answer ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
 
         return VStack(spacing: 10) {
             ForEach(question.sortedOptionKeys, id: \.self) { key in
-                let isChosen = answered && chosen == key
-                let isCorrectKey = answered && correct == key
+                let isChosen = revealed && !chosen.isEmpty && chosen == key
+                let isCorrectKey = revealed && correct == key
                 let stateColor: Color = isCorrectKey
                     ? AppTheme.correctColor
                     : (isChosen && !isCorrectKey ? AppTheme.wrongColor : courseTint)
                 let showHighlight = isCorrectKey || isChosen
 
                 Button {
-                    guard !answered else { return }
+                    guard interactive else { return }
                     viewModel.selectSingleChoice(key, for: question)
                 } label: {
                     HStack(alignment: .center, spacing: 12) {
@@ -251,8 +253,9 @@ struct QuestionPageView: View {
                             if showEnglish, let enText = question.optionsEn?[key], !enText.isEmpty {
                                 RichContentView(
                                     enText,
-                                    fontSize: showChinese ? max(13, baseFontSize - 3) : max(15, baseFontSize - 1.5),
-                                    textColor: showChinese ? .secondary : .primary
+                                    fontSize: showChinese ? max(13.5, baseFontSize - 2.5) : max(15, baseFontSize - 1.5),
+                                    textColor: showChinese ? .secondary : .primary,
+                                    script: .english
                                 )
                             }
                         }
@@ -277,18 +280,21 @@ struct QuestionPageView: View {
     }
 
     private var multiChoiceOptions: some View {
-        let answered = viewModel.isAnswered(question)
-        let pending = viewModel.multiSelections[question.id] ?? []
-        let chosenSet = Set(viewModel.selectedChoiceString(for: question).uppercased().map(String.init))
+        let revealed = viewModel.isRevealed(question)
+        let interactive = viewModel.canInteractWithOptions(question)
+        let pending = viewModel.multiSelections(for: question.id)
+        let chosenStr = viewModel.displayedChoiceString(for: question).uppercased()
+        let hasSubmittedChoice = !chosenStr.isEmpty
+        let chosenSet = Set(chosenStr.map(String.init))
         let correctSet = Set(QuizEngine.normalizeMultiAnswer(question.answer ?? "").map(String.init))
 
         return VStack(spacing: 10) {
             ForEach(question.sortedOptionKeys, id: \.self) { key in
-                let isSelectedPending = !answered && pending.contains(key)
-                let isChosen = answered && chosenSet.contains(key)
-                let isCorrectKey = answered && correctSet.contains(key)
-                let isMissed = answered && isCorrectKey && !isChosen
-                let isWrongChosen = answered && isChosen && !isCorrectKey
+                let isSelectedPending = interactive && pending.contains(key)
+                let isChosen = revealed && hasSubmittedChoice && chosenSet.contains(key)
+                let isCorrectKey = revealed && correctSet.contains(key)
+                let isMissed = revealed && hasSubmittedChoice && isCorrectKey && !isChosen
+                let isWrongChosen = revealed && hasSubmittedChoice && isChosen && !isCorrectKey
 
                 let highlightColor: Color = {
                     if isCorrectKey { return AppTheme.correctColor }
@@ -299,6 +305,7 @@ struct QuestionPageView: View {
                 let highlighted = isCorrectKey || isWrongChosen || isSelectedPending
 
                 Button {
+                    guard interactive else { return }
                     viewModel.toggleMultiChoice(key, for: question)
                 } label: {
                     HStack(alignment: .center, spacing: 12) {
@@ -332,8 +339,9 @@ struct QuestionPageView: View {
                             if showEnglish, let enText = question.optionsEn?[key], !enText.isEmpty {
                                 RichContentView(
                                     enText,
-                                    fontSize: showChinese ? max(13, baseFontSize - 3) : max(15, baseFontSize - 1.5),
-                                    textColor: showChinese ? .secondary : .primary
+                                    fontSize: showChinese ? max(13.5, baseFontSize - 2.5) : max(15, baseFontSize - 1.5),
+                                    textColor: showChinese ? .secondary : .primary,
+                                    script: .english
                                 )
                             }
                         }
@@ -360,7 +368,7 @@ struct QuestionPageView: View {
                 .buttonStyle(.plain)
             }
 
-            if !answered {
+            if interactive {
                 Button {
                     viewModel.submitMultiChoice(for: question)
                 } label: {
@@ -380,6 +388,7 @@ struct QuestionPageView: View {
 
     private var subjectiveSection: some View {
         let revealed = viewModel.isRevealed(question)
+        let activeGrade = viewModel.activeSubjectiveGradeStatus(for: question)
         return VStack(alignment: .leading, spacing: 12) {
             if !revealed {
                 Button {
@@ -401,13 +410,13 @@ struct QuestionPageView: View {
                 explanationSection
 
                 HStack(spacing: 10) {
-                    selfGradeButton("未掌握", color: AppTheme.wrongColor, active: record.status == "unmastered") {
+                    selfGradeButton("未掌握", color: AppTheme.wrongColor, active: activeGrade == "unmastered") {
                         viewModel.gradeSubjective(.unmastered, for: question)
                     }
-                    selfGradeButton("模糊", color: AppTheme.fuzzyColor, active: record.status == "fuzzy") {
+                    selfGradeButton("模糊", color: AppTheme.fuzzyColor, active: activeGrade == "fuzzy") {
                         viewModel.gradeSubjective(.fuzzy, for: question)
                     }
-                    selfGradeButton("已掌握", color: AppTheme.correctColor, active: record.status == "mastered") {
+                    selfGradeButton("已掌握", color: AppTheme.correctColor, active: activeGrade == "mastered") {
                         viewModel.gradeSubjective(.mastered, for: question)
                     }
                 }
@@ -447,7 +456,7 @@ struct QuestionPageView: View {
             if kind == .subjective {
                 RichContentView(answerText, fontSize: max(15, baseFontSize - 1.5))
                 if showEnglish, let answerEn = question.answerEn, !answerEn.isEmpty {
-                    RichContentView(answerEn, fontSize: max(14, baseFontSize - 2.5), textColor: .secondary)
+                    RichContentView(answerEn, fontSize: max(14, baseFontSize - 2.5), textColor: .secondary, script: .english)
                 }
             }
 
@@ -460,7 +469,7 @@ struct QuestionPageView: View {
             }
 
             if showEnglish, let expEn = question.explanationEn, !expEn.isEmpty {
-                RichContentView(expEn, fontSize: max(13.5, baseFontSize - 3), textColor: .secondary)
+                RichContentView(expEn, fontSize: max(14, baseFontSize - 2.5), textColor: .secondary, script: .english)
             }
 
             if !reviewNote.isEmpty {
