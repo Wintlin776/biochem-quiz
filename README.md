@@ -10,6 +10,23 @@
 - **马克思主义基本原理**（`mayuan/`）：**8 章（导论 + 第 1–7 章）+ 2025 考研真题附录 / 326 题**（单选 309 · 多选 17），沿用统一午夜蓝主题与共享 `app.js` / `styles.css` / `course-config.js`。
 - **人体解剖学（中英双语）**（`anatomy/`）：**21 章 / 1256 题**（单选 910 · 判断 92 · 名词解释 180 · 简答 74），按原 21 章名称与 Unit 1–6 及综合病例分篇框架重建，全库支持 **中文 / English / 中英对照** 实时切换与中英文检索，未包含头颈部题目，包含部分腕、手及足部核心内容，沿用统一午夜蓝主题与共享 `app.js` / `styles.css` / `course-config.js`。
 
+## 原生 macOS 客户端
+
+使用 Xcode 27.3、macOS 27.3 SDK 和 Node.js，独立设计语言见 [macos/DESIGN.md](macos/DESIGN.md)（统一浅/深色原生桌面：柔雾中性侧栏/检查器 + 纯净主画布 + 去卡片化悬停控件，macOS 27 52pt 无阴影自定义顶栏与同心红绿灯，以及平面 32pt 表头）。工程位于 `macos/MedQuizMac/MedQuizMac.xcodeproj`，以 AppKit 管理窗口、三栏分栏、侧栏导航/搜索、章节表与词库表，用 `NSHostingController` 承载刷题、模拟考试、统计、AI 助教与设置等 SwiftUI 页面。可在仓库根目录构建：
+
+```sh
+xcodebuild -project macos/MedQuizMac/MedQuizMac.xcodeproj -scheme MedQuizMac \
+  -sdk macosx27.3 -destination 'platform=macOS,arch=arm64' \
+  -configuration Release -derivedDataPath macos/DerivedData.noindex build
+open macos/DerivedData.noindex/Build/Products/Release/MedQuizMac.app
+```
+
+最低系统为 macOS 27.0。构建脚本从仓库打包五科题库、词库和配图，离线即可练习；在设置中绑定统一口令后同步进度，题库更新独立触发。
+
+侧栏收纳导航、全局搜索、续刷入口与同步按钮，主窗口只保留核心内容。进入刷题或模拟考试时自动收起左栏进入专注模式（`⌃⌘S` 随时切换），答题卡、筛选与排版、笔记标签、纠错、AI 助教、成绩单与词条详情均在右侧检查器内切换。题目正文支持中英级联古典衬线体排版与按需下载系统字体。
+
+快捷键：`⌘1`–`⌘5` 切换题库总览 / 复习中心 / 学习统计 / 纠错讨论 / 医学词库；`⌘K` 或 `⌘F` 聚焦侧栏搜索；`⇧⌘R` 续刷；`⌘R` 同步；`⌃⌘S` 左栏；`⌥⌘I` 右检查器；`⌘L` 筛选与排版；`⌘J` AI 助教；`⌘,` 设置；刷题/考试中（非输入焦点）支持 `←`/`→`、`A–E`/`1–5`、`Return`、`F`、`M`、`G`、`N`、`I`、`Esc`。
+
 ## 题库统计
 
 - **生物化学与分子生物学**：全部 **4 篇、27 章**，共 **2,174 道习题**

@@ -79,10 +79,49 @@
 - 本机通过 `git update-index --skip-worktree` 排除本地 `project.pbxproj` 个人签名改动，保持远端工程模板不硬编码 `DEVELOPMENT_TEAM`。
 - 验证：`swift test`（34/34 通过）、`xcodebuild`（iOS Simulator 零 Swift 警告）与 `test-middleware` / `test-build-dist` 全部通过。
 
+### 2027-01-02 · `feat/native-macos` — 原生 macOS 27 客户端
+- 新增 `ios/MedQuizApp/MedQuizMac.xcodeproj`，使用 macOS 27.3 SDK，最低 macOS 27.0。与 iOS 共用 SwiftUI 功能页、MedQuizKit、SwiftMath 及构建时生成的 ContentBundle，不改题库结构、同步协议或 iOS 签名配置。
+- Mac 使用原生分栏、学习菜单、续刷入口和可调整大小的弹窗。配图使用 NSImage，助教支持相册和用户选取的图片文件，ImageIO 按像素缩放并校正方向。
+- 验证覆盖共享包 34 项测试、iOS 模拟器编译、Mac 本机构建与窗口操作、Web 回归及本地公开目录隔离。未接入生产 D1 测试。
+
+### 2027-01-02 · `feat/native-macos` — Mac 全页练习与左右侧栏
+- 按用户反馈，续刷、章节、搜索、复习和考试都在主窗口内打开。左栏答题卡支持跳题和状态标记，底栏自适应展开。AI、笔记标签、筛选设置、纠错与成绩单使用右侧检查器，笔记按题保存。
+- 独立验证版使用不同的 Bundle ID、钥匙串服务及禁用出站网络的沙盒，避免与已登录的正式版共用记录。iOS 继续保留触屏分页和弹层。
+
+### 2027-01-02 · `feat/native-macos` — 清理同名构建与离线测试入口
+- 确认误启动的 localcheck 版没有出站网络权限。退出该版本，清理测试构建和重复注册，归档 iOS 构建副本，重新启动用户应用目录中的联网版。未更改口令验证、钥匙串或学习数据库。
+
+### 2027-01-02 · `feat/native-macos` — 修复 Mac 侧栏输入区玻璃外溢
+- 助教的相册和文件入口收进一个圆形加号菜单。Mac 助教和纠错区的输入框与发送按钮共用单层玻璃外观，保留 iOS 原样式。
+
+### 2027-01-02 · `feat/native-macos` — 统一 Mac 学科页字号与章节行
+- 学科页练习入口、篇名和章名使用 14 pt，辅助文字和题数使用 13 pt。按字重区分层级，去掉章节按钮底色，错题数、进度条与题数按列对齐。iOS 保留原字号与章节布局。
+- 使用模拟数据渲染已答和未答章节，核对行高及数字对齐。
+
+### 2027-01-02 · `feat/native-macos` — Mac 独立 AppKit 工程
+- 按用户要求恢复本轮改动前的 iOS 源码，保留用户本地签名配置。Mac 工程迁至 `macos/MedQuizMac/MedQuizMac.xcodeproj`，指定 macOS 27.3 SDK，独立维护 Mac 界面。
+- 主窗口、菜单、分栏、学科导航、章节表、词库表和答题操作条使用 AppKit。题目、公式、助教、考试、复习等页面通过原生托管视图复用。按要求仅编译 Mac Release，未运行本次改版的界面验收或测试。
+
 ### 2027-01-02 · `feat/ios-classical-serif-typography` — iOS 英文古典衬线体与可切换中文字体（全苹果系统字体）
 - 新增 `TypographyModels.swift`（`EnglishFontStyle` 默认 `Baskerville`，可选 `Iowan Old Style`、`Palatino`、`Charter`、`New York`、`SF Pro`；`ChineseFontStyle` 默认系统黑体，可选 `华文宋体 STSongti-SC`、`华文楷体 STKaitiSC`；`QuestionTextScript.detect` 自动识别纯英文术语题干）及 `StudyPreferences` 兼容默认值（老数据库无字段时无损回退）。
 - 新增 `QuestionTypography.swift` 与 `SystemFontDownloader`：全方案仅使用 iPhone 自带/Apple MobileAsset 系统字体（零第三方字体打包），通过 `UIFontDescriptor` `cascadeList` 实现中英混排时英文词项沿用古典衬线；将 `CTFontDescriptorMatchFontDescriptorsWithProgressHandler` 隔离至 `nonisolated static` 方法，避免 Swift 6 在 CoreText 后台回调里插入主队列断言引发崩溃。
 - 在 `RichContentView`、刷题页、模拟自测、反馈弹窗、词库、设置（「题目字体与排版」实时预览）和刷题「作答设置」弹层全面接入；`swift test` 36/36 全过、`test-middleware` / `test-build-dist` 全过，iOS 27.3 模拟器与真机签名编译零警告并无线安装验收。
+
+### 2027-01-02 · `feat/native-macos` — 独立 Swiss Clinical Pharmacopoeia 桌面重设计与极简专注架构
+- **独立外观与图标**：在 `macos/` 下重建完全独立于网页端与 iOS 的桌面视觉体系（详见 [macos/DESIGN.md](macos/DESIGN.md)）——深矿松石色结构侧栏（`#172326`/`#101719`）、冷白纸面（`#F3F5F3`/`#FFFFFF`）、临床松石绿主色（`#0E6B64`/`#4DC7BE`）、`0.5pt` 细线、`KeycapBadge` 选项条、`ClinicalMasteryStripView` 4 段进度条及重绘的 `MacIcon.appiconset`。
+- **零阴影桌面铬框与极简主窗口**：移除 `NSToolbar` 与默认 `NSTableHeaderView`，改为 `.fullSizeContentView` + 透明无分隔线标题栏 + `42pt` / `32pt` 自定义平面顶栏与表头；全局搜索（`NSSearchField`）、续刷卡与同步按钮统一移入左侧栏，总览页去除重复续刷横幅，章节页筛选并入摘要行。
+- **专注模式与统一右检查器**：进入刷题/模拟考试自动收起左侧栏（`⌃⌘S` 可随时切换），主区顶栏仅留计数/计时、双语开关与单个纯 AppKit 检查器按钮；答题卡、筛选与排版、笔记标签、纠错、AI 助教、成绩单与词条详情全部收口至右侧检查器并由纯 AppKit 标签条切换。
+- **核心交互与排版补强**：接入 AppKit/CoreText 级联古典衬线体（`MacTypography.swift` + `MacFontDownloader`）；重做 2 栏模拟自测配置与 `ClinicalFlowLayout` 筛选芯片；统计页五科进度改为 5 行进度条表；词库页拓宽词性列并支持自定义表头排序；设置聚焦安全的本地键盘监听（`←`/`→`、`A–E`/`1–5`、`Return`、`F`/`M`/`G`/`N`/`I`、`Esc`）。
+- **边界保持**：仅修改 `macos/` 与说明文档，未改动或构建 `ios/`，未触及根目录网页 `DESIGN.md` 与生产 D1。清理临时离屏截图工具后重新以 macOS 27.3 SDK 编译安装至 `~/Applications/MedQuizMac.app`。
+
+### 2027-01-02 · `macos/MedQuizMac` — 统一浅/深色桌面外观、去卡片化控件、精简灰字图标化与 macOS 27 红绿灯对齐
+- **统一浅色并自然兼容深色模式**：取消左侧栏固定 `.darkAqua` 外观，改用柔雾中性浅灰侧栏/检查器（`#F6F6F4` / `#161615`）搭配纯净白色主画布（`#FFFFFF` / `#1C1C1B`）、单色高对比主按钮（`#1A1A19` / `#EDEDEB`）、克制 Clinical Viridian 语义色与中性墨灰收藏色（`#2F353B` / `#D4D8DC`，与琥珀色待复习/模糊区分），校准深色 `hairline`（`#32322F`）/`track`（`#3A3A37`）与 WCAG AA 对比度并同步更新 `AccentColor.colorset`。
+- **去卡片化控件与无缝布局**：新增无边框 `FlatHoverButton`、`FlatInlineTabStrip`、`FlatSearchBoxView`、`FlatInlinePicker`、`FlatCheckboxToggleStyle`、`FlatDropdownMenuButton`；移除列表外框卡片、选项静态描边、冗余灰底工具栏与设置页多层卡片，顶栏直接融合画布并隐藏顶层页面底部分割线。
+- **Codex/Claude 风格操作重组**：侧栏顶部置入扁平「继续 · 生化」入口与 `⌘K` 搜索框；`DetailContainerController` 右侧改用纯 AppKit 控件统一 `28pt` 垂直中线并新增直达 `AI 助教` / `检查器` 切换（检查器打开时隐藏重复 `sparkles`）；`StudyControls` 严格对齐 `740pt` 阅读列（左侧图标化收藏/模糊/笔记/`···`，右侧图标化上一题与「下一题 >」）；复习中心与纠错区改为 `32pt` 左对齐消除切页跳动；设置页控件统一右对齐至 `240pt`。
+- **精简灰体小字与图标化改版（Opus 设计评审 + 终审 `ship`）**：移除侧栏「工作台」标题与 `0%` 进度、底部改为图标化同步（角标圆点）与设置；总览 KPI 精简为「标签 + 大数字」、课程行压至单行 `42pt`（`character.bubble` 标识双语、`–` 表示 0 进度）；目录页采用紧凑图标+数字摘要与 `timer`/`play.fill` 按钮；刷题页移除 `#1`、「点击查看大图」与已揭晓主观题右上重复的掌握态标签，「答案经核定整理」移入 `checkmark.seal` tooltip，主观自评按钮柔化激活态（`16%` 底色 + `1pt` `55%` 边 + `checkmark`）；答题卡移除「题号索引」标题并图形化标记/图例；AI 助教精简未登录门禁、「提问…」占位与 `paperclip + N`；统计页去卡片化并统一左右柱图非零数值标注、标题改为「薄弱章节」；词库去掉「备注」列并采用中文词性与三档圆点层级图标；设置页图标化显隐/清空/粘贴、说明移入 `info.circle` tooltip、合并云端数量与版本行并默认折叠快捷键。
+- **macOS 27 红绿灯对齐修复**：将 `window.toolbar = nil` 替换为无阴影空 `.unified` `NSToolbar`（`displayMode = .iconOnly`，`allowsUserCustomization = false`，保留 `titlebarAppearsTransparent` / `titleVisibility = .hidden` / `titlebarSeparatorStyle = .none`），三栏顶栏 `headerHeight` 升至标准 `52pt`，侧栏 `wordmark` 与收起态 `leadingConstraint` 调整为 `92pt`，实测红绿灯落于 `(x=19/42/65, y=19)`、中心 `26pt`。
+- **排版与对比度修复**：修复 `MacQuestionTypography` 在系统默认中文字体下未级联 `Baskerville` 等英文字体的缺陷；修复主观题 `correct`/`wrong` 与自评按钮激活态不一致；非零进度条分段最小宽度钳制为 `3.5pt`；启动时禁用搜索框自动聚焦避免残留光标。
+- **边界与验证**：仅修改 `macos/`、`.impeccable/surfaces/macos-medquizmac.md` 与 `MEMORY.md`，保留既有 `ios/` 与 `README.md` 未提交改动及生产 D1 不动；清理临时 `SnapshotHarness` 后重新构建安装 Release 至 `~/Applications/MedQuizMac.app`。
 
 ### 2027-01-02 · `feat/ios-classical-serif-typography` — iOS 刷题会话默认改为可重做的做题模式并新增背题模式切换
 - **根因与会话态解耦**：此前 `QuizSessionViewModel.isAnswered` / `isRevealed` 直接绑定持久化 `StudyRecord`（`QuizEngine.isDone`），导致章节练习、自选练习、续刷栏及复习队列（待复习/错题/模糊/收藏）中已做过的题目进入后直接锁定并展示旧答案。在 `MedQuizCore` 新增 `QuizSessionMode`（`practice`「做题模式」 / `study`「背题模式」）与 `QuizSessionState`，将本轮作答、多选暂存、主观题揭晓/自评状态与持久化历史记录解耦（不改动题库结构、同步协议与 `macos/`）。
@@ -115,3 +154,13 @@
 ### 4. 发布更新、缓存分层与 Cloudflare Pages 兼容
 - **温和更新、不损本地数据**：联网优先读取最新部署并通过 `assets/version.json` 提示用户自行刷新；绝不强制整页刷新或清空站点数据/本地学习记录，保留已加载内容与题库整包回退。
 - **路由与静态资源边界**：新增静态路径须同步维护 `_headers` 与 `_routes.json`（遵守 Cloudflare Pages `_routes.json` 100 条规则上限；课程 HTML 入口走 `functions/_middleware.js` 以执行服务端维护开关）；内部文档（`*.md`）、`scripts/`、`functions/`、`data/raw/`、`ios/` 必须排除在公开 `dist/` 之外，并用 `node scripts/test-headers.mjs`、`node scripts/test-middleware.mjs`、`node scripts/test-build-dist.mjs` 回归校验。
+
+### 5. Apple 原生客户端
+- Mac 专项任务只改 `macos/` 下的工程和界面，不改动或构建 iOS 工程。只读引用既有 MedQuizKit 包和打包脚本。Mac 沙盒使用独立本地数据库，通过统一口令与其他端同步。
+- macOS 的 sheet 可能仅显示工具栏操作组的首个控件。多项操作使用 `studyActions`。Mac 只渲染当前题。全局搜索在同一个详情页内切换结果与练习，避免嵌套导航反复布局，已验证搜索直达章节中段。右侧检查器以题目 ID 隔离状态，不能覆盖章节标题。验收应覆盖章节、续刷、搜索跳题和模拟考试。
+- Mac 构建目录使用 `.noindex` 后缀。离线 UI 验证版须单独命名，测试结束后退出、注销并移除临时应用，使用 Spotlight 核对仅保留安装版。
+- macOS 玻璃容器内的文本框和按钮使用 plain 样式，先按轮廓裁切内容，再绘制外层玻璃。相邻独立玻璃控件关闭融合间距。
+- **macOS 27 零阴影铬框与分栏约束**：系统 `NSTableHeaderView` 在 macOS 27 上会带出明显投影，而 `window.toolbar = nil` 会退回旧式 `32pt` 紧凑标题栏（红绿灯挤在 `(x=9, y=9)` 紧贴大圆角）。现行推荐解法：保持 `titlebarAppearsTransparent = true`、`titleVisibility = .hidden`、`titlebarSeparatorStyle = .none`，挂载空 `NSToolbar`（`displayMode = .iconOnly`，`allowsUserCustomization = false`，`window.toolbarStyle = .unified`），将三栏自定义平面顶栏设至标准 `52pt`（红绿灯同心落于 `(x=19/42/65, y=19)`、中心 `26pt`），侧栏 `wordmark` 与收起态左侧避让边距设为 `92pt`（避开绿灯右缘 `79pt`）。使用 `NSSplitViewController` 时严禁覆写 `split.splitView.delegate`（触发 `NSInternalInconsistencyException`），改为 KVO 监听 `NSSplitViewItem.isCollapsed`。
+- **macOS `NSHostingView` 边框按钮与键盘焦点安全**：在分栏动画调整宽度期间，`NSHostingView` 内带边框按钮易被右侧裁切，顶栏切换与检查器标签应直接使用纯 AppKit `NSButton`。禁止给底部切题按钮绑定裸方向键 `keyEquivalent`（会劫持文本框光标），统一在 `StudyWindow` 用 `NSEvent.addLocalMonitorForEvents(matching: .keyDown)` 拦截并跳过 `NSTextView`/`NSTextField` 焦点及输入法组合态。
+- **macOS 命令行构建隔离**：勿在 `xcodebuild` 命令行全局传 `PRODUCT_NAME=...`，否则会覆盖 SPM 依赖包（如 `MedQuizMath`、`SwiftMath`）产物名导致重复编译报错；CoreText 字体异步下载回调需置于 `nonisolated static` 方法以符合 Swift 6 并发检查。
+- **macOS 27 AppKit/SwiftUI 混排与动态深色陷阱**：SwiftUI `Menu`（`.menuStyle(.borderlessButton)`）置于 `NSHostingView` 内易导致顶栏垂直偏底并将 `chevron.down` 错置于文字左侧，顶栏与关键下拉控件应使用纯 AppKit `FlatHoverButton`（显式设 `attributedTitle` 着色与 `imagePosition = .imageTrailing`）配合 `NSMenu`；`MacQuestionTypography` 在 `chineseFont == .system` 且 `englishFont != .system` 时仍须将英文主字体级联到 `PingFangSC`；深色模式高亮度语义填充（如 `#4CC393` / `#E8B256`）上的激活态文字禁止硬编码 `.white`，若使用实心填充须改用动态 `onPrimaryBtnColor`（`#FFFFFF` / `#161615`），或如主观自评按钮改用 `16%` 语义浅底 + `1pt` `55%` 边框 + 语义色文字与 `checkmark`。
