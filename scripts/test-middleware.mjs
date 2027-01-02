@@ -163,6 +163,48 @@ for (const path of [
 
 // 4. Course maintenance interception: all courses open by default, controlled via D1
 {
+  const assertMaintenanceSecurity = (response, html, label) => {
+    assert.equal(response.headers.get("Cache-Control"), "no-store", `${label}: Cache-Control`);
+    assert.equal(response.headers.get("X-Frame-Options"), "DENY", `${label}: X-Frame-Options`);
+    assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff", `${label}: X-Content-Type-Options`);
+    assert.equal(response.headers.get("Referrer-Policy"), "no-referrer", `${label}: Referrer-Policy`);
+
+    const csp = response.headers.get("Content-Security-Policy") || "";
+    const directives = csp.split(";").map((d) => d.trim()).filter(Boolean);
+    assert.ok(
+      directives.includes("frame-ancestors 'none'"),
+      `${label}: CSP must include frame-ancestors 'none', got: ${csp}`,
+    );
+    const scriptSrc = directives.find((d) => d.startsWith("script-src "));
+    assert.equal(
+      scriptSrc,
+      "script-src 'self'",
+      `${label}: CSP script-src must be exactly script-src 'self' (no 'unsafe-inline'), got: ${scriptSrc}`,
+    );
+    assert.ok(
+      directives.includes("object-src 'none'"),
+      `${label}: CSP must include object-src 'none', got: ${csp}`,
+    );
+
+    const scriptTags = [...html.matchAll(/<script\b([^>]*)>/gi)];
+    for (const match of scriptTags) {
+      assert.ok(
+        /\bsrc\s*=\s*["'][^"']+["']/i.test(match[1]),
+        `${label}: Maintenance page must not contain inline <script> tags: ${match[0]}`,
+      );
+    }
+    assert.equal(
+      /\bonclick\s*=/i.test(html),
+      false,
+      `${label}: Maintenance page must not contain inline onclick= attributes`,
+    );
+    assert.equal(
+      /\bon[a-z]+\s*=/i.test(html),
+      false,
+      `${label}: Maintenance page must not contain inline event handler attributes`,
+    );
+  };
+
   const { response, nextCalled } = await invoke("/anatomy/");
   assert.equal(response.status, 200, "Anatomy should be open by default");
   assert.equal(nextCalled, true);
@@ -175,8 +217,9 @@ for (const path of [
   const closedAna = await invoke("/anatomy/", { SYNC_DB: db });
   assert.equal(closedAna.response.status, 503);
   assert.equal(closedAna.nextCalled, false);
-  assert.ok((await closedAna.response.text()).includes("解剖题库升级中"));
-  assert.equal(closedAna.response.headers.get("Cache-Control"), "no-store");
+  const closedAnaHtml = await closedAna.response.text();
+  assert.ok(closedAnaHtml.includes("解剖题库升级中"));
+  assertMaintenanceSecurity(closedAna.response, closedAnaHtml, "/anatomy/");
 
   // Close biochem via D1 with custom message
   await db.prepare(
@@ -185,11 +228,11 @@ for (const path of [
   const closedBio = await invoke("/biochem.html", { SYNC_DB: db });
   assert.equal(closedBio.response.status, 503);
   assert.equal(closedBio.nextCalled, false);
-  assert.equal(closedBio.response.headers.get("Cache-Control"), "no-store");
   const closedBioHtml = await closedBio.response.text();
   assert.ok(closedBioHtml.includes("生化题库升级中"));
+  assertMaintenanceSecurity(closedBio.response, closedBioHtml, "/biochem.html");
 
-  // Maintenance page shared theme assets, portal_theme fallback, and token usage
+  // Maintenance page shared theme assets, prefers-color-scheme fallback, reload link, and token usage
   assert.ok(
     closedBioHtml.includes('<link rel="stylesheet" href="/shared.css?v=theme-picker"'),
     "Maintenance page must load root-relative /shared.css?v=theme-picker",
@@ -199,12 +242,12 @@ for (const path of [
     "Maintenance page must load root-relative /theme.js?v=theme-picker",
   );
   assert.ok(
-    closedBioHtml.includes("window.MedicalQuizTheme"),
-    "Maintenance fallback script must guard on window.MedicalQuizTheme",
+    closedBioHtml.includes("@media (prefers-color-scheme: light)"),
+    "Maintenance page must include CSS prefers-color-scheme: light fallback for no-JS users",
   );
   assert.ok(
-    closedBioHtml.includes('localStorage.getItem("portal_theme")'),
-    "Maintenance fallback script must read portal_theme",
+    closedBioHtml.includes('<a class="btn btn-secondary" href="">刷新重试</a>'),
+    "Maintenance page must use a plain anchor link for reload instead of inline onclick",
   );
   assert.equal(
     closedBioHtml.includes("medical_quiz_theme_v1"),
@@ -236,17 +279,17 @@ for (const path of [
     "Maintenance page body must use background-color so radical theme atmospheres stay visible",
   );
 
-  // Nested closed course route also receives root-relative shared theme assets
+  // Nested closed course route also receives root-relative shared theme assets and security headers
   await db.prepare(
     "INSERT INTO course_site_status (course, is_open, maintenance_message, updated_at) VALUES ('histology', 0, '', ?)"
   ).bind(Date.now()).run();
   const closedNested = await invoke("/histology/microscopy/electron", { SYNC_DB: db });
   assert.equal(closedNested.response.status, 503);
   assert.equal(closedNested.nextCalled, false);
-  assert.equal(closedNested.response.headers.get("Cache-Control"), "no-store");
   const closedNestedHtml = await closedNested.response.text();
   assert.ok(closedNestedHtml.includes('href="/shared.css?v=theme-picker"'));
   assert.ok(closedNestedHtml.includes('src="/theme.js?v=theme-picker"'));
+  assertMaintenanceSecurity(closedNested.response, closedNestedHtml, "/histology/microscopy/electron");
 }
 
 for (const path of ["/biochem", "/histology/", "/anatomy/index.html"]) {
