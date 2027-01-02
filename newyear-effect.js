@@ -11,11 +11,17 @@
  * - 右下角特效控制条支持鼠标 / 触摸自由拖动，位置写入 localStorage，避免遮挡“下一题”等按钮；
  *   拖动与点击分别判定，短按仍能正常开关特效。
  * - 尊重 prefers-reduced-motion：不播放动画，只显示静态贺卡。
+ *
+ * 状态：已下线（FEATURE_ENABLED = false）。保留脚本、样式、配乐与所有逻辑，
+ * 不注入 DOM / 贺卡 / 悬浮按钮 / 配乐；将 FEATURE_ENABLED 改回 true 即可恢复。
  */
 (function () {
   "use strict";
 
   if (window.__biochemNewYear2027) return;
+
+  // 元旦特效总开关：false = 下线（仅保留代码，不执行任何特效逻辑）
+  var FEATURE_ENABLED = false;
 
   var STORAGE_KEY = "biochem_newyear_effect_2027_v1";
   var MUSIC_KEY = "biochem_newyear_music_2027_v1";
@@ -25,6 +31,22 @@
   var COLORS = ["#ffd166", "#ff6b6b", "#f94144", "#ffe8a3", "#ff9f1c", "#ffffff", "#f72585", "#4cc9f0", "#b5f26b", "#c77dff"];
   var CONFETTI_COLORS = ["#ffd166", "#f6c453", "#fff1b8", "#ffb703", "#f94144", "#ff8fab"];
   var PETAL_COLORS = ["#ff8fab", "#ffb3c6", "#ff5d8f", "#ffd6e0", "#fb6f92"];
+
+  if (!FEATURE_ENABLED) {
+    window.__biochemNewYear2027 = {
+      STORAGE_KEY: STORAGE_KEY,
+      MUSIC_KEY: MUSIC_KEY,
+      disabled: true,
+      isEnabled: function () { return false; },
+      setEnabled: function () {},
+      isMusicPlaying: function () { return false; },
+      audioState: function () { return "none"; },
+      isAudible: function () { return false; },
+      audioUrl: "assets/newyear-2027-bgm.mp3",
+      musicWanted: function () { return false; },
+    };
+    return;
+  }
 
   function readPref() {
     try {
@@ -145,7 +167,8 @@
     "#" + ROOT_ID + " .ny-music-note{position:relative;margin:14px 0 0;font-size:12.5px;line-height:1.6;color:#ffd9a8;opacity:.9;}",
     "#" + ROOT_ID + " .ny-controls{position:absolute;left:0;top:0;width:max-content;max-width:calc(100vw - 16px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;}",
     "#" + ROOT_ID + " .ny-controls.dragging{cursor:grabbing;}",
-    "#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music{pointer-events:auto;cursor:grab;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:999px;font-size:14px;font-weight:600;color:#fff4dc;background:rgba(140,15,36,.92);border:1.5px solid #f6c453;box-shadow:0 6px 18px rgba(0,0,0,.35);}",
+    "#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music{pointer-events:auto;cursor:grab;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-height:40px;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:600;color:#fff4dc;background:rgba(140,15,36,.92);border:1.5px solid #f6c453;box-shadow:0 6px 18px rgba(0,0,0,.35);}",
+    "#" + ROOT_ID + " .ny-toggle::before{content:'⠿';font-size:13px;line-height:1;opacity:.75;}",
     "#" + ROOT_ID + " .ny-controls.dragging .ny-toggle,#" + ROOT_ID + " .ny-controls.dragging .ny-music{cursor:grabbing;}",
     "#" + ROOT_ID + " .ny-toggle:hover,#" + ROOT_ID + " .ny-music:hover{background:rgba(179,18,42,.96);}",
     "#" + ROOT_ID + " .ny-music[aria-pressed='true']{background:rgba(179,18,42,.96);box-shadow:0 0 0 3px rgba(246,196,83,.35),0 6px 18px rgba(0,0,0,.35);}",
@@ -167,7 +190,7 @@
     "@keyframes ny-shine{0%{left:-80%;}55%,100%{left:130%;}}",
     "@keyframes ny-title-glow{0%,100%{text-shadow:0 3px 0 #7a0b1c,0 0 16px rgba(255,200,90,.45);}50%{text-shadow:0 3px 0 #7a0b1c,0 0 34px rgba(255,220,120,.95);}}",
     "@keyframes ny-pop{from{opacity:0;transform:scale(.8) translateY(16px);}to{opacity:1;transform:none;}}",
-    "@media (max-width:480px){#" + ROOT_ID + " .ny-lantern{width:46px;}#" + ROOT_ID + " .ny-card{padding:24px 16px 18px;}#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music{font-size:16px;}}",
+    "@media (max-width:480px){#" + ROOT_ID + " .ny-lantern{width:46px;}#" + ROOT_ID + " .ny-card{padding:24px 16px 18px;}#" + ROOT_ID + " .ny-toggle,#" + ROOT_ID + " .ny-music{font-size:13px;padding:7px 12px;}}",
     "@media (prefers-reduced-motion:reduce){#" + ROOT_ID + " .ny-lantern,#" + ROOT_ID + " .ny-lantern .ny-body,#" + ROOT_ID + " .ny-glow,#" + ROOT_ID + " .ny-card,#" + ROOT_ID + " .ny-card::before,#" + ROOT_ID + " .ny-title{animation:none;}#" + ROOT_ID + " .ny-card::before{display:none;}}"
   ].join("\n");
 
@@ -293,11 +316,11 @@
     var text = soundHint.querySelector("[data-ny-hint-text]");
     var play = soundHint.querySelector("[data-ny-hint-play]");
     if (kind === "off") {
-      text.textContent = "配乐已关闭";
-      play.textContent = "♪ 播放";
+      text.textContent = "🔇 元旦配乐当前是关闭的。想听的话，请打开声音并点击播放。";
+      play.textContent = "♪ 打开配乐";
     } else {
-      text.textContent = "自动播放受限";
-      play.textContent = "♪ 播放";
+      text.textContent = "🔇 浏览器暂时阻止了自动播放声音。请确认已打开声音，然后点击播放配乐。";
+      play.textContent = "♪ 点击播放";
     }
     soundHint.hidden = false;
   }
@@ -469,7 +492,7 @@
       '<p class="ny-sub">愿新的一年里，每一道题都记得牢、每一场考试都稳稳发挥。<br/>生化与分子生物学题库祝你元旦快乐！</p>' +
       '<div class="ny-actions">' +
       '<button type="button" class="ny-btn ny-btn-primary" data-ny-start>开始答题</button>' +
-      '<button type="button" class="ny-btn ny-btn-ghost" data-ny-music-card>♪ 播放</button>' +
+      '<button type="button" class="ny-btn ny-btn-ghost" data-ny-music-card>♪ 播放配乐</button>' +
       '<button type="button" class="ny-btn ny-btn-ghost" data-ny-close>关闭特效</button>' +
       "</div>" +
       "</div>";
@@ -502,7 +525,7 @@
     soundHint.hidden = true;
     soundHint.innerHTML =
       '<span data-ny-hint-text></span>' +
-      '<button type="button" class="ny-hint-play" data-ny-hint-play>♪ 播放</button>' +
+      '<button type="button" class="ny-hint-play" data-ny-hint-play>♪ 点击播放</button>' +
       '<button type="button" class="ny-hint-x" data-ny-hint-x aria-label="关闭提示">✕</button>';
     root.appendChild(soundHint);
     soundHint.querySelector("[data-ny-hint-play]").addEventListener("click", function () {
@@ -566,12 +589,7 @@
     var size = measureControls();
     var pad = 8;
     var maxX = Math.max(pad, window.innerWidth - size.w - pad);
-    // Keep the whole navigation row tappable, including restored drag positions.
-    var footer = document.getElementById("navFooter");
-    var bottom = footer && footer.offsetHeight
-      ? Math.min(window.innerHeight, footer.getBoundingClientRect().top)
-      : window.innerHeight;
-    var maxY = Math.max(pad, bottom - size.h - pad);
+    var maxY = Math.max(pad, window.innerHeight - size.h - pad);
     return {
       x: Math.min(maxX, Math.max(pad, x)),
       y: Math.min(maxY, Math.max(pad, y))
@@ -584,7 +602,10 @@
     var saved = readControlsPos();
     var pos = saved
       ? clampControlsPos(saved.x, saved.y)
-      : clampControlsPos(window.innerWidth - size.w - 14, window.innerHeight - size.h - 22);
+      : {
+          x: Math.max(8, window.innerWidth - size.w - 14),
+          y: Math.max(8, window.innerHeight - size.h - 22)
+        };
     controls.style.left = Math.round(pos.x) + "px";
     controls.style.top = Math.round(pos.y) + "px";
     controls.style.right = "auto";
@@ -686,7 +707,7 @@
   function syncCardMusic() {
     if (!greeting) return;
     var b = greeting.querySelector("[data-ny-music-card]");
-    if (b) b.textContent = isAudible() ? "⏸ 暂停" : "♪ 播放";
+    if (b) b.textContent = isAudible() ? "⏸ 关闭配乐" : "♪ 播放配乐";
   }
 
   function syncUi() {
@@ -699,14 +720,12 @@
     canvas.style.display = enabled && !reducedMotion ? "" : "none";
     greeting.hidden = !(enabled && greetingOpen);
     toggleBtn.hidden = enabled && greetingOpen;
-    toggleBtn.textContent = "🎆";
-    toggleBtn.setAttribute("aria-label", "元旦特效");
+    toggleBtn.textContent = enabled ? "🎆 关闭特效" : "🎆 开启元旦特效";
     toggleBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
     toggleBtn.title = enabled ? "关闭元旦特效" : "开启元旦特效";
 
     musicBtn.hidden = !(enabled && !greetingOpen);
-    musicBtn.textContent = isAudible() ? "🔊" : "🔇";
-    musicBtn.setAttribute("aria-label", "配乐");
+    musicBtn.textContent = isAudible() ? "🔇 关闭配乐" : "♪ 播放配乐";
     musicBtn.setAttribute("aria-pressed", isAudible() ? "true" : "false");
     musicBtn.title = isAudible() ? "关闭配乐" : "播放《好运来》配乐";
     if (isAudible()) hideSoundHint();
@@ -1114,10 +1133,6 @@
 
   function init() {
     buildDom();
-    var footer = document.getElementById("navFooter");
-    if (footer && typeof ResizeObserver === "function") {
-      new ResizeObserver(applyControlsPosition).observe(footer);
-    }
     syncUi();
     if (enabled) startAnimation();
     // 口令验证页锁定时先不播放，解锁后再尝试自动播放。
