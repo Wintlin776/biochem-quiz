@@ -169,7 +169,8 @@ vm.runInContext(combined, ctx, { filename: "app-exam-review-subset.js" });
   assert.equal(summary.pendingSelfGrade, 1);
   assert.equal(summary.score, 100);
   assert.equal(summary.questions, undefined, "examHistory entry must not store question snapshots");
-  assert.equal(summary.answers, undefined, "examHistory entry must not store per-question answer maps");
+  assert.deepEqual([...summary.questionIds], ["q1", "q2"], "examHistory entry persists compact questionIds");
+  assert.deepEqual({ ...summary.answers }, { q1: "A" }, "examHistory entry persists compact submitted answers");
 
   const payloadBytes = Buffer.byteLength(JSON.stringify(summary), "utf8");
   assert(payloadBytes < 512, `Expected compact examHistory entry (<512 B), got ${payloadBytes} B`);

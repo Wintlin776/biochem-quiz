@@ -55,6 +55,7 @@ function createHarness({ loadedChapters = null, fixedNow = 1766640000000 } = {})
     "isDone",
     "isActiveWrong",
     "isDueForReview",
+    "computeAccuracy",
     "getChapterSubtopics",
     "getChapterSubtopicFilter",
     "hasActiveSubtopicFilter",

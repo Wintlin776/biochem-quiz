@@ -115,6 +115,7 @@ const fnNames = [
   "formatExamCountdown",
   "scheduleNextReview",
   "formatRelativeReview",
+  "computeAccuracy",
   "computeDashboardSnapshot",
   "getActiveQuestion",
   "buildFilteredList",
