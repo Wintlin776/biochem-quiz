@@ -268,6 +268,7 @@ assert.ok(
   `Expected <= ${MAX_ROUTES_RULES} total rules in _routes.json, got ${totalRules}`,
 );
 assert.ok(routes.exclude.includes("/print-sheet.js"));
+assert.ok(routes.exclude.includes("/progress-backup.js"));
 assert.deepEqual(
   validateRoutesConfig(routes),
   [],

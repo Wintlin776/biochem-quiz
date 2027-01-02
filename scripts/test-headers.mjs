@@ -140,6 +140,7 @@ const REVALIDATED_ASSETS = [
   "/shared.css",
   "/portal.css",
   "/portal.js",
+  "/progress-backup.js",
   "/materials.js",
   "/notices.js",
   "/study-export.js",

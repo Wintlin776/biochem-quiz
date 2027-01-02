@@ -115,6 +115,48 @@
 .microscopy-filters select,
 .microscopy-panel input { width: 100%; min-width: 0; }
 
+.microscopy-backup {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  display: grid;
+  gap: 8px;
+}
+.microscopy-backup-summary {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.microscopy-backup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.microscopy-backup-actions button {
+  min-height: 32px;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 560;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--border-control-strong);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.microscopy-backup-status {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--good);
+}
+.microscopy-backup-status.is-error {
+  color: var(--bad);
+}
+
 .microscopy-chapters {
   display: grid;
   gap: 4px;

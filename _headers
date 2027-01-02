@@ -149,6 +149,11 @@
   Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
+/progress-backup.js
+  Cache-Control: no-cache
+  Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
 /materials.js
   Cache-Control: no-cache
   Cloudflare-CDN-Cache-Control: no-cache, must-revalidate
