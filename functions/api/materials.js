@@ -23,6 +23,10 @@ const ALLOWED_PREFIX_SET = new Set(ALLOWED_COURSE_PREFIXES);
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
 export const EDGE_CACHE_CONTROL = "public, max-age=0, s-maxage=60, must-revalidate";
+export const FILE_PROXY_INLINE_CSP =
+  "default-src 'none'; script-src 'none'; style-src 'none'; img-src 'self'; object-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+export const FILE_PROXY_ATTACHMENT_CSP =
+  "default-src 'none'; frame-ancestors 'none'; sandbox";
 
 export const PREVIEW_MIME_MAP = Object.freeze({
   pdf: "application/pdf",
@@ -617,6 +621,7 @@ async function handleFileRequest(request, env, context, url) {
       "Content-Disposition": buildContentDisposition(validated.filename, forceDownload),
       "Cache-Control": EDGE_CACHE_CONTROL,
       "X-Frame-Options": "SAMEORIGIN",
+      "Content-Security-Policy": forceDownload ? FILE_PROXY_ATTACHMENT_CSP : FILE_PROXY_INLINE_CSP,
       ...buildCorsHeaders(request),
     },
   });

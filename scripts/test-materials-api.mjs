@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {
   ALLOWED_COURSE_PREFIXES,
   EDGE_CACHE_CONTROL,
+  FILE_PROXY_ATTACHMENT_CSP,
+  FILE_PROXY_INLINE_CSP,
   MAX_FILE_BYTES,
   normalizeMaterialPath,
   normalizeTreePayload,
@@ -482,7 +484,7 @@ async function withMocks({ fetchImpl, enableCache = false }, fn) {
 
       // Public file inline vs attachment vs different path must be cached under isolated keys
       const inlineRes = await onRequestGet({
-        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=biochem/ch1.pdf", {
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=biochem/test.pdf", {
           headers: { Origin: "https://biochem-quiz-alo.pages.dev" },
         }),
         env: { GITHUB_TOKEN: "ghp_unused_token" },
@@ -492,11 +494,18 @@ async function withMocks({ fetchImpl, enableCache = false }, fn) {
       assert.equal(inlineRes.status, 200);
       assert.ok(inlineRes.headers.get("Content-Disposition").startsWith("inline;"));
       assert.equal(inlineRes.headers.get("Access-Control-Allow-Origin"), "https://biochem-quiz-alo.pages.dev");
+      const inlineCsp = inlineRes.headers.get("Content-Security-Policy");
+      assert.equal(inlineCsp, FILE_PROXY_INLINE_CSP);
+      assert.ok(inlineCsp.includes("default-src 'none'"));
+      assert.ok(inlineCsp.includes("script-src 'none'"));
+      assert.ok(inlineCsp.includes("frame-ancestors 'self'"));
+      assert.ok(!inlineCsp.includes("sandbox"));
+      assert.ok(!inlineCsp.includes("object-src 'none'"));
       assert.equal(cacheStore.size, 1);
 
       // Download variant uses separate cache entry (not collided with inline)
       const dlRes = await onRequestGet({
-        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&download=1&path=biochem/ch1.pdf"),
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&download=1&path=biochem/test.pdf"),
         env: { GITHUB_TOKEN: "ghp_unused_token" },
         waitUntil: p => waitUntilPromises.push(p),
       });
@@ -504,6 +513,7 @@ async function withMocks({ fetchImpl, enableCache = false }, fn) {
       assert.equal(dlRes.status, 200);
       assert.ok(dlRes.headers.get("Content-Disposition").startsWith("attachment;"));
       assert.equal(dlRes.headers.get("Access-Control-Allow-Origin"), null);
+      assert.equal(dlRes.headers.get("Content-Security-Policy"), FILE_PROXY_ATTACHMENT_CSP);
       assert.equal(cacheStore.size, 2);
 
       // Different path uses separate cache entry
@@ -514,18 +524,34 @@ async function withMocks({ fetchImpl, enableCache = false }, fn) {
       });
       await Promise.all(waitUntilPromises);
       assert.equal(histRes.status, 200);
+      assert.equal(histRes.headers.get("Content-Security-Policy"), FILE_PROXY_INLINE_CSP);
       assert.equal(await histRes.text(), "# Histology Note");
       assert.equal(cacheStore.size, 3);
 
-      // Repeat inline request hits cache without new fetch and without leaking previous Origin header
+      // Repeat inline request hits cache without new fetch, preserves CSP, and does not leak previous Origin header
       const countBeforeHit = fetchCalls.length;
       const inlineHit = await onRequestGet({
-        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=biochem/ch1.pdf"),
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&path=biochem/test.pdf"),
         env: { GITHUB_TOKEN: "ghp_unused_token" },
       });
       assert.equal(inlineHit.status, 200);
       assert.equal(inlineHit.headers.get("Access-Control-Allow-Origin"), null);
+      const inlineHitCsp = inlineHit.headers.get("Content-Security-Policy");
+      assert.equal(inlineHitCsp, FILE_PROXY_INLINE_CSP);
+      assert.ok(inlineHitCsp.includes("default-src 'none'"));
+      assert.ok(inlineHitCsp.includes("script-src 'none'"));
+      assert.ok(inlineHitCsp.includes("frame-ancestors 'self'"));
       assert.equal(await inlineHit.text(), "%PDF-1.7 biochem");
+      assert.equal(fetchCalls.length, countBeforeHit);
+
+      // Repeat attachment request hits cache without new fetch and preserves stricter attachment CSP
+      const dlHit = await onRequestGet({
+        request: new Request("https://biochem-quiz-alo.pages.dev/api/materials?action=file&download=1&path=biochem/test.pdf"),
+        env: { GITHUB_TOKEN: "ghp_unused_token" },
+      });
+      assert.equal(dlHit.status, 200);
+      assert.ok(dlHit.headers.get("Content-Disposition").startsWith("attachment;"));
+      assert.equal(dlHit.headers.get("Content-Security-Policy"), FILE_PROXY_ATTACHMENT_CSP);
       assert.equal(fetchCalls.length, countBeforeHit);
     },
   );
@@ -578,6 +604,7 @@ async function withMocks({ fetchImpl, enableCache = false }, fn) {
       assert.ok(okRes.headers.get("Content-Disposition").startsWith("inline;"));
       assert.equal(okRes.headers.get("X-Content-Type-Options"), "nosniff");
       assert.equal(okRes.headers.get("X-Frame-Options"), "SAMEORIGIN");
+      assert.equal(okRes.headers.get("Content-Security-Policy"), FILE_PROXY_INLINE_CSP);
       assert.equal(okRes.headers.get("Cache-Control"), EDGE_CACHE_CONTROL);
       assert.equal(await okRes.text(), "%PDF-1.7 mock content");
 
@@ -591,6 +618,7 @@ async function withMocks({ fetchImpl, enableCache = false }, fn) {
       });
       assert.equal(dlRes.status, 200);
       assert.ok(dlRes.headers.get("Content-Disposition").startsWith("attachment;"));
+      assert.equal(dlRes.headers.get("Content-Security-Policy"), FILE_PROXY_ATTACHMENT_CSP);
 
       // Path traversal -> 400
       const travRes = await onRequestGet({
