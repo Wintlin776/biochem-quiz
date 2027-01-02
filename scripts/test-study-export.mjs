@@ -117,6 +117,35 @@ const StudyExport = require(path.join(ROOT, "study-export.js"));
   const bmRes = StudyExport.filterExportableQuestions(list, "bookmark", id => recs[id]);
   assert.equal(bmRes.active.length, 2);
   assert.equal(bmRes.skippedCount, 1);
+
+  // 3b. Custom tag:<name> and sharedSet export scopes
+  const taggedList = [{ id: "q1" }, { id: "q2" }, { id: "q3" }, { id: "q4" }];
+  const taggedRecs = {
+    q1: { tags: ["期中高频考点", "易混淆酶"], note: "重要" },
+    q2: { tags: ["期中高频考点"], outOfScope: true },
+    q3: { tags: ["糖代谢难点"] },
+    q4: { tags: [] },
+  };
+  const tagRes = StudyExport.filterExportableQuestions(
+    taggedList,
+    "tag:期中高频考点",
+    id => taggedRecs[id],
+    { isExcluded: q => Boolean(taggedRecs[q.id]?.outOfScope) }
+  );
+  assert.deepEqual(tagRes.active.map(q => q.id), ["q1"], "tag:<name> scope must include only non-excluded questions with the tag");
+  assert.equal(tagRes.skippedCount, 3);
+
+  const sharedRes = StudyExport.filterExportableQuestions(
+    taggedList,
+    "sharedSet",
+    id => taggedRecs[id],
+    {
+      isExcluded: q => Boolean(taggedRecs[q.id]?.outOfScope),
+      sharedSetIds: new Set(["q1", "q2", "q3"]),
+    }
+  );
+  assert.deepEqual(sharedRes.active.map(q => q.id), ["q1", "q3"], "sharedSet scope must filter by sharedSetIds and exclude outOfScope questions");
+  assert.equal(sharedRes.skippedCount, 2);
 }
 
 // 4. Exhaustive verification across all 5 real course question banks (2,957 sub/sup pairs & 36 tables)

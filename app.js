@@ -1643,6 +1643,10 @@
       customQuestions: null,
       customScopeLabel: "",
     },
+    tagManager: {
+      open: false,
+      activeAction: null,
+    },
     // Exam state
     exam: {
       active: false,
@@ -3312,6 +3316,40 @@
         </table></div>`
       : `<p class="analytics-empty">暂无模拟自测记录，点击上方「模拟自测」开始第一套试卷。</p>`;
 
+    const studySets = typeof collectStudySetSummaries === "function" ? collectStudySetSummaries() : [];
+    const studySetsHtml = studySets.length
+      ? `
+      <section class="home-study-sets" aria-label="我的题单">
+        <div class="home-study-sets-head">
+          <h2 class="home-study-sets-title">我的题单 (${studySets.length})</h2>
+          <button id="btnHomeManageTags" class="btn-secondary btn-sm" type="button" aria-haspopup="dialog" aria-expanded="${state.tagManager && state.tagManager.open ? "true" : "false"}" aria-controls="tagManagerDrawer">管理标签</button>
+        </div>
+        <div class="study-sets-grid">
+          ${studySets.map(s => {
+            const pct = s.total > 0 ? Math.round((s.done / s.total) * 100) : 0;
+            const accText = s.acc === null ? "—" : `${s.acc}%`;
+            const safeTag = escapeHtml(s.tag);
+            return `<article class="study-set-card" data-study-set-tag="${safeTag}">
+              <div class="study-set-card-body">
+                <h3 class="study-set-title" title="${safeTag}">${safeTag}</h3>
+                <p class="study-set-meta">${s.total} 题 · 已完成 ${s.done}/${s.total} · 正确率 ${accText} · 待复习 ${s.due}</p>
+                <div class="study-set-progress-track" aria-hidden="true">
+                  <div class="study-set-progress-fill" style="width:${pct}%"></div>
+                </div>
+              </div>
+              <div class="study-set-actions" role="group" aria-label="题单「${safeTag}」快捷操作">
+                <button type="button" class="study-set-action-btn" data-set-action="practice" data-set-tag="${safeTag}">刷题</button>
+                <button type="button" class="study-set-action-btn" data-set-action="review" data-set-tag="${safeTag}">复习</button>
+                <button type="button" class="study-set-action-btn" data-set-action="exam" data-set-tag="${safeTag}">模拟</button>
+                <button type="button" class="study-set-action-btn" data-set-action="share" data-set-tag="${safeTag}">分享</button>
+                <button type="button" class="study-set-action-btn" data-set-action="export" data-set-tag="${safeTag}">导出</button>
+              </div>
+            </article>`;
+          }).join("")}
+        </div>
+      </section>`
+      : "";
+
     const homeEl = $("homeView");
     preserveContainerFocus(homeEl, () => {
       homeEl.innerHTML = `
@@ -3340,6 +3378,7 @@
         <div class="metric-box bad"><strong>${st.wrongBook}</strong><span>错题</span></div>
         <div class="metric-box"><strong>${st.bookmarks} / ${st.notes}</strong><span>收藏 / 笔记</span></div>
       </div>
+      ${studySetsHtml}
 
       <section class="home-analytics-grid" aria-label="学习数据分析">
         <div class="analytics-panel">
@@ -3421,6 +3460,20 @@
       $("homeExamBtn").addEventListener("click", () => openExamSetup());
       $("homeExcludedBtn").addEventListener("click", () => switchMode("excluded", 0));
       $("homeMaterialsBtn")?.addEventListener("click", () => switchMode("materials"));
+      $("btnHomeManageTags")?.addEventListener("click", e => {
+        if (typeof openTagManagerDrawer === "function") {
+          openTagManagerDrawer({ trigger: e.currentTarget });
+        }
+      });
+      homeEl.querySelectorAll("[data-set-action]").forEach(btn => {
+        btn.addEventListener("click", e => {
+          const action = btn.dataset.setAction;
+          const tag = btn.dataset.setTag;
+          if (tag && action && typeof launchStudySetAction === "function") {
+            launchStudySetAction(tag, action, e.currentTarget);
+          }
+        });
+      });
       $("btnWeakExam")?.addEventListener("click", () => {
         state.exam.sourceMode = "preset";
         state.exam.scope = "weak";
@@ -5429,6 +5482,498 @@
     return true;
   }
 
+  function seedRecordTagMeta(rec) {
+    if (!rec.tagMeta || typeof rec.tagMeta !== "object" || Array.isArray(rec.tagMeta)) {
+      rec.tagMeta = {};
+    }
+    const fallbackTs = Number(rec.updatedAt || rec.lastReviewedAt || 0) || 0;
+    if (Array.isArray(rec.tags)) {
+      for (let i = 0; i < rec.tags.length; i++) {
+        const t = normalizeTagName(rec.tags[i]);
+        if (t && !rec.tagMeta[t]) {
+          rec.tagMeta[t] = { active: true, ts: fallbackTs };
+        }
+      }
+    }
+  }
+
+  function nextTagMetaTs(rec, ...tags) {
+    let maxPrev = 0;
+    if (rec && rec.tagMeta && typeof rec.tagMeta === "object") {
+      for (let i = 0; i < tags.length; i++) {
+        const entry = tags[i] ? rec.tagMeta[tags[i]] : null;
+        if (entry && Number(entry.ts) > maxPrev) maxPrev = Number(entry.ts);
+      }
+    }
+    return Math.max(Date.now(), maxPrev + 1);
+  }
+
+  function rebuildRecordActiveTags(rec) {
+    const active = Object.keys(rec.tagMeta)
+      .filter(k => rec.tagMeta[k] && rec.tagMeta[k].active)
+      .sort();
+    rec.tags = active.slice(0, MAX_TAGS_PER_QUESTION);
+  }
+
+  function refreshAfterBatchTagChange() {
+    invalidateUserTagsCache();
+    syncTagFilterOptions();
+    if (state.view === "home") {
+      renderHome();
+    } else if (state.view === "quiz") {
+      rebuildListAndRender(false);
+    }
+    if (state.tagManager && state.tagManager.open) {
+      renderTagManagerDrawer();
+    }
+    if (state.exportDrawer && state.exportDrawer.open) {
+      renderStudyExportDrawer();
+    }
+  }
+
+  function renameUserTag(oldRawTag, newRawTag) {
+    const oldTag = normalizeTagName(oldRawTag);
+    const newTag = normalizeTagName(newRawTag);
+    if (!oldTag) return { ok: false, reason: "invalid_source", affected: 0 };
+    if (!newTag) {
+      showToast("请输入有效的标签名称");
+      return { ok: false, reason: "invalid_target", affected: 0 };
+    }
+    if (oldTag === newTag) {
+      showToast("新标签名称与原名称相同");
+      return { ok: false, reason: "same_tag", affected: 0 };
+    }
+    const recs = memory.records || {};
+    let affected = 0;
+    for (const qid of Object.keys(recs)) {
+      const r = recs[qid];
+      if (!r || !Array.isArray(r.tags) || !r.tags.includes(oldTag)) continue;
+      seedRecordTagMeta(r);
+      const ts = nextTagMetaTs(r, oldTag, newTag);
+      r.tagMeta[oldTag] = { active: false, ts };
+      r.tagMeta[newTag] = { active: true, ts };
+      rebuildRecordActiveTags(r);
+      touchRec(r, qid);
+      affected++;
+    }
+    if (affected > 0) {
+      if (state.tagFilter === oldTag) state.tagFilter = newTag;
+      if (state.exportDrawer && state.exportDrawer.scope === `tag:${oldTag}`) {
+        state.exportDrawer.scope = `tag:${newTag}`;
+      }
+      saveMemory(false, { sync: "scheduled" });
+      refreshAfterBatchTagChange();
+      showToast(`已将标签「${oldTag}」重命名为「${newTag}」（更新 ${affected} 题）`);
+    } else {
+      showToast(`未找到带有标签「${oldTag}」的题目`);
+    }
+    return { ok: affected > 0, affected, oldTag, newTag };
+  }
+
+  function mergeUserTags(sourceRawTag, targetRawTag) {
+    const sourceTag = normalizeTagName(sourceRawTag);
+    const targetTag = normalizeTagName(targetRawTag);
+    if (!sourceTag || !targetTag) {
+      showToast("请选择有效的目标标签");
+      return { ok: false, reason: "invalid", affected: 0 };
+    }
+    if (sourceTag === targetTag) {
+      showToast("不能将标签合并到自身");
+      return { ok: false, reason: "same_tag", affected: 0 };
+    }
+    const recs = memory.records || {};
+    let affected = 0;
+    for (const qid of Object.keys(recs)) {
+      const r = recs[qid];
+      if (!r || !Array.isArray(r.tags) || !r.tags.includes(sourceTag)) continue;
+      seedRecordTagMeta(r);
+      const ts = nextTagMetaTs(r, sourceTag, targetTag);
+      r.tagMeta[sourceTag] = { active: false, ts };
+      r.tagMeta[targetTag] = { active: true, ts };
+      rebuildRecordActiveTags(r);
+      touchRec(r, qid);
+      affected++;
+    }
+    if (affected > 0) {
+      if (state.tagFilter === sourceTag) state.tagFilter = targetTag;
+      if (state.exportDrawer && state.exportDrawer.scope === `tag:${sourceTag}`) {
+        state.exportDrawer.scope = `tag:${targetTag}`;
+      }
+      saveMemory(false, { sync: "scheduled" });
+      refreshAfterBatchTagChange();
+      showToast(`已将「${sourceTag}」合并至「${targetTag}」（更新 ${affected} 题）`);
+    } else {
+      showToast(`未找到带有标签「${sourceTag}」的题目`);
+    }
+    return { ok: affected > 0, affected, sourceTag, targetTag };
+  }
+
+  function deleteUserTag(rawTag) {
+    const tag = normalizeTagName(rawTag);
+    if (!tag) return { ok: false, reason: "invalid", affected: 0 };
+    const recs = memory.records || {};
+    let affected = 0;
+    for (const qid of Object.keys(recs)) {
+      const r = recs[qid];
+      if (!r || !Array.isArray(r.tags) || !r.tags.includes(tag)) continue;
+      seedRecordTagMeta(r);
+      const ts = nextTagMetaTs(r, tag);
+      r.tagMeta[tag] = { active: false, ts };
+      rebuildRecordActiveTags(r);
+      touchRec(r, qid);
+      affected++;
+    }
+    if (affected > 0) {
+      if (state.tagFilter === tag) {
+        state.tagFilter = "";
+        if (preTagChapter !== null && !state.sharedSet?.active && state.chapter === 0) {
+          state.chapter = preTagChapter;
+        }
+        preTagChapter = null;
+      }
+      if (state.exportDrawer && state.exportDrawer.scope === `tag:${tag}`) {
+        state.exportDrawer.scope = "notes";
+      }
+      saveMemory(false, { sync: "scheduled" });
+      refreshAfterBatchTagChange();
+      showToast(`已删除标签「${tag}」（从 ${affected} 题移除）`);
+    } else {
+      showToast(`未找到带有标签「${tag}」的题目`);
+    }
+    return { ok: affected > 0, affected, tag };
+  }
+
+  function bulkApplyTagToList(questions, rawTag) {
+    const tag = normalizeTagName(rawTag);
+    if (!tag) {
+      showToast("请输入有效的标签名称");
+      return { ok: false, reason: "invalid_tag", tag: "", addedCount: 0, alreadyCount: 0, skippedCap: 0 };
+    }
+    const list = Array.isArray(questions) ? questions : [];
+    if (!list.length) {
+      showToast("当前筛选列表暂无可打标签的题目");
+      return { ok: false, reason: "empty_list", tag, addedCount: 0, alreadyCount: 0, skippedCap: 0 };
+    }
+    let addedCount = 0;
+    let alreadyCount = 0;
+    let skippedCap = 0;
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
+      if (!q || !q.id) continue;
+      const rec = ensureRec(q.id);
+      seedRecordTagMeta(rec);
+      if (rec.tags.includes(tag)) {
+        alreadyCount++;
+        continue;
+      }
+      if (rec.tags.length >= MAX_TAGS_PER_QUESTION) {
+        skippedCap++;
+        continue;
+      }
+      const ts = nextTagMetaTs(rec, tag);
+      rec.tagMeta[tag] = { active: true, ts };
+      rebuildRecordActiveTags(rec);
+      touchRec(rec, q.id);
+      addedCount++;
+    }
+    if (addedCount > 0) {
+      saveMemory(false, { sync: "scheduled" });
+      invalidateUserTagsCache();
+      syncTagFilterOptions();
+      const curQ = state.list[state.index];
+      if (curQ) renderQuestionTags(curQ, getRec(curQ.id));
+      if (state.tagManager && state.tagManager.open) renderTagManagerDrawer();
+      if (state.exportDrawer && state.exportDrawer.open) renderStudyExportDrawer();
+    }
+    const capSuffix = skippedCap > 0 ? `（${skippedCap} 题已达 ${MAX_TAGS_PER_QUESTION} 标签上限已跳过）` : "";
+    if (addedCount > 0) {
+      showToast(`已为 ${addedCount} 题添加标签「${tag}」${capSuffix}`);
+    } else if (skippedCap > 0) {
+      showToast(`未新增标签：${skippedCap} 题已达 ${MAX_TAGS_PER_QUESTION} 标签上限${alreadyCount > 0 ? `，${alreadyCount} 题已有该标签` : ""}`);
+    } else {
+      showToast(`当前列表中的题目均已包含标签「${tag}」`);
+    }
+    return { ok: addedCount > 0, tag, addedCount, alreadyCount, skippedCap };
+  }
+
+  function collectStudySetSummaries(now = Date.now()) {
+    const map = new Map();
+    const recs = memory.records || {};
+    for (const qid of Object.keys(recs)) {
+      const r = recs[qid];
+      if (!r || !Array.isArray(r.tags) || !r.tags.length) continue;
+      const q = QUESTION_MAP.get(qid);
+      if (q) {
+        if (isExcluded(q)) continue;
+      } else if (r.outOfScope || r.poop) {
+        continue;
+      }
+      const done = isDone(r);
+      const good = isMastered(r);
+      const bad = isBad(r);
+      const due = isDueForReview(r, now);
+      for (let i = 0; i < r.tags.length; i++) {
+        const tag = normalizeTagName(r.tags[i]);
+        if (!tag) continue;
+        let entry = map.get(tag);
+        if (!entry) {
+          entry = { tag, total: 0, done: 0, good: 0, bad: 0, due: 0, acc: null };
+          map.set(tag, entry);
+        }
+        entry.total++;
+        if (done) entry.done++;
+        if (good) entry.good++;
+        if (bad) entry.bad++;
+        if (due) entry.due++;
+      }
+    }
+    const list = [...map.values()];
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      item.acc = (item.good + item.bad) > 0 ? Math.round((item.good / (item.good + item.bad)) * 100) : null;
+    }
+    list.sort((a, b) => (b.total - a.total) || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
+    return list;
+  }
+
+  function getQuestionsForTag(tag) {
+    const clean = normalizeTagName(tag);
+    if (!clean) return [];
+    return QUESTIONS.filter(q => {
+      if (isExcluded(q)) return false;
+      const r = getRec(q.id);
+      return Array.isArray(r.tags) && r.tags.includes(clean);
+    });
+  }
+
+  function launchStudySetAction(rawTag, action, trigger) {
+    const tag = normalizeTagName(rawTag);
+    if (!tag) return;
+    if (action === "export") {
+      openStudyExportDrawer({ scope: `tag:${tag}`, trigger });
+      return;
+    }
+    const run = () => {
+      if (action === "practice" || action === "review") {
+        if (state.exam.active) {
+          stopExamTimer();
+          state.exam.active = false;
+        }
+        if (state.sharedSet) state.sharedSet.active = false;
+        state.mode = action;
+        state.view = "quiz";
+        state.chapter = 0;
+        state.typeFilter = "all";
+        state.statusFilter = "all";
+        state.tagFilter = tag;
+        preTagChapter = null;
+        state.searchQuery = "";
+        state.multiDrafts = {};
+        state.sessionAnswers = {};
+        if (action === "review") invalidateGlobalStatsCache();
+        closeMobileDrawers();
+        rebuildListAndRender(true);
+        return;
+      }
+      const picked = getQuestionsForTag(tag);
+      if (action === "exam") {
+        if (!picked.length) {
+          showToast(`标签「${tag}」下暂无可用于模拟的题目`);
+          return;
+        }
+        startExamWithQuestions(picked, `已载入标签「${tag}」共 ${picked.length} 题，开始模拟自测`, {
+          scopeLabel: `标签「${tag}」`,
+        });
+        return;
+      }
+      if (action === "share") {
+        shareQuestionList(picked, tag);
+      }
+    };
+    if (loader && !loader.isAllLoaded()) {
+      showToast("正在载入完整题库…");
+      loader.ensureAll().then(run);
+      return;
+    }
+    run();
+  }
+
+  function syncTagManagerTriggers() {
+    const open = Boolean(state.tagManager && state.tagManager.open);
+    $("btnManageTags")?.setAttribute("aria-expanded", open ? "true" : "false");
+    $("btnHomeManageTags")?.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function renderTagManagerDrawer() {
+    const drawer = $("tagManagerDrawer");
+    if (!drawer) return;
+    const allTags = collectAllUserTags();
+    const act = state.tagManager.activeAction;
+
+    let bodyHtml = "";
+    if (!allTags.length) {
+      bodyHtml = `<div class="tag-manager-empty">
+        <p>暂无自定义标签</p>
+        <span>刷题时点击题目右上角「标签」或工具栏「批量打标签」即可创建题单。</span>
+      </div>`;
+    } else {
+      bodyHtml = `<ul class="tag-manager-list">${allTags.map(({ tag, count }) => {
+        const safeTag = escapeHtml(tag);
+        const isRenaming = act && act.type === "rename" && act.tag === tag;
+        const isMerging = act && act.type === "merge" && act.tag === tag;
+        const isDeleting = act && act.type === "delete" && act.tag === tag;
+        const otherTags = allTags.filter(t => t.tag !== tag);
+
+        let inlineHtml = "";
+        if (isRenaming) {
+          inlineHtml = `<form class="tag-manager-inline-editor" data-tm-form="rename" data-tm-tag="${safeTag}">
+            <input class="tag-manager-inline-input" name="newTag" type="text" maxlength="${MAX_TAG_LENGTH}" value="${safeTag}" placeholder="输入新标签名称" aria-label="重命名标签 ${safeTag}" autocomplete="off" required />
+            <div class="tag-manager-inline-btns">
+              <button type="submit" class="btn-primary btn-sm">保存</button>
+              <button type="button" class="btn-secondary btn-sm" data-tm-cancel="1">取消</button>
+            </div>
+          </form>`;
+        } else if (isMerging) {
+          inlineHtml = `<form class="tag-manager-inline-editor" data-tm-form="merge" data-tm-tag="${safeTag}">
+            <label class="tag-manager-inline-label">合并「${safeTag}」至：
+              <select class="compact-select tag-manager-inline-select" name="targetTag" aria-label="选择合并目标标签">
+                ${otherTags.map(o => `<option value="${escapeHtml(o.tag)}">${escapeHtml(o.tag)} (${o.count} 题)</option>`).join("")}
+              </select>
+            </label>
+            <div class="tag-manager-inline-btns">
+              <button type="submit" class="btn-primary btn-sm">确认合并</button>
+              <button type="button" class="btn-secondary btn-sm" data-tm-cancel="1">取消</button>
+            </div>
+          </form>`;
+        } else if (isDeleting) {
+          inlineHtml = `<div class="tag-manager-inline-editor is-danger">
+            <p class="tag-manager-confirm-text">确认删除标签「${safeTag}」？将从 ${count} 道题移除。</p>
+            <div class="tag-manager-inline-btns">
+              <button type="button" class="btn-danger-outline btn-sm" data-tm-confirm-delete="${safeTag}">确认删除</button>
+              <button type="button" class="btn-secondary btn-sm" data-tm-cancel="1">取消</button>
+            </div>
+          </div>`;
+        }
+
+        return `<li class="tag-manager-item">
+          <div class="tag-manager-item-row">
+            <div class="tag-manager-item-info">
+              <div class="tag-manager-item-name" title="${safeTag}">${safeTag}</div>
+              <div class="tag-manager-item-count">${count} 题</div>
+            </div>
+            <div class="tag-manager-item-actions">
+              <button type="button" class="tag-manager-op-btn${isRenaming ? " active" : ""}" data-tm-op="rename" data-tm-tag="${safeTag}">重命名</button>
+              <button type="button" class="tag-manager-op-btn${isMerging ? " active" : ""}" data-tm-op="merge" data-tm-tag="${safeTag}"${otherTags.length === 0 ? " disabled title=\"至少需要 2 个标签才能合并\"" : ""}>合并</button>
+              <button type="button" class="tag-manager-op-btn is-danger${isDeleting ? " active" : ""}" data-tm-op="delete" data-tm-tag="${safeTag}">删除</button>
+            </div>
+          </div>
+          ${inlineHtml}
+        </li>`;
+      }).join("")}</ul>`;
+    }
+
+    const html = `
+      <div class="tag-manager-header">
+        <h2 id="tagManagerTitle" class="tag-manager-title">管理标签</h2>
+        <button id="btnCloseTagManager" class="icon-btn" type="button" aria-label="关闭标签管理抽屉">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="tag-manager-body">
+        ${bodyHtml}
+      </div>
+      <div class="tag-manager-footer">
+        修改将自动同步至所有设备
+      </div>
+    `;
+    const restore = typeof window.FocusManager?.captureFocus === "function"
+      ? window.FocusManager.captureFocus(drawer)
+      : null;
+    drawer.innerHTML = html;
+    if (act && act.type === "rename") {
+      const inp = drawer.querySelector(".tag-manager-inline-input");
+      if (inp) {
+        inp.focus();
+        inp.select();
+        return;
+      }
+    }
+    if (restore) restore();
+  }
+
+  function closeTagManagerDrawer({ restoreFocus = true } = {}) {
+    const drawer = $("tagManagerDrawer");
+    const backdrop = $("tagManagerBackdrop");
+    if (!drawer || !state.tagManager.open) return;
+    state.tagManager.open = false;
+    state.tagManager.activeAction = null;
+    drawer.classList.add("hidden");
+    if (backdrop) backdrop.classList.add("hidden");
+    syncTagManagerTriggers();
+    window.FocusManager?.setOverlayDrawerState(drawer, false, { restoreFocus });
+  }
+
+  function openTagManagerDrawer(options = {}) {
+    const drawer = $("tagManagerDrawer");
+    const backdrop = $("tagManagerBackdrop");
+    if (!drawer) return;
+    if (state.exportDrawer && state.exportDrawer.open) {
+      closeStudyExportDrawer({ restoreFocus: false });
+    }
+    state.tagManager.open = true;
+    state.tagManager.activeAction = null;
+    drawer.classList.remove("hidden");
+    if (backdrop) backdrop.classList.remove("hidden");
+    renderTagManagerDrawer();
+    syncTagManagerTriggers();
+    const trigger = options.trigger instanceof HTMLElement ? options.trigger : ($("btnManageTags") || $("btnHomeManageTags"));
+    window.FocusManager?.setOverlayDrawerState(drawer, true, {
+      trigger,
+      backdrop,
+      initialFocus: "#btnCloseTagManager",
+      onClose: () => closeTagManagerDrawer({ restoreFocus: true }),
+      label: "管理标签",
+    });
+  }
+
+  function openBulkTagModal(trigger) {
+    const modal = $("bulkTagModal");
+    if (!modal) return;
+    const count = state.list.length;
+    if (!count) {
+      showToast("当前筛选列表暂无可打标签的题目");
+      return;
+    }
+    const desc = $("bulkTagDesc");
+    if (desc) {
+      desc.textContent = `将为当前筛选列表中的 ${count} 道题目批量添加自定义标签。`;
+    }
+    const inp = $("bulkTagInput");
+    if (inp) inp.value = "";
+    const chips = $("bulkTagChips");
+    if (chips) {
+      const allTags = collectAllUserTags();
+      if (allTags.length) {
+        chips.classList.remove("hidden");
+        chips.innerHTML = allTags
+          .slice(0, 12)
+          .map(({ tag, count: c }) => `<button type="button" class="bulk-tag-chip" data-bulk-chip="${escapeHtml(tag)}">${escapeHtml(tag)} <em>${c}</em></button>`)
+          .join("");
+      } else {
+        chips.classList.add("hidden");
+        chips.innerHTML = "";
+      }
+    }
+    const opener = trigger instanceof HTMLElement ? trigger : $("btnBulkTagSet");
+    window.FocusManager?.openModalDialog(modal, opener, inp || $("btnCloseBulkTagModal"));
+  }
+
+  function closeBulkTagModal() {
+    const modal = $("bulkTagModal");
+    if (!modal) return;
+    window.FocusManager?.closeModalDialog(modal);
+  }
+
   async function copyTextToClipboard(text) {
     if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
       try {
@@ -5569,23 +6114,18 @@
     return { title: title || "分享题单", ids };
   }
 
-  async function handleShareCurrentSet() {
-    const list = state.list || [];
-    if (!list.length) {
+  async function shareQuestionList(list, title) {
+    const items = Array.isArray(list) ? list : [];
+    if (!items.length) {
       showToast("当前筛选下暂无可分享的题目");
       return;
     }
-    if (list.length > MAX_STUDY_SET_IDS) {
-      showToast(`当前题单共 ${list.length} 题，超出 ${MAX_STUDY_SET_IDS} 题上限，请先缩小筛选范围后再分享`);
+    if (items.length > MAX_STUDY_SET_IDS) {
+      showToast(`当前题单共 ${items.length} 题，超出 ${MAX_STUDY_SET_IDS} 题上限，请先缩小筛选范围后再分享`);
       return;
     }
-    const title = state.tagFilter
-      ? state.tagFilter
-      : (state.sharedSet && state.sharedSet.active && state.sharedSet.title)
-        ? state.sharedSet.title
-        : getStageTitle();
     try {
-      const payload = await encodeStudySetPayload(title, list.map(q => q.id));
+      const payload = await encodeStudySetPayload(title || "分享题单", items.map(q => q.id));
       const url = new URL(location.href);
       url.hash = "";
       url.searchParams.delete("q");
@@ -5598,10 +6138,20 @@
         return;
       }
       const ok = await copyTextToClipboard(finalUrl);
-      showToast(ok ? `已复制分享题单链接（共 ${list.length} 题）` : "复制失败，请检查浏览器剪贴板权限");
+      showToast(ok ? `已复制分享题单链接（共 ${items.length} 题）` : "复制失败，请检查浏览器剪贴板权限");
     } catch {
       showToast("生成分享题单链接失败，请稍后重试");
     }
+  }
+
+  async function handleShareCurrentSet() {
+    const list = state.list || [];
+    const title = state.tagFilter
+      ? state.tagFilter
+      : (state.sharedSet && state.sharedSet.active && state.sharedSet.title)
+        ? state.sharedSet.title
+        : getStageTitle();
+    return shareQuestionList(list, title);
   }
 
   function renderSharedSetBanner() {
@@ -6200,7 +6750,7 @@
     }
     const subtopicBar = $("subtopicFilterBar");
     if (subtopicBar && typeof subtopicBar.contains === "function" && subtopicBar.contains(el)) return true;
-    const tier2Ids = ["btnShareSet", "btnAutoNext", "btnShuffleQuestions", "btnShuffleOptions", "btnReshuffle"];
+    const tier2Ids = ["btnShareSet", "btnBulkTagSet", "btnAutoNext", "btnShuffleQuestions", "btnShuffleOptions", "btnReshuffle"];
     for (const id of tier2Ids) {
       const ctrl = $(id);
       if (ctrl && (ctrl === el || (typeof ctrl.contains === "function" && ctrl.contains(el)))) return true;
@@ -6316,6 +6866,10 @@
     const shareBtn = $("btnShareSet");
     if (shareBtn) {
       shareBtn.disabled = !state.list.length;
+    }
+    const bulkTagBtn = $("btnBulkTagSet");
+    if (bulkTagBtn) {
+      bulkTagBtn.disabled = !state.list.length;
     }
     syncShuffleUI();
     syncResumeHintUI();
@@ -8070,7 +8624,44 @@
     return q.subType || "主观题";
   }
 
+  function slugifyExportTag(raw, fallback = "study-set") {
+    const cleaned = String(raw || "")
+      .trim()
+      .replace(/[\\/:*?\x22<>|\s]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 32);
+    return cleaned || fallback;
+  }
+
+  function isValidExportScope(scope) {
+    if (scope === "notes" || scope === "wrong" || scope === "bookmark" || scope === "current") return true;
+    if (scope === "custom") {
+      return Boolean(state.exportDrawer && Array.isArray(state.exportDrawer.customQuestions) && state.exportDrawer.customQuestions.length);
+    }
+    if (scope === "sharedSet") return Boolean(state.sharedSet && Array.isArray(state.sharedSet.ids) && state.sharedSet.ids.length);
+    if (typeof scope === "string" && scope.startsWith("tag:")) {
+      return Boolean(normalizeTagName(scope.slice(4)));
+    }
+    return false;
+  }
+
   function collectQuestionsByScope(scope) {
+    if (typeof scope === "string" && scope.startsWith("tag:")) {
+      const tagName = normalizeTagName(scope.slice(4));
+      if (!tagName) return [];
+      return QUESTIONS.filter(q => {
+        if (isExcluded(q)) return false;
+        const r = getRec(q.id);
+        return Array.isArray(r.tags) && r.tags.includes(tagName);
+      });
+    }
+    if (scope === "sharedSet") {
+      if (!state.sharedSet || !Array.isArray(state.sharedSet.ids)) return [];
+      return state.sharedSet.ids
+        .map(id => QUESTION_MAP.get(id))
+        .filter(q => q && !isExcluded(q));
+    }
     return QUESTIONS.filter(q => {
       if (isExcluded(q)) return false;
       const r = getRec(q.id);
@@ -8093,9 +8684,7 @@
         usesCurrentView: true,
       };
     }
-    const normalized = (scope === "current" || scope === "wrong" || scope === "bookmark" || scope === "notes")
-      ? scope
-      : "notes";
+    const normalized = isValidExportScope(scope) ? scope : "notes";
     if (normalized === "current") {
       const rawList = state.view === "quiz" && Array.isArray(state.list) ? state.list.slice() : [];
       const active = state.mode === "excluded" ? rawList : rawList.filter(q => q && !isExcluded(q));
@@ -8109,18 +8698,44 @@
         usesCurrentView: true,
       };
     }
+    const isTagScope = normalized.startsWith("tag:");
+    const tagName = isTagScope ? normalizeTagName(normalized.slice(4)) : "";
+    const isSharedScope = normalized === "sharedSet";
     const scopeLabels = { notes: "我的笔记", wrong: "错题本", bookmark: "收藏夹" };
-    const usesCurrentView = state.view === "quiz" && state.mode === normalized;
+
+    const usesCurrentView = state.view === "quiz" && (
+      (isSharedScope && Boolean(state.sharedSet && state.sharedSet.active))
+      || (isTagScope && state.tagFilter === tagName)
+      || (!isSharedScope && !isTagScope && state.mode === normalized)
+    );
     const rawList = usesCurrentView ? state.list.slice() : collectQuestionsByScope(normalized);
     const filterFn = window.StudyExport?.filterExportableQuestions;
+    const predicates = { isExcluded, isActiveWrong };
+    if (isSharedScope && state.sharedSet && Array.isArray(state.sharedSet.ids)) {
+      predicates.sharedSetIds = new Set(state.sharedSet.ids);
+    }
     const filtered = typeof filterFn === "function"
-      ? filterFn(rawList, normalized, getRec, { isExcluded, isActiveWrong })
+      ? filterFn(rawList, isTagScope ? `tag:${tagName}` : normalized, getRec, predicates)
       : { active: rawList, skippedCount: 0 };
-    const scopeLabel = usesCurrentView ? getStageTitle() : `${scopeLabels[normalized]}（全书）`;
+
+    let scopeLabel;
+    let fileTag;
+    if (isTagScope) {
+      scopeLabel = usesCurrentView ? getStageTitle() : `标签「${tagName}」`;
+      fileTag = `tag-${slugifyExportTag(tagName, "custom")}`;
+    } else if (isSharedScope) {
+      const title = (state.sharedSet && state.sharedSet.title) || "分享题单";
+      scopeLabel = `分享题单：${title}`;
+      fileTag = `set-${slugifyExportTag(title, "shared")}`;
+    } else {
+      scopeLabel = usesCurrentView ? getStageTitle() : `${scopeLabels[normalized]}（全书）`;
+      fileTag = normalized;
+    }
+
     return {
-      scope: normalized,
+      scope: isTagScope ? `tag:${tagName}` : normalized,
       scopeLabel,
-      fileTag: normalized,
+      fileTag,
       active: filtered.active,
       skippedCount: filtered.skippedCount,
       usesCurrentView,
@@ -8139,6 +8754,18 @@
       scientificMode: state.exportDrawer.scientificMode || "html",
       getQuestionTypeLabel,
     };
+  }
+
+  function getDefaultExportScope() {
+    if (state.view === "quiz") {
+      if (state.sharedSet && state.sharedSet.active) return "sharedSet";
+      if (state.tagFilter) return `tag:${state.tagFilter}`;
+      if (state.mode === "notes" || state.mode === "wrong" || state.mode === "bookmark") {
+        return state.mode;
+      }
+      if (Array.isArray(state.list) && state.list.length > 0) return "current";
+    }
+    return "notes";
   }
 
   function getPrintSheetOptions(scopeLabel) {
@@ -8298,6 +8925,7 @@
     if (!drawer) return;
     const ds = state.exportDrawer;
     const source = getExportScopeSource(ds.scope);
+    ds.scope = source.scope;
     const activeCount = source.active.length;
     const skippedCount = source.skippedCount;
     const firstQ = source.active[0] || null;
@@ -8307,19 +8935,36 @@
     const isPdf = ds.format === "pdf";
     const isMd = !isAnki && !isPdf;
     const isUnicode = ds.scientificMode === "unicode";
+    const isTagScope = source.scope.startsWith("tag:");
+    const activeTagName = isTagScope ? source.scope.slice(4) : "";
+    const hasSharedSet = Boolean(state.sharedSet && Array.isArray(state.sharedSet.ids) && state.sharedSet.ids.length);
+    const allTags = collectAllUserTags();
     const isExamPreset = (ds.printPreset || "exam-paper") === "exam-paper";
     const isCustomExam = ds.scope === "custom" && Array.isArray(ds.customQuestions);
     const showCurrentPill = state.view === "quiz" && Array.isArray(state.list) && state.list.length > 0;
 
-    const skippedLabel = ds.scope === "notes"
+    const skippedLabel = source.scope === "notes"
       ? `已自动跳过 ${skippedCount} 题空白笔记`
-      : ds.scope === "wrong"
+      : source.scope === "wrong"
         ? `已自动跳过 ${skippedCount} 题已移出错题`
-        : ds.scope === "bookmark"
+        : source.scope === "bookmark"
           ? `已自动跳过 ${skippedCount} 题已取消收藏`
-          : ds.scope === "custom"
+          : source.scope === "custom"
             ? "已按 B1 共用选项题组原子抽题"
-            : (skippedCount > 0 ? `已自动跳过 ${skippedCount} 道排除题` : "按当前列表顺序导出");
+            : source.scope === "current"
+              ? (skippedCount > 0 ? `已自动跳过 ${skippedCount} 道排除题` : "按当前列表顺序导出")
+              : `已自动跳过 ${skippedCount} 题已排除或无效题`;
+
+    const tagSelectHtml = (allTags.length > 0 || isTagScope)
+      ? `<div class="study-export-tag-row">
+          <label class="study-export-tag-label" for="studyExportTagSelect">自定义标签</label>
+          <select id="studyExportTagSelect" class="compact-select study-export-tag-select" aria-label="选择要导出的自定义标签">
+            <option value="">${isTagScope ? "切换其他标签…" : "按自定义标签导出…"}</option>
+            ${allTags.map(({ tag, count }) => `<option value="tag:${escapeHtml(tag)}"${activeTagName === tag ? " selected" : ""}>${escapeHtml(tag)} (${count} 题)</option>`).join("")}
+            ${isTagScope && !allTags.some(t => t.tag === activeTagName) ? `<option value="tag:${escapeHtml(activeTagName)}" selected>${escapeHtml(activeTagName)} (0 题)</option>` : ""}
+          </select>
+        </div>`
+      : "";
 
     let previewBodyHtml = "";
     let rawPreviewText = "";
@@ -8456,11 +9101,13 @@
           <div class="study-export-scope-head">
             <div class="study-export-scope-title">导出范围：${escapeHtml(source.scopeLabel)}</div>
             <div class="study-export-scope-pills" role="group" aria-label="切换导出范围">
-              ${showCurrentPill ? `<button type="button" class="study-export-pill${ds.scope === "current" ? " active" : ""}" data-export-scope="current" aria-pressed="${ds.scope === "current" ? "true" : "false"}">当前列表</button>` : ""}
-              <button type="button" class="study-export-pill${ds.scope === "notes" ? " active" : ""}" data-export-scope="notes" aria-pressed="${ds.scope === "notes" ? "true" : "false"}">我的笔记</button>
-              <button type="button" class="study-export-pill${ds.scope === "wrong" ? " active" : ""}" data-export-scope="wrong" aria-pressed="${ds.scope === "wrong" ? "true" : "false"}">错题本</button>
-              <button type="button" class="study-export-pill${ds.scope === "bookmark" ? " active" : ""}" data-export-scope="bookmark" aria-pressed="${ds.scope === "bookmark" ? "true" : "false"}">收藏夹</button>
+              ${showCurrentPill ? `<button type="button" class="study-export-pill${source.scope === "current" ? " active" : ""}" data-export-scope="current" aria-pressed="${source.scope === "current" ? "true" : "false"}">当前列表</button>` : ""}
+              <button type="button" class="study-export-pill${source.scope === "notes" ? " active" : ""}" data-export-scope="notes" aria-pressed="${source.scope === "notes" ? "true" : "false"}">我的笔记</button>
+              <button type="button" class="study-export-pill${source.scope === "wrong" ? " active" : ""}" data-export-scope="wrong" aria-pressed="${source.scope === "wrong" ? "true" : "false"}">错题本</button>
+              <button type="button" class="study-export-pill${source.scope === "bookmark" ? " active" : ""}" data-export-scope="bookmark" aria-pressed="${source.scope === "bookmark" ? "true" : "false"}">收藏夹</button>
+              ${hasSharedSet ? `<button type="button" class="study-export-pill${source.scope === "sharedSet" ? " active" : ""}" data-export-scope="sharedSet" aria-pressed="${source.scope === "sharedSet" ? "true" : "false"}">分享题单</button>` : ""}
             </div>
+            ${tagSelectHtml}
           </div>
           <div class="study-export-custom-bar">
             <div id="studyExportCounts" class="study-export-counts">共 <strong>${activeCount}</strong> 题可导出 · ${escapeHtml(skippedLabel)}</div>
@@ -8551,10 +9198,11 @@
     const drawer = $("studyExportDrawer");
     const backdrop = $("studyExportBackdrop");
     if (!drawer) return;
-    const defaultScope = (state.mode === "notes" || state.mode === "wrong" || state.mode === "bookmark")
-      ? state.mode
-      : (state.view === "quiz" && Array.isArray(state.list) && state.list.length > 0 ? "current" : "notes");
-    const nextScope = (options.scope === "custom" || options.scope === "current" || options.scope === "wrong" || options.scope === "bookmark" || options.scope === "notes")
+    if (state.tagManager && state.tagManager.open) {
+      closeTagManagerDrawer({ restoreFocus: false });
+    }
+    const defaultScope = getDefaultExportScope();
+    const nextScope = isValidExportScope(options.scope)
       ? options.scope
       : defaultScope;
     if (nextScope !== "custom") {
@@ -8567,10 +9215,14 @@
     }
     state.exportDrawer.open = true;
 
-    const needsFullLoad = loader && !loader.isAllLoaded()
-      && nextScope !== "current"
-      && nextScope !== "custom"
-      && !(state.view === "quiz" && state.mode === nextScope);
+    const usesCurrent = nextScope === "current"
+      || nextScope === "custom"
+      || (state.view === "quiz" && (
+        (nextScope === "sharedSet" && Boolean(state.sharedSet && state.sharedSet.active))
+        || (nextScope.startsWith("tag:") && state.tagFilter === nextScope.slice(4))
+        || (state.mode === nextScope)
+      ));
+    const needsFullLoad = loader && !loader.isAllLoaded() && !usesCurrent;
     state.exportDrawer.loading = Boolean(needsFullLoad);
 
     drawer.classList.remove("hidden");
@@ -9211,6 +9863,87 @@
     $("btnShareSet")?.addEventListener("click", () => {
       handleShareCurrentSet();
     });
+    $("btnManageTags")?.addEventListener("click", e => {
+      openTagManagerDrawer({ trigger: e.currentTarget });
+    });
+    $("btnBulkTagSet")?.addEventListener("click", e => {
+      openBulkTagModal(e.currentTarget);
+    });
+    $("btnCloseBulkTagModal")?.addEventListener("click", closeBulkTagModal);
+    $("btnCancelBulkTag")?.addEventListener("click", closeBulkTagModal);
+    $("bulkTagChips")?.addEventListener("click", e => {
+      const chip = e.target.closest?.("[data-bulk-chip]");
+      if (!chip) return;
+      const inp = $("bulkTagInput");
+      if (inp) {
+        inp.value = chip.dataset.bulkChip || "";
+        inp.focus();
+      }
+    });
+    $("bulkTagForm")?.addEventListener("submit", e => {
+      e.preventDefault();
+      const inp = $("bulkTagInput");
+      const raw = inp ? inp.value : "";
+      const res = bulkApplyTagToList(state.list, raw);
+      if (res.tag) {
+        closeBulkTagModal();
+      }
+    });
+    $("tagManagerDrawer")?.addEventListener("click", e => {
+      if (e.target.closest?.("#btnCloseTagManager")) {
+        closeTagManagerDrawer({ restoreFocus: true });
+        return;
+      }
+      if (e.target.closest?.("[data-tm-cancel]")) {
+        state.tagManager.activeAction = null;
+        renderTagManagerDrawer();
+        return;
+      }
+      const delBtn = e.target.closest?.("[data-tm-confirm-delete]");
+      if (delBtn) {
+        const tag = delBtn.dataset.tmConfirmDelete;
+        state.tagManager.activeAction = null;
+        deleteUserTag(tag);
+        return;
+      }
+      const opBtn = e.target.closest?.("[data-tm-op]");
+      if (opBtn && !opBtn.disabled) {
+        const type = opBtn.dataset.tmOp;
+        const tag = opBtn.dataset.tmTag;
+        const cur = state.tagManager.activeAction;
+        if (cur && cur.type === type && cur.tag === tag) {
+          state.tagManager.activeAction = null;
+        } else {
+          state.tagManager.activeAction = { type, tag };
+        }
+        renderTagManagerDrawer();
+      }
+    });
+    $("tagManagerDrawer")?.addEventListener("submit", e => {
+      const form = e.target.closest?.("[data-tm-form]");
+      if (!form) return;
+      e.preventDefault();
+      const kind = form.dataset.tmForm;
+      const tag = form.dataset.tmTag;
+      if (kind === "rename") {
+        const newVal = form.querySelector("[name='newTag']")?.value || "";
+        const res = renameUserTag(tag, newVal);
+        if (res.ok) {
+          state.tagManager.activeAction = null;
+          renderTagManagerDrawer();
+        }
+      } else if (kind === "merge") {
+        const targetVal = form.querySelector("[name='targetTag']")?.value || "";
+        const res = mergeUserTags(tag, targetVal);
+        if (res.ok) {
+          state.tagManager.activeAction = null;
+          renderTagManagerDrawer();
+        }
+      }
+    });
+    $("tagManagerBackdrop")?.addEventListener("click", () => {
+      closeTagManagerDrawer({ restoreFocus: true });
+    });
     $("btnSharedSetPractice")?.addEventListener("click", startSharedSetPractice);
     $("btnSharedSetExam")?.addEventListener("click", startSharedSetExam);
     $("btnSharedSetSaveTag")?.addEventListener("click", saveSharedSetAsTag);
@@ -9724,9 +10457,12 @@
           state.exportDrawer.customQuestions = null;
           state.exportDrawer.customScopeLabel = "";
           state.exportDrawer.scope = nextScope;
-          const needsFullLoad = loader && !loader.isAllLoaded()
-            && nextScope !== "current"
-            && !(state.view === "quiz" && state.mode === nextScope);
+          const usesCurrent = nextScope === "current"
+            || (state.view === "quiz" && (
+              (nextScope === "sharedSet" && Boolean(state.sharedSet && state.sharedSet.active))
+              || state.mode === nextScope
+            ));
+          const needsFullLoad = loader && !loader.isAllLoaded() && !usesCurrent;
           state.exportDrawer.loading = Boolean(needsFullLoad);
           renderStudyExportDrawer();
           if (needsFullLoad) {
@@ -9782,7 +10518,28 @@
     });
 
     $("studyExportDrawer")?.addEventListener("change", e => {
-      const toggle = e.target.closest("input[data-print-toggle]");
+      const sel = e.target.closest?.("#studyExportTagSelect");
+      if (sel) {
+        if (!sel.value) return;
+        const nextScope = sel.value;
+        if (nextScope !== state.exportDrawer.scope) {
+          state.exportDrawer.customQuestions = null;
+          state.exportDrawer.customScopeLabel = "";
+          state.exportDrawer.scope = nextScope;
+          const usesCurrent = state.view === "quiz" && nextScope.startsWith("tag:") && state.tagFilter === nextScope.slice(4);
+          const needsFullLoad = loader && !loader.isAllLoaded() && !usesCurrent;
+          state.exportDrawer.loading = Boolean(needsFullLoad);
+          renderStudyExportDrawer();
+          if (needsFullLoad) {
+            loader.ensureAll().then(() => {
+              state.exportDrawer.loading = false;
+              if (state.exportDrawer.open) renderStudyExportDrawer();
+            });
+          }
+        }
+        return;
+      }
+      const toggle = e.target.closest?.("input[data-print-toggle]");
       if (!toggle) return;
       const key = toggle.dataset.printToggle;
       if (key && Object.prototype.hasOwnProperty.call(state.exportDrawer, key)) {

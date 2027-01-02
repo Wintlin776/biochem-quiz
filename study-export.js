@@ -710,6 +710,11 @@
         keep = Boolean(rec && isActiveWrong(rec));
       } else if (scope === "bookmark") {
         keep = Boolean(rec && rec.bookmarked);
+      } else if (typeof scope === "string" && scope.startsWith("tag:")) {
+        const tagName = scope.slice(4);
+        keep = Boolean(tagName && rec && Array.isArray(rec.tags) && rec.tags.includes(tagName));
+      } else if (scope === "sharedSet") {
+        keep = preds.sharedSetIds instanceof Set ? preds.sharedSetIds.has(q.id) : true;
       } else {
         keep = true;
       }
