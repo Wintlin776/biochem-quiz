@@ -1800,11 +1800,33 @@
       }
     }
 
+    let wasPanelVisible = false;
+    let desktopCloseCleanup = null;
+
+    function prefersReducedMotion() {
+      return Boolean(
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      );
+    }
+
+    function clearDesktopCloseTransition(ws) {
+      if (desktopCloseCleanup) {
+        desktopCloseCleanup();
+        desktopCloseCleanup = null;
+      }
+      container.classList.remove("is-closing");
+      if (ws) ws.classList.remove("ai-closing");
+    }
+
     function renderVisibility(opts) {
       const ws = document.querySelector(".workspace");
       const hiddenByExam = !!(currentCtx && currentCtx.isExamActive);
       toggleBtn.classList.toggle("hidden", hiddenByExam);
       const showPanel = open && !hiddenByExam && !!(currentCtx && currentCtx.q);
+      const prevVisible = wasPanelVisible;
+      wasPanelVisible = showPanel;
       if (mobileToggle) {
         mobileToggle.classList.toggle("hidden", hiddenByExam || !currentCtx?.q);
         mobileToggle.setAttribute("aria-expanded", String(showPanel));
@@ -1813,11 +1835,54 @@
         setSheetExpanded(false);
         reconcileOverlayModal(false, opts);
       }
-      container.classList.toggle("hidden", !showPanel);
-      container.inert = !showPanel;
+      if (showPanel) {
+        clearDesktopCloseTransition(ws);
+        container.classList.remove("hidden");
+        container.inert = false;
+        if (ws) ws.classList.add("ai-open");
+      } else {
+        container.inert = true;
+        container.classList.add("hidden");
+        const shouldAnimateDesktopClose = Boolean(
+          prevVisible &&
+          ws &&
+          !overlayLayout.matches &&
+          !prefersReducedMotion()
+        );
+        if (ws) ws.classList.remove("ai-open");
+        clearDesktopCloseTransition(ws);
+        if (shouldAnimateDesktopClose) {
+          ws.classList.add("ai-closing");
+          container.classList.add("is-closing");
+          let finished = false;
+          let timerId = null;
+          const finish = () => {
+            if (finished) return;
+            finished = true;
+            if (timerId !== null) {
+              clearTimeout(timerId);
+              timerId = null;
+            }
+            container.removeEventListener("transitionend", onEnd);
+            container.classList.remove("is-closing");
+            ws.classList.remove("ai-closing");
+            if (desktopCloseCleanup === finish) {
+              desktopCloseCleanup = null;
+            }
+            config.onVisibilityChange?.(false);
+          };
+          const onEnd = e => {
+            if (e && e.target !== container) return;
+            finish();
+          };
+          desktopCloseCleanup = finish;
+          container.addEventListener("transitionend", onEnd);
+          timerId = setTimeout(finish, 280);
+          if (timerId && typeof timerId.unref === "function") timerId.unref();
+        }
+      }
       toggleBtn.classList.toggle("active", showPanel);
       toggleBtn.setAttribute("aria-expanded", showPanel ? "true" : "false");
-      if (ws) ws.classList.toggle("ai-open", showPanel);
       reconcileBackdrop(showPanel);
       reconcileOverlayModal(showPanel, opts);
       if (showPanel) {
@@ -2074,6 +2139,9 @@
     window.addEventListener("resize", () => {
       const hiddenByExam = !!(currentCtx && currentCtx.isExamActive);
       const showPanel = open && !hiddenByExam && !!(currentCtx && currentCtx.q);
+      if (overlayLayout.matches) {
+        clearDesktopCloseTransition(document.querySelector(".workspace"));
+      }
       reconcileBackdrop(showPanel);
       reconcileOverlayModal(showPanel);
       updateSheetViewport();
