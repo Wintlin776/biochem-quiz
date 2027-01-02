@@ -213,6 +213,9 @@
       const labelSpan = pill.querySelector("span");
       if (labelSpan) labelSpan.textContent = active ? "已开启云同步" : "未开启同步";
     });
+    if (window.MedicalQuizTheme && typeof window.MedicalQuizTheme.refreshSyncFooter === "function") {
+      window.MedicalQuizTheme.refreshSyncFooter(null);
+    }
   }
 
   function setSyncStatus(text, tone) {
@@ -608,157 +611,15 @@
     loadSiteStatuses();
   }
 
-  const forum = document.getElementById("portalCorrections");
-  const forumButton = document.getElementById("btnPortalCorrections");
-  if (forum && forumButton && window.QuizForum) {
-    const { request, toggleComments } = window.QuizForum;
-    const filter = document.getElementById("forumFilter");
-    const list = document.getElementById("forumList");
-    const status = document.getElementById("forumStatus");
-    const more = document.getElementById("forumMore");
-    const chapters = new Map();
-    const threads = new Map();
-    let rows = [];
-    let visible = [];
-    let shown = 0;
-    let version = 0;
-    COURSES.forEach(c => filter.add(new Option(c.shortLabel, c.key)));
-
-    async function fillTitle(link, course, item) {
-      const path = (course.key === "biochem" ? "" : course.key + "/")
-        + "data/shards/ch" + String(item.chapter).padStart(2, "0") + ".json";
-      try {
-        if (!chapters.has(path)) {
-          chapters.set(path, fetch(path).then(res => res.json()).then(qs => new Map(qs.map(q => [q.id, q.stem]))));
-        }
-        const title = (await chapters.get(path)).get(item.question);
-        if (title) link.textContent = title;
-      } catch {
-        chapters.delete(path);
-      }
-    }
-
-    function addRow(course, item, threshold) {
-      const row = document.createElement("article");
-      const key = course.key + "/" + item.question;
-      const meta = document.createElement("small");
-      const title = document.createElement("a");
-      title.href = course.href + "?" + new URLSearchParams({ q: item.question, ch: item.chapter });
-      title.textContent = item.question;
-      fillTitle(title, course, item);
-      const actions = document.createElement("div");
-      actions.className = "forum-actions";
-      const votes = document.createElement("span");
-      function update() {
-        const reason = [item.quality && "质量低", item.scope && "超纲"].filter(Boolean).join(" / ");
-        const progress = item.votes + (threshold && !item.resolved ? "/" + threshold : "") + " 票";
-        meta.textContent = `${course.shortLabel} · 第 ${item.chapter} 章 · ${reason} · ${progress}`;
-        if (item.resolved || item.voted) {
-          votes.textContent = item.resolved ? "全站超纲" : "已投票";
-        } else if (!activeSharedKey) {
-          votes.innerHTML = '<a href="index.html?sync=1">登录后投票</a>';
-        } else {
-          votes.innerHTML = '<button type="button" data-vote="quality">质量低</button> <button type="button" data-vote="scope">超纲</button>';
-        }
-      }
-      update();
-      const message = document.createElement("div");
-      message.setAttribute("role", "status");
-      votes.addEventListener("click", async event => {
-        const reason = event.target.dataset.vote;
-        if (!reason) return;
-        votes.querySelectorAll("button").forEach(btn => btn.disabled = true);
-        message.textContent = "正在投票…";
-        try {
-          const data = await request(course.key, activeSharedKey, { question: item.question, chapter: item.chapter, reason });
-          Object.assign(item, data.items.find(r => r.question === item.question));
-          threshold = data.threshold;
-          message.textContent = "";
-        } catch (err) {
-          message.textContent = err.message || "投票失败";
-        } finally {
-          update();
-        }
-      });
-      const discuss = document.createElement("button");
-      discuss.type = "button";
-      discuss.textContent = "评论";
-      discuss.dataset.comments = "";
-      discuss.setAttribute("aria-expanded", "false");
-      discuss.addEventListener("click", () => {
-        toggleComments(row, course.key, item.question, activeSharedKey, "index.html?sync=1");
-        threads.set(key, row.querySelector(".forum-thread"));
-      });
-      const enter = document.createElement("a");
-      enter.href = course.href + "?view=corrections";
-      enter.textContent = "进入学科 →";
-      actions.append(votes, discuss, enter);
-      row.append(meta, title, actions, message);
-      if (threads.has(key)) {
-        const thread = threads.get(key);
-        row.appendChild(thread);
-        discuss.setAttribute("aria-expanded", String(!thread.hidden));
-      }
-      list.appendChild(row);
-    }
-
-    function showMore() {
-      const batch = visible.slice(shown, shown + 15);
-      batch.forEach(({ course, item, threshold }) => addRow(course, item, threshold));
-      shown += batch.length;
-      more.hidden = shown >= visible.length;
-    }
-
-    function showRows() {
-      visible = rows.filter(r => !filter.value || filter.value === r.course.key);
-      shown = 0;
-      list.replaceChildren();
-      if (!visible.length) {
-        const course = COURSES.find(c => c.key === filter.value);
-        list.textContent = "暂无反馈";
-        if (course && siteStatusMap[course.key]?.isOpen !== false) {
-          const link = document.createElement("a");
-          link.href = course.href + "?view=corrections";
-          link.textContent = "进入学科纠错中心 →";
-          list.append(" · ", link);
-        }
-      }
-      showMore();
-    }
-
-    async function openForum() {
-      if (forum.open) return;
-      const token = ++version;
-      forum.showModal();
-      filter.value = "";
-      filter.disabled = true;
-      more.hidden = true;
-      list.replaceChildren();
-      threads.clear();
-      status.textContent = "正在读取各科反馈…";
-      const available = COURSES.filter(c => siteStatusMap[c.key]?.isOpen !== false);
-      const results = await Promise.allSettled(available.map(async course => {
-        const data = await request(course.key, activeSharedKey);
-        return data.items.map(item => ({ course, item, threshold: data.threshold }));
-      }));
-      if (token !== version || !forum.open) return;
-      const failed = available.filter((_, i) => results[i].status === "rejected");
-      rows = results.flatMap(r => r.value || []).sort((a, b) => a.item.resolved - b.item.resolved);
-      status.textContent = failed.length ? failed.map(c => c.shortLabel).join("、") + "读取失败，请重新打开" :
-        "反馈和投票每人每题共计一票，评论不计票。";
-      filter.disabled = false;
-      showRows();
-    }
-    more.addEventListener("click", showMore);
-    filter.addEventListener("change", showRows);
-    forumButton.addEventListener("click", openForum);
-    if (new URLSearchParams(location.search).get("view") === "corrections") {
-      const url = new URL(location.href);
-      url.searchParams.delete("view");
-      history.replaceState(history.state, "", url);
-      if (gateLocked) window.QuizAccessGate.whenUnlocked().then(openForum);
-      else openForum();
-    }
+  if (new URLSearchParams(location.search).get("view") === "corrections") {
+    const incoming = new URLSearchParams(location.search);
+    const targetParams = new URLSearchParams();
+    const board = incoming.get("board") || incoming.get("course");
+    if (board) targetParams.set("board", board);
+    const thread = incoming.get("thread");
+    if (thread) targetParams.set("thread", thread);
+    const qs = targetParams.toString();
+    location.replace("forum.html" + (qs ? "?" + qs : ""));
   }
 
   let inFlightReactionsPromise = null;
@@ -1172,6 +1033,139 @@
       if (favCount) parts.push(`收藏 ${favCount} 词`);
       if (wrongCount) parts.push(`错词 ${wrongCount} 条`);
       vocabMetaEl.textContent = parts.join(" · ");
+    }
+  }
+  // Propagate homepage global preference edits to cloud sync when a shared sync key is active
+  let portalPrefsSyncTimer = null;
+  let portalPrefsSyncInFlight = false;
+  let portalPrefsSyncQueued = false;
+
+  async function syncPortalGlobalPrefs() {
+    if (!CLOUD_SUPPORTED) return;
+    const syncKey = resolveSharedKey();
+    if (syncKey.length < 6) {
+      window.MedicalQuizTheme?.refreshSyncFooter?.(null);
+      return;
+    }
+    if (portalPrefsSyncInFlight) {
+      portalPrefsSyncQueued = true;
+      return;
+    }
+    const themeApi = window.MedicalQuizTheme;
+    if (!themeApi || typeof themeApi.getPrefsState !== "function") return;
+    const state = themeApi.getPrefsState();
+    const globalTs = Number(state && state.updatedAt) || Date.now();
+    const themePref = typeof themeApi.getThemePreference === "function"
+      ? themeApi.getThemePreference()
+      : themeApi.getTheme();
+    const globalPrefsPayload = Object.assign({}, state && state.prefs ? state.prefs : {}, { theme: themePref });
+
+    const targets = COURSES.filter(c => {
+      const mem = readJson(c.memKey);
+      const cfg = readJson(c.syncKey);
+      return Boolean(mem || (cfg && (Number(cfg.lastSyncedAt) > 0 || Number(cfg.baseRev) > 0)));
+    });
+    if (!targets.length) {
+      themeApi.setSyncStatus?.("pending", "全局偏好已独立保存 · 下次进入课程自动同步");
+      return;
+    }
+
+    portalPrefsSyncInFlight = true;
+    themeApi.setSyncStatus?.("syncing", "正在将全局偏好同步至云端…");
+    let anyFailed = false;
+    try {
+      await Promise.all(targets.map(async c => {
+        const cfg = readJson(c.syncKey) || {};
+        const mem = readJson(c.memKey);
+        const hadRecordPending = Boolean(
+          mem &&
+          Number(mem.updatedAt) > (Number(cfg.lastSyncedAt) || 0) &&
+          Number(mem.updatedAt) > globalTs
+        );
+        const baseRev = Number(cfg.baseRev) || 0;
+        const url = baseRev > 0 ? `${c.api}?base=${baseRev}` : c.api;
+        try {
+          const res = await fetch(url, {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Sync-Key": syncKey,
+            },
+            body: JSON.stringify({
+              data: {
+                version: 1,
+                updatedAt: globalTs,
+                prefsUpdatedAt: globalTs,
+                globalPrefsUpdatedAt: globalTs,
+                coursePrefsUpdatedAt: 0,
+                sessionUpdatedAt: 0,
+                records: {},
+                prefs: globalPrefsPayload,
+                lastSession: {},
+                examHistory: [],
+              },
+            }),
+          });
+          if (!res.ok) {
+            anyFailed = true;
+            return;
+          }
+          const json = await res.json().catch(() => null);
+          if (!json || !json.ok) {
+            anyFailed = true;
+            return;
+          }
+          const nextCfg = Object.assign({}, cfg, {
+            key: syncKey,
+            lastSyncedAt: Date.now(),
+            baseRev: Number(json.rev) || baseRev,
+            pending: hadRecordPending,
+          });
+          try { localStorage.setItem(c.syncKey, JSON.stringify(nextCfg)); } catch (e) {}
+        } catch (e) {
+          anyFailed = true;
+        }
+      }));
+    } finally {
+      portalPrefsSyncInFlight = false;
+    }
+
+    if (portalPrefsSyncQueued) {
+      portalPrefsSyncQueued = false;
+      schedulePortalGlobalPrefsSync();
+      return;
+    }
+    if (anyFailed) {
+      themeApi.setSyncStatus?.("pending", "全局偏好已独立保存 · 待下次联网自动同步");
+    } else {
+      themeApi.setSyncStatus?.("synced", "全局偏好已同步至云端");
+    }
+  }
+
+  function schedulePortalGlobalPrefsSync() {
+    if (!CLOUD_SUPPORTED) return;
+    const syncKey = resolveSharedKey();
+    if (syncKey.length < 6) return;
+    window.MedicalQuizTheme?.setSyncStatus?.("pending", "全局偏好已独立保存 · 即将同步至云端…");
+    if (portalPrefsSyncTimer) clearTimeout(portalPrefsSyncTimer);
+    portalPrefsSyncTimer = setTimeout(() => {
+      portalPrefsSyncTimer = null;
+      syncPortalGlobalPrefs();
+    }, 600);
+  }
+
+  if (window.MedicalQuizTheme) {
+    if (typeof window.MedicalQuizTheme.onPrefsChange === "function") {
+      window.MedicalQuizTheme.onPrefsChange((_prefs, detail) => {
+        if (!detail || detail.commit === false || detail.source === "storage") return;
+        schedulePortalGlobalPrefsSync();
+      });
+    }
+    if (typeof window.MedicalQuizTheme.onChange === "function") {
+      window.MedicalQuizTheme.onChange((_theme, detail) => {
+        if (!detail || detail.source === "storage" || detail.source === "system" || detail.source === "prefs") return;
+        schedulePortalGlobalPrefsSync();
+      });
     }
   }
 })();

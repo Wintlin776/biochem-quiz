@@ -750,8 +750,10 @@ for (const useFallback of [false, true]) {
 
 // 7. Seasonal sunset: skips overlay completely after HOLIDAY_SUNSET_ISO
 {
-  const h = createHarness({ nowMs: Date.parse("2027-01-08T00:00:00+08:00") });
+  const h = createHarness({ nowMs: Date.parse("2027-01-02T00:00:00+08:00") });
+  assert.equal(h.context.__biochemNewYear2027.SUNSET_AT, "2027-01-02T00:00:00+08:00");
   assert.equal(h.context.__biochemNewYear2027.isExpired(), true);
+  assert.equal(h.context.__biochemNewYear2027.isEnabled(), false);
   assert.equal(h.doc.getElementById("newYearEffectRoot"), null, "expired overlay must not mount DOM");
 }
 

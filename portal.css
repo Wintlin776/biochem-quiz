@@ -2735,3 +2735,34 @@ html[data-theme="swiss"] .portal-side-course-btn.active {
   #btnPortalCorrections { padding: 0 8px; }
   #btnPortalCorrections svg { display: none; }
 }
+
+/* Global Reading Font Size Scaling (portal, histology/subject, admin) */
+html[data-font="lg"] .portal-intro p,
+html[data-font="xl"] .portal-intro p,
+html[data-font="lg"] .course-desc,
+html[data-font="xl"] .course-desc,
+html[data-font="lg"] .portal-notice-body,
+html[data-font="xl"] .portal-notice-body,
+html[data-font="lg"] .admin-card p,
+html[data-font="xl"] .admin-card p,
+html[data-font="lg"] .admin-table td,
+html[data-font="xl"] .admin-table td,
+html[data-font="lg"] #forumList article > a,
+html[data-font="xl"] #forumList article > a {
+  font-size: var(--body-font-size);
+}
+html[data-font="lg"] .course-title,
+html[data-font="xl"] .course-title,
+html[data-font="lg"] .admin-section-title,
+html[data-font="xl"] .admin-section-title {
+  font-size: calc(1.16rem * var(--font-scale, 1));
+}
+html[data-font="lg"] .course-sub,
+html[data-font="xl"] .course-sub,
+html[data-font="lg"] .course-meta,
+html[data-font="xl"] .course-meta,
+html[data-font="lg"] .course-progress-row,
+html[data-font="xl"] .course-progress-row {
+  font-size: calc(0.84rem * var(--font-scale, 1));
+}
+

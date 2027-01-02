@@ -7,7 +7,8 @@
  * - 状态提示统一通过 window.LiveAnnouncer.announce（回退至 .ny-live）播报。
  * - 动态监听 prefers-reduced-motion: reduce 变化，开启减少动态效果时立即停止动画并隐藏动效层。
  * - 烟花发射频率、闪光透明度与火花衰减经过限流与平滑处理，符合 WCAG 2.3.1。
- * - 内置元旦档期截止日期检查，档期结束后自动停止加载。
+ * - 与圣诞特效一致：元旦后自动下线（HOLIDAY_SUNSET_ISO），到期不注入 DOM / 贺卡 / 悬浮按钮 / 配乐，
+ *   并停止正在运行的动画与音频；保留全部代码与资源，修改下线时间即可恢复。
  */
 (function () {
   "use strict";
@@ -18,7 +19,7 @@
   var MUSIC_KEY = "biochem_newyear_music_2027_v1";
   var POS_KEY = "biochem_newyear_pos_2027_v1";
   var GREETING_SESSION_KEY = "biochem_newyear_greeting_seen_2027";
-  var HOLIDAY_SUNSET_ISO = "2027-01-08T00:00:00+08:00";
+  var HOLIDAY_SUNSET_ISO = "2027-01-02T00:00:00+08:00";
   var HOLIDAY_SUNSET_MS = Date.parse(HOLIDAY_SUNSET_ISO);
   var ROOT_ID = "newYearEffectRoot";
   var COLORS = ["#ffd166", "#ff6b6b", "#f94144", "#ffe8a3", "#ff9f1c", "#ffffff", "#f72585", "#4cc9f0", "#b5f26b", "#c77dff"];
@@ -31,7 +32,7 @@
     { id: "top-left", label: "左上角" }
   ];
 
-  function isExpired() {
+  function isHolidayExpired() {
     return Date.now() >= HOLIDAY_SUNSET_MS;
   }
 
@@ -82,10 +83,9 @@
     }
   } catch (e) {}
 
-  var enabled = readPref() !== "off";
+  var enabled = !isHolidayExpired() && readPref() !== "off";
   // 配乐严格按需开启：默认静音，仅在用户主动点击配乐按钮后播放。
   var musicWanted = false;
-
   function greetingSeenThisSession() {
     try {
       return window.sessionStorage.getItem(GREETING_SESSION_KEY) === "1";
@@ -828,16 +828,18 @@
 
   function syncUi() {
     if (!root) return;
+    var expired = isHolidayExpired();
+    var active = enabled && !expired;
     var garland = root.querySelector(".ny-lanterns");
     var glow = root.querySelector(".ny-glow");
-    var showAmbientDecor = enabled && !reducedMotion;
+    var showAmbientDecor = active && !reducedMotion;
     if (garland) garland.style.display = showAmbientDecor ? "" : "none";
     if (glow) glow.style.display = showAmbientDecor ? "" : "none";
-    root.classList.toggle("ny-ambient", enabled && !greetingOpen);
+    root.classList.toggle("ny-ambient", active && !greetingOpen);
     root.classList.toggle("ny-reduced-motion", reducedMotion);
     canvas.style.display = showAmbientDecor ? "" : "none";
 
-    var hideControlsForModal = enabled && greetingOpen;
+    var hideControlsForModal = expired || (active && greetingOpen);
     if (controls) controls.hidden = hideControlsForModal;
 
     if (dockBtn) {
@@ -850,17 +852,26 @@
     toggleBtn.hidden = hideControlsForModal;
     setButtonIcon(toggleBtn, "🎆");
     toggleBtn.setAttribute("aria-label", "元旦特效");
-    toggleBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
-    toggleBtn.title = enabled ? "关闭元旦特效" : "开启元旦特效";
+    toggleBtn.setAttribute("aria-pressed", active ? "true" : "false");
+    toggleBtn.title = active ? "关闭元旦特效" : "开启元旦特效";
 
     var playing = isAudible();
-    musicBtn.hidden = !(enabled && !greetingOpen);
+    musicBtn.hidden = !(active && !greetingOpen);
     setButtonIcon(musicBtn, playing ? "🔊" : "🔇");
     musicBtn.setAttribute("aria-label", "配乐");
     musicBtn.setAttribute("aria-pressed", playing ? "true" : "false");
     musicBtn.title = playing ? "关闭配乐" : "播放《好运来》配乐";
 
     syncCardMusic();
+  }
+
+  function handleExpiredRuntime() {
+    enabled = false;
+    greetingOpen = false;
+    stopAnimation();
+    stopMusic(true);
+    syncUi();
+    closeGreetingModal(false);
   }
 
   function dismissGreeting() {
@@ -873,6 +884,10 @@
   }
 
   function setEnabled(next, persist, restoreFocus) {
+    if (isHolidayExpired()) {
+      handleExpiredRuntime();
+      return;
+    }
     enabled = !!next;
     if (persist) writePref(enabled ? "on" : "off");
     if (enabled) {
@@ -1071,6 +1086,10 @@
 
   function frame(now) {
     rafId = 0;
+    if (isHolidayExpired()) {
+      handleExpiredRuntime();
+      return;
+    }
     if (!enabled || reducedMotion || !ctx || document.hidden) return;
     ctx.clearRect(0, 0, width, height);
     // 贺卡收起后，特效变淡，避免干扰阅读
@@ -1240,6 +1259,10 @@
   }
 
   function startAnimation() {
+    if (isHolidayExpired()) {
+      handleExpiredRuntime();
+      return;
+    }
     if (reducedMotion || !enabled || rafId || !canvas) return;
     ctx = canvas.getContext && canvas.getContext("2d");
     if (!ctx) return;
@@ -1264,7 +1287,11 @@
   }
 
   function init() {
-    if (initialized || isExpired()) return;
+    if (initialized) return;
+    if (isHolidayExpired()) {
+      enabled = false;
+      return;
+    }
     initialized = true;
     buildDom();
     var footer = document.getElementById("navFooter");
@@ -1290,6 +1317,10 @@
       document.addEventListener("keydown", onFallbackKeydown);
     }
     document.addEventListener("visibilitychange", function () {
+      if (isHolidayExpired()) {
+        handleExpiredRuntime();
+        return;
+      }
       if (document.hidden) {
         if (rafId) window.cancelAnimationFrame(rafId);
         rafId = 0;
@@ -1316,14 +1347,14 @@
         syncUi();
         return;
       }
-      if (e.key !== STORAGE_KEY) return;
+      if (e.key !== STORAGE_KEY || isHolidayExpired()) return;
       var next = e.newValue !== "off";
       if (next !== enabled) setEnabled(next, false, false);
     });
   }
 
   function boot() {
-    if (isExpired()) return;
+    if (isHolidayExpired()) return;
     // 口令验证页锁定时延迟初始化，避免贺卡弹窗与口令锁弹窗争夺焦点。
     if (document.documentElement && document.documentElement.getAttribute("data-access-locked") === "true") {
       window.addEventListener("mq-access-unlocked", function () {
@@ -1339,9 +1370,10 @@
     MUSIC_KEY: MUSIC_KEY,
     POS_KEY: POS_KEY,
     HOLIDAY_SUNSET_ISO: HOLIDAY_SUNSET_ISO,
+    SUNSET_AT: HOLIDAY_SUNSET_ISO,
     DOCK_PRESETS: DOCK_PRESETS.slice(),
-    isExpired: isExpired,
-    isEnabled: function () { return enabled; },
+    isExpired: isHolidayExpired,
+    isEnabled: function () { return !isHolidayExpired() && enabled; },
     setEnabled: function (v) { setEnabled(v, true, false); },
     isMusicPlaying: function () { return music.playing; },
     audioState: function () {
@@ -1354,7 +1386,7 @@
     cycleDockPreset: cycleDockPreset
   };
 
-  if (!isExpired()) {
+  if (!isHolidayExpired()) {
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", boot, { once: true });
     } else {

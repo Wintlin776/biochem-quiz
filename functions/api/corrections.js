@@ -3,7 +3,7 @@ import {
   hasLegacySyncProfile, isAdminAccount, jsonWithSecurity, logError, readJsonBody,
   requireSyncDb, runAuthPreflight, sha256Hex,
 } from "../_lib/accounts.js";
-import { corrections, readComments, writeComment, deleteComment } from "../_lib/corrections.js";
+import { corrections, forumFeed, readComments, writeComment, deleteComment } from "../_lib/corrections.js";
 
 const methods = "GET, POST, OPTIONS";
 export const onRequestOptions = createOptionsHandler(methods);
@@ -15,7 +15,17 @@ async function handle({ request, env }, writing) {
     if (error) return error;
     const db = env.SYNC_DB;
     const params = new URL(request.url).searchParams;
+    const view = params.get("view");
     const course = params.get("course");
+    if (!writing && view === "forum") {
+      const targetCourse = !course || course === "all" ? "all" : course;
+      if (targetCourse !== "all" && !COURSE_ID_SET.has(targetCourse)) {
+        return reply({ error: "无效学科" }, 400);
+      }
+      const key = request.headers.get("X-Sync-Key")?.trim();
+      const hash = key ? await sha256Hex(key) : "";
+      return reply(await forumFeed(db, targetCourse, hash));
+    }
     if (!COURSE_ID_SET.has(course)) return reply({ error: "无效学科" }, 400);
     if (!writing) {
       const key = request.headers.get("X-Sync-Key")?.trim();
