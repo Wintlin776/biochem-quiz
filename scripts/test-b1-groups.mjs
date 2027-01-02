@@ -334,6 +334,7 @@ const histologyData = loadQuestionBundle("histology/data/questions.js");
     escapeHtml: s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
     bilingual: (zh, en) => (ctx.language === "en" ? en : ctx.language === "both" ? `${zh} / ${en}` : zh),
     cancelAutoNext: () => {},
+    resetNoteState: () => {},
     renderQuizView: () => { renderQuizCalls++; },
     renderRightSheet: () => {},
     getActiveQuestion: () => state.b1PeekQuestion || state.list[state.index] || null,
