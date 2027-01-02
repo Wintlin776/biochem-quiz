@@ -939,6 +939,10 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
   margin-bottom: 11px;
   flex-wrap: wrap;
 }
+.filter-bar-inner,
+.chapter-tag-bar-inner {
+  display: contents;
+}
 .filter-group {
   display: flex;
   align-items: center;
@@ -1284,12 +1288,43 @@ html[data-theme="biolum"] .sync-btn[data-state="syncing"] .sync-dot { color: #24
 }
 
 .b1-compare-drawer {
+  display: grid;
+  grid-template-rows: 1fr;
   margin-top: 14px;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   border: 1px solid var(--border);
   overflow: hidden;
   user-select: text;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows var(--motion-base) var(--ease-out),
+    opacity var(--motion-base) var(--ease-out),
+    margin-top var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out),
+    visibility 0s linear 0s;
+}
+.b1-compare-drawer-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.b1-compare-drawer.hidden {
+  display: grid !important;
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  border-width: 0;
+  border-color: transparent;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    grid-template-rows var(--motion-fast) var(--ease-in),
+    opacity var(--motion-fast) var(--ease-in),
+    margin-top var(--motion-fast) var(--ease-in),
+    border-color var(--motion-fast) var(--ease-in),
+    visibility 0s linear var(--motion-fast);
 }
 
 .b1-compare-row {
@@ -6082,19 +6117,86 @@ dialog.lightbox[open]::backdrop {
     line-height: 1;
     flex-shrink: 0;
   }
-  #quizView:not(.mobile-filters-open) #filterBar:not(.is-exam-review),
-  #quizView:not(.mobile-filters-open) #chapterTagBar {
-    display: none;
-  }
-  #quizView.mobile-filters-open #chapterTagBar {
-    flex: 1 0 100%;
-  }
-  #quizView.mobile-filters-open #filterBar {
+  #quizView #filterBar:not(.is-exam-review) {
+    display: grid;
+    grid-template-rows: 1fr;
+    overflow: hidden;
     padding: 10px;
     border-radius: 12px;
     background: var(--surface);
     border: 1px solid var(--border);
     margin-bottom: 10px;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      grid-template-rows var(--motion-base) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out),
+      padding var(--motion-base) var(--ease-out),
+      margin-bottom var(--motion-base) var(--ease-out),
+      border-color var(--motion-base) var(--ease-out),
+      visibility 0s linear 0s;
+  }
+  #quizView #filterBar:not(.is-exam-review) > .filter-bar-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+    flex-wrap: wrap;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #quizView:not(.mobile-filters-open) #filterBar:not(.is-exam-review) {
+    grid-template-rows: 0fr;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-bottom: 0;
+    border-width: 0;
+    border-color: transparent;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      grid-template-rows var(--motion-fast) var(--ease-in),
+      opacity var(--motion-fast) var(--ease-in),
+      padding var(--motion-fast) var(--ease-in),
+      margin-bottom var(--motion-fast) var(--ease-in),
+      border-color var(--motion-fast) var(--ease-in),
+      visibility 0s linear var(--motion-fast);
+  }
+  #quizView #chapterTagBar:not(.hidden) {
+    display: grid;
+    grid-template-rows: 1fr;
+    flex: 1 0 100%;
+    overflow: hidden;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      grid-template-rows var(--motion-base) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out),
+      margin-top var(--motion-base) var(--ease-out),
+      visibility 0s linear 0s;
+  }
+  #quizView #chapterTagBar:not(.hidden) > .chapter-tag-bar-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #quizView:not(.mobile-filters-open) #chapterTagBar:not(.hidden) {
+    grid-template-rows: 0fr;
+    margin-top: -6px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      grid-template-rows var(--motion-fast) var(--ease-in),
+      opacity var(--motion-fast) var(--ease-in),
+      margin-top var(--motion-fast) var(--ease-in),
+      visibility 0s linear var(--motion-fast);
   }
   #typeFilters {
     display: none;
@@ -6258,13 +6360,17 @@ dialog.lightbox[open]::backdrop {
   background: rgba(6, 10, 18, 0.48);
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--motion-base) var(--ease-out), visibility 0s linear 0s;
 }
 .study-export-backdrop.hidden {
-  display: none;
-}
-@keyframes exportDrawerSlideIn {
-  from { opacity: 0; transform: translateX(20px); }
-  to { opacity: 1; transform: translateX(0); }
+  display: block !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
 }
 .study-export-drawer {
   position: fixed;
@@ -6280,10 +6386,39 @@ dialog.lightbox[open]::backdrop {
   border-left: 1px solid var(--border-strong);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
-  animation: exportDrawerSlideIn var(--motion-base) var(--ease-out);
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out),
+    visibility 0s linear 0s;
 }
 .study-export-drawer.hidden {
+  display: flex !important;
+  opacity: 0;
+  transform: translate3d(24px, 0, 0);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--motion-fast) var(--ease-in),
+    transform var(--motion-fast) var(--ease-in),
+    visibility 0s linear var(--motion-fast);
+}
+.study-export-drag-handle {
   display: none;
+  justify-content: center;
+  padding: 8px 0 2px;
+  flex-shrink: 0;
+}
+.study-export-drag-handle span {
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: 0.78;
 }
 .study-export-header {
   display: flex;
@@ -6522,11 +6657,7 @@ dialog.lightbox[open]::backdrop {
   font-weight: 650;
 }
 
-@media (max-width: 768px) {
-  @keyframes exportSheetSlideUp {
-    from { opacity: 0; transform: translateY(24px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
+@media (max-width: 768px), (max-height: 500px) {
   .study-export-drawer {
     top: auto;
     left: 0;
@@ -6538,11 +6669,56 @@ dialog.lightbox[open]::backdrop {
     border-left: 0;
     border-top: 1px solid var(--border-strong);
     border-radius: 20px 20px 0 0;
-    animation: exportSheetSlideUp var(--motion-base) var(--ease-out);
+  }
+  .study-export-drawer.hidden {
+    transform: translate3d(0, 28px, 0);
+  }
+  .study-export-drag-handle {
+    display: flex;
+  }
+  .study-export-header {
+    padding: 8px 18px 12px;
+  }
+  .study-export-footer {
+    padding: 10px 18px calc(12px + env(safe-area-inset-bottom, 0px));
   }
   .study-export-seg-btn,
   .study-export-pill {
     min-height: 36px;
+  }
+}
+
+@media (max-height: 500px) {
+  .study-export-drawer {
+    max-height: 94dvh;
+    border-radius: 16px 16px 0 0;
+  }
+  .study-export-drag-handle {
+    padding: 4px 0 0;
+  }
+  .study-export-drag-handle span {
+    width: 32px;
+    height: 3px;
+  }
+  .study-export-header {
+    padding: 2px 16px 3px;
+  }
+  .study-export-header .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .study-export-title {
+    font-size: 0.92rem;
+  }
+  .study-export-body {
+    padding: 10px 16px;
+    gap: 10px;
+  }
+  .study-export-footer {
+    padding: 4px 16px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+  .study-export-download-btn {
+    height: 36px;
   }
 }
 
@@ -6553,6 +6729,9 @@ dialog.lightbox[open]::backdrop {
   .deep-link-skel-dot,
   .study-export-drawer {
     animation: none;
+  }
+  .study-export-drawer.hidden {
+    transform: none !important;
   }
 }
 
